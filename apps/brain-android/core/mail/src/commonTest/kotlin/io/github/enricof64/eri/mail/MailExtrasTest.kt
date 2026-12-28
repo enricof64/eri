@@ -100,6 +100,18 @@ class MailExtrasTest {
         ex.undoLabel(n); advanceUntilIdle(); assertNull(ex.notice.value); assertEquals(2, changed)
     }
 
+    @Test fun everyLabelCallGetsItsOwnIdempotencyKey() = runTest {
+        val b = FakeMailBackend({ 1L }); b.labelList += FolderInfo("Label_1", "Trips", kind = "label")
+        val keys = mutableListOf<String>()
+        val spy = object : MailBackend by b { override suspend fun labelAction(mailbox: String, ids: List<String>, label: String, add: Boolean, idempotencyKey: String): ActionsResult { keys += idempotencyKey; return b.labelAction(mailbox, ids, label, add, idempotencyKey) } }
+        val box = b.mailboxes().first { it.canWrite }
+        val item = b.inbox(InboxFilter(accounts = listOf(box.id)), null).items.first()
+        val ex = MailExtrasController(spy, this)
+        ex.setLabel(listOf(item), b.labelList.single(), true); advanceUntilIdle()
+        ex.setLabel(listOf(item), b.labelList.single(), false); advanceUntilIdle()
+        assertEquals(2, keys.size); assertTrue(keys[0] != keys[1] && keys.all { it.length <= 80 })
+    }
+
     @Test fun aMailboxThatDoesNotTakeWritesRefusesWithItsCode() = runTest {
         val b = FakeMailBackend({ 1L }); b.labelList += FolderInfo("Label_1", "Trips", kind = "label")
         val old = b.mailboxes().first { !it.canWrite && !it.isAgent }

@@ -72,7 +72,7 @@ fun MailRoot(env: MailAppEnv, session: MailSession, onLeave: () -> Unit, initial
     // what the server has switched on (saved searches, templates) is read once it is known
     LaunchedEffect(session, inbox.features) { extras.load(inbox.features) }
     // every account's folders are read once, so the drawer can show unread counts and labels without opening each account
-    LaunchedEffect(session, inbox.persons.map { it.id }) { inbox.persons.forEach { c.loadFolders(it.id) } }
+    LaunchedEffect(session, inbox.persons.map { it.id }) { inbox.persons.filter { it.id !in inbox.folders }.forEach { c.loadFolders(it.id) } }
     val compose by composer.state.collectAsState()
     val pending by composer.pending.collectAsState()
     var screen by rememberSaveable { mutableStateOf(initialScreen) }

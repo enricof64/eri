@@ -70,7 +70,6 @@ class MailExtrasController(private val backend: MailBackend, private val scope: 
     val state: StateFlow<ExtrasState> = _state.asStateFlow()
     private val _notice = MutableStateFlow<ExtrasNotice?>(null)
     val notice: StateFlow<ExtrasNotice?> = _notice.asStateFlow()
-    private var seq = 0
 
     /** Reads the lists the server has switched on; an older server just leaves them off. */
     fun load(f: MailFeatures) {
@@ -136,7 +135,7 @@ class MailExtrasController(private val backend: MailBackend, private val scope: 
                 for ((mailbox, group) in items.groupBy { it.mailbox.id }) {
                     val ids = group.flatMap { c -> backend.conversation(mailbox, c.cid).messages.map { it.id } }.distinct()
                     for (chunk in ids.chunked(MAX_IDS)) {
-                        val r = backend.labelAction(mailbox, chunk, label.id, add, "l-${seq++}-${label.id.hashCode()}-${chunk.size}")
+                        val r = backend.labelAction(mailbox, chunk, label.id, add, labelKey(add))
                         r.undoId?.let { undo += mailbox to it }
                         count += r.applied.size
                         r.failed.firstOrNull()?.let { throw MailError(MailErrorKind.REFUSED, it.code.ifBlank { "mail.provider" }) }
@@ -161,6 +160,9 @@ class MailExtrasController(private val backend: MailBackend, private val scope: 
     }
 
     fun dismissNotice() { _notice.value = null }
+
+    /** One key per call: the server answers a repeated key with the first answer, so a key that repeated across launches would swallow a real change. */
+    private fun labelKey(add: Boolean): String = (if (add) "la-" else "lr-") + kotlin.random.Random.nextLong().toULong().toString(16).padStart(16, '0')
 
     private companion object { const val MAX_IDS = 200 }
 }
