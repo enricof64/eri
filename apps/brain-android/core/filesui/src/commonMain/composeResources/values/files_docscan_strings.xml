@@ -11,7 +11,7 @@
     <string name="docscan_close">Close</string>
     <string name="docscan_from_gallery">From gallery</string>
     <string name="docscan_perm_title">The camera is off</string>
-    <string name="docscan_perm_text">To scan, ERI needs the camera. The photos stay on this phone until you save the scan.</string>
+    <string name="docscan_perm_text">To scan, this app needs the camera. The photos stay on this phone until you save the scan.</string>
     <string name="docscan_perm_allow">Allow the camera</string>
     <string name="docscan_perm_settings">Open settings</string>
     <string name="docscan_no_camera">This phone has no camera. You can still pick photos from the gallery.</string>

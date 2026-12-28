@@ -11,7 +11,7 @@
     <string name="docscan_close">Chiudi</string>
     <string name="docscan_from_gallery">Dalla galleria</string>
     <string name="docscan_perm_title">La fotocamera è spenta</string>
-    <string name="docscan_perm_text">Per scansionare serve la fotocamera. Le foto restano su questo telefono finché non salvi la scansione.</string>
+    <string name="docscan_perm_text">Per scansionare serve la fotocamera di questa app. Le foto restano su questo telefono finché non salvi la scansione.</string>
     <string name="docscan_perm_allow">Consenti la fotocamera</string>
     <string name="docscan_perm_settings">Apri le impostazioni</string>
     <string name="docscan_no_camera">Questo telefono non ha la fotocamera. Puoi comunque scegliere le foto dalla galleria.</string>
