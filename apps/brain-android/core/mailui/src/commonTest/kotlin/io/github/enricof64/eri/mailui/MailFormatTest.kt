@@ -21,4 +21,8 @@ class MailFormatTest {
         assertEquals("(none)", MailFormat.senders(emptyList(), "(none)")); assertEquals("Bob, Carla", MailFormat.senders(listOf("Bob", "Carla"), "x"))
         assertEquals("Bob, Carla +2", MailFormat.senders(listOf("Bob", "Carla", "Dana", "Eli"), "x"))
     }
+
+    @Test fun aTemplateGreetsByFirstNameNeverByAddress() {
+        assertEquals("Luna", firstName("Luna Rossi")); assertEquals("Luna", firstName("  Luna ")); assertEquals("", firstName("luna@example.org")); assertEquals("", firstName(""))
+    }
 }
