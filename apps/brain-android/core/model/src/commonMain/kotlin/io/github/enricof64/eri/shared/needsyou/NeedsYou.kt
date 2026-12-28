@@ -30,6 +30,6 @@ data class NeedsYouItem(
     val action: NeedsYouAction = NeedsYouAction(),
 )
 
-/** Where the item leads: [target] is `approvals`, `conversation`, `agent_proposals`, `schedule`, `connector` or `proactive`. */
+/** Where the item leads: [target] is `approvals`, `conversation`, `agent_proposals`, `schedule`, `connector`, `proactive`, `crew_run`, `code_session` or `finance`. */
 @Serializable
 data class NeedsYouAction(val type: String = "open", val target: String = "", val id: String = "")

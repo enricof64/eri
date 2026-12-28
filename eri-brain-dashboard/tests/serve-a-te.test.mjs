@@ -27,6 +27,14 @@ test('normalize: the true count survives the cap, rows without id or title are d
   assert.equal(M.normalize({ count: 1, items: [item(), item({ id: 'b:1' })] }).count, 2);   // a count below the rows is never trusted
 });
 
+test('the new kinds (crew gate, Code session, bank consent) keep their kind and have their own icon', () => {
+  for (const kind of ['crew_gate', 'code_waiting', 'bank_consent']) {
+    assert.ok(M.KINDS.includes(kind), kind);
+    assert.equal(M.normalize({ count: 1, items: [item({ id: 'x:1', kind })] }).items[0].kind, kind);
+    assert.notEqual(M.iconFor(kind), 'notifications', kind);
+  }
+});
+
 test('badgeCount and iconFor', () => {
   assert.equal(M.badgeCount({ count: 5, items: [item()] }), 5);
   assert.equal(M.badgeCount(undefined), 0);
@@ -42,6 +50,9 @@ test('destination: one place per target, none for an unknown one', () => {
   assert.deepEqual(M.destination(item({ action: { target: 'connector', id: 's' } })), { tab: 'sistema', section: 'servizi' });
   assert.deepEqual(M.destination(item({ action: { target: 'proactive', id: 'e' } })), { tab: 'sistema', section: 'proattivo' });
   assert.deepEqual(M.destination(item({ action: { target: 'schedule', id: 's1' } })), { tab: 'chat', view: 'auto-schedules' });
+  assert.deepEqual(M.destination(item({ action: { target: 'crew_run', id: 'r1' } })), { tab: 'crews' });
+  assert.deepEqual(M.destination(item({ action: { target: 'code_session', id: 's1' } })), { tab: 'chat' });
+  assert.deepEqual(M.destination(item({ action: { target: 'finance', id: 'b1' } })), { tab: 'finanza' });
   assert.equal(M.destination(item({ action: { target: 'mystery', id: 'x' } })), null);
   assert.equal(M.destination(null), null);
 });

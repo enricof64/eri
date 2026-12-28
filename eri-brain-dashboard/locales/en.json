@@ -321,7 +321,10 @@
         "connector": "Connector",
         "draft": "Draft",
         "digest": "Digest",
-        "proposed_done": "To check"
+        "proposed_done": "To check",
+        "crew_gate": "Crew review",
+        "code_waiting": "Code session",
+        "bank_consent": "Bank consent"
       },
       "source": {
         "approvals": "approvals",
@@ -329,7 +332,11 @@
         "proposals": "agent proposals",
         "schedules": "scheduled tasks",
         "connectors": "connectors",
-        "proactive": "drafts and digest"
+        "proactive": "drafts and digest",
+        "crew_gates": "crew reviews",
+        "code_sessions": "Code sessions",
+        "bank": "bank consents",
+        "integrations": "connections"
       }
     },
     "cerca": {

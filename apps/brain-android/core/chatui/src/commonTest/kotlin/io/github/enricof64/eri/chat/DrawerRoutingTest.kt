@@ -27,9 +27,9 @@ class DrawerRoutingTest {
     }
 
     @Test fun anUnofferedPageFallsBackToTheWebThenToANotice() {
-        for (t in listOf("agent_proposals", "schedule", "proactive", "conversation", "connector", "approvals", "brand_new"))
+        for (t in listOf("agent_proposals", "schedule", "proactive", "conversation", "connector", "approvals", "crew_run", "code_session", "finance", "brand_new"))
             assertEquals(NeedsYouDestination.Web, r(t, id = "", caps = none), t)
-        for (t in listOf("agent_proposals", "schedule", "proactive", "conversation", "connector", "brand_new", ""))
+        for (t in listOf("agent_proposals", "schedule", "proactive", "conversation", "connector", "crew_run", "finance", "brand_new", ""))
             assertEquals(NeedsYouDestination.Unavailable, r(t, id = "", caps = none, web = false), t)
         assertEquals(NeedsYouDestination.Unavailable, r("connector", web = false))
     }

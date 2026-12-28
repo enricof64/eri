@@ -29,16 +29,21 @@ from . import instance as _inst
 
 log = logging.getLogger("assist.needs_you")
 
-KINDS = ("approval", "ask", "agent_proposal", "failed_run", "connector", "draft", "digest", "proposed_done")
+KINDS = ("approval", "ask", "agent_proposal", "failed_run", "connector", "draft", "digest", "proposed_done",
+         "crew_gate", "code_waiting", "bank_consent")
 # What the person decides first: a question blocking something, then breakage, then the rest.
-_ORDER = {k: i for i, k in enumerate(("approval", "ask", "failed_run", "connector", "agent_proposal",
-                                      "proposed_done", "draft", "digest"))}
+_ORDER = {k: i for i, k in enumerate(("approval", "ask", "crew_gate", "code_waiting", "failed_run", "bank_consent",
+                                      "connector", "agent_proposal", "proposed_done", "draft", "digest"))}
 PREFIX = {"approval": "ap", "ask": "ak", "agent_proposal": "pr", "failed_run": "fr", "connector": "cn",
-          "draft": "dr", "digest": "dg", "proposed_done": "pd"}
-PUSH_KINDS = ("approval", "failed_run", "connector")
+          "draft": "dr", "digest": "dg", "proposed_done": "pd", "crew_gate": "cg", "code_waiting": "cw",
+          "bank_consent": "bk"}
+# crew gates and Code sessions already notify when they start waiting (the crew runner, the Code approvals), so
+# they are listed but never pushed again from here.
+PUSH_KINDS = ("approval", "failed_run", "connector", "bank_consent")
 SOURCE_BUDGET_S = 1.5
 HARD_MAX = 12
 DAY = 86400.0
+PUSH_REPEAT_S = DAY                         # the same item never pushes twice within a day (a flapping source)
 
 TEXTS: Dict[str, Dict[str, str]] = {
     "approval": {"it": "{text}", "en": "{text}", "fr": "{text}"},
@@ -61,6 +66,21 @@ TEXTS: Dict[str, Dict[str, str]] = {
     "digest_many": {"it": "{n} cose da sapere dal riepilogo di oggi",
                     "en": "{n} things to know from today's digest",
                     "fr": "{n} choses à savoir du résumé du jour"},
+    "crew_gate": {"it": "{crew}: {slot} aspetta la tua revisione", "en": "{crew}: {slot} is waiting for your review",
+                  "fr": "{crew} : {slot} attend votre relecture"},
+    "code_waiting": {"it": "Sessione di codice in attesa della tua approvazione: {text}",
+                     "en": "Code session waiting for your approval: {text}",
+                     "fr": "Session de code en attente de votre approbation : {text}"},
+    "bank_expiring": {"it": "Il consenso di «{text}» sta per scadere", "en": "The consent for «{text}» is about to expire",
+                      "fr": "Le consentement pour «{text}» va expirer"},
+    "bank_expired": {"it": "Il consenso di «{text}» è scaduto: ricollega la banca",
+                     "en": "The consent for «{text}» has expired: link the bank again",
+                     "fr": "Le consentement pour «{text}» a expiré : reliez à nouveau la banque"},
+    "integration_reauth": {"it": "«{text}» va ricollegato", "en": "«{text}» needs to be reconnected",
+                           "fr": "«{text}» doit être reconnecté"},
+    "integration_sync": {"it": "«{text}» non si aggiorna: controlla il collegamento",
+                         "en": "«{text}» is not updating: check the connection",
+                         "fr": "«{text}» ne se met pas à jour : vérifiez la connexion"},
     "proposed_done": {"it": "Da verificare: {text}", "en": "To check: {text}", "fr": "À vérifier : {text}"},
 }
 
@@ -313,6 +333,84 @@ def _connectors(sc: Scope) -> List[Dict[str, Any]]:
     return out
 
 
+def _crew_gates(sc: Scope) -> List[Dict[str, Any]]:
+    """Crew runs paused on a human gate (SPEC §854.11) that this person may see: the run's own owner, in the same
+    space (`bgtasks.visible_to`, the rule of the gate route). The wait lives in memory, so the item leaves the moment
+    the gate is answered, times out or the server restarts. Id `cg:<run>:<member>`."""
+    from . import bgtasks
+    from .crews import enabled as crews_on, gate
+    if not crews_on():
+        return []
+    out = []
+    for tid, info in gate.open_all():
+        r = bgtasks.get(tid)
+        if not bgtasks.visible_to(r, sc.p) or r.get("origin") != bgtasks.ORIGIN_CREW:
+            continue
+        slot = str(info.get("slot") or "")
+        out.append(_item("crew_gate", f"{tid}:{slot}",
+                         t("crew_gate", sc.lang, crew=clean(info.get("crew_name") or "crew", 40), slot=clean(slot, 40) or "…"),
+                         info.get("since") or sc.now, "crew_run", action_id=tid))
+    return out
+
+
+def _code_waiting(sc: Scope) -> List[Dict[str, Any]]:
+    """ERI Code sessions parked on an approval, among the ones this person sees (`session_store.sees`, the rule of
+    the Code list). The item opens the session's chat when it has one."""
+    from .code import session_store
+    from .code.access import cfg
+    if not os.path.exists(cfg()["store"]):    # no Code on this install: do not create its database by looking
+        return []
+    out = []
+    for r in session_store.list_visible(sc.p, "waiting_approval", 20):
+        cid = str(r.get("conversation_id") or "")
+        out.append(_item("code_waiting", r["id"], t("code_waiting", sc.lang, text=clean(r.get("title") or r.get("path"), 80) or "…"),
+                         r.get("updated") or sc.now, "conversation" if cid else "code_session", action_id=cid or r["id"],
+                         severity="warning"))
+    return out
+
+
+async def _bank(sc: Scope) -> List[Dict[str, Any]]:
+    """Bank feeds whose consent is about to end or has ended (ERI Finance `native/connections`, the same read the
+    Connections page makes). Personal space only; a service token has no person. Only the bank's own name is used."""
+    from .finance import view as finance_view
+    if sc.space is not None or getattr(sc.p, "unrestricted", False) or not finance_view.enabled():
+        return []
+    d = await finance_view._call(sc.p, "native/connections", {})
+    out = []
+    for c in d.get("connections") or []:
+        state = str((c.get("consent") or {}).get("state") or "")
+        ref = str(c.get("ref") or "")
+        if state not in ("expiring", "expired") or not ref:
+            continue
+        name = clean(c.get("bank") or c.get("institution_id"), 60) or "bank"
+        out.append(_item("bank_consent", ref, t("bank_expired" if state == "expired" else "bank_expiring", sc.lang, text=name),
+                         sc.now, "finance", severity="warning"))
+    return out
+
+
+_INTEGRATION_REASON = {"needs_reauth": "integration_reauth", "broken": "integration_reauth",
+                       "token_failed": "integration_reauth", "sync_errors": "integration_sync",
+                       "ingest_error": "integration_sync"}
+
+
+async def _integrations(sc: Scope) -> List[Dict[str, Any]]:
+    """The person's OWN connections that `/v1/integrations` reports as `needs_action` for a reason only she can fix
+    (Google or GitHub to link again, a rejected forge token, a failed import). Tool servers are already listed by
+    `_connectors`, server-level problems (missing fields, a dead add-on) are not hers. Shown as kind `connector`."""
+    from . import integrations
+    if sc.space is not None or getattr(sc.p, "unrestricted", False):
+        return []
+    d = await integrations.list_integrations(None, sc.p)
+    out = []
+    for it in d.get("items") or []:
+        key = _INTEGRATION_REASON.get(str(it.get("reason") or ""))
+        if it.get("state") != "needs_action" or it.get("kind") != "personal" or not key:
+            continue
+        out.append(_item("connector", "i-" + str(it.get("id")), t(key, sc.lang, text=clean(it.get("name"), 60)),
+                         sc.now, "connector", severity="warning"))
+    return out
+
+
 def _proactive(sc: Scope) -> List[Dict[str, Any]]:
     """Reply drafts and reminders the person may accept (§164.3) and the day's digest (§164.4). Personal only.
     Server fixes (`fix`) are approvals and calendar `event` rows are information: not listed here."""
@@ -339,13 +437,16 @@ def _proactive(sc: Scope) -> List[Dict[str, Any]]:
 # Source name -> collector. `proposed_done` (W3, agent tickets) registers here when it exists.
 COLLECTORS: Dict[str, Callable[[Scope], List[Dict[str, Any]]]] = {
     "approvals": _approvals, "ask": _ask, "proposals": _proposals, "schedules": _failed_runs,
-    "connectors": _connectors, "proactive": _proactive,
+    "connectors": _connectors, "proactive": _proactive, "crew_gates": _crew_gates, "code_sessions": _code_waiting,
+    "bank": _bank, "integrations": _integrations,
 }
 
 
 async def _safe(name: str, fn: Callable[[Scope], List[Dict[str, Any]]],
                 sc: Scope) -> Tuple[List[Dict[str, Any]], bool]:
     try:
+        if asyncio.iscoroutinefunction(fn):          # a source that needs the shared HTTP client runs on the loop
+            return await asyncio.wait_for(fn(sc), SOURCE_BUDGET_S), False
         return await asyncio.wait_for(asyncio.to_thread(fn, sc), SOURCE_BUDGET_S), False
     except Exception as e:  # noqa: BLE001 - one source failing never drops the others
         log.warning("needs-you source %s unavailable (%s)", name, type(e).__name__)
@@ -402,11 +503,13 @@ BRIEF_HINT = (" `serve_a_te` lists what is waiting for the person: quote it as �
 # ── push: only a 0 -> >0 transition, never at the first sight ───────────────
 
 _SEEN: Dict[str, int] = {}
+_PUSHED: Dict[Tuple[str, str], float] = {}     # (person, item id) -> when it was last pushed
 
 
 async def maybe_push(p: Any, v: Dict[str, Any]) -> bool:
-    """`NEEDS_YOU_PUSH`: one notification when the count of approval / failed run / connector items goes from 0
-    to more than 0 while the server is up. The first read after a restart only records the state."""
+    """`NEEDS_YOU_PUSH`: one notification when the count of approval / failed run / connector / bank consent items goes
+    from 0 to more than 0 while the server is up. The first read after a restart only records the state. An item that
+    already pushed in the last 24 h (a flapping connector, a consent that comes and goes) is not pushed again."""
     if not push_enabled() or getattr(p, "space", None) is not None:
         return False
     hot = [i for i in v["items"] if i["kind"] in PUSH_KINDS]
@@ -415,7 +518,15 @@ async def maybe_push(p: Any, v: Dict[str, Any]) -> bool:
     _SEEN[uid] = len(hot)
     if before is None or before > 0 or not hot:
         return False
+    now = time.time()
+    for k in [k for k, at in _PUSHED.items() if now - at > PUSH_REPEAT_S]:
+        _PUSHED.pop(k, None)
+    fresh = [i for i in hot if (uid, i["id"]) not in _PUSHED]
+    if not fresh:
+        return False
+    for i in hot:
+        _PUSHED[(uid, i["id"])] = now
     from . import notify
-    res = await notify.notify(uid, {"title": hot[0]["title"], "body": "", "deep_link": "brain://today"},
+    res = await notify.notify(uid, {"title": fresh[0]["title"], "body": "", "deep_link": "brain://today"},
                               channel="push", category="alert", source="needs_you")
     return bool(res.delivered)
