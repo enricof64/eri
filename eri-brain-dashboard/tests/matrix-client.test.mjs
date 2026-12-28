@@ -7,6 +7,7 @@ import {
   MatrixClient, MatrixError, SYNC_FILTER, DEVICE_NAME, normalizeOrigin, parseMxc, mediaContent, textContent, withReply,
   msgtypeForMime, pickVoiceMime, voiceFilename, checkUploadSize, newTxnId,
 } from '../js/matrix/client.js';
+import { takeLoginToken, returnUrl } from '../js/matrix/session.js';
 import {
   newState, applySync, applyMessagesPage, addLocalEcho, settleLocal, dropLocal, retryLocal, removeEvent, channelOfRoom, isListed,
   roomName, viewMessages, listModel, unreadOf, stripReplyFallback, sniffMedia,
@@ -240,4 +241,60 @@ test('no browser storage of tokens or text, no logging, in any matrix module', (
   const ui = readFileSync(new URL('../js/tabs/messaggi-matrix.js', import.meta.url), 'utf8');
   assert.doesNotMatch(ui, /localStorage|indexedDB|console\./);
   assert.doesNotMatch(ui, /\.innerHTML\s*=\s*[^;`]*\.body/);
+});
+
+const FLOWS = { flows: [{ type: 'm.login.sso', identity_providers: [{ id: 'oidc-main', name: 'Example ID' }, { id: '', name: 'bad' }, 'junk'] }, { type: 'm.login.password' }, { type: 'm.login.token' }] };
+
+test('sso: login flows are read leniently; a failure means password only', async () => {
+  const f = fake([['/_matrix/client/v3/login', { json: FLOWS }]]);
+  const c = new MatrixClient({ homeserver: HS, fetchFn: f.fetchFn });
+  assert.deepEqual(await c.loginFlows(), { password: true, sso: true, providers: [{ id: 'oidc-main', name: 'Example ID' }] });
+  assert.equal(f.calls[0].method, 'GET');
+  const none = new MatrixClient({ homeserver: HS, fetchFn: fake([['/_matrix/client/v3/login', { json: { flows: [{ type: 'm.login.password' }] } }]]).fetchFn });
+  assert.deepEqual(await none.loginFlows(), { password: true, sso: false, providers: [] });
+  const down = new MatrixClient({ homeserver: HS, fetchFn: async () => { throw new Error('x'); } });
+  assert.deepEqual(await down.loginFlows(), { password: true, sso: false, providers: [] });
+});
+
+test('sso: the redirect address is the standard one, with the return page encoded', () => {
+  const c = new MatrixClient({ homeserver: HS, fetchFn: async () => ({}) });
+  assert.equal(c.ssoRedirectUrl('https://messages.example.org/messages.html'), `${HS}/_matrix/client/v3/login/sso/redirect?redirectUrl=https%3A%2F%2Fmessages.example.org%2Fmessages.html`);
+  assert.equal(c.ssoRedirectUrl('https://messages.example.org/', 'oidc-main'), `${HS}/_matrix/client/v3/login/sso/redirect/oidc-main?redirectUrl=https%3A%2F%2Fmessages.example.org%2F`);
+});
+
+test('sso: the login token is exchanged as m.login.token with the device name, like the password path', async () => {
+  const f = fake([['/_matrix/client/v3/login', { json: { access_token: 'tok_synthetic', user_id: ME, device_id: 'DEV2' } }]]);
+  const c = new MatrixClient({ homeserver: HS, fetchFn: f.fetchFn });
+  const r = await c.loginWithToken('lt_synthetic');
+  assert.equal(r.userId, ME); assert.equal(r.deviceId, 'DEV2'); assert.equal(c.signedIn, true);
+  const body = JSON.parse(f.calls[0].body);
+  assert.equal(body.type, 'm.login.token'); assert.equal(body.token, 'lt_synthetic'); assert.equal(body.initial_device_display_name, DEVICE_NAME);
+  assert.equal(f.calls[0].credentials, 'omit');
+  const bad = new MatrixClient({ homeserver: HS, fetchFn: fake([['/_matrix/client/v3/login', { status: 403, json: { errcode: 'M_FORBIDDEN' } }]]).fetchFn });
+  await assert.rejects(() => bad.loginWithToken('x'), e => e instanceof MatrixError && e.status === 403);
+});
+
+test('sso: the token leaves the address bar and the history entry; the return address has neither token nor hash', () => {
+  const replaced = [];
+  const hist = { state: null, replaceState: (...a) => replaced.push(a) };
+  const loc = { href: 'https://messages.example.org/messages.html?loginToken=lt_synthetic&x=1#/room/!a:example.org' };
+  assert.equal(takeLoginToken(loc, hist), 'lt_synthetic');
+  assert.equal(replaced.length, 1); assert.equal(replaced[0][2], '/messages.html?x=1#/room/!a:example.org');
+  assert.ok(!/loginToken/.test(replaced[0][2]));
+  assert.equal(takeLoginToken({ href: 'https://messages.example.org/messages.html' }, hist), '');
+  assert.equal(replaced.length, 1, 'nothing to clean, history untouched');
+  assert.equal(takeLoginToken({ href: 'not a url' }, hist), '');
+  assert.equal(returnUrl(loc), 'https://messages.example.org/messages.html?x=1');
+});
+
+test('sso: the sign-in view offers the button, keeps the password form second, and clears the token before anything else', () => {
+  const src = readFileSync(new URL('../js/tabs/messaggi-matrix.js', import.meta.url), 'utf8');
+  assert.match(src, /takeLoginToken\(\)[\s\S]*sessionFor\(/, 'the address bar is cleaned before the session is looked up');
+  assert.match(src, /sso_signin/); assert.match(src, /ssoRedirectUrl\(returnUrl\(\)/);
+  assert.ok(!/localStorage/.test(src), 'sessionStorage only');
+  for (const l of ['en', 'it']) {
+    const mx = JSON.parse(readFileSync(new URL(`../locales/${l}.json`, import.meta.url), 'utf8')).tab.messaggi.mx;
+    for (const k of ['sso_signin', 'sso_with', 'login_intro_sso', 'password_instead', 'sso_finishing']) assert.ok(mx[k], `${l}.${k}`);
+    assert.ok(mx.err.sso_failed, `${l}.err.sso_failed`);
+  }
 });

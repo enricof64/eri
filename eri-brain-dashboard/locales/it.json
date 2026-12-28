@@ -94,6 +94,7 @@
       "calendario": "Agenda",
       "grafo": "Grafo",
       "rag": "Documenti",
+      "files": "File",
       "sessioni": "Sessioni",
       "wiki": "Wiki",
       "task": "Task",
@@ -4208,6 +4209,27 @@
         "username": "Nome utente",
         "password": "Password",
         "signin": "Accedi",
+        "login_intro_sso": "Usa l'account con cui hai già effettuato l'accesso. Non serve una seconda password.",
+        "sso_signin": "Accedi con il tuo account",
+        "sso_with": "Accedi con {name}",
+        "password_instead": "Oppure usa nome utente e password",
+        "sso_finishing": "Completo l'accesso…",
+        "err": {
+          "sso_failed": "L'accesso con il tuo account non è andato a buon fine. Riprova o usa nome utente e password.",
+          "login_failed": "Accesso non riuscito. Controlla nome utente e password.",
+          "login_denied": "Nome utente o password errati.",
+          "login_rate": "Troppi tentativi: aspetta un momento e riprova.",
+          "network": "Il server dei messaggi non è raggiungibile.",
+          "expired": "La sessione è scaduta: accedi di nuovo.",
+          "sync": "Impossibile caricare le conversazioni.",
+          "too_big": "Il file è troppo grande (limite {max} MB).",
+          "too_big_server": "Il server ha rifiutato il file: troppo grande.",
+          "upload": "Caricamento non riuscito. Riprova.",
+          "no_recorder": "Questo browser non può registrare audio.",
+          "mic_denied": "L'accesso al microfono è stato negato.",
+          "delete": "Impossibile eliminare il messaggio.",
+          "media": "Questo contenuto non si può mostrare."
+        },
         "session_note": "La sessione dura finché non chiudi questa scheda; uscendo, questo browser sparisce dai dispositivi del tuo account.",
         "impersonating": "I messaggi non si vedono mentre agisci come un'altra persona.",
         "syncing": "Caricamento delle conversazioni…",
@@ -4246,21 +4268,6 @@
           "video": "Video",
           "file": "File",
           "encrypted": "Messaggio cifrato"
-        },
-        "err": {
-          "login_failed": "Accesso non riuscito. Controlla nome utente e password.",
-          "login_denied": "Nome utente o password errati.",
-          "login_rate": "Troppi tentativi: aspetta un momento e riprova.",
-          "network": "Il server dei messaggi non è raggiungibile.",
-          "expired": "La sessione è scaduta: accedi di nuovo.",
-          "sync": "Impossibile caricare le conversazioni.",
-          "too_big": "Il file è troppo grande (limite {max} MB).",
-          "too_big_server": "Il server ha rifiutato il file: troppo grande.",
-          "upload": "Caricamento non riuscito. Riprova.",
-          "no_recorder": "Questo browser non può registrare audio.",
-          "mic_denied": "L'accesso al microfono è stato negato.",
-          "delete": "Impossibile eliminare il messaggio.",
-          "media": "Questo contenuto non si può mostrare."
         }
       },
       "video": {
@@ -9672,6 +9679,16 @@
       "link_err_not_found": "Questo spazio o questo link non è disponibile per te.",
       "link_err_no_space": "Il server ha finito lo spazio su disco. Riprova più tardi.",
       "link_err_unknown": "Qualcosa è andato storto con questo link. Riprova e, se si ripete, segnalalo."
+    },
+    "filesentry": {
+      "title": "ERI Files",
+      "lead": "L'archivio dei tuoi documenti: sfoglia, cerca, condividi.",
+      "loading": "Carico…",
+      "spaces": "Spazi: {names}",
+      "no_space": "In ERI Files non hai ancora nessuno spazio.",
+      "open": "Apri ERI Files",
+      "denied": "Non hai accesso a ERI Files.",
+      "unavailable": "ERI Files non è disponibile su questa installazione."
     }
   },
   "connector": {
@@ -12805,6 +12822,28 @@
         "rule": "Indica un esercente o una parola della descrizione, fino a 80 caratteri.",
         "rate": "Indica una percentuale tra 0,01 e 100, come 15,5.",
         "amount": "Indica un importo, come 120,00."
+      }
+    },
+    "cls": {
+      "title": "Categorie",
+      "intro": "Le tue regole e quello che hai categorizzato a mano mettono ogni movimento in una categoria. Controlla i movimenti per vedere cosa viene proposto.",
+      "learning_on": "Imparare dalle tue categorie è attivo: ogni proposta dice quante tue scelte precedenti segue.",
+      "run": "Controlla i miei movimenti",
+      "queue": "In attesa di te",
+      "queue_empty": "Niente aspetta la tua revisione.",
+      "category": "Categoria",
+      "accept": "Accetta",
+      "dismiss": "Scarta",
+      "auto": "Applicate da sole",
+      "keep": "Conferma",
+      "undo": "Annulla",
+      "unknown": "Movimento",
+      "msg": {
+        "run": "Controllo fatto. Le nuove proposte sono qui sotto.",
+        "set": "La categoria è impostata.",
+        "dismissed": "La proposta è scartata.",
+        "kept": "La categoria è confermata.",
+        "undone": "La categoria è stata ritirata."
       }
     }
   },

@@ -99,6 +99,27 @@ export class MatrixClient {
     this._token = j.access_token || '';
     return { userId: j.user_id, deviceId: j.device_id, token: this._token };
   }
+  /** What the homeserver offers: password and/or single sign-on (with its identity providers). Never throws: a failure means "password only". */
+  async loginFlows() {
+    try {
+      const j = await this._json('GET', '/_matrix/client/v3/login');
+      const flows = Array.isArray(j.flows) ? j.flows : [];
+      const sso = flows.find(f => f && f.type === 'm.login.sso');
+      const providers = sso && Array.isArray(sso.identity_providers)
+        ? sso.identity_providers.filter(p => p && typeof p.id === 'string' && p.id).map(p => ({ id: p.id, name: typeof p.name === 'string' && p.name ? p.name : p.id })) : [];
+      return { password: flows.some(f => f && f.type === 'm.login.password'), sso: !!sso, providers };
+    } catch { return { password: true, sso: false, providers: [] }; }
+  }
+  /** The address the browser is sent to for the standard SSO redirect; it comes back to `redirectUrl` with ?loginToken=. */
+  ssoRedirectUrl(redirectUrl, idpId = '') {
+    return `${this.base}/_matrix/client/v3/login/sso/redirect${idpId ? `/${enc(idpId)}` : ''}?redirectUrl=${enc(redirectUrl)}`;
+  }
+  /** Exchange the one-time login token the homeserver put in the return URL; same result as login(). */
+  async loginWithToken(loginToken) {
+    const j = await this._json('POST', '/_matrix/client/v3/login', { type: 'm.login.token', token: String(loginToken), initial_device_display_name: DEVICE_NAME });
+    this._token = j.access_token || '';
+    return { userId: j.user_id, deviceId: j.device_id, token: this._token };
+  }
   async logout() { try { await this._json('POST', '/_matrix/client/v3/logout', {}); } finally { this._token = ''; } }
   whoami() { return this._json('GET', '/_matrix/client/v3/account/whoami'); }
 
