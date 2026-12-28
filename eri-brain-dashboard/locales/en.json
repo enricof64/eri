@@ -3952,7 +3952,12 @@
       "pim_cand_ambiguous": "It could be any of these contacts.",
       "pim_cand_no_prefix": "The number has no country code: it looks like this contact.",
       "pim_cand_is": "It is {name}",
-      "pim_cand_nobody": "None of them"
+      "pim_cand_nobody": "None of them",
+      "organisation": "Organisation",
+      "job_title": "Job title",
+      "phones_lines": "Phones (one per line)",
+      "emails_lines": "E-mails (one per line)",
+      "addresses_lines": "Addresses (one per line: street; city; postal code; country)"
     },
     "messaggi": {
       "search": "Search your SMS",

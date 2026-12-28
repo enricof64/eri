@@ -4015,7 +4015,12 @@
       "pim_cand_ambiguous": "Potrebbe essere uno di questi contatti.",
       "pim_cand_no_prefix": "Il numero non ha il prefisso internazionale: somiglia a questo contatto.",
       "pim_cand_is": "È {name}",
-      "pim_cand_nobody": "Nessuno di questi"
+      "pim_cand_nobody": "Nessuno di questi",
+      "organisation": "Organizzazione",
+      "job_title": "Ruolo",
+      "phones_lines": "Telefoni (uno per riga)",
+      "emails_lines": "E-mail (una per riga)",
+      "addresses_lines": "Indirizzi (uno per riga: via; città; CAP; paese)"
     },
     "messaggi": {
       "search": "Cerca nei tuoi SMS",
