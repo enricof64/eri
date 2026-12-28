@@ -71,6 +71,12 @@ export function liveSource({ call, user, assist }) {
     toConfirm: () => (assist ? assist('/v1/people-ingest/candidates') : Promise.resolve({ candidates: [] })),
     confirmCandidate: (cid, personId) => assist(`/v1/people-ingest/candidates/${cid}/confirm`, { method: 'POST', body: { person_id: Number(personId) } }),
     dismissCandidate: (cid) => assist(`/v1/people-ingest/candidates/${cid}/dismiss`, { method: 'POST' }),
+    /** Proposals about people (roadmap C3), brain-assist, the person's own data: the settings, what was proposed, and the two answers. */
+    proactivePrefs: () => (assist ? assist('/v1/people-proactive/prefs') : Promise.reject(Object.assign(new Error('people_proactive.person_only'), { status: 403 }))),
+    putProactivePrefs: (b) => assist('/v1/people-proactive/prefs', { method: 'PUT', body: b }),
+    proactiveProposals: () => (assist ? assist('/v1/people-proactive/proposals') : Promise.resolve({ proposals: [] })),
+    dismissProposal: (pid) => assist(`/v1/people-proactive/proposals/${pid}/dismiss`, { method: 'POST' }),
+    snoozeProposal: (pid, days) => assist(`/v1/people-proactive/proposals/${pid}/snooze`, { method: 'POST', body: { days } }),
     /** Two cards of one person become one. Without `confirm` it is a PREVIEW (`dry_run: true`: what would move and what would be dropped); nothing changes. */
     merge: (keepId, dropId, { confirm = false } = {}) => pim('/people/merge', {}, { method: 'POST', body: body({ winner_id: Number(keepId), loser_id: Number(dropId), confirm: !!confirm }) }),
   };
@@ -88,6 +94,9 @@ export function demoSource({ today = localToday() } = {}) {
   const links = D.PHOTO_LINKS.map((x) => ({ ...x }));
   const candidates = D.CANDIDATES.map((x) => ({ ...x, suggested: x.suggested.map((y) => ({ ...y })) }));
   let seq = 1000;
+  const pro = { enabled: true, quiet_start: '21:00', quiet_end: '08:00', max_per_day: 2, birthday_lead_days: 3, people: { 4: { cadence_days: 30, kinds: ['birthday', 'silence'] } } };
+  const proposals = [{ id: '0123456789abcdef', person_id: 4, kind: 'silence', day: addDays(today, -1), state: 'sent', notification_id: '' },
+    { id: 'fedcba9876543210', person_id: 4, kind: 'birthday', day: addDays(today, -40), state: 'dismissed', notification_id: '' }];
   const person = (id) => people.find((p) => p.id === Number(id));
   const nameOf = (id) => (person(id) || {}).name || '';
   const ego = D.ME;
@@ -225,6 +234,16 @@ export function demoSource({ today = localToday() } = {}) {
       return { id: cid, state: 'linked', person_id: Number(personId) };
     },
     async dismissCandidate(cid) { const i = candidates.findIndex((c) => c.id === cid); if (i < 0) throw nope(404, 'people_ingest.not_found'); candidates.splice(i, 1); return { id: cid, state: 'dismissed' }; },
+    async proactivePrefs() { return { ...pro, people: { ...pro.people }, defaults: {}, kinds: ['birthday', 'commitment', 'silence'], limits: { max_per_day: { min: 1, max: 2 }, birthday_lead_days: { min: 1, max: 14 } }, cadence: { min: 7, max: 365, default: 60 } }; },
+    async putProactivePrefs(b) {
+      const { people: ppl, ...rest } = b;
+      Object.assign(pro, rest);
+      for (const [k, v] of Object.entries(ppl || {})) { if (v === null) delete pro.people[k]; else pro.people[k] = { ...v }; }
+      return this.proactivePrefs();
+    },
+    async proactiveProposals() { return { proposals: proposals.map((x) => ({ ...x })) }; },
+    async dismissProposal(pid) { const r = proposals.find((x) => x.id === pid); if (!r) throw nope(404, 'people_proactive.not_found'); r.state = 'dismissed'; return { id: pid, state: 'dismissed' }; },
+    async snoozeProposal(pid) { const r = proposals.find((x) => x.id === pid); if (!r) throw nope(404, 'people_proactive.not_found'); r.state = 'snoozed'; return { id: pid, state: 'snoozed' }; },
     async setSelf(id, on) { need(id); me = on ? Number(id) : null; return { person_id: Number(id), is_self: on && me === Number(id) }; },
     async photos(id) {
       const linked = links.some((l) => l.person_id === Number(id));
