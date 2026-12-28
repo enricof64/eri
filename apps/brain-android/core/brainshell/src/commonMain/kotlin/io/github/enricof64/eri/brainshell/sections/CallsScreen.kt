@@ -160,6 +160,11 @@ private fun CallDetailPane(
     var confirmDelete by remember { mutableStateOf(false) }
     val day: @Composable (String) -> String = { d -> dayLabel?.invoke(d) ?: shortDate(d.take(10)) }
     Column(Modifier.fillMaxSize()) {
+        if (ui.missing) {
+            DetailTopBar(stringResource(Res.string.cl_not_found_title), wide, onBack = { controller.open(null) })
+            EmptyHint(Icons.Rounded.Call, stringResource(Res.string.cl_not_found))
+            return@Column
+        }
         DetailTopBar(callLabel(sel), wide, onBack = { controller.open(null) })
         KnowledgeBox(ui.detail ?: Load.Loading, onRetry = { controller.open(sel.id) }) { c, _ ->
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Space.gutter), verticalArrangement = Arrangement.spacedBy(Space.lg)) {
