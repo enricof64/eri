@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: MPL-2.0
 # SPIKE test matrix (docs/dev/eri-files-finder.md section 7): runs on the Mac, in the login session, against the in-memory TEST domain.
 # Needs ONE manual step first: System Settings > General > Login Items & Extensions > File Providers: turn on "ERI Files TEST".
 # (A domain starts user-disabled; the testing-mode entitlement that skips this needs a provisioning profile.)

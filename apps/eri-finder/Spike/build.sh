@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: MPL-2.0
 # SPIKE build (docs/dev/eri-files-finder.md section 7): assembles the host app and the extension by hand with swiftc and codesign, in a
 # directory of your choice. No Xcode project, no provisioning profile, no App Group. Usage: build.sh <out-dir> <signing identity name or hash>
 set -euo pipefail
