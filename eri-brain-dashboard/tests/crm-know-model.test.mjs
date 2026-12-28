@@ -123,3 +123,28 @@ test('identity data never reaches a third-party card, and sits in its own group 
   assert.ok(!self.about.some(r => /cittadinanza|Residenza/.test(r.text)));
   assert.equal(self.identity.some(r => r.text === 'Data di nascita di Nova Bianchi'), false);
 });
+
+test('a first name shared by two contacts attaches to neither; the full name attaches to one', () => {
+  const rossi = { id: 1, first_name: 'Nova', last_name: 'Rossi', complete_name: 'Nova Rossi' };
+  const bianchi = { id: 2, first_name: 'Nova', last_name: 'Bianchi', complete_name: 'Nova Bianchi' };
+  const index = M.buildNameIndex([rossi, bianchi]);
+  const mems = [mem('Nova bought a car'), mem('Nova Rossi lives in Turin'), mem('Rossi called')];
+  assert.deepEqual(M.relevantMemories(rossi, mems, { index, id: 1 }).map(r => r.text), ['Nova Rossi lives in Turin']);
+  assert.deepEqual(M.relevantMemories(bianchi, mems, { index, id: 2 }), []);
+});
+
+test('a nickname equal to another contact\'s first name is ignored; a unique one works', () => {
+  const a = { id: 1, first_name: 'Luna', last_name: 'Verdi', nickname: 'Nova', complete_name: 'Luna Verdi' };
+  const b = { id: 2, first_name: 'Nova', last_name: 'Bianchi', complete_name: 'Nova Bianchi' };
+  const index = M.buildNameIndex([a, b]);
+  assert.deepEqual(M.relevantMemories(a, [mem('Nova bought a car')], { index, id: 1 }), []);
+  const c = { id: 3, first_name: 'Ada', last_name: 'Quill', nickname: 'Addie', complete_name: 'Ada Quill' };
+  assert.equal(M.relevantMemories(c, [mem('Addie called')], { index: M.buildNameIndex([a, b, c]), id: 3 }).length, 1);
+});
+
+test('a lone first name of a person matches only when no other contact has it', () => {
+  const a = { id: 1, first_name: 'Chiara', complete_name: 'Chiara' };
+  const other = { id: 2, first_name: 'Chiara', last_name: 'Neri', complete_name: 'Chiara Neri' };
+  assert.equal(M.relevantMemories(a, [mem('Chiara likes jazz')], { index: M.buildNameIndex([a]), id: 1 }).length, 1);
+  assert.equal(M.relevantMemories(a, [mem('Chiara likes jazz')], { index: M.buildNameIndex([a, other]), id: 1 }).length, 0);
+});

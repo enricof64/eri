@@ -600,6 +600,13 @@ async function openFactForget(id, f) {
 // ── «Cosa sa il brain» ───────────────────────────────────────────────────────
 // Which memories belong to the contact is decided by crm-know-model.js (linked first, whole-name phrase,
 // never a lone common word or place name). Here: fetch, render, «show more».
+let nameIdx = null, nameIdxFor = null;
+/** Which name tokens are carried by more than one contact: built once per loaded list. */
+function nameIndex() {
+  if (!crmAll) return null;
+  if (nameIdxFor !== crmAll) { nameIdx = KM.buildNameIndex(crmAll); nameIdxFor = crmAll; }
+  return nameIdx;
+}
 let brainRows = [];
 let brainIdentity = [];
 let brainExpanded = false;
@@ -636,7 +643,7 @@ async function loadBrainFacts(id, c, token) {
       body: { query: name, user_id: state.user, limit: 50 }, abortKey: 'crmbrain'
     });
     if (token !== detailToken || !slot()) return;
-    const k = KM.knowledge({ ...c, addresses: currentDetail?.addresses || c.addresses }, data.results || data || [], { id });
+    const k = KM.knowledge({ ...c, id, addresses: currentDetail?.addresses || c.addresses }, data.results || data || [], { id, index: nameIndex() });
     brainRows = k.about; brainIdentity = k.identity;
     renderBrain(c);
   } catch (e) {

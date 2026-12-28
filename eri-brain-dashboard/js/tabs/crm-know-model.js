@@ -58,7 +58,7 @@ function placeTokens(c) {
  * @param {object} c contact: first_name, last_name, nickname, complete_name, addresses?
  * @returns {{phrases: string[], tokens: string[], person: boolean}}
  */
-export function nameProfile(c) {
+export function nameProfile(c, shared = new Set()) {
   const person = !isOrganisation(c);
   const places = placeTokens(c);
   const full = displayName(c);
@@ -67,10 +67,10 @@ export function nameProfile(c) {
   if (full && toks(full).length >= 2) phrases.add(full);
   if (first && last) { phrases.add(`${first} ${last}`); phrases.add(`${last} ${first}`); }
   const nick = norm(c.nickname);
-  if (nick.length >= 3 && !STOP.has(nick) && !GENERIC.has(nick)) phrases.add(nick);
+  if (nick.length >= 3 && !STOP.has(nick) && !GENERIC.has(nick) && !shared.has(nick)) phrases.add(nick);
   const tokens = [];
   for (const w of new Set([...toks(first), ...toks(last), ...toks(full)])) {
-    if (w.length < 3 || isNumeric(w) || STOP.has(w) || GENERIC.has(w) || places.has(w)) continue;
+    if (w.length < 3 || isNumeric(w) || STOP.has(w) || GENERIC.has(w) || places.has(w) || shared.has(w)) continue;
     tokens.push(w);
   }
   return { phrases: [...phrases], tokens, person };
@@ -78,6 +78,36 @@ export function nameProfile(c) {
 
 const textOf = m => String((m && (m.memory || m.text)) || '');
 const padded = s => ` ${norm(s)} `;
+
+/**
+ * Token → ids of the contacts that carry it (first name, last name, nickname, display name). Build it ONCE per contact list
+ * (the dashboard caches it with the list) and pass it as `opts.index`.
+ * @param {Array<object>} contacts
+ */
+export function buildNameIndex(contacts) {
+  const idx = new Map();
+  (Array.isArray(contacts) ? contacts : []).forEach((k, i) => {
+    const id = String(k.id ?? `#${i}`);
+    for (const w of new Set([...toks(k.first_name), ...toks(k.last_name), ...toks(k.nickname), ...toks(displayName(k))])) {
+      if (!idx.has(w)) idx.set(w, new Set());
+      idx.get(w).add(id);
+    }
+  });
+  return idx;
+}
+
+/** Tokens of THIS contact that another contact carries too: they identify nobody and never match alone. */
+function sharedTokens(c, index) {
+  const out = new Set();
+  if (!(index instanceof Map)) return out;
+  const me = c.id != null ? String(c.id) : null;
+  const mine = new Set([...toks(c.first_name), ...toks(c.last_name), ...toks(c.nickname), ...toks(displayName(c))]);
+  for (const w of mine) {
+    const ids = index.get(w);
+    if (ids && [...ids].some(x => x !== me)) out.add(w);
+  }
+  return out;
+}
 
 /** Is this memory explicitly tied to the contact (metadata id or a `contact:<id>` tag)? */
 export function isLinked(m, id) {
@@ -98,7 +128,8 @@ export function isLinked(m, id) {
 export function relevantMemories(c, memories, opts = {}) {
   const commonLimit = opts.commonLimit ?? COMMON_LIMIT;
   const list = (Array.isArray(memories) ? memories : []).filter(m => textOf(m).trim());
-  const { phrases, tokens, person } = nameProfile(c);
+  const shared = sharedTokens(c, opts.index);
+  const { phrases, tokens, person } = nameProfile(c, shared);
   const hay = list.map(m => padded(textOf(m)));
   // a token that sits in many of the person's memories says nothing about this contact
   const df = w => hay.reduce((n, h) => n + (h.includes(` ${w} `) ? 1 : 0), 0);
