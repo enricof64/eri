@@ -65,6 +65,7 @@ import io.github.enricof64.eri.mail.MailText
 import io.github.enricof64.eri.mail.SenderCards
 import io.github.enricof64.eri.mail.ThreadMessage
 import io.github.enricof64.eri.mail.ThreadState
+import io.github.enricof64.eri.mail.UnsubscribeController
 import io.github.enricof64.eri.mailui.resources.*
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
@@ -94,6 +95,7 @@ internal fun ThreadScreen(
     val filterDone = stringResource(Res.string.fb_done)
     var filterNote by remember(item.key) { mutableStateOf<String?>(null) }
     val assist = remember(item.key) { AssistController(c.backend, scope) }
+    val unsub = remember(item.key) { UnsubscribeController(c.backend, scope) }
     val senders = remember(item.key) { SenderCards(c.backend, scope) { inbox.features.contacts } }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(start = Space.xs, end = Space.xs, top = Space.sm), verticalAlignment = Alignment.CenterVertically) {
@@ -138,7 +140,7 @@ internal fun ThreadScreen(
                     SummaryCard(assist, box?.id ?: item.mailbox.id, last.id)
                 }
                 itemsIndexed(t.messages, key = { _, m -> m.id }) { i, m ->
-                    MessageCard(m, env, c, item.mailbox.id, newest = i == t.messages.lastIndex, onNeedBody = { c.loadBody(m.id) }, senders = senders, ownAddress = box?.address.orEmpty())
+                    MessageCard(m, env, c, item.mailbox.id, newest = i == t.messages.lastIndex, onNeedBody = { c.loadBody(m.id) }, senders = senders, ownAddress = box?.address.orEmpty(), unsub = unsub.takeIf { inbox.features.unsubscribe && box?.isAgent != true }, canSend = canSend)
                     HorizontalDivider(color = colors.line)
                 }
             }
@@ -192,7 +194,7 @@ private fun SummaryCard(assist: AssistController, accountId: String, messageId: 
 }
 
 @Composable
-private fun MessageCard(m: ThreadMessage, env: MailAppEnv, c: MailController, mailbox: String, newest: Boolean, onNeedBody: () -> Unit, senders: SenderCards, ownAddress: String) {
+private fun MessageCard(m: ThreadMessage, env: MailAppEnv, c: MailController, mailbox: String, newest: Boolean, onNeedBody: () -> Unit, senders: SenderCards, ownAddress: String, unsub: UnsubscribeController?, canSend: Boolean) {
     val colors = BrainTheme.colors
     var open by rememberSaveable(m.id) { mutableStateOf(newest) }
     var formatted by rememberSaveable(m.id) { mutableStateOf(false) }
@@ -231,6 +233,7 @@ private fun MessageCard(m: ThreadMessage, env: MailAppEnv, c: MailController, ma
                     else -> SelectionContainer { Text(m.text!!, style = BrainType.body, color = colors.t1) }
                 }
             }
+            if (unsub != null && m.unsubscribe) UnsubscribePanel(unsub, mailbox, m.id, canSend)
             if (m.attachments.isNotEmpty()) {
                 Text(stringResource(Res.string.thread_attachments), style = BrainType.label, color = colors.t2, modifier = Modifier.padding(top = Space.md))
                 m.attachments.forEach { a -> AttachmentRow(a, env, c, mailbox, m.id) }

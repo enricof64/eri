@@ -99,6 +99,8 @@ data class ThreadMessage(
     val containers: List<String> = emptyList(),
     val text: String? = null,
     @SerialName("has_html") val hasHtml: Boolean = false,
+    /** The message's own headers offer a way out of the list (set by the server only when `features().unsubscribe`). */
+    val unsubscribe: Boolean = false,
 ) {
     val seen: Boolean get() = "seen" in flags
 }
@@ -175,6 +177,8 @@ data class FoldersAnswer(val containers: List<FolderInfo> = emptyList())
 @Serializable
 data class MailFeatures(
     val contacts: Boolean = false,
+    /** The unsubscribe assistant (`/messages/{id}/unsubscribe`). */
+    val unsubscribe: Boolean = false,
     /** `POST /v1/mail/assist/draft` is there and a local model answers (the server's `mail_assist`). */
     @SerialName("mail_assist") val assistDraft: Boolean = false,
     /** The server's mail filter (labels, notification policy, feedback). Off = no chip, no feedback action, no policy screen. */

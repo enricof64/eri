@@ -45,6 +45,7 @@ export const PAGES = [
   { id: 'admin-services', area: 'admin', cards: [
     { id: 'services', legacy: 'servizi' },
     { id: 'automations', legacy: 'automazioni', needs: ['assist'] },
+    { id: 'transformations', legacy: 'trasformazioni' },
     { id: 'modules', legacy: 'moduli' },
   ] },
   { id: 'admin-models', area: 'admin', cards: [

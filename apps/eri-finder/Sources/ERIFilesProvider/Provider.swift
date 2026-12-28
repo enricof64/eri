@@ -17,7 +17,8 @@ public final class ERIFileProviderItem: NSObject, NSFileProviderItem {
         guard let p = item.parent else { return .rootContainer }
         return p == Item.rootId ? .rootContainer : NSFileProviderItemIdentifier(p)
     }
-    public var filename: String { item.name }
+    // the root has no name in the core, but the system rejects an item without a filename (the extension is killed on the first listing)
+    public var filename: String { item.name.isEmpty ? "ERI Files" : item.name }
     public var contentType: UTType { item.isDir ? .folder : (UTType(filenameExtension: (item.name as NSString).pathExtension) ?? .data) }
     public var documentSize: NSNumber? { item.isDir ? nil : NSNumber(value: item.size) }
     public var itemVersion: NSFileProviderItemVersion {

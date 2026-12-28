@@ -75,6 +75,15 @@ Internal endpoints (`/api/v1/internal/`, RAG job routes) are blocked on purpose.
    are `aggiornamenti-model.js`, `paid-models-model.js` and
    `code-forges-model.js`.
 
+## Settings: Transformations
+
+Settings > Admin > Services & automations > **Transformations** (`js/tabs/transformations.js`, pure part `transformations-model.js`)
+manages the named prompts of eri-brain-api `/v1/transformations`: create and edit (a prompt must contain `{text}`; `{title}` is the
+document title), switch on or off, delete, read the stored results, and apply one to a document by its id. The document view of the
+Documents (RAG) tab also offers "Transform this document" with the enabled transformations. The routes are owner only
+(`require_owner`): anyone else gets a plain explanation. A stored result is returned again unless **Redo** is ticked. No nginx change:
+`/api/` already proxies eri-brain-api.
+
 ## Lavoro (work spaces)
 
 In a work space the shell switches to Lavoro's sections (`js/shell-model.js`
