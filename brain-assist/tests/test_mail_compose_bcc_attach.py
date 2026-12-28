@@ -253,14 +253,14 @@ class _Msg:
     attachments = [_Att("a1", "contratto.pdf", len(PDF)), _Att("a2", "virus.exe", 9), _Att("a3", "enorme.bin", 10 ** 9)]
 
 
-@pytest.mark.asyncio
-async def test_forward_brings_the_original_files_and_names_what_it_left_out(env, gate, monkeypatch):
+def test_forward_brings_the_original_files_and_names_what_it_left_out(env, gate, monkeypatch):
+    import asyncio
     from assist.mailclient import service as V
 
     async def att_bytes(box, mid, aid, cap):
         return None, {"a1": PDF, "a2": b"EICAR1234"}[aid]
     monkeypatch.setattr(V, "attachment_bytes", att_bytes)
     card = _card()
-    shown, skipped = await _carry_attachments("erin", None, "m1", _Msg(), card["id"])
+    shown, skipped = asyncio.run(_carry_attachments("erin", None, "m1", _Msg(), card["id"]))
     assert [f["name"] for f in shown["attachments"]["files"]] == ["contratto.pdf"]
     assert skipped == [{"name": "virus.exe", "why": "blocked"}, {"name": "enorme.bin", "why": "limit"}]
