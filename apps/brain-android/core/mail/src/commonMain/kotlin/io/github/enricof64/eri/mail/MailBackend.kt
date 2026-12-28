@@ -70,4 +70,9 @@ interface MailBackend {
 
     /** `POST /v1/mail/assist/draft`. Errors: `assist_unavailable` (also `mail.assist_unavailable`) as a [MailError] code. */
     suspend fun assistDraft(req: AssistRequest): AssistResult
+
+    /** `GET /v1/mail/mailboxes/{m}/messages/{id}/unsubscribe`: what the message's headers offer (only when `features().unsubscribe`). */
+    suspend fun unsubscribeOffer(mailbox: String, messageId: String): UnsubOffer? = null
+    /** `POST` the same path with `{method}`: the person's tap on one method. */
+    suspend fun unsubscribe(mailbox: String, messageId: String, method: String): UnsubReply? = null
 }
