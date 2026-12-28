@@ -86,7 +86,8 @@ object Xml {
                 if (c == '>') { i++; break }
                 val a0 = i
                 while (i < s.length && s[i] != '=' && !s[i].isWhitespace() && s[i] != '>' && s[i] != '/') i++
-                val an = localName(s.substring(a0, i))
+                val rawName = s.substring(a0, i)
+                val an = localName(rawName)
                 skipSpace()
                 if (i >= s.length || s[i] != '=') throw XmlException("attribute without value")
                 i++
@@ -95,7 +96,7 @@ object Xml {
                 val q = s[i]; i++
                 val e = s.indexOf(q, i)
                 if (e < 0) throw XmlException("unterminated attribute")
-                if (!an.startsWith("xmlns") && an != "xmlns") attrs[an] = decode(s.substring(i, e))
+                if (rawName != "xmlns" && !rawName.startsWith("xmlns:")) attrs[an] = decode(s.substring(i, e))
                 i = e + 1
             }
             val kids = ArrayList<XmlNode>()

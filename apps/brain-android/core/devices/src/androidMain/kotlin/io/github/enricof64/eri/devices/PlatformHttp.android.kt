@@ -4,4 +4,4 @@ package io.github.enricof64.eri.devices
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 
-actual fun platformDeviceHttpClient(): HttpClient = HttpClient(OkHttp) { deviceDefaults() }
+actual fun platformDeviceHttpClient(): HttpClient = HttpClient(OkHttp) { deviceTimeouts() }

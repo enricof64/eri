@@ -14,17 +14,22 @@ import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.CancellationException
 
-/** The settings every device client has: no redirects (a device answers on its own address), no silent retries, bounded waits. */
+/** The settings every device client has: no redirects (a device answers on its own address), no exception for a 4xx or 5xx (the clients read the code). */
 fun <T : io.ktor.client.engine.HttpClientEngineConfig> HttpClientConfig<T>.deviceDefaults() {
     followRedirects = false
     expectSuccess = false
+}
+
+/** [deviceDefaults] plus bounded waits: the clients of the real platform engines (a test engine has no sockets to time out). */
+fun <T : io.ktor.client.engine.HttpClientEngineConfig> HttpClientConfig<T>.deviceTimeouts() {
+    deviceDefaults()
     install(HttpTimeout) { connectTimeoutMillis = 5_000; requestTimeoutMillis = 60_000; socketTimeoutMillis = 60_000 }
 }
 
-/** A client over [engine] with [deviceDefaults]. */
+/** A client over [engine] with [deviceDefaults] (tests, and hosts that bring their own engine). */
 fun deviceHttpClient(engine: HttpClientEngine): HttpClient = HttpClient(engine) { deviceDefaults() }
 
-/** The platform engine (OkHttp on Android, Darwin on iOS) with [deviceDefaults]. */
+/** The platform engine (OkHttp on Android, Darwin on iOS) with [deviceTimeouts]. */
 expect fun platformDeviceHttpClient(): HttpClient
 
 internal class DeviceReply(val status: Int, val bytes: ByteArray, private val headers: io.ktor.http.Headers) {

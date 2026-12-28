@@ -80,8 +80,8 @@ class FakeScannerServerTest {
     }
 
     @Test fun anUnreachableDeviceIsNamed() = runBlocking {
-        val port = server.address.port
-        server.stop(0)
+        // a port nobody listens on: bound for a moment to get a free number, then closed
+        val port = java.net.ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { it.localPort }
         val http = deviceHttpClient(OkHttp.create())
         val e = runCatching { EsclClient(http, dev.copy(port = port)).capabilities() }.exceptionOrNull()
         assertTrue(e is DeviceError.Unreachable || e is DeviceError.Timeout, e.toString())

@@ -78,7 +78,7 @@ class IppAndMiscTest {
 
     @Test fun printJobSendsTheDocumentAfterTheAttributesAndReadsTheJobId() = runTest {
         var sent = ByteArray(0)
-        val reply = ByteArrayOf(2, 0, 0, 0, 0, 0, 0, 2, 1, 0x47, 0, 18) + "attributes-charset".encodeToByteArray() + byteArrayOf(0, 5) + "utf-8".encodeToByteArray() + byteArrayOf(2, 0x21, 0, 6) + "job-id".encodeToByteArray() + byteArrayOf(0, 4, 0, 0, 0, 42, 3)
+        val reply = byteArrayOf(2, 0, 0, 0, 0, 0, 0, 2, 1, 0x47, 0, 18) + "attributes-charset".encodeToByteArray() + byteArrayOf(0, 5) + "utf-8".encodeToByteArray() + byteArrayOf(2, 0x21, 0, 6) + "job-id".encodeToByteArray() + byteArrayOf(0, 4, 0, 0, 0, 42, 3)
         val c = IppClient(deviceHttpClient(MockEngine { req -> sent = (req.body as OutgoingContent.ByteArrayContent).bytes(); respond(reply, HttpStatusCode.OK) }), Fixtures.printer)
         val doc = "%PDF-1.4 invented".encodeToByteArray()
         val r = c.print(doc, "application/pdf", "Invented letter", PrintOptions(copies = 2, duplex = true, color = false))
