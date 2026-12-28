@@ -50,12 +50,14 @@ pages assume you have read it.
 | [rust.md](rust.md) | add or change Rust code: the `rust/` workspace, toolchain, dependencies and licences, golden files, logs, CI jobs, images |
 | [eri-search-gaps.md](eri-search-gaps.md) | what exists and what is missing of ERI Search (the web-search gateway), with the order of the remaining work |
 | [eri-files-pdf-engines.md](eri-files-pdf-engines.md) | the PDF engines compared for the Files app (platform renderer, PDFium, MuPDF): sizes and licences, nothing decided |
+| [eri-files-web-versions.md](eri-files-web-versions.md) | the web page of ERI Files: the Versions dialog of a file and the restore |
 | [eri-files-wopi.md](eri-files-wopi.md) | the WOPI host of ERI Files: edit sessions, tokens, proof, locks, saves as versions, blank documents; off by default |
 | [eri-files-web.md](eri-files-web.md) | ERI Files in the web dashboard: the menu entry and the screens of `files.html`, which route each one uses |
 | [eri-files-folder-sharing.md](eri-files-folder-sharing.md) | plan (not built): sharing one folder with a person, on the server; before S5 of the Files app |
 | [eri-files-web-sharing.md](eri-files-web-sharing.md) | the web page of ERI Files: the Shared section (offers, shared with me and by me, devices) and the Share with people dialog |
 | [rag-api-freeze.md](rag-api-freeze.md) | change the Python `eri-rag-api` while the Rust data plane (D3, D4) is ported: what is frozen, the exceptions, the dates |
 | [eri-files.md](eri-files.md) | run or change ERI Files (F1): volumes, the commit path, the WebDAV roots, auth, the pipeline, the href test, the commands |
+| [eri-files-web-admin.md](eri-files-web-admin.md) | the web page of ERI Files: the Admin section (counters, anomalies, public-link settings) and Read again |
 | [eri-pim.md](eri-pim.md) | native contacts and calendar (P0): architecture, schema `pim`, codecs, plain-file mirror, invitations only through a gate, never from data movement |
 | [eri-pim-contract.md](eri-pim-contract.md) | what `/v1/crm` and `/v1/calendar` must keep giving, consumer by consumer, with the golden files in `shared/pim-golden/` |
 | [native-vs-connectors.md](native-vs-connectors.md) | check that choosing the native module is a choice: per module, the selector, the states, the defaults, and the test that proves the external path still works |
@@ -69,6 +71,7 @@ pages assume you have read it.
 | [eri-finance-cashflow.md](eri-finance-cashflow.md) | ERI Finance cash flow (design, nothing built): spendable, reserves for annual costs, forecast with bands, year view and trend alerts, inside the Budget zone |
 | [eri-files-scanner.md](eri-files-scanner.md) | the document scanner of ERI Files: engine decision (pure Kotlin + CameraX, no Play services), editing, PDF, quality check |
 | [eri-files-share-links.md](eri-files-share-links.md) | ERI Share: public links to files (and, later, to reports of other modules): threat model, the separate gateway, the owner API, the runbook |
+| [eri-files-web-held-links.md](eri-files-web-held-links.md) | the web page of ERI Files: release a held public link and read its access report |
 | [share-sources.md](share-sources.md) | Sharing with a link things that are not in ERI Files (an artifact, a Brain document, later mail, photos, exports): copy into the person's Files, then share; the adapter contract |
 | [share-gaps.md](share-gaps.md) | ERI Share audit: the binding decisions, what is done with its evidence, and the gaps still open |
 | [public-exposure.md](public-exposure.md) | put any ERI service on the Internet safely: the threat model, the publication profile every public service must meet, the blast-radius table and the checklist for a new one |

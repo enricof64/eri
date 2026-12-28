@@ -24,6 +24,8 @@ import io.github.enricof64.eri.filesui.resources.preview_cannot
 import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.stringResource
 import platform.Foundation.NSURL
@@ -49,29 +51,38 @@ class IosLocalFileHost(
     private val dir get() = IosFiles.appDir("local")
     private val outgoing get() = IosFiles.appDir("outgoing")
 
+    /** One download per revision at a time: the list's thumbnail and the viewer can ask for the same file together. */
+    private val gate = Mutex()
+    private val locks = HashMap<String, Mutex>()
+    private suspend fun lockFor(base: String): Mutex = gate.withLock { locks.getOrPut(base) { Mutex() } }
+
     override suspend fun fetch(backend: FilesBackend, space: String, item: FileItem, onProgress: (Float) -> Unit): String =
         withContext(Dispatchers.Default) {
-            index.find(space, item.id, item.etag, nowMs())?.let { f ->
-                "$dir/${f.file}".takeIf { IosFiles.exists(it) && IosFiles.size(it) == f.size }?.let { return@withContext it }
-            }
             val base = safeBase(space, item)
-            val folder = "$dir/$base"
-            IosFiles.mkdirs(folder)
-            val part = "$folder/.part"
-            val out = "$folder/${IosNameNormalizer.nfc(item.name)}"
-            var offset = if (IosFiles.exists(part)) IosFiles.size(part).coerceAtMost(item.size) else 0L
-            if (offset == 0L) IosFiles.delete(part)
-            val chunk = 1L shl 20
-            while (offset < item.size) {
-                val b = backend.readContent(space, item.id, offset, minOf(chunk, item.size - offset))
-                if (b.isEmpty()) break
-                IosFiles.append(part, b); offset += b.size
-                onProgress(if (item.size > 0) offset.toFloat() / item.size else 1f)
+            // Two callers on the same revision used to share one `.part` file: one moved it away while the other still
+            // appended to it ("cannot finish the local copy", an uncaught crash). The second waits, then finds the finished copy.
+            lockFor(base).withLock {
+                index.find(space, item.id, item.etag, nowMs())?.let { f ->
+                    "$dir/${f.file}".takeIf { IosFiles.exists(it) && IosFiles.size(it) == f.size }?.let { return@withLock it }
+                }
+                val folder = "$dir/$base"
+                IosFiles.mkdirs(folder)
+                val part = "$folder/.part"
+                val out = "$folder/${IosNameNormalizer.nfc(item.name)}"
+                var offset = if (IosFiles.exists(part)) IosFiles.size(part).coerceAtMost(item.size) else 0L
+                if (offset == 0L) IosFiles.delete(part)
+                val chunk = 1L shl 20
+                while (offset < item.size) {
+                    val b = backend.readContent(space, item.id, offset, minOf(chunk, item.size - offset))
+                    if (b.isEmpty()) break
+                    IosFiles.append(part, b); offset += b.size
+                    onProgress(if (item.size > 0) offset.toFloat() / item.size else 1f)
+                }
+                check(offset == item.size) { "the server stopped before the end of the file" }
+                check(IosFiles.move(part, out)) { "cannot finish the local copy" }
+                index.record(LocalFile(space, item.id, item.etag, "$base/${IosNameNormalizer.nfc(item.name)}", IosFiles.size(out), nowMs())).forEach(::dropCopy)
+                out
             }
-            check(offset == item.size) { "the server stopped before the end of the file" }
-            check(IosFiles.move(part, out)) { "cannot finish the local copy" }
-            index.record(LocalFile(space, item.id, item.etag, "$base/${IosNameNormalizer.nfc(item.name)}", IosFiles.size(out), nowMs())).forEach(::dropCopy)
-            out
         }
 
     /** The index names `<revision>/<name>`: the whole revision folder goes. */
