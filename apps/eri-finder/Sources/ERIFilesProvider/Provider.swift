@@ -96,6 +96,7 @@ func map(_ code: BackendErrorCode) -> NSError {
     case .noSuchItem: return NSFileProviderError(.noSuchItem) as NSError
     case .insufficientSpace: return NSFileProviderError(.insufficientQuota) as NSError
     case .disconnectDomain: return NSFileProviderError(.notAuthenticated) as NSError
+    case .notPermitted: return NSFileProviderError(.cannotSynchronize) as NSError
     case .refreshThenRetry, .cannotSynchronize, .nameRefused: return NSFileProviderError(.cannotSynchronize) as NSError
     }
 }

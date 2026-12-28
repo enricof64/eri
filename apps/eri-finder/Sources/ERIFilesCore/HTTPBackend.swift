@@ -68,12 +68,19 @@ public final class HTTPBackend: WritableBackend, @unchecked Sendable {
     private let session: URLSession
     private let lock = NSLock()
     private var rootUid: String?
-    private var listings: [String: (at: Date, items: [Item])] = [:]
+    private struct Listing { var at: Date; var items: [Item]; var next: String? }
+    private var listings: [String: Listing] = [:]
     public static let listingTTL: TimeInterval = 20
+    /// A file this size or bigger goes up through the resumable upload API, in pieces (the folder engine's rule: 8 MiB, 4 MiB pieces).
+    public var resumableThreshold: Int64 = 8 << 20
+    public var pieceSize = 4 << 20
+    /// Where the open upload sessions are remembered, so that a retry after the extension was stopped continues instead of starting over.
+    private let stateDir: URL?
 
-    public init(_ config: ServerConfig, session: URLSession? = nil) throws {
+    public init(_ config: ServerConfig, session: URLSession? = nil, stateDir: URL? = nil) throws {
         if config.refusal() != nil { throw BackendErrorCode.badConfig }
         self.config = config
+        self.stateDir = stateDir
         if let session { self.session = session } else {
             let c = URLSessionConfiguration.ephemeral
             c.timeoutIntervalForRequest = config.requestTimeout
@@ -147,9 +154,10 @@ public final class HTTPBackend: WritableBackend, @unchecked Sendable {
         case (409, _), (428, _): return .changed
         case (400, "invalid_name"): return .invalidName
         case (507, _), (413, _): return .noSpace
-        case (404, _) where message.contains("space"): return .forbidden
+        case (404, _) where message.contains("space"): return .unauthorized   // the space is gone for this device
         case (404, _): return .notFound
-        case (401, _), (403, _): return .forbidden
+        case (401, _): return .unauthorized          // revoked or expired token: the domain is disconnected, nothing is deleted
+        case (403, _): return .forbidden             // this one operation is refused (a viewer writing): that item fails, the domain stays
         case (429, _), (500..., _): return .transport
         default: return .internal
         }
@@ -176,11 +184,22 @@ public final class HTTPBackend: WritableBackend, @unchecked Sendable {
 
     public struct SpaceState: Equatable, Sendable { public let role: Role; public let anchor: Int64; public let root: String }
 
+    static func role(of me: [String: Any]) -> Role { (me["manage"] as? Bool == true) ? .owner : ((me["writable"] as? Bool == true) ? .editor : .viewer) }
+
+    /// One request, every space: the head of each. What the host's poller asks.
+    public func heads() throws -> [SpaceHead] {
+        try spaces().compactMap { me in
+            guard let name = me["name"] as? String else { return nil }
+            let epoch = (me["epoch"] as? NSNumber)?.int64Value ?? 0, head = (me["head"] as? NSNumber)?.int64Value ?? 0
+            return SpaceHead(name: name, anchor: ServerCursor.pack(epoch: epoch, seq: head), role: Self.role(of: me))
+        }
+    }
+
     public func spaceState() throws -> SpaceState {
         guard let me = try spaces().first(where: { $0["name"] as? String == config.space }), let root = me["root"] as? String
-        else { throw BackendErrorCode.forbidden }   // the space is gone for this device: disconnect, delete nothing
+        else { throw BackendErrorCode.unauthorized }   // the space is gone for this device: disconnect, delete nothing
         lock.lock(); rootUid = root; lock.unlock()
-        let role: Role = (me["manage"] as? Bool == true) ? .owner : ((me["writable"] as? Bool == true) ? .editor : .viewer)
+        let role = Self.role(of: me)
         let epoch = (me["epoch"] as? NSNumber)?.int64Value ?? 0, head = (me["head"] as? NSNumber)?.int64Value ?? 0
         return SpaceState(role: role, anchor: ServerCursor.pack(epoch: epoch, seq: head), root: root)
     }
@@ -211,31 +230,41 @@ public final class HTTPBackend: WritableBackend, @unchecked Sendable {
         return try item(from: Self.json(r))
     }
 
-    private func listing(_ id: String) throws -> [Item] {
-        lock.lock()
-        if let l = listings[id], Date().timeIntervalSince(l.at) < Self.listingTTL { lock.unlock(); return l.items }
-        lock.unlock()
-        var all: [Item] = [], after: String? = nil
-        let parent = try uid(id)
-        repeat {
-            var q = [("parent", parent), ("limit", "500")]
-            if let a = after { q.append(("after", a)) }
-            let r = try call("GET", "/tree", query: q)
-            try check(r)
-            let j = Self.json(r)
-            for e in j["items"] as? [[String: Any]] ?? [] { all.append(try item(from: e)) }
-            after = j["next"] as? String
-        } while after != nil
-        all.sort { $0.name.lowercased() < $1.name.lowercased() || ($0.name.lowercased() == $1.name.lowercased() && $0.name < $1.name) }
-        lock.lock(); listings[id] = (Date(), all); lock.unlock()
-        return all
+    private func fetchPage(_ parent: String, after: String?) throws -> (items: [Item], next: String?) {
+        var q = [("parent", parent), ("limit", "500")]
+        if let a = after { q.append(("after", a)) }
+        let r = try call("GET", "/tree", query: q)
+        try check(r)
+        let j = Self.json(r)
+        var out: [Item] = []
+        for e in j["items"] as? [[String: Any]] ?? [] { out.append(try item(from: e)) }
+        return (out, j["next"] as? String)
     }
 
     private func forgetListings() { lock.lock(); listings.removeAll(); lock.unlock() }
 
+    /// The server's own order (by name) and its own cursor: a page is fetched only when the system asks for it, so a folder of many thousands of
+    /// entries costs one request per 500 and never a whole-folder fetch. `total` is exact once the last page is in, and one more than what is
+    /// known while pages remain (the enumerator then asks again).
     public func children(_ id: String, offset: Int, limit: Int) throws -> ChildrenPage {
-        let all = try listing(id)
-        return ChildrenPage(items: Array(all.dropFirst(offset).prefix(limit)), total: all.count)
+        let want = limit >= Int.max - offset ? Int.max : offset + limit
+        lock.lock()
+        var l = listings[id]
+        lock.unlock()
+        if offset == 0 || l == nil || Date().timeIntervalSince(l!.at) >= Self.listingTTL { l = nil }
+        let parent = try uid(id)
+        var cur = l ?? Listing(at: Date(), items: [], next: nil)
+        if l == nil {
+            let p = try fetchPage(parent, after: nil)
+            cur.items = p.items; cur.next = p.next
+        }
+        while cur.items.count < want, let n = cur.next {
+            let p = try fetchPage(parent, after: n)
+            cur.items += p.items; cur.next = p.next
+            if p.items.isEmpty { cur.next = nil }
+        }
+        lock.lock(); listings[id] = cur; lock.unlock()
+        return ChildrenPage(items: Array(cur.items.dropFirst(offset).prefix(limit)), total: cur.items.count + (cur.next == nil ? 0 : 1))
     }
 
     // MARK: changes
@@ -302,10 +331,102 @@ public final class HTTPBackend: WritableBackend, @unchecked Sendable {
             try? FileManager.default.removeItem(at: part)
             throw BackendErrorCode.transport    // a cut transfer is never installed
         }
+        let etag = (h.value(forHTTPHeaderField: "ETag") ?? "").trimmingCharacters(in: CharacterSet(charactersIn: "\""))
+        // The bytes are checked against the hash the server holds for THIS version: an item whose etag moved on meanwhile is not compared (the
+        // bytes are a valid older version, not a corrupt one), and a folder or an item without a hash is not either.
+        var verified = ""
+        if id != Item.rootId, let current = try? item(id), !current.isDir, let want = current.hash, !want.isEmpty,
+           !etag.isEmpty, current.contentVersion == etag {
+            do {
+                let got = try Blake3.hex(ofFile: part)
+                if got != want.lowercased() { try? FileManager.default.removeItem(at: part); throw BackendErrorCode.integrity }
+                verified = got
+            } catch let e as BackendErrorCode { throw e } catch { try? FileManager.default.removeItem(at: part); throw BackendErrorCode.io }
+        }
         try? FileManager.default.removeItem(at: destination)
         try FileManager.default.moveItem(at: part, to: destination)
-        let etag = (h.value(forHTTPHeaderField: "ETag") ?? "").trimmingCharacters(in: CharacterSet(charactersIn: "\""))
-        return FetchResult(hash: "", size: size, etag: etag)
+        return FetchResult(hash: verified, size: size, etag: etag)
+    }
+
+    // MARK: resumable uploads
+
+    private struct UploadSession: Codable { var id: String; var opId: String; var path: String; var size: Int64; var hash: String }
+
+    private func sessionURL(_ key: String) -> URL? { stateDir?.appendingPathComponent("uploads", isDirectory: true).appendingPathComponent(key + ".json") }
+
+    private static func sessionKey(path: String, size: Int64, hash: String, mode: String) -> String {
+        Blake3.hex(of: Data("\(path)\u{0}\(size)\u{0}\(hash)\u{0}\(mode)".utf8)).prefix(32).description
+    }
+
+    /// Forget sessions nobody came back to (the server drops its own after a while).
+    public func pruneUploadSessions(olderThan age: TimeInterval = 7 * 86400) {
+        guard let dir = stateDir?.appendingPathComponent("uploads", isDirectory: true),
+              let names = try? FileManager.default.contentsOfDirectory(atPath: dir.path) else { return }
+        for n in names {
+            let u = dir.appendingPathComponent(n)
+            if let m = (try? FileManager.default.attributesOfItem(atPath: u.path)[.modificationDate]) as? Date, Date().timeIntervalSince(m) > age { try? FileManager.default.removeItem(at: u) }
+        }
+    }
+
+    /// `POST /uploads`, `PATCH` in pieces with `Upload-Offset`, `POST commit`. The session (upload id, operation id, hash) is written to disk
+    /// BEFORE the first byte moves, keyed by path, size and content hash: when the process dies in the middle, the system's retry finds it, asks
+    /// the server how much it holds (`HEAD`) and sends the rest. The server verifies the hash at commit. A refusal discards the session.
+    func resumableUpload(path: String, file: URL, size: Int64, createOnly: Bool, baseRev: Int64?) throws -> Item {
+        let hash = (try? Blake3.hex(ofFile: file)) ?? ""
+        guard hash.count == 64 else { throw BackendErrorCode.io }
+        let mode = createOnly ? "create" : "rev\(baseRev ?? -1)"
+        let key = Self.sessionKey(path: path, size: size, hash: hash, mode: mode)
+        let fm = FileManager.default
+        var session: UploadSession?
+        if let u = sessionURL(key), let d = try? Data(contentsOf: u), let s = try? JSONDecoder().decode(UploadSession.self, from: d), s.size == size, s.hash == hash { session = s }
+        var offset: Int64 = 0
+        if let s = session {
+            let r = try call("HEAD", "/uploads/\(s.id)")
+            if r.status == 204 || r.status == 200, let o = r.headers["upload-offset"].flatMap({ Int64($0) }), o <= size { offset = o }
+            else if r.status == 404 || r.status == 410 { session = nil }
+            else { try check(r) }
+        }
+        if session == nil {
+            var body: [String: Any] = ["path": path, "size": size, "hash": hash]
+            let op = UUID().uuidString.lowercased()
+            body["op_id"] = op
+            if createOnly { body["create_only"] = true } else if let b = baseRev { body["base_content_rev"] = b }
+            let r = try call("POST", "/uploads", json: body)
+            try check(r)
+            guard let id = Self.json(r)["id"] as? String else { throw BackendErrorCode.internal }
+            session = UploadSession(id: id, opId: op, path: path, size: size, hash: hash)
+            if let u = sessionURL(key) {
+                try? fm.createDirectory(at: u.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try? JSONEncoder().encode(session).write(to: u, options: .atomic)
+            }
+        }
+        let s = session!
+        let fh = try FileHandle(forReadingFrom: file)
+        defer { try? fh.close() }
+        func discard() { if let u = sessionURL(key) { try? fm.removeItem(at: u) } }
+        while offset < size {
+            try fh.seek(toOffset: UInt64(offset))
+            let piece = try fh.read(upToCount: min(pieceSize, Int(size - offset))) ?? Data()
+            if piece.isEmpty { throw BackendErrorCode.io }
+            var req = request("PATCH", "/uploads/\(s.id)", headers: ["Upload-Offset": String(offset), "Content-Type": "application/offset+octet-stream"])
+            req.httpBody = nil
+            let r = try run { done in session_upload(req, piece, done) }
+            if r.status == 409, let o = (Self.json(r)["error"] as? [String: Any]).flatMap({ ($0["current"] as? [String: Any])?["offset"] as? NSNumber })?.int64Value, o != offset {
+                offset = o; continue    // the server holds a different amount than we thought: believe it
+            }
+            guard r.status == 204 || r.status == 200 else { if [400, 404, 410, 412].contains(r.status) { discard() }; try check(r); throw BackendErrorCode.internal }
+            guard let o = r.headers["upload-offset"].flatMap({ Int64($0) }), o > offset else { throw BackendErrorCode.transport }
+            offset = o
+        }
+        let r = try call("POST", "/uploads/\(s.id)/commit")
+        if r.status != 200 && r.status != 201 { if [400, 404, 409, 410, 412].contains(r.status) { discard() }; try check(r); throw BackendErrorCode.internal }
+        discard()
+        forgetListings()
+        return try item(from: Self.json(r))
+    }
+
+    private func session_upload(_ req: URLRequest, _ piece: Data, _ done: @escaping (Data?, URLResponse?, Error?) -> Void) -> URLSessionTask {
+        session.uploadTask(with: req, from: piece, completionHandler: done)
     }
 
     // MARK: writes
@@ -341,6 +462,12 @@ public final class HTTPBackend: WritableBackend, @unchecked Sendable {
     }
 
     private func put(path: String, file: URL, conditional: [String: String]) throws -> Item {
+        let size = ((try? FileManager.default.attributesOfItem(atPath: file.path)[.size]) as? NSNumber)?.int64Value ?? 0
+        if size >= resumableThreshold, stateDir != nil {
+            var rev: Int64?
+            if let m = conditional["If-Match"] { rev = Int64(m.trimmingCharacters(in: CharacterSet(charactersIn: "\"")).split(separator: "-").first ?? "") }
+            return try resumableUpload(path: path, file: file, size: size, createOnly: conditional["If-None-Match"] != nil, baseRev: rev)
+        }
         var h = conditional
         h["X-Op-Id"] = UUID().uuidString.lowercased()
         h["Content-Type"] = "application/octet-stream"

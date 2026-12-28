@@ -137,7 +137,7 @@ final class HTTPBackendTests: XCTestCase {
         json(["spaces": [["name": "nova-docs", "epoch": epoch, "head": head, "root": root, "writable": writable, "manage": writable]]])
     }
 
-    func testTheRootIsRootAndAFolderListsInOrder() throws {
+    func testTheRootIsRootAndAFolderListsInTheServersOrder() throws {
         StubProtocol.handler = { r in
             let p = r.url!.path
             if p.hasSuffix("/spaces") { return (200, [:], self.spacesAnswer()) }
@@ -149,10 +149,10 @@ final class HTTPBackendTests: XCTestCase {
         }
         let b = try backend()
         let page = try b.children("root", offset: 0, limit: 10)
-        XCTAssertEqual(page.items.map(\.name), ["Alpha", "zeta.txt"])
+        XCTAssertEqual(page.items.map(\.name), ["zeta.txt", "Alpha"], "the server orders by name and pages by cursor: the client does not re-sort")
         XCTAssertEqual(page.items.map(\.parent), ["root", "root"], "the server root id never leaks")
-        XCTAssertEqual(page.items[1].contentVersion, "1-aa")
-        XCTAssertEqual(page.items[0].dirRev, 2)
+        XCTAssertEqual(page.items[0].contentVersion, "1-aa")
+        XCTAssertEqual(page.items[1].dirRev, 2)
         XCTAssertEqual(try b.children("root", offset: 1, limit: 10).items.count, 1)
     }
     func testChangesFoldPerItemAndAnOldCursorOrANewEpochExpires() throws {
@@ -179,8 +179,9 @@ final class HTTPBackendTests: XCTestCase {
             do { _ = try b.item("x"); return nil } catch { return error as? BackendErrorCode }
         }
         XCTAssertEqual(code(404, ["error": ["code": "not_found", "message": "no such item"]]), .notFound)
-        XCTAssertEqual(code(404, ["error": ["code": "not_found", "message": "no such space"]]), .forbidden)
+        XCTAssertEqual(code(404, ["error": ["code": "not_found", "message": "no such space"]]), .unauthorized)
         XCTAssertEqual(code(403, [:]), .forbidden)
+        XCTAssertEqual(code(401, [:]), .unauthorized)
         XCTAssertEqual(code(412, [:]), .stale)
         XCTAssertEqual(code(409, ["error": ["code": "name_exists"]]), .nameExists)
         XCTAssertEqual(code(507, [:]), .noSpace)
