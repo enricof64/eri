@@ -112,5 +112,19 @@ export function createClient({ transport, demo = false } = {}) {
       throw e;
     }
   }
-  return { get, put, post, act, approval, demo };
+  /**
+   * Ask for the investment source switch: `portfolioSource({ source: 'native' | 'wrapper', override_reason? })`. The answer is
+   * `{ status: 'approval_pending' }` (a card waits on the phone; nothing changed yet) or `{ status: 'no_change' }`.
+   */
+  async function portfolioSource(body, { signal } = {}) {
+    try {
+      if (demo) return { status: 'approval_pending', approval_id: '0'.repeat(32), override: false };
+      return await (await sender())('/v1/finance/portfolio/source', { method: 'POST', body, signal, space: false });
+    } catch (e) {
+      if (e && e.name === 'AbortError') throw e;
+      if (e && typeof e === 'object' && !e.kind) e.kind = classifyError(e);
+      throw e;
+    }
+  }
+  return { get, put, post, act, approval, portfolioSource, demo };
 }

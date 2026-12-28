@@ -55,6 +55,7 @@ const ALLOWED = {
   'cashflow/allocation': ['month'],    // CF8: the Allocation of the spendable month
   'cashflow/report': ['months'],       // CF9: the monthly report and the best month
   'native/plan/setting': [],
+  'native/portfolio/status': [],       // where the person's investments are read from, and whether the switch is possible (404 while the portfolio is off)
   'books/classification': [],          // the review queue of the person's categories (404 while the books are off)
 };
 /** The one write of the contract (SPEC §911): the person's own sharing switch for the household. */
