@@ -85,6 +85,8 @@ dependencies {
     implementation(project(":core:assist"))
     // the strings (Compose Resources) and the platform-free part of ERI Phone (SPEC §540)
     implementation(project(":core:phone"))
+    // the assistant's incoming call (SPEC 1006): this app's own UnifiedPush registration, app = "phone"
+    implementation(project(":core:push"))
 
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)

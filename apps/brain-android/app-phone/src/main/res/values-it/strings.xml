@@ -143,4 +143,23 @@
     <string name="car_contact_body">Aggiunge %1$s ai contatti come preferito, così puoi chiamarlo dall\'auto. La chiamata è una chiamata vocale via internet, mai una chiamata telefonica. Servono il permesso di modificare i contatti, il microfono e di essere l\'app per il reindirizzamento delle chiamate.</string>
     <string name="car_contact_rationale">Per mostrare %1$s in auto, l\'app deve aggiungere un contatto al telefono e gestire le chiamate verso di lui. Nient\'altro viene letto o modificato.</string>
     <string name="car_contact_unavailable">Questo telefono non offre il ruolo di reindirizzamento delle chiamate.</string>
+    <!-- La chiamata in arrivo dell'assistente (SPEC 1006) e la sua scheda (SPEC 1005); %1$s è sempre il nome dell'assistente -->
+    <string name="assistant_ring_channel">Chiamate dell\'assistente</string>
+    <string name="assistant_missed_channel">Chiamate perse dell\'assistente</string>
+    <string name="assistant_ring_calling">Ti sta chiamando…</string>
+    <string name="assistant_ring_reason">Motivo: %1$s</string>
+    <string name="assistant_ring_answer">Rispondi</string>
+    <string name="assistant_ring_decline">Rifiuta</string>
+    <string name="assistant_missed_title">Chiamata persa da %1$s</string>
+    <string name="assistant_callback">Richiama</string>
+    <string name="assistant_calls_title">Lascia che %1$s mi chiami</string>
+    <string name="assistant_calls_body">%1$s può telefonarti per le cose che hai chiesto, come una sveglia o un promemoria. Servono un\'app UnifiedPush per lo squillo, le notifiche e il microfono. Disattivato finché non lo attivi.</string>
+    <string name="assistant_calls_no_push">Installa un\'app UnifiedPush (per esempio ntfy) per ricevere le chiamate.</string>
+    <string name="assistant_card_title">Scheda contatto</string>
+    <string name="assistant_card_body">Tiene %1$s tra i tuoi contatti, con la sua immagine, e lo mette tra i preferiti su questo telefono.</string>
+    <string name="data_saver_title">Risparmia dati nelle chiamate</string>
+    <string name="data_saver_body">Voce a basso consumo con i dati mobili e in roaming; qualità normale con il Wi-Fi. Ora: %1$s.</string>
+    <string name="data_saver_auto">Auto</string>
+    <string name="data_saver_on">Sì</string>
+    <string name="data_saver_off">No</string>
 </resources>

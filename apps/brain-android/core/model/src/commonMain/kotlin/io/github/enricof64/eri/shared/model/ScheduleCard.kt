@@ -43,7 +43,15 @@ data class FreeBusy(
 
 /** One of the person's own calendars: [writable] false = the confirmation shows it greyed with the [reason] (`subscribed` | `read_only`). */
 @Serializable
-data class CalendarOption(val name: String, val writable: Boolean = true, val reason: String = "")
+data class CalendarOption(
+    val name: String,
+    val writable: Boolean = true,
+    val reason: String = "",
+    /** Account the calendar lives in (shown as a small subtitle so same-named calendars can be told apart); empty = unknown. */
+    val account: String = "",
+    /** Calendar colour as `#RRGGBB`; empty = unknown (the app derives a stable one from the name). */
+    val color: String = "",
+)
 
 @Serializable
 data class ScheduleCardDto(
