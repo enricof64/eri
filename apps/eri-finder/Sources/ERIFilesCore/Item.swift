@@ -9,15 +9,23 @@ public struct Item: Equatable, Hashable, Sendable {
     public let isDir: Bool
     public let size: Int64
     public let hash: String?         // hex BLAKE3 of the content, nil for folders
-    public let contentVersion: String
-    public let metadataVersion: String
+    public let contentVersion: String   // the server etag of a file (revision + hash prefix); one constant for a folder
+    public let metadataVersion: String  // the place revision (name and folder)
+    public let dirRev: Int64?           // folders only: what a recursive delete is conditional on
+    public let modified: Date?
 
     public static let rootId = "root"
 
+    /// The same item, but at the version of the bytes that were really fetched (the server may have moved on while they travelled).
+    public func atContentVersion(_ v: String) -> Item {
+        Item(id: id, parent: parent, name: name, isDir: isDir, size: size, hash: hash, contentVersion: v, metadataVersion: metadataVersion, dirRev: dirRev, modified: modified)
+    }
+
     public init(id: String, parent: String?, name: String, isDir: Bool, size: Int64 = 0, hash: String? = nil,
-                contentVersion: String = "1", metadataVersion: String = "1") {
+                contentVersion: String = "1", metadataVersion: String = "1", dirRev: Int64? = nil, modified: Date? = nil) {
         self.id = id; self.parent = parent; self.name = name; self.isDir = isDir; self.size = size
         self.hash = hash; self.contentVersion = contentVersion; self.metadataVersion = metadataVersion
+        self.dirRev = dirRev; self.modified = modified
     }
 }
 

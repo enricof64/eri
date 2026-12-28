@@ -28,7 +28,7 @@ public func changeReport(_ backend: Backend, from anchorData: Data) throws -> Ch
     switch try backend.changesSince(anchor) {
     case .expired:
         return .expired
-    case let .changes(list, newAnchor):
+    case let .changes(list, newAnchor, more):
         var updated: [Item] = [], deleted: [String] = []
         for c in list {
             switch c.kind {
@@ -38,6 +38,6 @@ public func changeReport(_ backend: Backend, from anchorData: Data) throws -> Ch
                 catch BackendErrorCode.notFound { deleted.append(c.id) }
             }
         }
-        return .changes(updated: updated, deleted: deleted, anchor: AnchorCodec.encode(newAnchor), moreComing: false)
+        return .changes(updated: updated, deleted: deleted, anchor: AnchorCodec.encode(newAnchor), moreComing: more)
     }
 }

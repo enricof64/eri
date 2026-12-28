@@ -1,0 +1,208 @@
+// SPDX-License-Identifier: MPL-2.0
+import XCTest
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+@testable import ERIFilesCore
+
+private func tmp(_ s: String) -> URL {
+    let u = FileManager.default.temporaryDirectory.appendingPathComponent("eri-w-\(UUID().uuidString)")
+    try! Data(s.utf8).write(to: u)
+    return u
+}
+
+private func space() -> FakeBackend {
+    let b = FakeBackend()
+    b.put(Item(id: "d1", parent: "root", name: "Recipes", isDir: true))
+    b.put(Item(id: "f1", parent: "d1", name: "soup.txt", isDir: false, size: 4, hash: "h", contentVersion: "1"), content: Data("soup".utf8))
+    return b
+}
+
+final class ConflictTests: XCTestCase {
+    func testAnEditOnTheCurrentVersionJustLands() throws {
+        let b = space()
+        let out = try replaceOrConflictCopy(b, id: "f1", baseEtag: "1", file: tmp("soup v2"), device: "Mac")
+        guard case let .done(i) = out else { return XCTFail() }
+        XCTAssertEqual(i.contentVersion, "2")
+        XCTAssertEqual(b.contentOf("f1"), Data("soup v2".utf8))
+    }
+    func testAStaleEditKeepsTheServerAndSavesTheLocalBytesAsAConflictCopy() throws {
+        let b = space()
+        b.serverEdit("f1", content: Data("server edit".utf8))   // someone else edited meanwhile: version 2
+        let when = Date(timeIntervalSince1970: 1_800_000_000)
+        let out = try replaceOrConflictCopy(b, id: "f1", baseEtag: "1", file: tmp("local edit"), device: "Mac", now: when)
+        guard case let .conflicted(server, copy) = out else { return XCTFail() }
+        XCTAssertEqual(b.contentOf("f1"), Data("server edit".utf8), "the server's version is never overwritten")
+        XCTAssertEqual(server.contentVersion, "2")
+        XCTAssertEqual(b.contentOf(copy.id), Data("local edit".utf8), "the local bytes survive")
+        XCTAssertEqual(copy.parent, "d1")
+        XCTAssertTrue(copy.name.hasPrefix("soup (conflict Mac ") && copy.name.hasSuffix(").txt"), copy.name)
+    }
+    func testAConflictNameKeepsTheExtensionAndHasNoPathCharacters() {
+        let n = conflictName("report.final.pdf", device: "Nova's (Mac)/x", date: Date(timeIntervalSince1970: 0))
+        XCTAssertEqual(n, "report.final (conflict Nova's Macx 1970-01-01 000000).pdf")
+        XCTAssertEqual(conflictName("README", device: "Mac", date: Date(timeIntervalSince1970: 0)), "README (conflict Mac 1970-01-01 000000)")
+    }
+    func testAnOfflineWriteChangesNothing() throws {
+        let b = space()
+        b.failNext = .offline
+        XCTAssertThrowsError(try replaceOrConflictCopy(b, id: "f1", baseEtag: "1", file: tmp("x"), device: "Mac")) { XCTAssertEqual($0 as? BackendErrorCode, .offline) }
+        XCTAssertEqual(b.contentOf("f1"), Data("soup".utf8))
+        // and the same edit goes through once the network is back (the system retries)
+        guard case .done = try replaceOrConflictCopy(b, id: "f1", baseEtag: "1", file: tmp("x"), device: "Mac") else { return XCTFail() }
+    }
+}
+
+final class CreateTests: XCTestCase {
+    func testACreateNeverReplacesAndARetryAdoptsItsOwnEarlierUpload() throws {
+        let b = space()
+        let first = try createFileTolerant(b, parent: "d1", name: "new.txt", file: tmp("abc"), mayAlreadyExist: false, device: "Mac")
+        XCTAssertThrowsError(try createFileTolerant(b, parent: "d1", name: "new.txt", file: tmp("abc"), mayAlreadyExist: false, device: "Mac")) {
+            XCTAssertEqual($0 as? BackendErrorCode, .nameExists)
+        }
+        let again = try createFileTolerant(b, parent: "d1", name: "new.txt", file: tmp("xyz"), mayAlreadyExist: true, device: "Mac")
+        XCTAssertEqual(again.id, first.id, "same size under the same name: our own upload, adopted")
+        let other = try createFileTolerant(b, parent: "d1", name: "new.txt", file: tmp("a different length"), mayAlreadyExist: true, device: "Mac")
+        XCTAssertNotEqual(other.id, first.id)
+        XCTAssertTrue(other.name.contains("(conflict"))
+        XCTAssertEqual(b.contentOf(first.id), Data("abc".utf8))
+    }
+    func testADeleteOfAFileThatChangedOnTheServerIsRefused() throws {
+        let b = space()
+        b.serverEdit("f1", content: Data("newer".utf8))
+        XCTAssertThrowsError(try b.delete("f1", baseEtag: "1")) { XCTAssertEqual($0 as? BackendErrorCode, .stale) }
+        XCTAssertNotNil(b.contentOf("f1"), "edit beats delete")
+        try b.delete("f1", baseEtag: "2")
+        XCTAssertNil(b.contentOf("f1"))
+    }
+    func testFailuresMapToWhatTheFinderShows() {
+        XCTAssertEqual(failure(for: .stale), .refreshThenRetry)
+        XCTAssertEqual(failure(for: .nameExists), .nameRefused)
+        XCTAssertEqual(failure(for: .noSpace), .insufficientSpace)
+    }
+}
+
+final class ConfigAndCursorTests: XCTestCase {
+    func testAPlainHttpAddressIsRefusedExceptOnThisMachineOrByTheTestSwitch() {
+        func c(_ s: String, _ t: Bool = false) -> String? { ServerConfig(server: s, space: "s", token: "t", allowPlainHTTP: t).refusal() }
+        XCTAssertNil(c("https://files.example.org"))
+        XCTAssertNil(c("http://127.0.0.1:8795"))
+        XCTAssertNil(c("http://localhost:8795"))
+        XCTAssertNotNil(c("http://192.0.2.7:8795"))
+        XCTAssertNil(c("http://192.0.2.7:8795", true))
+        XCTAssertNotNil(c("ftp://files.example.org"))
+        XCTAssertNotNil(c("not a url"))
+        XCTAssertThrowsError(try HTTPBackend(ServerConfig(server: "http://192.0.2.7", space: "s", token: "t")))
+    }
+    func testTheConfigFileParsesAndATokenIsRequired() throws {
+        let ok = try ServerConfig.parse(Data(#"{"server":"https://files.example.org","space":"nova-docs","token":"erif_x","allow_plain_http":true,"request_timeout":5}"#.utf8))
+        XCTAssertEqual(ok.space, "nova-docs"); XCTAssertTrue(ok.allowPlainHTTP); XCTAssertEqual(ok.requestTimeout, 5)
+        XCTAssertThrowsError(try ServerConfig.parse(Data(#"{"server":"https://x","space":"s"}"#.utf8)))
+    }
+    func testTheServerCursorSurvivesTheAnchorRoundTrip() {
+        let a = ServerCursor.pack(epoch: 3, seq: 123_456)
+        XCTAssertEqual(AnchorCodec.decode(AnchorCodec.encode(a)), a)
+        let u = ServerCursor.unpack(a)
+        XCTAssertEqual(u.epoch, 3); XCTAssertEqual(u.seq, 123_456)
+        XCTAssertLessThan(ServerCursor.pack(epoch: 1, seq: 999), ServerCursor.pack(epoch: 2, seq: 0))
+    }
+}
+
+/// The HTTP backend against stubbed answers: the shape of the real API (seen on a test server), no network.
+final class StubProtocol: URLProtocol {
+    nonisolated(unsafe) static var handler: ((URLRequest) throws -> (Int, [String: String], Data))?
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {
+        do {
+            let (status, headers, body) = try StubProtocol.handler!(request)
+            let r = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: "HTTP/1.1", headerFields: headers)!
+            client?.urlProtocol(self, didReceive: r, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: body)
+            client?.urlProtocolDidFinishLoading(self)
+        } catch { client?.urlProtocol(self, didFailWithError: error) }
+    }
+    override func stopLoading() {}
+}
+
+final class HTTPBackendTests: XCTestCase {
+    let root = "00000000-0000-7000-8000-000000000001"
+    func backend() throws -> HTTPBackend {
+        let c = URLSessionConfiguration.ephemeral
+        c.protocolClasses = [StubProtocol.self]
+        return try HTTPBackend(ServerConfig(server: "https://files.example.org", space: "nova-docs", token: "erif_test"), session: URLSession(configuration: c))
+    }
+    func json(_ o: Any) -> Data { try! JSONSerialization.data(withJSONObject: o) }
+    func spacesAnswer(head: Int = 7, epoch: Int = 1, writable: Bool = true) -> Data {
+        json(["spaces": [["name": "nova-docs", "epoch": epoch, "head": head, "root": root, "writable": writable, "manage": writable]]])
+    }
+
+    func testTheRootIsRootAndAFolderListsInOrder() throws {
+        StubProtocol.handler = { r in
+            let p = r.url!.path
+            if p.hasSuffix("/spaces") { return (200, [:], self.spacesAnswer()) }
+            XCTAssertEqual(r.value(forHTTPHeaderField: "Authorization"), "Bearer erif_test")
+            XCTAssertTrue(p.hasSuffix("/nova-docs/tree"))
+            return (200, [:], self.json(["items": [
+                ["id": "b", "parent": self.root, "name": "zeta.txt", "is_dir": false, "size": 3, "etag": "1-aa", "place_rev": 1],
+                ["id": "a", "parent": self.root, "name": "Alpha", "is_dir": true, "etag": "d2", "place_rev": 1, "dir_rev": 2]], "next": NSNull()]))
+        }
+        let b = try backend()
+        let page = try b.children("root", offset: 0, limit: 10)
+        XCTAssertEqual(page.items.map(\.name), ["Alpha", "zeta.txt"])
+        XCTAssertEqual(page.items.map(\.parent), ["root", "root"], "the server root id never leaks")
+        XCTAssertEqual(page.items[1].contentVersion, "1-aa")
+        XCTAssertEqual(page.items[0].dirRev, 2)
+        XCTAssertEqual(try b.children("root", offset: 1, limit: 10).items.count, 1)
+    }
+    func testChangesFoldPerItemAndAnOldCursorOrANewEpochExpires() throws {
+        StubProtocol.handler = { r in
+            let p = r.url!.path
+            if p.hasSuffix("/spaces") { return (200, [:], self.spacesAnswer()) }
+            let cursor = URLComponents(url: r.url!, resolvingAgainstBaseURL: false)!.queryItems!.first { $0.name == "cursor" }!.value!
+            if cursor.hasPrefix("9.") { return (410, [:], self.json(["error": ["code": "cursor_gone", "message": "old"]])) }
+            if cursor.hasPrefix("2.") { return (200, [:], self.json(["changes": [], "cursor": "3.0", "epoch": 3, "head": 0, "more": false])) }
+            return (200, [:], self.json(["changes": [["id": "a", "op": "create", "seq": 8], ["id": "a", "op": "delete", "seq": 9], ["id": "b", "op": "update", "seq": 10]],
+                                         "cursor": "1.10", "epoch": 1, "head": 10, "more": false]))
+        }
+        let b = try backend()
+        guard case let .changes(list, anchor, more) = try b.changesSince(ServerCursor.pack(epoch: 1, seq: 7)) else { return XCTFail() }
+        XCTAssertEqual(list, [Change(id: "a", kind: .delete), Change(id: "b", kind: .upsert)])
+        XCTAssertEqual(ServerCursor.unpack(anchor).seq, 10); XCTAssertFalse(more)
+        XCTAssertEqual(try b.changesSince(ServerCursor.pack(epoch: 9, seq: 1)), .expired)
+        XCTAssertEqual(try b.changesSince(ServerCursor.pack(epoch: 2, seq: 1)), .expired, "a new epoch invalidates every old anchor")
+    }
+    func testRefusalsAndANetworkThatIsGoneMapToTheRightCodes() throws {
+        let b = try backend()
+        func code(_ status: Int, _ body: [String: Any]) -> BackendErrorCode? {
+            StubProtocol.handler = { r in r.url!.path.hasSuffix("/spaces") ? (200, [:], self.spacesAnswer()) : (status, [:], self.json(body)) }
+            do { _ = try b.item("x"); return nil } catch { return error as? BackendErrorCode }
+        }
+        XCTAssertEqual(code(404, ["error": ["code": "not_found", "message": "no such item"]]), .notFound)
+        XCTAssertEqual(code(404, ["error": ["code": "not_found", "message": "no such space"]]), .forbidden)
+        XCTAssertEqual(code(403, [:]), .forbidden)
+        XCTAssertEqual(code(412, [:]), .stale)
+        XCTAssertEqual(code(409, ["error": ["code": "name_exists"]]), .nameExists)
+        XCTAssertEqual(code(507, [:]), .noSpace)
+        XCTAssertEqual(code(503, [:]), .transport)
+        for e in [URLError(.notConnectedToInternet), URLError(.cannotConnectToHost), URLError(.timedOut), URLError(.networkConnectionLost)] {
+            StubProtocol.handler = { _ in throw e }
+            XCTAssertThrowsError(try b.item("x")) { XCTAssertEqual($0 as? BackendErrorCode, .offline, "\(e.code)") }
+        }
+    }
+    func testAConditionalPutSendsIfMatchAndAStaleAnswerIsStale() throws {
+        var seen: URLRequest?
+        StubProtocol.handler = { r in
+            let p = r.url!.path
+            if p.hasSuffix("/spaces") { return (200, [:], self.spacesAnswer()) }
+            if p.contains("/items/") { return (200, [:], self.json(["id": "f1", "parent": self.root, "name": "soup.txt", "is_dir": false, "etag": "1-aa", "place_rev": 1])) }
+            seen = r
+            return (412, [:], self.json(["error": ["code": "stale"]]))
+        }
+        let b = try backend()
+        XCTAssertThrowsError(try b.replaceContent("f1", from: tmp("x"), baseEtag: "1-aa")) { XCTAssertEqual($0 as? BackendErrorCode, .stale) }
+        XCTAssertEqual(seen?.value(forHTTPHeaderField: "If-Match"), "\"1-aa\"")
+        XCTAssertEqual(seen?.httpMethod, "PUT")
+        XCTAssertTrue(seen?.url?.query?.contains("path=soup.txt") ?? false, seen?.url?.absoluteString ?? "")
+    }
+}

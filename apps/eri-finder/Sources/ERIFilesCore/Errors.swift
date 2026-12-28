@@ -9,6 +9,7 @@ public enum ProviderFailure: Equatable, Sendable {
     case refreshThenRetry         // changed: the item moved on while it was fetched
     case insufficientSpace        // io: disk full
     case cannotSynchronize
+    case nameRefused              // the name is taken or not allowed: the person renames
 }
 
 public func failure(for code: BackendErrorCode) -> ProviderFailure {
@@ -16,8 +17,9 @@ public func failure(for code: BackendErrorCode) -> ProviderFailure {
     case .offline, .transport: return .serverUnreachable
     case .notFound, .notAFile: return .noSuchItem
     case .forbidden: return .disconnectDomain
-    case .changed: return .refreshThenRetry
-    case .io: return .insufficientSpace
+    case .changed, .stale: return .refreshThenRetry
+    case .io, .noSpace: return .insufficientSpace
+    case .nameExists, .invalidName: return .nameRefused
     default: return .cannotSynchronize
     }
 }

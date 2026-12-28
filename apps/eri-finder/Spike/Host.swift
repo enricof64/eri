@@ -46,6 +46,17 @@ case "signal":
     if let m = NSFileProviderManager(for: domain) {
         wait { done in m.signalEnumerator(for: .workingSet) { e in print("signal err=\(e.map { "\($0)" } ?? "none")"); done() } }
     }
+case "id":      // the item id behind a path in the domain
+    let u = URL(fileURLWithPath: args[1])
+    wait { done in NSFileProviderManager.getIdentifierForUserVisibleFile(at: u) { id, d, e in print("id=\(id?.rawValue ?? "nil") domain=\(d?.rawValue ?? "nil") err=\(e.map { "\($0)" } ?? "none")"); done() } }
+case "evict":   // drop the local bytes of a file, keep its placeholder
+    if let m = NSFileProviderManager(for: domain) {
+        wait { done in m.evictItem(identifier: NSFileProviderItemIdentifier(rawValue: args[1])) { e in print("evict err=\(e.map { "\($0)" } ?? "none")"); done() } }
+    }
+case "download": // ask the system to bring a file down now
+    if let m = NSFileProviderManager(for: domain) {
+        wait { done in m.requestDownloadForItem(withIdentifier: NSFileProviderItemIdentifier(rawValue: args[1]), requestedRange: NSRange(location: 0, length: 0)) { e in print("download err=\(e.map { "\($0)" } ?? "none")"); done() } }
+    }
 case "remove":
     wait { done in
         NSFileProviderManager.remove(domain, mode: .removeAll) { u, e in print("remove preserved=\(u?.path ?? "nil") err=\(e.map { "\($0)" } ?? "none")"); done() }

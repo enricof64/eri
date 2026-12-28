@@ -4,7 +4,10 @@ import Foundation
 /// The stable error codes of the C ABI (`rust/crates/eri-files-sync-ffi/include/eri_files_sync.h`).
 public enum BackendErrorCode: String, Error, Sendable {
     case badArgument = "bad_argument", badConfig = "bad_config", badHandle = "bad_handle", notFound = "not_found",
-         notAFile = "not_a_file", forbidden, changed, offline, transport, io, `internal`
+         notAFile = "not_a_file", forbidden, changed, offline, transport, io, `internal`,
+         stale,        // a conditional write found the item changed on the server (HTTP 412)
+         nameExists,   // the name is taken in that folder (409 name_exists)
+         invalidName, noSpace
 }
 
 /// What the extension needs of the data side. The real one wraps the C ABI (`eri_fs_*`); tests pass `FakeBackend`.
@@ -15,6 +18,12 @@ public protocol Backend: AnyObject, Sendable {
     func currentAnchor() throws -> Int64
     func changesSince(_ anchor: Int64) throws -> ChangeSet
     func fetch(_ id: String, to destination: URL) throws -> FetchResult
+    /// The same with a `Progress` the system shows in Finder and cancels; a backend without byte counts ignores it.
+    func fetch(_ id: String, to destination: URL, progress: Progress?) throws -> FetchResult
+}
+
+public extension Backend {
+    func fetch(_ id: String, to destination: URL, progress: Progress?) throws -> FetchResult { try fetch(id, to: destination) }
 }
 
 public struct ChildrenPage: Equatable, Sendable {
@@ -33,11 +42,25 @@ public struct Change: Equatable, Sendable {
 /// `expired` is `eri_fs_changes_since` answering "I cannot say": the system enumerates again.
 public enum ChangeSet: Equatable, Sendable {
     case expired
-    case changes([Change], anchor: Int64)
+    case changes([Change], anchor: Int64, more: Bool = false)
 }
 
 public struct FetchResult: Equatable, Sendable {
     public let hash: String
     public let size: Int64
-    public init(hash: String, size: Int64) { self.hash = hash; self.size = size }
+    public let etag: String      // the version of the bytes that arrived (the server's etag), "" when unknown
+    public init(hash: String, size: Int64, etag: String = "") { self.hash = hash; self.size = size; self.etag = etag }
+}
+
+/// The write half (Slice 2). Every call blocks like the read half. A write is conditional where the server can say "this is what I saw":
+/// a stale base is `BackendErrorCode.stale`, never an overwrite.
+public protocol WritableBackend: Backend {
+    func createFolder(parent: String, name: String) throws -> Item
+    /// A new file. `nameExists` when the name is taken (never replaces).
+    func createFile(parent: String, name: String, from file: URL) throws -> Item
+    /// New content for an existing file, only if the server still holds `baseEtag` (else `stale`).
+    func replaceContent(_ id: String, from file: URL, baseEtag: String) throws -> Item
+    func move(_ id: String, toParent: String, name: String) throws -> Item
+    /// A file goes only if the server still holds `baseEtag` (edit beats delete: else `stale`); a folder goes with the revision just read.
+    func delete(_ id: String, baseEtag: String?) throws
 }
