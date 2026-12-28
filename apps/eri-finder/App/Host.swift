@@ -61,7 +61,11 @@ final class Agent: NSObject, NSApplicationDelegate {
     /// after "sign in again", is picked up here without a restart.
     func beat() {
         let now = Connection.load(domain: "")?.config
-        if now != lastConfig { startPolling() }
+        if now != lastConfig {
+            startPolling()
+            // a new token or server: the extension takes it at its next 401; the items the system holds as "not authenticated" go now
+            if now != nil { resolveAll(NSFileProviderError(.notAuthenticated)) }
+        }
         NSFileProviderManager.getDomainsWithCompletionHandler { [weak self] ds, _ in let n = ds.map { $0.identifier.rawValue }.sorted(); DispatchQueue.main.async { self?.names = n } }
         writeStatus(); rebuildMenu()
     }
@@ -89,6 +93,8 @@ final class Agent: NSObject, NSApplicationDelegate {
 
     func set(_ s: LinkState) {
         if s != state { stateSince = Date() }
+        // signed in again: the system holds the extension's `notAuthenticated` failures until told they are resolved
+        if case .authFailed = state, s == .connected { resolveAll(NSFileProviderError(.notAuthenticated)) }
         state = s
         writeStatus(); rebuildMenu()
     }
@@ -174,6 +180,13 @@ func removeAllDomains() {
             for d in ds { g.enter(); NSFileProviderManager.remove(d, mode: .removeAll) { _, e in print("remove \(d.identifier.rawValue) -> \(e.map { "ERROR \(($0 as NSError).code)" } ?? "ok")"); g.leave() } }
             g.notify(queue: .global()) { done() }
         }
+    }
+}
+
+/// Tell every domain that an error it is holding items for is resolved: the system retries them now instead of on its own schedule.
+func resolveAll(_ error: NSFileProviderError) {
+    NSFileProviderManager.getDomainsWithCompletionHandler { ds, _ in
+        for d in ds { NSFileProviderManager(for: d)?.signalErrorResolved(error) { _ in } }
     }
 }
 
