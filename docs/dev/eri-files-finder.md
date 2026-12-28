@@ -1,11 +1,11 @@
 # ERI Files in Finder (macOS) and in the Files app (iOS): decision and plan
 
-Status: **design plus the portable core, 2026-12-28.** `apps/eri-finder/ERIFilesCore` (item model, paging, change anchors, error mapping,
-domain naming, a fake backend) is built and unit-tested (12 tests) with Swift on Linux. The Apple side (`ERIFilesProvider`, inside
-`#if canImport(FileProvider)`) has **not been compiled by anyone**: FileProvider.framework does not exist on Linux and the owner's Mac was
-off. Where a claim comes from a page on developer.apple.com read that day it says
-*(Apple docs)*; where it comes from this repository it says *(repo)*; everything else is *(unverified)* and is a checklist item for the first Mac
-session.
+Status: **design, the portable core, and a first Mac session (2026-12-28).** `apps/eri-finder/ERIFilesCore` (item model, paging, change
+anchors, error mapping, domain naming, a fake backend) is built and unit-tested (12 tests) with Swift on Linux and on a Mac. The Apple side
+(`ERIFilesProvider`, inside `#if canImport(FileProvider)`) now **compiles** with the Xcode 26.6 SDK for macOS and for iOS (unsigned
+`xcodebuild`). A spike harness (`apps/eri-finder/Spike`) registered a test domain on a real Mac; section 7 records what that showed and what
+is still open. Where a claim comes from a page on developer.apple.com it says *(Apple docs)*; from the SDK headers or a run on the Mac it
+says *(header)* or *(Mac)*; from this repository *(repo)*; everything else is *(unverified)*.
 
 This page is the **owner-facing decision**. The engineering detail it builds on stays in force:
 [`eri-files-mac.md`](eri-files-mac.md) (sections 2 to 4, 6, 11), [`eri-files-file-provider.md`](eri-files-file-provider.md) (mapping, C ABI,
@@ -125,7 +125,7 @@ apps/eri-finder/
 | Rust `eri-files-sync-ffi` tests and header test | yes | yes, plus the `aarch64-apple-darwin` static library | not needed |
 | `ERIFilesProvider` (FileProvider.framework) compile | **no** (the Apple SDK is only in Xcode; xtool is iOS-oriented and its SDK needs the Mac once) | yes: `xcodebuild build -scheme ERIFilesProvider`, `CODE_SIGNING_ALLOWED=NO` | optional |
 | Host app + `.appex` assembly, entitlements, profile | no | later: a signed job waits for the `release` environment approval | optional |
-| Registering a domain, seeing the sidebar entry, Desktop alias, Quick Look, eviction | no | **no**: a hosted runner has no logged-in Finder session | **yes, only here** |
+| Registering a domain, seeing the sidebar entry, Desktop alias, Quick Look, eviction | no | **no**: a hosted runner has no logged-in Finder session | **yes, only here** (registering works from the host app; the person must enable the provider once, section 7) |
 
 So the hosted runner replaces the Mac for everything except the Finder session itself; the xtool/iOS-SDK step on the server is not needed for
 this work (it stays an option if server-side Swift builds against Apple SDKs are ever wanted). Do not run macOS in a container or VM on the
@@ -189,15 +189,30 @@ and entitlements differ. The Rust core becomes an xcframework (`aarch64-apple-da
 iOS has its own limits (tight extension memory budget, background execution through `URLSession`), already noted in
 `eri-files-file-provider.md` section 3. The iOS app is `apps/brain-ios/ERIFiles`.
 
-## 7. Risks and unknowns (to close in the first Mac session)
+## 7. Risks and unknowns: what the first Mac session settled (2026-12-28, macOS 26.5, Xcode 26.6)
 
-1. Which process may register domains (section 4). 2. Whether Developer ID signing with a File Provider extension, app group and keychain group
-works with our profiles (section 8). 3. Cost of N domains (instances, memory, pollers) with 8 spaces. 4. The CloudStorage location, naming of the
-folder and the System Settings approval flow. 5. Alias creation into the domain folder and Desktop consent. 6. Whether a custom action can put text
-on the pasteboard from inside the sandboxed extension (otherwise the "Copy link" action uses a File Provider UI extension with a button).
-7. Behaviour on macOS 26 changes to File Provider (the external-volume domain initialiser, known folders): read the headers of the installed SDK
-first. 8. The Compose build and `xcodebuild` in one release pipeline (the existing job signs inside-out with Developer ID; the `.appex` must be
-signed by Xcode with its profile first).
+Method: the framework headers (`FileProvider.framework/Headers`), the File Provider extension template shipped in Xcode, and a spike
+(`apps/eri-finder/Spike`): a host app plus an `.appex` assembled by hand with `swiftc` and `codesign`, ad-hoc signed, **no provisioning
+profile, no App Group**, an in-memory backend with invented files, one test domain named "ERI Files TEST". Nothing of the owner's was touched;
+the test domain was removed at the end. The spike could only prove what works **without** Apple-account items; section 8 lists what it needs.
+
+| # | Question | Answer | Evidence |
+|---|---|---|---|
+| 1 | Which process may register domains | `NSFileProviderManager` may be used from the extension, the app containing it, sibling extensions and, on macOS only, **executables inside the main app bundle** whose bundle id is prefixed by the app's and that can reach the document group (`NSExtensionFileProviderDocumentGroup`). In the spike the **main executable of the host app**, started with `open` (a login session), did `add`, `getDomains`, `getUserVisibleURL` and `remove` correctly. A **nested helper executable** (`Contents/Helpers`, own embedded Info.plist, id prefixed by the app's) failed `add` with `NSFileProviderErrorDomain -2001` (underlying `-2014`, "extension not registered"), both from a shell and from a job in the GUI session, but that build had **no App Group**, which the header makes a condition: so the nested route is *not* excluded, only untested with a group. A helper `.app` nested in another `.app` was not tried. | *(header)* `NSFileProviderManager.h`; *(Mac)* spike |
+| 1b | Consequence for the Compose app | The Compose app (a JVM process) cannot call the API itself. Decision: a small native host app "ERI Files Finder" **contains the `.appex` and does the registering from its own main executable**; the Compose app drives it with `open -a "ERI Files Finder" --args domains add <space>` and reads the answer from the file given to `open --stdout`. This was run end to end in the spike. The nested-helper layout is revisited once a profile with the App Group exists. | *(Mac)* |
+| 2 | Signing without an Apple profile | Ad-hoc signed, sandboxed app and extension with only `com.apple.security.app-sandbox`: `pluginkit` finds the extension after `lsregister -f`, `addDomain` succeeds, the system creates the domain folder. A **restricted** entitlement (the File Provider testing mode was tried) without a profile makes the process fail to launch ("Code has restricted entitlements, but the validation of its code signature failed", launchd spawn error 163). App Groups and keychain access groups are restricted in the same way. | *(Mac)* |
+| 3 | Entitlements and Info.plist | The Xcode template: `NSExtension` with `NSExtensionPointIdentifier = com.apple.fileprovider-nonui`, `NSExtensionPrincipalClass`, `NSExtensionFileProviderSupportsEnumeration = true`, optionally `NSExtensionFileProviderDocumentGroup`; the template entitlements are the sandbox (`ENABLE_APP_SANDBOX`), `com.apple.application-identifier` and `com.apple.security.application-groups`. `documentStorageURL` needs the document group (error without it). The spike runs without the group: `fileproviderctl dump` shows the provider as "document group name: none", "supports enumeration", "supports FPFS". | *(header)*, *(Xcode template)*, *(Mac)* |
+| 4 | App Group and Keychain group | Both are restricted entitlements: they need App IDs with those capabilities and a provisioning profile embedded in the host app and in the extension (section 8). Not testable by the spike. The token hand-over plan of section 4 stays as written. | *(Mac)* for "restricted" |
+| 5 | Where the files are, and enabling | `getUserVisibleURL(for: .rootContainer)` returned `~/Library/CloudStorage/<extension display name>-<domain display name>` with spaces removed, for example `ERIFilesTEST-ERIFilesTEST`: always ask the API. **A new domain starts `userEnabled = false`** and its folder does not answer (a listing times out) until the person turns the provider on in System Settings, General, Login Items & Extensions, File Providers. This is the one-time approval of section 8; `NSFileProviderDomain.testingModes = .alwaysEnabled` skips it but needs the restricted testing entitlement. `removeDomain(mode: .removeAll)` removed the folder and left nothing. | *(Mac)*, *(header)* |
+| 6 | Desktop shortcut | A Finder alias made with Foundation (`URL.bookmarkData(options: .suitableForBookmarkFile)` plus `URL.writeBookmarkData(_:to:)`), with no Finder automation consent: `isAliasFile` is true and it still resolves to the folder after the folder is renamed. The current Compose helper uses AppleScript and needs the "control Finder" consent; the Foundation route is the way for the native helper. | *(Mac)* |
+| 7 | macOS 26 / SDK differences | Headers read: `NSFileProviderDomainRemovalMode` (`removeAll`, `preserveDirtyUserData`, `preserveDownloadedUserData`), `claimKnownFolders` and `releaseKnownFolders` on `NSFileProviderManager`, an external-volume domain initialiser, `NSFileProviderDomainTestingModes` (`alwaysEnabled`, `interactive`). `ERIFilesProvider` builds for macOS and for iOS with `xcodebuild` (unsigned, no warnings) and the package floor (macOS 14, iOS 17) is fine. | *(header)*, *(Mac)* |
+| 8 | Cost of N domains, custom action with the pasteboard, Developer ID plus group in one pipeline | **Not verified**: they need an enabled domain (approval, item 5) or the profiles (item 4). | open |
+
+**What stays open for the owner's next session**, in order: turn the test provider on in System Settings and run
+`apps/eri-finder/Spike/run-matrix.sh <build dir>` (it registers the domain, lists, opens a file so it is fetched, reads a 40 MB file, creates,
+renames, modifies, moves and deletes from the shell, and removes the domain; **it has not been run to the end**, because of item 5); then
+provide the App IDs, group and profiles of section 8 and repeat the registering test from a nested helper. Offline behaviour, conflicts and
+uploads against the real server belong to Slice 2 and need the real backend (Rust core) behind the extension, not the in-memory one.
 
 ## 8. What the owner must provide
 

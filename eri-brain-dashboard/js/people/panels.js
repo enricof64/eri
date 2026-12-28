@@ -23,7 +23,7 @@ export function mountPanels(host, opts) {
     tree: null, rows: [], suggestions: null, suggested: false, relForm: false, relError: '', relBusy: false,
     ix: null, ixKind: '', ixSource: '', ixForm: false, ixError: '', ixMore: false, ixLoading: false, ixEditing: null, ixSeq: 0,
     cm: null, cmForm: false, cmError: '',
-    photos: null,
+    photos: null, phPicker: null, phError: '', phBusy: false,
   };
   host.innerHTML = SLOTS.map((s) => `<div data-slot="${s}"></div>`).join('');
   const slot = (s) => host.querySelector(`[data-slot="${s}"]`);
@@ -35,7 +35,7 @@ export function mountPanels(host, opts) {
   const drawRel = () => { if (st.tree) put('rel', V.relationsHtml(h, { tree: M.treeView(st.tree), suggestions: st.suggestions, suggested: st.suggested, people: others(), form: st.relForm, error: st.relError, busy: st.relBusy, selfName: selfName() })); };
   const drawIx = () => { if (st.ix) put('ix', V.interactionsHtml(h, { view: M.timelineView(st.ix, { source: st.ixSource, kind: st.ixKind }), kind: st.ixKind, source: st.ixSource, form: st.ixForm, error: st.ixError, today, more: st.ixMore, loading: st.ixLoading, editing: st.ixEditing })); };
   const drawCm = () => { if (st.cm) put('cm', V.commitmentsHtml(h, { view: M.commitmentsView(st.cm, today), form: st.cmForm, error: st.cmError })); };
-  const drawPh = () => { if (st.photos) put('ph', V.photosHtml(h, st.photos)); };
+  const drawPh = () => { if (st.photos) put('ph', V.photosHtml(h, { ...st.photos, picker: st.phPicker, error: st.phError, busy: st.phBusy })); };
 
   /** Run one load; a part that is switched off disappears, another failure is shown in its slot. */
   async function part(name, fn, draw) {
@@ -65,7 +65,8 @@ export function mountPanels(host, opts) {
     });
   };
   const loadCm = () => part('cm', () => src.commitments(id), (r) => { st.cm = r.commitments || []; drawCm(); });
-  const loadPh = () => part('ph', () => src.photos(id), (r) => { st.photos = { linked: !!r.linked, assets: r.assets || [], more: !!r.more }; drawPh(); });
+  const loadPh = () => part('ph', async () => { const [r, l] = await Promise.all([src.photos(id), src.photoLinks(id).catch(() => ({ links: [] }))]); return { r, links: l.links || [] }; },
+    ({ r, links }) => { st.photos = { linked: !!r.linked, links, assets: r.assets || [], more: !!r.more }; drawPh(); });
 
   drawDates();
   loadTree(); loadIx(); loadCm(); loadPh();
@@ -74,7 +75,7 @@ export function mountPanels(host, opts) {
   async function act(errKey, fn, reload) {
     try { await fn(); if (!alive()) return; st[errKey] = ''; await reload(); } catch (e) { st[errKey] = h.err(e); redraw(errKey); }
   }
-  const redraw = (k) => ({ relError: drawRel, ixError: drawIx, cmError: drawCm }[k] || (() => {}))();
+  const redraw = (k) => ({ relError: drawRel, ixError: drawIx, cmError: drawCm, phError: drawPh }[k] || (() => {}))();
   const refresh = () => { if (opts.onChange) opts.onChange(); };
 
   const onClick = async (e) => {
@@ -119,6 +120,22 @@ export function mountPanels(host, opts) {
       if (!body) { st.ixError = h.t('tab.crm.pim_need_summary'); drawIx(); return; }
       await act('ixError', () => src.addInteraction(id, body), async () => { st.ixForm = false; await loadIx(); refresh(); });
       return;
+    }
+    // photos together: link to a person of the photo library, unlink, count the days
+    if (a === 'ph-pick') { st.phPicker = { query: selfName(), busy: false, results: [], searched: false }; st.phError = ''; drawPh(); return; }
+    if (a === 'ph-pick-cancel') { st.phPicker = null; st.phError = ''; drawPh(); return; }
+    if (a === 'ph-search') {
+      const q = ((formOf('ph') || {}).q || '').trim();
+      st.phPicker = { ...(st.phPicker || {}), query: q, busy: true, results: [], searched: false }; drawPh();
+      try { const r = await src.photoCandidates(q); st.phPicker = { query: q, busy: false, results: r.people || [], searched: true }; st.phError = ''; } catch (err) { st.phPicker = { ...st.phPicker, busy: false }; st.phError = h.err(err); }
+      drawPh(); return;
+    }
+    if (a === 'ph-link') { await act('phError', () => src.photoLink(id, bid), async () => { st.phPicker = null; await loadPh(); refresh(); }); return; }
+    if (a === 'ph-unlink') { await act('phError', () => src.photoUnlink(bid), async () => { await loadPh(); refresh(); }); return; }
+    if (a === 'ph-sync') {
+      st.phBusy = true; drawPh();
+      try { await src.photoSync(id); st.phError = ''; } catch (err) { st.phError = h.err(err); }
+      st.phBusy = false; await loadPh(); refresh(); return;
     }
     // commitments
     if (a === 'cm-add') { st.cmForm = !st.cmForm; drawCm(); return; }
@@ -181,4 +198,34 @@ export function mergeChoice(groups, root) {
     if (r) out.push({ keep: grp.find((p) => String(p.id) === r.value), drop: grp.filter((p) => String(p.id) !== r.value) });
   });
   return out;
+}
+
+/**
+ * The «to confirm» list at the top of the people tab: addresses the interactions ingest could not match with certainty. A person
+ * picks the contact (or says it is none): only then is anything linked, and the next ingest writes the days. The part simply
+ * stays empty when the ingest is off or there is nothing to confirm.
+ * @returns {{destroy, reload}}
+ */
+export function mountToConfirm(host, { source: src, h, onChange }) {
+  const st = { items: [], error: '' };
+  const draw = () => { host.hidden = !st.items.length && !st.error; host.innerHTML = V.toConfirmHtml(h, st); };
+  async function load() {
+    try { const r = await src.toConfirm(); st.items = r.candidates || []; st.error = ''; } catch (e) { st.items = []; st.error = M.featureOff(e) || M.notHere(e) ? '' : h.err(e); }
+    draw();
+  }
+  const onClick = async (e) => {
+    const b = e.target.closest('[data-pim]');
+    if (!b || !host.contains(b)) return;
+    const a = b.dataset.pim;
+    if (a !== 'cand-confirm' && a !== 'cand-dismiss') return;
+    try {
+      if (a === 'cand-confirm') await src.confirmCandidate(b.dataset.id, b.dataset.person); else await src.dismissCandidate(b.dataset.id);
+      st.error = '';
+      if (onChange) onChange();
+    } catch (err) { st.error = h.err(err); }
+    await load();
+  };
+  host.addEventListener('click', onClick);
+  load();
+  return { reload: load, destroy() { host.removeEventListener('click', onClick); } };
 }

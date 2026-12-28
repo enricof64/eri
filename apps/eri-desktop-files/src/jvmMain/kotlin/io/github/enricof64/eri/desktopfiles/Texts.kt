@@ -9,7 +9,11 @@ class PresetTexts(
     val useDownloads: String, val useDesktop: String, val downloadsAbout: String, val desktopAbout: String, val confirm: String,
     val existing: String, val adoptNote: String, val where: String, val working: String, val done: String, val alreadyDone: String,
     val chooseSpace: String, val close: String, val refusal: Map<PresetRefusal, String>,
+    val desktopBackup: String, val desktopTwoWay: String, val desktopTwoWayAbout: String,
 )
+
+/** The Finder helpers of a folder: the Desktop shortcut and how to get the folder into the sidebar. */
+class FinderTexts(val desktopShortcut: String, val shortcutDone: String, val shortcutFailed: String, val sidebarHint: String)
 
 class MacTexts(
     val title: String, val subtitle: String, val serverAddress: String, val filesAddress: String, val token: String,
@@ -20,7 +24,8 @@ class MacTexts(
     val adopt: String, val add: String, val cancel: String, val remove: String, val syncNow: String, val demoNoSync: String, val engineMissing: String,
     val state: Map<String, String>, val lastInStep: String, val never: String, val needsYou: String, val blockedFiles: String, val waitingForYou: String, val release: String,
     val keepWhenClosed: String, val keepWhenClosedHint: String, val localFolderOpen: String, val agentFailed: String,
-    val plainHttpRefused: String, val presets: PresetTexts, val notices: NoticeTexts,
+    val plainHttpRefused: String, val presets: PresetTexts, val notices: NoticeTexts, val finder: FinderTexts, val downloads: DownloadsTexts,
+    val downloadsRail: String,
 ) {
     companion object {
         fun forLocale(l: Locale = Locale.getDefault()) = if (l.language == "it") ITALIAN else ENGLISH
@@ -46,8 +51,8 @@ class MacTexts(
             "A plain http:// address is only allowed for this Mac itself. Use an https:// address, so the token does not cross the network in the clear.",
             PresetTexts(
                 "Use my Downloads folder", "Use my Desktop",
-                "Your downloads are copied to ERI Files, one way: this Mac keeps its own files and nothing comes back from other devices. Deleting a download here deletes its copy on the server too (it stays in the server's trash for 30 days).",
-                "Your Desktop is copied to ERI Files, one way: nothing comes back, and nothing on this Mac is ever deleted because of the server. Deleting a file here deletes its copy on the server too (it stays in the server's trash for 30 days).",
+                "Your downloads are copied to ERI Files, one way: this Mac keeps its own files and nothing comes back from other devices. Deleting a download here never deletes it on the server.",
+                "Your Desktop is backed up to ERI Files by default, one way: nothing comes back, and nothing on this Mac is ever deleted because of the server. Deleting a file here deletes its copy on the server too (it stays in the server's trash for 30 days).",
                 "Set up", "Files already in the folder",
                 "They are uploaded the first time. A folder with many files takes a while, and the assistant sorts them slowly on purpose.",
                 "Goes to", "Setting up", "Done: the folder is kept in step now.", "This folder is already set up.",
@@ -61,6 +66,8 @@ class MacTexts(
                     PresetRefusal.OVERLAPS_ANOTHER_FOLDER to "Another folder kept in step already covers part of this one, or is inside it. Stop that one first.",
                     PresetRefusal.SERVER to "The server could not be reached or refused. Nothing was changed.",
                 ),
+                "Back up only (default)", "Keep in step both ways",
+                "Both ways: what you save on the Desktop appears in ERI Files, and what is saved there appears on this Desktop. Nothing is deleted on a guess, and a deleted file goes to the server's trash.",
             ),
             NoticeTexts(
                 "Filed for you", "What the filing assistant moved out of your folders, newest first. One tap puts a file back.",
@@ -72,6 +79,13 @@ class MacTexts(
                 mapOf("rule" to "one of your rules", "habit" to "your habit", "name" to "its name", "content" to "its content"),
                 mapOf("mkdir" to "Folder made", "rename" to "Renamed", "move" to "Moved", "save" to "Saved", "copy_delete" to "Moved"),
             ),
+            FinderTexts("Desktop shortcut", "A shortcut to this folder is on your Desktop.", "The shortcut could not be made. Allow ERI Files to control Finder in System Settings, Privacy & Security, Automation, then try again.", "To see this folder in the Finder sidebar, drag it from Finder to the sidebar (Favourites)."),
+            DownloadsTexts(
+                "Downloads from all my devices", "Each device sends its own downloads here and keeps them. The files of the other devices are on the server: click one to fetch it. Deleting a download never deletes the server copy.",
+                "Turn on \"Use my Downloads folder\" in Folders first.", "No downloads yet.", "The server could not be reached: only this Mac's downloads are shown.", "on the server",
+                "Show hidden files", "Hide hidden files", "Open the Downloads folder", "Fetching...", "The file could not be fetched.", "this Mac",
+            ),
+            "Downloads",
         )
 
         val ITALIAN = MacTexts(
@@ -95,8 +109,8 @@ class MacTexts(
             "Un indirizzo http:// semplice è ammesso solo per questo Mac. Usa un indirizzo https://, così il token non viaggia in chiaro sulla rete.",
             PresetTexts(
                 "Usa la mia cartella Download", "Usa la mia Scrivania",
-                "I tuoi download vengono copiati su ERI Files, in un solo senso: questo Mac tiene i suoi file e nulla arriva dagli altri dispositivi. Cancellare un download qui cancella anche la copia sul server (resta nel cestino del server per 30 giorni).",
-                "La Scrivania viene copiata su ERI Files, in un solo senso: niente torna indietro, e su questo Mac non si cancella mai nulla a causa del server. Cancellare un file qui cancella anche la copia sul server (resta nel cestino del server per 30 giorni).",
+                "I tuoi download vengono copiati su ERI Files, in un solo senso: questo Mac tiene i suoi file e nulla arriva dagli altri dispositivi. Cancellare un download qui non lo cancella mai sul server.",
+                "La Scrivania viene salvata su ERI Files per impostazione predefinita, in un solo senso: niente torna indietro, e su questo Mac non si cancella mai nulla a causa del server. Cancellare un file qui cancella anche la copia sul server (resta nel cestino del server per 30 giorni).",
                 "Attiva", "File già nella cartella",
                 "Vengono caricati la prima volta. Una cartella con molti file richiede tempo, e l'assistente li smista piano apposta.",
                 "Va in", "Configurazione in corso", "Fatto: la cartella ora resta allineata.", "Questa cartella è già configurata.",
@@ -110,6 +124,8 @@ class MacTexts(
                     PresetRefusal.OVERLAPS_ANOTHER_FOLDER to "Un'altra cartella allineata ne copre già una parte, o è al suo interno. Ferma prima quella.",
                     PresetRefusal.SERVER to "Il server non è raggiungibile o ha rifiutato. Non è stato cambiato nulla.",
                 ),
+                "Solo copia di sicurezza (predefinito)", "Tieni allineata nei due sensi",
+                "Nei due sensi: ciò che salvi sulla Scrivania compare su ERI Files, e ciò che viene salvato là compare su questa Scrivania. Non si cancella nulla a caso, e un file cancellato va nel cestino del server.",
             ),
             NoticeTexts(
                 "Smistati per te", "Ciò che l'assistente ha spostato fuori dalle tue cartelle, dal più recente. Un tocco rimette a posto un file.",
@@ -121,6 +137,13 @@ class MacTexts(
                 mapOf("rule" to "una tua regola", "habit" to "la tua abitudine", "name" to "il nome", "content" to "il contenuto"),
                 mapOf("mkdir" to "Cartella creata", "rename" to "Rinominato", "move" to "Spostato", "save" to "Salvato", "copy_delete" to "Spostato"),
             ),
+            FinderTexts("Collegamento sulla Scrivania", "Un collegamento a questa cartella è sulla Scrivania.", "Non è stato possibile creare il collegamento. Consenti a ERI Files di controllare il Finder in Impostazioni di Sistema, Privacy e sicurezza, Automazione, poi riprova.", "Per vedere questa cartella nella barra laterale del Finder, trascinala dal Finder nella barra laterale (Preferiti)."),
+            DownloadsTexts(
+                "I download di tutti i miei dispositivi", "Ogni dispositivo manda qui i propri download e li tiene. I file degli altri dispositivi sono sul server: un clic per scaricarne uno. Cancellare un download non cancella mai la copia sul server.",
+                "Attiva prima \"Usa la mia cartella Download\" in Cartelle.", "Ancora nessun download.", "Il server non è raggiungibile: si vedono solo i download di questo Mac.", "sul server",
+                "Mostra i file nascosti", "Nascondi i file nascosti", "Apri la cartella Download", "Scarico...", "Non è stato possibile scaricare il file.", "questo Mac",
+            ),
+            "Download",
         )
     }
 }

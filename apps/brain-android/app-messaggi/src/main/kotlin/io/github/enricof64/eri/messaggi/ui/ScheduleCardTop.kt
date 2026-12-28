@@ -14,6 +14,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.OutlinedTextField
@@ -39,6 +41,7 @@ import io.github.enricof64.eri.messaggi.MessaggiContainer
 import io.github.enricof64.eri.messaggi.R
 import io.github.enricof64.eri.messaggi.domain.ChatMessage
 import io.github.enricof64.eri.shared.model.CalendarOption
+import io.github.enricof64.eri.shared.model.CalendarPicker
 import io.github.enricof64.eri.shared.model.EnrichCandidate
 import io.github.enricof64.eri.shared.model.ScheduleCardDto
 import io.github.enricof64.eri.shared.net.BrainApiException
@@ -160,7 +163,7 @@ fun ScheduleCardTop(app: MessaggiContainer, roomId: String, messages: List<ChatM
         ScheduleConfirmDialog(
             card = card, busy = state.phase == SchedulePhase.Creating,
             onEnrich = { q -> app.repository.api().enrichScheduleCard(card.id, q).candidates },
-            error = state.error?.let { scheduleErrorText(state.errorCode, lastCalendar) }, refused = refused,
+            error = state.error?.let { scheduleErrorText(state.errorCode, lastCalendar) }, errorCode = state.errorCode, refused = refused,
             onCancel = { state = state.onCancelConfirm() },
             onConfirm = { edit ->
                 state = state.onConfirm()
@@ -222,23 +225,33 @@ private fun whenLabel(start: OffsetDateTime): String {
     return stringResource(Res.string.sched_at, day, start.format(DateTimeFormatter.ofPattern("HH:mm")))
 }
 
+private const val PREFS = "eri_schedule"
+
+/** The calendar the person last added an event to (this device), or empty. */
+internal fun lastCalendarChoice(context: android.content.Context): String =
+    runCatching { context.getSharedPreferences(PREFS, 0).getString("last_calendar", "").orEmpty() }.getOrDefault("")
+
+internal fun rememberCalendarChoice(context: android.content.Context, name: String) {
+    if (name.isNotBlank()) runCatching { context.getSharedPreferences(PREFS, 0).edit().putString("last_calendar", name).apply() }
+}
+
 /** The final, editable confirmation: title, day, time, calendar and Busy/Free. Nothing is created before its button. */
 @Composable
 private fun ScheduleConfirmDialog(
-    card: ScheduleCardDto, busy: Boolean, error: String?, refused: Set<String>,
+    card: ScheduleCardDto, busy: Boolean, error: String?, errorCode: String?, refused: Set<String>,
     onEnrich: suspend (String) -> List<EnrichCandidate>, onCancel: () -> Unit, onConfirm: (ScheduleEventEdit) -> Unit) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val locale = LocalConfiguration.current.locales[0]
+    val c = BrainTheme.colors
     val start0 = remember(card.id) { OffsetDateTime.parse(card.start) }
     val end0 = remember(card.id) { runCatching { OffsetDateTime.parse(card.end) }.getOrNull() }
     var title by remember(card.id) { mutableStateOf(card.title) }
     var slot by remember(card.id) { mutableStateOf(start0 to (end0 ?: start0.plusHours(1))) }
     // Older servers send only the names (all writable); a newer one every own calendar, read-only ones included.
     val options = remember(card.id) { card.calendarOptions.ifEmpty { card.calendars.map { CalendarOption(it) } } }
-    var calendar by remember(card.id) {
-        mutableStateOf(card.calendar.ifBlank { options.firstOrNull { it.writable }?.name.orEmpty() })
-    }
+    val choices = remember(card.id, refused) { CalendarPicker.choices(options, refused, listOf(card.calendar, lastCalendarChoice(context))) }
+    var calendar by remember(card.id) { mutableStateOf(choices.selected) }
     var free by remember(card.id) { mutableStateOf(false) }
     var place by remember(card.id) { mutableStateOf(card.place) }
     var notes by remember(card.id) { mutableStateOf("") }
@@ -253,61 +266,44 @@ private fun ScheduleConfirmDialog(
         notes = if (notes.isBlank() || notes == lastNotes) c.notes else notes + "\n\n" + c.notes
         lastNotes = c.notes
     }
-    var menu by remember { mutableStateOf(false) }
+    // A calendar refusal is a gentle hint under the picker, not a red error.
+    val calendarProblem = error != null && (refusesCalendar(errorCode) || errorCode?.startsWith("proactive.calendar") == true || errorCode == "proactive.no_calendar")
     AlertDialog(
         onDismissRequest = { if (!busy) onCancel() },
-        title = { Text(stringResource(Res.string.sched_confirm_title)) },
+        shape = RoundedCornerShape(28.dp),
+        title = { Text(stringResource(Res.string.sched_confirm_title), style = BrainType.cardTitle, color = c.t1) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(value = title, onValueChange = { title = it.take(120) }, label = { Text(stringResource(Res.string.sched_field_title)) }, singleLine = true)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    value = title, onValueChange = { title = it.take(120) }, label = { Text(stringResource(Res.string.sched_field_title)) },
+                    singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth(),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    AssistChip(onClick = {
                         val s = slot.first
                         DatePickerDialog(context, { _, y, m, d ->
                             val (a, b) = shiftSlot(slot.first, slot.second, LocalDate.of(y, m + 1, d), slot.first.hour, slot.first.minute); slot = a to b
                         }, s.year, s.monthValue - 1, s.dayOfMonth).show()
-                    }) { Text(slot.first.format(DateTimeFormatter.ofPattern("EEE d MMM", locale))) }
-                    OutlinedButton(onClick = {
+                    }, label = { Text(slot.first.format(DateTimeFormatter.ofPattern("EEE d MMM", locale))) })
+                    AssistChip(onClick = {
                         val s = slot.first
                         TimePickerDialog(context, { _, h, min ->
                             val (a, b) = shiftSlot(slot.first, slot.second, slot.first.toLocalDate(), h, min); slot = a to b
                         }, s.hour, s.minute, true).show()
-                    }) { Text(slot.first.format(DateTimeFormatter.ofPattern("HH:mm"))) }
+                    }, label = { Text(slot.first.format(DateTimeFormatter.ofPattern("HH:mm"))) })
                 }
-                if (error != null) Text(error, style = BrainType.meta, color = BrainTheme.colors.rose)
-                if (options.isEmpty()) {
-                    Text(stringResource(Res.string.sched_no_calendar), style = BrainType.meta)
-                } else {
-                    // An outlined button with a caret, labelled: it must read as something to tap, not as text.
-                    Text(stringResource(Res.string.sched_field_calendar), style = BrainType.meta, color = BrainTheme.colors.t3)
-                    OutlinedButton(onClick = { menu = true }, modifier = Modifier.fillMaxWidth()) {
-                        Text(calendar, modifier = Modifier.weight(1f), maxLines = 1)
-                        Text("▾")
-                    }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        options.forEach { o ->
-                            val no = !o.writable || o.name in refused
-                            DropdownMenuItem(
-                                text = {
-                                    Text(when {
-                                        o.reason == "subscribed" -> stringResource(Res.string.sched_cal_subscribed, o.name)
-                                        no -> stringResource(Res.string.sched_cal_refused, o.name)
-                                        else -> o.name
-                                    })
-                                },
-                                enabled = !no, onClick = { calendar = o.name; menu = false },
-                            )
-                        }
-                    }
-                }
-                // Busy / Free as two visible choices (a bare switch with a label naming its state read as disabled).
-                Text(stringResource(Res.string.sched_field_show_as), style = BrainType.meta, color = BrainTheme.colors.t3)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (error != null && !calendarProblem) Text(error, style = BrainType.meta, color = c.rose)
+                CalendarPickerField(choices, calendar, hint = if (calendarProblem) error else null) { calendar = it }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(Res.string.sched_field_show_as), style = BrainType.meta, color = c.t3)
                     FilterChip(selected = !free, onClick = { free = false }, label = { Text(stringResource(Res.string.sched_opt_busy)) })
                     FilterChip(selected = free, onClick = { free = true }, label = { Text(stringResource(Res.string.sched_opt_free)) })
                 }
-                OutlinedTextField(value = place, onValueChange = { place = it.take(200) }, label = { Text(stringResource(Res.string.sched_field_place)) }, singleLine = true)
-                OutlinedButton(
+                OutlinedTextField(
+                    value = place, onValueChange = { place = it.take(200) }, label = { Text(stringResource(Res.string.sched_field_place)) },
+                    singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth(),
+                )
+                TextButton(
                     enabled = !busy && !looking && (place.isNotBlank() || title.isNotBlank()),
                     onClick = {
                         looking = true; enrichMsg = null
@@ -325,17 +321,21 @@ private fun ScheduleConfirmDialog(
                         }
                     },
                 ) { Text(stringResource(if (looking) Res.string.sched_enriching else Res.string.sched_enrich)) }
-                Text(enrichMsg?.let { stringResource(it) } ?: stringResource(Res.string.sched_enrich_hint), style = BrainType.meta, color = BrainTheme.colors.t3)
+                Text(enrichMsg?.let { stringResource(it) } ?: stringResource(Res.string.sched_enrich_hint), style = BrainType.meta, color = c.t3)
                 others.forEach { o ->
                     TextButton(onClick = { apply(o); others = emptyList() }) { Text(stringResource(Res.string.sched_enrich_other, o.label.ifBlank { o.place }), maxLines = 1) }
                 }
-                OutlinedTextField(value = notes, onValueChange = { notes = it.take(800) }, label = { Text(stringResource(Res.string.sched_field_notes)) }, minLines = 2, maxLines = 5)
+                OutlinedTextField(
+                    value = notes, onValueChange = { notes = it.take(800) }, label = { Text(stringResource(Res.string.sched_field_notes)) },
+                    minLines = 2, maxLines = 5, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth(),
+                )
             }
         },
         confirmButton = {
-            TextButton(
-                enabled = !busy && title.isNotBlank() && calendar.isNotBlank() && calendar !in refused,
+            Button(
+                enabled = !busy && title.isNotBlank() && calendar.isNotBlank() && choices.usable.any { it.name == calendar },
                 onClick = {
+                    rememberCalendarChoice(context, calendar)
                     onConfirm(ScheduleEventEdit(title.trim(), slot.first.toString(), slot.second.toString(), calendar.ifBlank { null }, free, place.trim(), notes.trim().ifBlank { null }))
                 },
             ) { Text(stringResource(Res.string.sched_confirm_add)) }

@@ -4,6 +4,7 @@ import { RAG, api } from '../api.js';
 import { escHtml } from '../ui.js';
 import { state } from '../app.js';
 import { n, t } from '../i18n.js';
+import { renderHealthList } from '../health-ui.js';
 import { fmtAgo, fmtDt, getOverview, sect, userColor } from './core.js';
 
 // Live liveness probe: never trust the cache, give up after 4s.
@@ -55,7 +56,7 @@ export async function renderPanoramica(body) {
   const queued = d.queued || 0;
   const mute = ov.sources.filter(s => s.configured && s.docs === 0 && s.kind !== 'derivato');
   const never = ov.sources.filter(s => !s.configured);
-  const down = services.filter(s => !s.ok).map(s => s.name);
+  const down = services.filter(s => s.status ? s.status === 'down' : !s.ok).map(s => s.label || s.name);
 
   const kpi = (num, lbl, cls = '') =>
     `<div class="kpi ${escHtml(cls)}"><div class="kpi-num">${escHtml(num)}</div><div class="kpi-lbl">${escHtml(lbl)}</div></div>`;
@@ -85,7 +86,7 @@ export async function renderPanoramica(body) {
       `<li class="set-todo-row"><span class="tdot" data-tone="${lvl === 'bad' ? 'rose' : lvl === 'warn' ? 'amber' : ''}" aria-hidden="true"></span>${escHtml(msg)}</li>`).join('')
       : `<li class="set-todo-row set-todo-row--ok"><span class="tdot" data-tone="aqua" aria-hidden="true"></span>${escHtml(t('tab.sistema.no_issues'))}</li>`}</ul>`)}
 
-    ${sect(t('tab.sistema.services'), services.map(serviceRow).join('') + `
+    ${sect(t('tab.sistema.services'), (services.some(x => x.status) ? renderHealthList({ services }).html : services.map(serviceRow).join('')) + `
       <div class="svc-row">
         <span class="svc-row-name">${escHtml(t('tab.sistema.last_ingest'))}</span>
         <span class="svc-row-val">${escHtml(fmtAgo(lastRun(ov)))}</span>

@@ -90,3 +90,10 @@ export function photos(today) {
 export function reminders(today) {
   return [{ id: 1, title: 'Ask about the greenhouse tomatoes', initial_date: addDays(today, 10), next_expected_date: addDays(today, 10), frequency_type: 'one_time' }];
 }
+
+/** The people of the invented photo library a contact can be linked to. */
+export const PHOTO_PEOPLE = [{ id: 'p-fiona', name: 'Fiona' }, { id: 'p-gus', name: 'Gus' }, { id: 'p-hana', name: 'Hana' }];
+/** Addresses the interactions ingest could not match with certainty (masked label, the contacts it could be). */
+export const CANDIDATES = [
+  { id: 'c1', source: 'mail', label: 'h***@example.org', why: 'many', first_day: '2026-12-10', last_day: '2026-12-20', n: 6, suggested: [{ person_id: 4, name: 'Dora Moretti' }, { person_id: 8, name: 'Moretti Dora' }] },
+];

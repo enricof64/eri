@@ -2,6 +2,13 @@
 package io.github.enricof64.eri.ui.sections
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.enricof64.eri.phone.people.PersonPageHost
+import io.github.enricof64.eri.phone.people.SecretPersonPageCache
+import io.github.enricof64.eri.security.KeystoreSecretStorage
+import io.github.enricof64.eri.shared.net.LazyPeopleTransport
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -33,7 +40,19 @@ class ContactsViewModel(app: AppContainer) : SectionViewModel(app) {
 
 @Composable
 fun ContactsScreen() {
-    val app = LocalContext.current.container
+    val ctx = LocalContext.current
+    val app = ctx.container
     val vm = viewModel { ContactsViewModel(app) }
-    SharedContactsScreen(vm.controller, dayLabel = { ItFormat.relativeDay(it) })
+    // the person page: the way to the server, the saved copy of a card (encrypted, per profile), the summary's language, and the phone's own editor
+    val profileState by app.profiles.state.collectAsStateWithLifecycle()
+    val profileId = profileState.active?.id
+    val people = remember(profileId) {
+        PersonPageHost(
+            transport = LazyPeopleTransport { app.sections.people() },
+            cache = SecretPersonPageCache(KeystoreSecretStorage(ctx.applicationContext), profileId, System::currentTimeMillis),
+            lang = java.util.Locale.getDefault().language,
+            editContact = { name -> PhoneContactEditor.open(ctx, name) },
+        )
+    }
+    SharedContactsScreen(vm.controller, dayLabel = { ItFormat.relativeDay(it) }, people = people)
 }

@@ -15,10 +15,12 @@ kotlin {
         commonMain.dependencies {
             api(project(":core:model"))
             api(project(":core:designsystem"))
+            api(project(":core:network"))
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.kotlinx.serialization.json)
             api(libs.kotlinx.datetime)
             implementation(libs.androidx.lifecycle.viewmodel)
+            implementation(libs.androidx.lifecycle.runtime.compose)
             implementation(compose.runtime)
             implementation(compose.foundation)
             implementation(compose.material3)

@@ -1,14 +1,11 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.desktopfiles
 
-import io.github.enricof64.eri.files.FileOp
+import io.github.enricof64.eri.files.DeviceLabel
+import io.github.enricof64.eri.files.DownloadsArea
+import io.github.enricof64.eri.files.RemoteFolders
 import io.github.enricof64.eri.files.FilesBackend
-import io.github.enricof64.eri.files.FilesError
-import io.github.enricof64.eri.files.FolderPage
-import io.github.enricof64.eri.files.OpIds
-import io.github.enricof64.eri.files.OpOutcome
 import io.github.enricof64.eri.files.Space
-import io.github.enricof64.eri.files.FilePath
 import java.io.File
 import java.nio.file.Files
 
@@ -17,11 +14,12 @@ import java.nio.file.Files
  * step with it (docs/dev/eri-files-shared-folders.md, E11 and sections 5 and 7).
  *
  * * **Downloads**: this device UPLOADS its downloads and keeps its own copies; it does not receive the other devices (they show in the apps as
- *   server-only entries). Upload only, into `<space>/Da sistemare/Downloads/<device label>`; deleting a download here deletes its copy on the server too (server trash, 30 days).
- * * **Desktop** is not an inbox: a mirror, upload only, into `<space>/Mac/Desktop`; nothing comes back and nothing is deleted on the Mac because of the server (a file deleted on the Mac is deleted on the server too).
+ *   server-only entries). Upload only, into `<space>/Da sistemare/Downloads/<device label>`; **deleting a download here never deletes it on the server** (direction `upload-keep`).
+ * * **Desktop** is not an inbox. By default a backup mirror, upload only, into `<space>/Mac/Desktop`: nothing comes back and nothing on the Mac is deleted because of the
+ *   server (a file deleted on the Mac is deleted on the server too, into its trash). The person may choose two-way instead ([SyncDirection.TWO_WAY]): the same folder, in step both ways.
  */
 enum class Preset(val key: String, val folder: String, private val base: List<String>, val direction: SyncDirection, private val perDevice: Boolean = false) {
-    DOWNLOADS("downloads", "Downloads", listOf("Da sistemare", "Downloads"), SyncDirection.UPLOAD_ONLY, perDevice = true),
+    DOWNLOADS("downloads", "Downloads", DownloadsArea.SEGMENTS, SyncDirection.UPLOAD_KEEP, perDevice = true),
     DESKTOP("desktop", "Desktop", listOf("Mac", "Desktop"), SyncDirection.UPLOAD_ONLY);
 
     /** The server folder: Downloads gets one subfolder per device ([deviceLabel]) so the apps can show where a file came from. */
@@ -35,10 +33,10 @@ object Presets {
         ".DS_Store", ".localized", "Thumbs.db", "desktop.ini", ".pending-*", ".trashed-*",
     )
 
-    const val DEFAULT_DEVICE_LABEL = "Mac"
+    const val DEFAULT_DEVICE_LABEL = DeviceLabel.MAC
 
     /** A label is one folder name: no slash, no control characters, never empty. A setting, never a person name hard-coded. */
-    fun cleanLabel(l: String): String = l.filter { it != '/' && it != '\\' && it.code >= 32 }.trim().take(60).ifEmpty { DEFAULT_DEVICE_LABEL }
+    fun cleanLabel(l: String): String = DeviceLabel.clean(l, DEFAULT_DEVICE_LABEL)
 
     fun localDir(p: Preset, home: File) = File(home, p.folder)
 }
@@ -78,36 +76,6 @@ fun interface CloudFolderDetector {
     }
 }
 
-/** The folders of the server a preset needs: found by name, made when missing (a second run finds them). */
-object RemoteFolders {
-    /** The id of the folder at [segments] in [space], creating each missing one. */
-    suspend fun ensure(backend: FilesBackend, space: String, segments: List<String>): String {
-        var parent: String? = null
-        var path = ""
-        for (name in segments) {
-            path = FilePath.child(path, name)
-            parent = find(backend, space, parent, name) ?: run {
-                when (val r = backend.apply(space, listOf(FileOp.Mkdir(OpIds.newId(), path))).single()) {
-                    is OpOutcome.Done -> r.item.id
-                    // made by another device a moment ago: it is there now
-                    is OpOutcome.Failed -> if (r.error is FilesError.NameExists) find(backend, space, parent, name) ?: throw r.error else throw r.error
-                }
-            }
-        }
-        return parent ?: error("no folder name")
-    }
-
-    private suspend fun find(backend: FilesBackend, space: String, parent: String?, name: String): String? {
-        var after: String? = null
-        do {
-            val page: FolderPage = backend.listFolder(space, parent, after)
-            page.items.firstOrNull { it.isDir && it.name == name }?.let { return it.id }
-            after = page.next
-        } while (after != null)
-        return null
-    }
-}
-
 /** Which space is the person's own: the one they own; when none or several, null (the person is asked). */
 fun personalSpace(spaces: List<Space>): Space? {
     val mine = spaces.filter { it.writable && !it.folderOnly }
@@ -127,11 +95,11 @@ class QuickSetup(
     private val deviceLabel: String = Presets.DEFAULT_DEVICE_LABEL,
 ) {
     /** Looks at what a preset would do, changing nothing. [space] is the person's choice when [personalSpace] could not decide. */
-    suspend fun preview(p: Preset, space: String? = null): PresetPreview {
+    suspend fun preview(p: Preset, space: String? = null, direction: SyncDirection = p.direction): PresetPreview {
         val dir = Presets.localDir(p, home)
         val remote = p.remote(deviceLabel).joinToString(" / ")
         fun no(r: PresetRefusal, d: String? = null) = PresetPreview(p, dir.path, space, remote, 0, r, d)
-        val need = SyncFolder(dir.path, "", "", root = "x", direction = p.direction.wire, preset = p.key)
+        val need = SyncFolder(dir.path, "", "", folderPath = "x", direction = direction.wire, preset = p.key)
         if (engine.features.lacking(need).isNotEmpty()) return no(PresetRefusal.ENGINE_TOO_OLD, engine.features.lacking(need).joinToString())
         if (!dir.isDirectory) return no(PresetRefusal.FOLDER_MISSING)
         // the system asks the person once before an app may read Downloads or Desktop; a refusal shows up here as a read error
@@ -144,10 +112,10 @@ class QuickSetup(
     }
 
     /** Sets the preset up for real. Asking twice is harmless: a folder that is already set up is returned as it is. */
-    suspend fun setUp(p: Preset, config: MacConfig, device: String, space: String? = null, adopt: Boolean = true): PresetOutcome {
+    suspend fun setUp(p: Preset, config: MacConfig, device: String, space: String? = null, adopt: Boolean = true, direction: SyncDirection = p.direction): PresetOutcome {
         val dir = Presets.localDir(p, home)
         engine.folders().firstOrNull { sameDir(it.dir, dir) && it.preset == p.key }?.let { return PresetOutcome.Done(it, alreadySetUp = true) }
-        val pv = preview(p, space)
+        val pv = preview(p, space, direction)
         if (pv.refusal != null) return PresetOutcome.Refused(pv.refusal, pv.detail)
         val url = io.github.enricof64.eri.files.FilesEndpoint.resolve(config.serverUrl, config.filesUrl).orEmpty()
         if (TransportPolicy.refusesAny(config.serverUrl, config.filesUrl, url)) return PresetOutcome.Refused(PresetRefusal.SERVER, "plain http://")
@@ -156,7 +124,7 @@ class QuickSetup(
         } catch (e: Exception) {
             return PresetOutcome.Refused(PresetRefusal.SERVER, e.message)
         }
-        val f = SyncFolder(dir.path, pv.space, url, root = rootId, direction = p.direction.wire, preset = p.key)
+        val f = SyncFolder(dir.path, pv.space, url, root = rootId, folderPath = p.remote(deviceLabel).joinToString("/"), direction = direction.wire, preset = p.key)
         return engine.add(f, config.token, device, adopt, config.caFile).fold({ PresetOutcome.Done(f) }, { PresetOutcome.Refused(PresetRefusal.ENGINE_TOO_OLD, it.message) })
     }
 

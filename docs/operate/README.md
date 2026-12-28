@@ -9,6 +9,7 @@ stack safely (reverse proxy, OIDC, backups) read [`../deploy/README.md`](../depl
 | [upgrade.md](upgrade.md) | Pinning `SB_TAG`, backing up, upgrading, how migrations run, rolling back. |
 | [troubleshooting.md](troubleshooting.md) | Symptom, cause and fix for the problems the repo documents, plus how to read the logs. |
 | [configuration.md](configuration.md) | What the common variables do, by section. The complete list of every variable is generated on demand, not stored in git: [how](configuration.md#complete-variable-list-generated). |
+| [service-health.md](service-health.md) | The health card and pill: how the list builds itself from the configuration, states, how to add a service, scheduled-job freshness. |
 | [env/README.md](env/README.md) | Every other environment variable, by area (brain-assist, ingest, APIs, integrations, ERI Code, host scripts, compose and tests): default and what it does. A new variable is documented there in the same PR. |
 | [hardening.md](hardening.md) | Before ERI is reachable from anything but your own computer: what is safe by default, reverse proxy with TLS, VPN, firewall (Docker bypasses ufw), rotating every secret, what never to expose (ERI Code, hostd, docker-proxy), and a checklist with commands. |
 | [providers.md](providers.md) | What is behind the calendar, tasks, notes and contacts (Nextcloud is one provider among others), how to choose per person, what turns off without Nextcloud, moving notes, an 8 GB install without it. |

@@ -213,9 +213,12 @@ def test_health_marks_siyuan_retired_only_when_fully_replaced(client, monkeypatc
     monkeypatch.setenv("SIYUAN_TOKEN", "t")             # siyuan is probed only when configured
     monkeypatch.setenv("KNOWLEDGE_BACKEND", "wiki")
     monkeypatch.setenv("WIKI_SIYUAN_SOURCE", "off")
+    from brain_api import service_health
+    service_health.reset_cache()
     r = client.get("/v1/health/services", headers=H).json()
     s = next(x for x in r["services"] if x["name"] == "siyuan")
-    assert s["ok"] is True and s["retired"] is True and not any("siyuan" in c for c in calls)
+    assert s["status"] == "off" and s["ok"] is True and s["retired"] is True and not any("siyuan" in c for c in calls)
     monkeypatch.setenv("WIKI_SIYUAN_SOURCE", "on")
+    service_health.reset_cache()
     s = next(x for x in client.get("/v1/health/services", headers=H).json()["services"] if x["name"] == "siyuan")
     assert s["ok"] is False and "retired" not in s

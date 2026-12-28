@@ -24,3 +24,24 @@ export function sessionFor(homeserver, store) {
   const s = loadSession(store);
   return s && s.homeserver === homeserver ? s : null;
 }
+
+/**
+ * The one-time `loginToken` the homeserver appends to the return URL after single sign-on. It is taken out of the
+ * address bar and the history entry at once (so it is never bookmarked, shared or left in a back-stack), and the
+ * clean address (no token, no hash) is what the next redirect should come back to. Returns '' when there is none.
+ */
+export function takeLoginToken(loc = globalThis.location, hist = globalThis.history) {
+  try {
+    const u = new URL(loc.href);
+    const tok = u.searchParams.get('loginToken') || '';
+    if (!tok) return '';
+    u.searchParams.delete('loginToken');
+    if (hist && typeof hist.replaceState === 'function') hist.replaceState(hist.state, '', u.pathname + u.search + u.hash);
+    return tok;
+  } catch { return ''; }
+}
+
+/** Where single sign-on should return to: this page, without a stale token or hash. */
+export function returnUrl(loc = globalThis.location) {
+  try { const u = new URL(loc.href); u.searchParams.delete('loginToken'); u.hash = ''; return u.toString(); } catch { return ''; }
+}

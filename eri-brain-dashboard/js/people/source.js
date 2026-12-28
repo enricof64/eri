@@ -10,7 +10,7 @@
  */
 import * as D from './demo-data.js';
 import { addDays, localToday } from './dates.js';
-import { INVERSE, REL_TYPES } from './model.js';
+import { INVERSE, REL_TYPES, featureOff } from './model.js';
 import { parseIso, isoOf } from '../tabs/crm-heat-model.js';
 
 export function demoAllowed(loc = (typeof location !== 'undefined' ? location : null)) {
@@ -22,14 +22,25 @@ const qs = (o) => { const p = new URLSearchParams(); for (const [k, v] of Object
 
 // ── live ─────────────────────────────────────────────────────────────────────
 
-export function liveSource({ call, user }) {
+export function liveSource({ call, user, assist }) {
   const pim = (path, params, opts) => call(`/v1/pim${path}${qs({ ...params, user_id: user() })}`, opts || {});
   const body = (b) => ({ ...b, user_id: user() });
   return {
     mode: 'live',
-    capabilities: { merge: false, eventPeople: false },
-    /** True when the service answers at all (flag on): the one probe, a read. */
-    async available() { try { await pim('/relations', {}); return true; } catch { return false; } },
+    capabilities: { merge: true, eventPeople: false },
+    /** What the service answers for each switch: 'on', 'off' (that switch is off), 'api_off' (the Brain's `PIM_API` is off) or 'error'. One read each. */
+    async features() {
+      const probe = async (path) => {
+        try { await pim(path, {}); return 'on'; } catch (e) {
+          if (e && e.status === 404 && /^pim\.api_off$/.test(String(e.message || ''))) return 'api_off';
+          return featureOff(e) ? 'off' : 'error';
+        }
+      };
+      const [relations, interactions] = await Promise.all([probe('/relations'), probe('/commitments')]);
+      return { relations, interactions };
+    },
+    /** True when ANY part answers: a part that is off disappears alone, the others stay (the page used to hide everything when only relations was off). */
+    async available() { const f = await this.features(); return f.relations === 'on' || f.interactions === 'on'; },
     tree: (id) => pim(`/people/${id}/tree`),
     relations: (scope) => pim('/relations', { scope }),
     suggestions: (id) => pim('/relations/suggestions', { person_id: id }),
@@ -50,7 +61,32 @@ export function liveSource({ call, user }) {
     /** «This is me»: marks the contact as the owner (`on`, a POST: the pass-through has no PUT) or clears the mark. A person's act; the server moves a previous mark. */
     setSelf: (id, on) => pim(`/people/${id}/self`, {}, { method: on ? 'POST' : 'DELETE' }),
     photos: (id) => call(`/v1/people/${id}/photos${qs({ limit: 12, user_id: user() })}`, {}),
-    async merge() { throw Object.assign(new Error('merge.unavailable'), { status: 501 }); },
+    /** The named people of the photo library (id and name only), to pick the one this contact is. */
+    photoCandidates: (name) => call(`/v1/people/photos/candidates${qs({ name, user_id: user() })}`, {}),
+    photoLink: (id, providerPersonId) => call(`/v1/people/${id}/photo-link`, { method: 'POST', body: body({ provider_person_id: providerPersonId }) }),
+    photoUnlink: (linkId) => call(`/v1/people/photo-links/${linkId}${qs({ user_id: user() })}`, { method: 'DELETE' }),
+    /** Counts the days of photos together (counts only) so the heatmap shows them. */
+    photoSync: (id) => call(`/v1/people/${id}/photos/sync`, { method: 'POST', body: body({}) }),
+    /** The addresses the interactions ingest could not match with certainty: the person decides (brain-assist, personal). */
+    toConfirm: () => (assist ? assist('/v1/people-ingest/candidates') : Promise.resolve({ candidates: [] })),
+    confirmCandidate: (cid, personId) => assist(`/v1/people-ingest/candidates/${cid}/confirm`, { method: 'POST', body: { person_id: Number(personId) } }),
+    dismissCandidate: (cid) => assist(`/v1/people-ingest/candidates/${cid}/dismiss`, { method: 'POST' }),
+    /** The short summary of a person (roadmap C6, eri-brain-api; the writes are a signed-in person's). `lang`: the page's language. */
+    summary: (id) => call(`/v1/people/${id}/summary${qs({ user_id: user() })}`, {}),
+    putSummary: (id, b) => call(`/v1/people/${id}/summary`, { method: 'PUT', body: body(b) }),
+    deleteSummary: (id) => call(`/v1/people/${id}/summary${qs({ user_id: user() })}`, { method: 'DELETE' }),
+    regenerateSummary: (id, b) => call(`/v1/people/${id}/summary/regenerate`, { method: 'POST', body: body(b) }),
+    /** What the ingest may read (brain-assist, the person's own: off until they turn it on). */
+    ingestPrefs: () => (assist ? assist('/v1/people-ingest/prefs') : Promise.reject(Object.assign(new Error('people_ingest.person_only'), { status: 403 }))),
+    putIngestPrefs: (b) => assist('/v1/people-ingest/prefs', { method: 'PUT', body: b }),
+    /** Proposals about people (roadmap C3), brain-assist, the person's own data: the settings, what was proposed, and the two answers. */
+    proactivePrefs: () => (assist ? assist('/v1/people-proactive/prefs') : Promise.reject(Object.assign(new Error('people_proactive.person_only'), { status: 403 }))),
+    putProactivePrefs: (b) => assist('/v1/people-proactive/prefs', { method: 'PUT', body: b }),
+    proactiveProposals: () => (assist ? assist('/v1/people-proactive/proposals') : Promise.resolve({ proposals: [] })),
+    dismissProposal: (pid) => assist(`/v1/people-proactive/proposals/${pid}/dismiss`, { method: 'POST' }),
+    snoozeProposal: (pid, days) => assist(`/v1/people-proactive/proposals/${pid}/snooze`, { method: 'POST', body: { days } }),
+    /** Two cards of one person become one. Without `confirm` it is a PREVIEW (`dry_run: true`: what would move and what would be dropped); nothing changes. */
+    merge: (keepId, dropId, { confirm = false } = {}) => pim('/people/merge', {}, { method: 'POST', body: body({ winner_id: Number(keepId), loser_id: Number(dropId), confirm: !!confirm }) }),
   };
 }
 
@@ -64,7 +100,13 @@ export function demoSource({ today = localToday() } = {}) {
   let ix = D.interactions(today);
   let cm = D.commitments(today);
   const links = D.PHOTO_LINKS.map((x) => ({ ...x }));
+  const candidates = D.CANDIDATES.map((x) => ({ ...x, suggested: x.suggested.map((y) => ({ ...y })) }));
   let seq = 1000;
+  const sums = { 4: { text: 'Dora is your grandmother on your mother side. She calls on Sundays and loves tea.', pinned: false, generated_at: `${today}T08:00:00Z`, edited_at: null, origin: 'machine' } };
+  const ing = { enabled: false, sources: { messaging: false, mail: false }, window_days: 14, summaries: false };
+  const pro = { enabled: true, quiet_start: '21:00', quiet_end: '08:00', max_per_day: 2, birthday_lead_days: 3, people: { 4: { cadence_days: 30, kinds: ['birthday', 'silence'] } } };
+  const proposals = [{ id: '0123456789abcdef', person_id: 4, kind: 'silence', day: addDays(today, -1), state: 'sent', notification_id: '' },
+    { id: 'fedcba9876543210', person_id: 4, kind: 'birthday', day: addDays(today, -40), state: 'dismissed', notification_id: '' }];
   const person = (id) => people.find((p) => p.id === Number(id));
   const nameOf = (id) => (person(id) || {}).name || '';
   const ego = D.ME;
@@ -138,6 +180,7 @@ export function demoSource({ today = localToday() } = {}) {
     today,
     capabilities: { merge: true, eventPeople: true },
     async available() { return true; },
+    async features() { return { relations: 'on', interactions: 'on' }; },
     async contacts() { return { contacts: people.map(({ birthdate, ...p }) => p), total: people.length }; },
     async contact(id) { return contactDetail(id); },
     async tree(id) { return treeOf(id); },
@@ -179,16 +222,69 @@ export function demoSource({ today = localToday() } = {}) {
     },
     heat: async (id, year, kinds) => heatOf(id, year, kinds),
     async photoLinks(id) { return { links: links.filter((l) => l.person_id === Number(id)) }; },
+    async photoCandidates(name) {
+      const all = D.PHOTO_PEOPLE;
+      const q = String(name || '').trim().toLowerCase();
+      return { people: q ? all.filter((x) => x.name.toLowerCase().includes(q)) : all };
+    },
+    async photoLink(id, providerPersonId) {
+      need(id);
+      if (links.some((l) => l.provider_person_id === providerPersonId)) throw nope(409, 'pim.photo_person_taken');
+      const row = { id: ++seq, person_id: Number(id), provider: 'photo-service', provider_account: 'demo', provider_person_id: providerPersonId, linked_by: 'demo', created_at: today + 'T09:00:00Z' };
+      links.push(row);
+      return { ...row, created: true };
+    },
+    async photoUnlink(linkId) { const n = links.length; const i = links.findIndex((l) => l.id === Number(linkId)); if (i < 0) throw nope(404, 'not found'); links.splice(i, 1); return { deleted: n - links.length }; },
+    async photoSync() { return { photos: 3, days: 3 }; },
+    async toConfirm() { return { candidates: candidates.map((c) => ({ ...c })) }; },
+    async confirmCandidate(cid, personId) {
+      const i = candidates.findIndex((c) => c.id === cid);
+      if (i < 0) throw nope(404, 'people_ingest.not_found');
+      candidates.splice(i, 1);
+      return { id: cid, state: 'linked', person_id: Number(personId) };
+    },
+    async dismissCandidate(cid) { const i = candidates.findIndex((c) => c.id === cid); if (i < 0) throw nope(404, 'people_ingest.not_found'); candidates.splice(i, 1); return { id: cid, state: 'dismissed' }; },
+    async summary(id) { need(id); return { person_id: Number(id), ...(sums[Number(id)] || { text: null, pinned: false, generated_at: null, edited_at: null, origin: null }) }; },
+    async putSummary(id, b) {
+      need(id);
+      const cur = sums[Number(id)];
+      if (typeof b.text === 'string' && b.text.trim()) sums[Number(id)] = { text: b.text.trim(), pinned: b.pinned !== false, generated_at: null, edited_at: `${today}T09:00:00Z`, origin: 'owner' };
+      else if (b.pinned === false && cur) sums[Number(id)] = { ...cur, pinned: false };
+      else throw nope(422, 'send a text or pinned');
+      return this.summary(id);
+    },
+    async deleteSummary(id) { need(id); const had = !!sums[Number(id)]; delete sums[Number(id)]; return { person_id: Number(id), deleted: had }; },
+    async regenerateSummary(id) {
+      need(id);
+      if (Number(id) === ego) return { person_id: Number(id), status: 'skipped', reason: 'self', ...(await this.summary(id)) };
+      if (sums[Number(id)] && sums[Number(id)].pinned) return { person_id: Number(id), status: 'pinned', ...(await this.summary(id)) };
+      sums[Number(id)] = { text: `${nameOf(id)} is someone you know. Invented summary for the demo.`, pinned: false, generated_at: `${today}T09:00:00Z`, edited_at: null, origin: 'machine' };
+      return { person_id: Number(id), status: 'generated', ...(await this.summary(id)) };
+    },
+    async ingestPrefs() { return { ...ing, sources: { ...ing.sources }, sources_available: ['messaging', 'mail'], window: { min: 1, max: 60 } }; },
+    async putIngestPrefs(b) { Object.assign(ing, { ...b, sources: { ...ing.sources, ...(b.sources || {}) } }); return this.ingestPrefs(); },
+    async proactivePrefs() { return { ...pro, people: { ...pro.people }, defaults: {}, kinds: ['birthday', 'commitment', 'silence'], limits: { max_per_day: { min: 1, max: 2 }, birthday_lead_days: { min: 1, max: 14 } }, cadence: { min: 7, max: 365, default: 60 } }; },
+    async putProactivePrefs(b) {
+      const { people: ppl, ...rest } = b;
+      Object.assign(pro, rest);
+      for (const [k, v] of Object.entries(ppl || {})) { if (v === null) delete pro.people[k]; else pro.people[k] = { ...v }; }
+      return this.proactivePrefs();
+    },
+    async proactiveProposals() { return { proposals: proposals.map((x) => ({ ...x })) }; },
+    async dismissProposal(pid) { const r = proposals.find((x) => x.id === pid); if (!r) throw nope(404, 'people_proactive.not_found'); r.state = 'dismissed'; return { id: pid, state: 'dismissed' }; },
+    async snoozeProposal(pid) { const r = proposals.find((x) => x.id === pid); if (!r) throw nope(404, 'people_proactive.not_found'); r.state = 'snoozed'; return { id: pid, state: 'snoozed' }; },
     async setSelf(id, on) { need(id); me = on ? Number(id) : null; return { person_id: Number(id), is_self: on && me === Number(id) }; },
     async photos(id) {
       const linked = links.some((l) => l.person_id === Number(id));
       return { person_id: Number(id), with: null, linked, assets: linked ? D.photos(today) : [], more: false };
     },
     /** Folds `drop` into `keep`: its timeline, commitments and relations move, then the card goes. Demo only: no such route yet. */
-    async merge(keepId, dropId) {
+    async merge(keepId, dropId, { confirm = true } = {}) {
       need(keepId); need(dropId);
       if (Number(keepId) === Number(dropId)) throw nope(422, 'merge.same');
       const k = Number(keepId), x = Number(dropId);
+      if (!confirm) return { dry_run: true, merged: false, winner_id: k, loser_id: x, moved: { interactions: ix.filter((i) => i.person_id === x).length, commitments: cm.filter((c) => c.person_id === x).length,
+        relations: rels.filter((r) => r.person_id === x || r.other_id === x).length, notes: 0, tags: 0 }, dropped: {}, card: { phones_added: 0, emails_added: 0 }, undo: { supported: false } };
       ix.forEach((i) => { if (i.person_id === x) i.person_id = k; });
       cm.forEach((c) => { if (c.person_id === x) c.person_id = k; });
       rels = rels.map((r) => ({ ...r, person_id: r.person_id === x ? k : r.person_id, other_id: r.other_id === x ? k : r.other_id })).filter((r) => r.person_id !== r.other_id)
@@ -199,7 +295,7 @@ export function demoSource({ today = localToday() } = {}) {
   };
 }
 
-export function createSource({ demo = false, call, user = () => '' } = {}) {
-  return demo ? demoSource() : liveSource({ call, user });
+export function createSource({ demo = false, call, user = () => '', assist } = {}) {
+  return demo ? demoSource() : liveSource({ call, user, assist });
 }
 export { isoOf };

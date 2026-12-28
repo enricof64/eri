@@ -43,6 +43,7 @@
 import { api, errMessage } from '../api.js';
 import { escHtml, toast, spinner, empty, modal, agoText, orb, icon } from '../ui.js';
 import { t, n, d } from '../i18n.js';
+import { renderHealthList } from '../health-ui.js';
 import { state, showTab, brainStats, brainHealth, brainToday } from '../app.js';
 import { mountWelcome } from '../welcome.js';
 import * as LiveMini from './live-mini.js';
@@ -50,8 +51,11 @@ import { assist } from '../chat/client.js';
 import { layoutToday, projectRows, resolveWidgets, TODAY_DEFAULT } from './today-widgets-model.js';
 import { workSpaces } from '../space-state.js';
 import * as W from '../work/api.js';
+import { liveSource } from '../people/source.js';
+import { mountToday as mountPeopleProposals } from '../people/proactive-ui.js';
 
 let root;
+let peopleProps = null;   // the proposals about people (roadmap C3), a list that exists only while something waits
 let liveMini = null;   // the Home's small live-brain card (SPEC 221.10)
 // SPEC §835: the widgets this person enabled on Today, in order (the default set until they choose).
 let widgets = [...TODAY_DEFAULT];
@@ -120,6 +124,8 @@ export async function init(el) {
       </form>
 
       ${kpiHtml}
+
+      <div id="oggi-people-props" class="oggi-people-props" hidden></div>
 
       <div class="oggi-cols"></div>
 
@@ -276,6 +282,18 @@ async function load(force = false) {
   const jobs = [[TODAY_CARDS.some(on), loadToday], [on('kpi'), loadKpi], [on('health'), loadHealth],
     [on('ingest'), loadIngest], [on('brief'), loadInsight], [on('projects_overview'), loadProjects]];
   await Promise.allSettled(jobs.filter(([wanted]) => wanted).map(([, fn]) => fn(force)));
+  await loadPeopleProposals();
+}
+
+/** «People to get in touch with» (roadmap C3): the proposals still waiting. Hidden while there are none, off, or the server lacks the feature. */
+async function loadPeopleProposals() {
+  const host = root.querySelector('#oggi-people-props');
+  if (!host) return;
+  if (peopleProps) { peopleProps.destroy(); peopleProps = null; }
+  let people = [];
+  try { people = ((await api(`/v1/crm/contacts?user_id=${encodeURIComponent(state.user)}`, { space: false })).contacts) || []; } catch { return; }
+  const src = liveSource({ call: (path, o) => api(path, { space: false, ...o }), user: () => state.user, assist: (path, o) => assist(path, { space: false, ...o }) });
+  peopleProps = mountPeopleProposals(host, { source: src, h: { t, d, n, err: errMessage }, people, today: todayLocal() });
 }
 
 async function loadToday(force) {
@@ -576,20 +594,12 @@ function renderPeople(birthdays, reminders) {
 }
 
 // ── Salute sistema ───────────────────────────────────────────────────────────
-/** Status dot. Short name: ui-lint knows it as a markup helper. */
-function dot(ok) { return `<span class="sv-dot" data-ok="${escHtml(String(!!ok))}" aria-hidden="true"></span>`; }
-
 function renderHealth(h) {
   const el = body('health');
-  const svc = Array.isArray(h.services) ? h.services : [];
-  const total = h.total ?? svc.length;
-  setMeta('health', t('tab.oggi.health_ok', { ok: n(h.ok_count ?? 0), count: total, value: n(total) }));
-  if (!svc.length) { el.innerHTML = empty(t('tab.oggi.unavailable')); return; }
-  el.innerHTML = `<div class="sv-grid">${svc.map(s => `<div class="sv">
-      ${dot(s.ok)}
-      <span class="sv-n" title="${escHtml(s.name)}">${escHtml(s.name)}</span>
-      <span class="sv-v">${escHtml(s.ok ? t('tab.oggi.health_ms', { ms: n(s.ms ?? 0) }) : t('tab.oggi.health_down'))}</span>
-    </div>`).join('')}</div>`;
+  if (!Array.isArray(h.services) || !h.services.length) { el.innerHTML = empty(t('tab.oggi.unavailable')); return; }
+  const r = renderHealthList(h, { compact: true });
+  setMeta('health', r.text);
+  el.innerHTML = r.html;
 }
 
 // ── Ingest recente ───────────────────────────────────────────────────────────
