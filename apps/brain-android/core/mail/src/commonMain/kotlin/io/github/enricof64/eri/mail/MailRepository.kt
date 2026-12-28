@@ -72,7 +72,11 @@ class MailRepository(
     } catch (e: MailError) { FolderResult(folderMemo[mailbox].orEmpty(), e) }
 
     /** The optional server pieces (contacts, AI assist); everything off when the server cannot say. */
-    suspend fun features(): MailFeatures = try { backend.features() } catch (e: MailError) { MailFeatures() }
+    suspend fun features(): MailFeatures {
+        val f = try { backend.features() } catch (e: MailError) { return MailFeatures() }
+        val replies = try { backend.aiFeatures().replies } catch (e: MailError) { false }
+        return if (replies) f.copy(aiReplies = true) else f
+    }
 
     /** A folder or an agent's mailbox, read online: nothing of it is folded into the offline Inbox. */
     private suspend fun browse(filter: InboxFilter, cursor: String?, limit: Int): InboxResult {

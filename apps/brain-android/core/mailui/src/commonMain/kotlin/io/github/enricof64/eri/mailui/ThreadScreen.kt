@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -47,13 +46,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import io.github.enricof64.eri.mail.AssistMode
-import io.github.enricof64.eri.mail.AssistRequest
-import io.github.enricof64.eri.mail.AssistController
-import io.github.enricof64.eri.mail.AssistState
 import io.github.enricof64.eri.mail.ComposeMode
 import io.github.enricof64.eri.mail.FilterAction
 import io.github.enricof64.eri.mail.FilterLabels
@@ -63,6 +57,7 @@ import io.github.enricof64.eri.mail.MailError
 import io.github.enricof64.eri.mail.MailOp
 import io.github.enricof64.eri.mail.MailText
 import io.github.enricof64.eri.mail.ThreadMessage
+import io.github.enricof64.eri.mail.ThreadAiController
 import io.github.enricof64.eri.mail.ThreadState
 import io.github.enricof64.eri.mailui.resources.*
 import io.github.enricof64.eri.ui.theme.BrainTheme
@@ -92,7 +87,7 @@ internal fun ThreadScreen(
     val last = t.messages.lastOrNull()
     val filterDone = stringResource(Res.string.fb_done)
     var filterNote by remember(item.key) { mutableStateOf<String?>(null) }
-    val assist = remember(item.key) { AssistController(c.backend, scope) }
+    val threadAi = remember(item.key) { ThreadAiController(c.backend, scope, item.mailbox.id, item.threadId.ifBlank { item.cid }) }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(start = Space.xs, end = Space.xs, top = Space.sm), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = c::close) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(Res.string.action_back), tint = colors.t1) }
@@ -133,7 +128,7 @@ internal fun ThreadScreen(
             }
             else -> LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
                 if (inbox.features.assistDraft && box?.isAgent != true && t.messages.size >= 3 && last != null) item("summary") {
-                    SummaryCard(assist, box?.id ?: item.mailbox.id, last.id)
+                    SummaryCard(threadAi)
                 }
                 itemsIndexed(t.messages, key = { _, m -> m.id }) { i, m ->
                     MessageCard(m, env, c, item.mailbox.id, newest = i == t.messages.lastIndex, onNeedBody = { c.loadBody(m.id) })
@@ -141,6 +136,7 @@ internal fun ThreadScreen(
                 }
             }
         }
+        if (inbox.features.aiReplies && canSend && last != null && box?.isAgent != true) SmartRepliesRow(threadAi) { text -> session.compose.start(item.mailbox.id, ComposeMode.REPLY, last.id, body = text) }
         if (canSend && last != null) Row(Modifier.fillMaxWidth().background(colors.s2).padding(horizontal = Space.sm, vertical = Space.xs), horizontalArrangement = Arrangement.SpaceEvenly) {
             ActionButton(Icons.AutoMirrored.Rounded.Reply, Res.string.action_reply) { startCompose(item.mailbox.id, ComposeMode.REPLY, last.id) }
             if (t.messages.any { it.to.size + it.cc.size > 1 }) ActionButton(Icons.AutoMirrored.Rounded.ReplyAll, Res.string.action_reply_all) { startCompose(item.mailbox.id, ComposeMode.REPLY_ALL, last.id) }
@@ -160,32 +156,6 @@ private fun ActionButton(icon: androidx.compose.ui.graphics.vector.ImageVector, 
     TextButton(onClick = onClick, modifier = Modifier.height(52.dp)) {
         Icon(icon, null, tint = BrainTheme.colors.t1, modifier = Modifier.size(22.dp))
         Text(stringResource(label), style = BrainType.label, color = BrainTheme.colors.t1, modifier = Modifier.padding(start = Space.xs))
-    }
-}
-
-/** «Summarise this thread» at the top of a long conversation: the server's model reads it, the answer is a card the person can hide. */
-@Composable
-private fun SummaryCard(assist: AssistController, accountId: String, messageId: String) {
-    val colors = BrainTheme.colors
-    val s by assist.state.collectAsState()
-    Column(Modifier.fillMaxWidth().padding(Space.margin).clip(RoundedCornerShape(16.dp)).background(colors.s2).padding(Space.md)) {
-        when (val st = s) {
-            AssistState.Idle -> {
-                TextButton(onClick = { assist.run(AssistRequest(accountId, AssistMode.SUMMARIZE, messageId)) }) { Text(stringResource(Res.string.assist_summarize), color = colors.t1) }
-            }
-            is AssistState.Loading -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-                CircularProgressIndicator(color = colors.t2, strokeWidth = 2.dp, modifier = Modifier.size(18.dp)); Text(stringResource(Res.string.assist_loading), style = BrainType.meta, color = colors.t2)
-            }
-            is AssistState.Result -> {
-                Text(stringResource(Res.string.assist_summary_title), style = BrainType.label, color = colors.t2)
-                SelectionContainer { Text(st.text, style = BrainType.bodySmall, color = colors.t1, modifier = Modifier.padding(top = Space.xs)) }
-                Row { TextButton(onClick = assist::regenerate) { Text(stringResource(Res.string.assist_regenerate)) }; TextButton(onClick = assist::dismiss) { Text(stringResource(Res.string.assist_dismiss)) } }
-            }
-            is AssistState.Failed -> {
-                Text(if (st.unavailable) stringResource(Res.string.assist_unavailable) else stringResource(Res.string.assist_failed, st.error.code), style = BrainType.bodySmall, color = colors.t1)
-                Row { TextButton(onClick = assist::regenerate) { Text(stringResource(Res.string.thread_retry)) }; TextButton(onClick = assist::dismiss) { Text(stringResource(Res.string.assist_dismiss)) } }
-            }
-        }
     }
 }
 

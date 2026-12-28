@@ -277,4 +277,21 @@
     <string name="policy_sort">Sposta la posta indesiderata in cartelle</string>
     <string name="policy_sort_hint">Solo se hai scelto le cartelle in ERI Brain e il server lo permette; altrimenti la posta viene solo etichettata.</string>
     <string name="policy_trial_hint">Il server prima osserva senza agire: quello che imposti qui vale per la posta in arrivo quando attivi il filtro in ERI Brain.</string>
+    <string name="summary_saved">Riassunto salvato di questa conversazione.</string>
+    <string name="summary_questions">Domande aperte</string>
+    <string name="summary_actions">Da fare</string>
+    <string name="summary_owner_me">tu</string>
+    <string name="summary_owner_them">loro</string>
+    <string name="summary_due">entro %1$s</string>
+    <string name="summary_skipped_off">I riassunti sono disattivati per questa casella.</string>
+    <string name="summary_skipped_short">La conversazione è breve: leggila.</string>
+    <string name="summary_skipped_budget">I riassunti di quest’ora sono finiti. Riprova più tardi.</string>
+    <string name="summary_skipped_empty">Non c’è ancora niente da riassumere.</string>
+    <string name="summary_cloud_off">Questa casella non permette un modello in cloud, quindi non si può riassumere.</string>
+    <string name="replies_suggest">Suggerisci risposte rapide</string>
+    <string name="replies_title">Risposte rapide</string>
+    <string name="replies_note">Tocca una per aprire una risposta con quel testo. Non parte niente.</string>
+    <string name="replies_none">Nessun suggerimento sicuro per questo messaggio.</string>
+    <string name="replies_last_mine">L’ultimo messaggio è tuo.</string>
+    <string name="replies_failed">Non sono riuscito a avere suggerimenti (%1$s).</string>
 </resources>

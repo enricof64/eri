@@ -287,4 +287,21 @@
     <string name="policy_sort">Sort junk into folders</string>
     <string name="policy_sort_hint">Only when you chose the folders in ERI Brain and the server allows it; otherwise mail is only labelled.</string>
     <string name="policy_trial_hint">The server first watches without acting; what you set here applies to live mail once you switch the filter live in ERI Brain.</string>
+    <string name="summary_saved">Saved summary of this conversation.</string>
+    <string name="summary_questions">Open questions</string>
+    <string name="summary_actions">To do</string>
+    <string name="summary_owner_me">you</string>
+    <string name="summary_owner_them">them</string>
+    <string name="summary_due">by %1$s</string>
+    <string name="summary_skipped_off">Summaries are switched off for this mailbox.</string>
+    <string name="summary_skipped_short">This conversation is short: just read it.</string>
+    <string name="summary_skipped_budget">The summaries for this hour are used up. Try later.</string>
+    <string name="summary_skipped_empty">There is nothing to summarise yet.</string>
+    <string name="summary_cloud_off">This mailbox does not allow a cloud model, so it cannot be summarised.</string>
+    <string name="replies_suggest">Suggest quick replies</string>
+    <string name="replies_title">Quick replies</string>
+    <string name="replies_note">Tap one to open a reply with it. Nothing is sent.</string>
+    <string name="replies_none">No safe suggestion for this message.</string>
+    <string name="replies_last_mine">The last message is yours.</string>
+    <string name="replies_failed">Could not get suggestions (%1$s).</string>
 </resources>

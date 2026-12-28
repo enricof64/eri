@@ -189,6 +189,29 @@ class FakeMailBackend(private val nowMs: () -> Long = { 1_798_000_000_000L }, se
         return contactBook.filter { c -> c.display.contains(q.trim(), true) || c.addresses.any { it.contains(q.trim(), true) } }
     }
 
+    /** Thread AI: tests set what the server answers; [summaryCalls] / [replyCalls] count the questions that reached it. */
+    var aiFeaturesAnswer = AiFeatures(replies = true)
+    var summaryAnswer: (Boolean) -> SummaryAnswer = { SummaryAnswer("ready", summary = ThreadSummary(listOf("Bob asks to move the meeting."), listOf("Which day suits you?"), listOf(SummaryAction("Reply to Bob", "me", "2026-12-30"))), lang = "en") }
+    var storedSummary: SummaryAnswer = SummaryAnswer("none")
+    var smartAnswer = SmartRepliesAnswer("ready", replies = listOf("Yes, that works for me.", "Can we do Friday instead?"))
+    var aiError: MailError? = null
+    val summaryCalls = mutableListOf<Boolean>()
+    var replyCalls = 0
+
+    override suspend fun aiFeatures(): AiFeatures { check(); return aiFeaturesAnswer }
+
+    override suspend fun threadSummary(mailbox: String, threadId: String, run: Boolean, force: Boolean): SummaryAnswer {
+        check(); aiError?.let { throw it }
+        if (!run) return storedSummary
+        summaryCalls += force
+        return summaryAnswer(force)
+    }
+
+    override suspend fun smartReplies(mailbox: String, threadId: String): SmartRepliesAnswer {
+        check(); replyCalls++; aiError?.let { throw it }
+        return smartAnswer
+    }
+
     override suspend fun html(mailbox: String, id: String): String? {
         check()
         val m = message(mailbox, id)

@@ -70,4 +70,11 @@ interface MailBackend {
 
     /** `POST /v1/mail/assist/draft`. Errors: `assist_unavailable` (also `mail.assist_unavailable`) as a [MailError] code. */
     suspend fun assistDraft(req: AssistRequest): AssistResult
+
+    /** `GET /v1/mail/ai/features`. */
+    suspend fun aiFeatures(): AiFeatures = AiFeatures()
+    /** `GET` (run = false: the stored summary, no model) or `POST` (run = true, `mode: on_demand`) of `.../threads/{tid}/ai/summary`. */
+    suspend fun threadSummary(mailbox: String, threadId: String, run: Boolean, force: Boolean = false): SummaryAnswer? = null
+    /** `POST .../threads/{tid}/ai/smart-replies` (only when `aiFeatures().replies`). */
+    suspend fun smartReplies(mailbox: String, threadId: String): SmartRepliesAnswer? = null
 }
