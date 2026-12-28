@@ -1,7 +1,9 @@
 # ERI Files in Finder (macOS) and in the Files app (iOS): decision and plan
 
-Status: **design, 2026-12-28.** Nothing in this page was compiled or run on a Mac: the Mac did not answer on the network during the session
-that wrote it, and FileProvider.framework does not exist on Linux. Where a claim comes from a page on developer.apple.com read that day it says
+Status: **design plus the portable core, 2026-12-28.** `apps/eri-finder/ERIFilesCore` (item model, paging, change anchors, error mapping,
+domain naming, a fake backend) is built and unit-tested (12 tests) with Swift on Linux. The Apple side (`ERIFilesProvider`, inside
+`#if canImport(FileProvider)`) has **not been compiled by anyone**: FileProvider.framework does not exist on Linux and the owner's Mac was
+off. Where a claim comes from a page on developer.apple.com read that day it says
 *(Apple docs)*; where it comes from this repository it says *(repo)*; everything else is *(unverified)* and is a checklist item for the first Mac
 session.
 
@@ -115,8 +117,19 @@ apps/eri-finder/
   scripts/mac-build-test.sh       rsync to ~/eri-dev, xcodebuild build/test, ad-hoc signed
 ```
 
-Not built on Linux CI (no Mac runner); it is documented and verified on the owner's Mac, as `eri-files-file-provider.md` section 4 already says.
-Linux CI keeps covering the Rust crate and the header test.
+**Where each thing is built and tested** (decided 2026-12-28; the owner's Mac is off and its signing material is already in GitHub secrets):
+
+| What | Server (Linux) | Hosted macOS runner (`eri-finder-build.yml`, manual, unsigned) | Owner's Mac |
+|---|---|---|---|
+| `ERIFilesCore` build and XCTest (fake backend) | yes: Swift 6.3 from the shared toolchain store in the `eri-rust-dev` container (it has the C headers the bare host lacks) | yes (`swift test`) | not needed |
+| Rust `eri-files-sync-ffi` tests and header test | yes | yes, plus the `aarch64-apple-darwin` static library | not needed |
+| `ERIFilesProvider` (FileProvider.framework) compile | **no** (the Apple SDK is only in Xcode; xtool is iOS-oriented and its SDK needs the Mac once) | yes: `xcodebuild build -scheme ERIFilesProvider`, `CODE_SIGNING_ALLOWED=NO` | optional |
+| Host app + `.appex` assembly, entitlements, profile | no | later: a signed job waits for the `release` environment approval | optional |
+| Registering a domain, seeing the sidebar entry, Desktop alias, Quick Look, eviction | no | **no**: a hosted runner has no logged-in Finder session | **yes, only here** |
+
+So the hosted runner replaces the Mac for everything except the Finder session itself; the xtool/iOS-SDK step on the server is not needed for
+this work (it stays an option if server-side Swift builds against Apple SDKs are ever wanted). Do not run macOS in a container or VM on the
+server: Apple's licence allows macOS only on Apple hardware. Minutes: macOS runners bill about ten times, so the workflow is dispatch-only.
 
 **Data path.** Extension (Swift) -> C ABI `eri_fs_*` (JSON) -> `eri-files-sync` -> server `/v1/files`. The server contract the extension needs
 already exists *(repo)*: `GET /spaces`, `GET /{space}/tree` (paged), `GET /{space}/changes?cursor=<epoch>.<seq>` (a journal, 410 on an old
