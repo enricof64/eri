@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MPL-2.0
-"""SPEC §189.32: the caller brief shown in ERI Telefono's call screen."""
+"""SPEC §189.32: the caller brief shown in ERI Phone's call screen."""
 from datetime import date
 
 from assist import caller_brief as cb

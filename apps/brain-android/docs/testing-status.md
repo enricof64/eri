@@ -58,7 +58,7 @@ same shape as the real server read from its code), from 2026-10-06 on; a ❌ in 
 **Real phone.** ERI Chat and ERI Brain (pairing, Today, chat, the Assist, voice) are
 used every day on a real Android phone against a real server, so those paths have had
 far more use than this table records. The satellite apps (ERI Note, ERI Task, ERI Message,
-ERI Telefono) and other hardware are less proven, and the ❌ rows (P2 "Hands" tools, P3 "Eyes",
+ERI Phone) and other hardware are less proven, and the ❌ rows (P2 "Hands" tools, P3 "Eyes",
 Deep Search, the live chat view, ERI Code sessions in the app, Android Auto in a real car,
 Gemma 4 on the phone) have no recorded run.
 

@@ -68,13 +68,37 @@ that matter:
 
 * Image pinned by tag and digest (`docs/dev/third-party.md`, row `img-office-editor`); updates are manual, never automatic.
 * `WOPI_ENABLED=true`: the editor's WOPI support is off by default.
-* `ALLOW_PRIVATE_IP_ADDRESS=true`: the editor must be allowed to call a host on a private address.
+* `ALLOW_PRIVATE_IP_ADDRESS=true` **and** `IP_FILTER_RULES="allow <ERI Files IP>"`: both are needed (verified). Without the rule the editor
+  refuses the WOPI call to a private address and the person sees "Access forbidden" (its log: `wopi egress refuses ...`). The rule takes
+  one plain address (no CIDR, no host name), so ERI Files needs a fixed address on the office network.
 * **JWT: enabled, with a secret nothing else uses.** The editor's JWT guards its native API (command service, conversion); it does not
-  sign WOPI calls (those carry the access token and the proof). Keeping it on closes that API to everyone else on the office
-  network. This is a recommendation from the editor's documentation, **not verified by a real session**: if opening a file fails
-  with it on, read the editor's log first; turning it off is the fallback and the network isolation is then the only guard of that API.
-* No published ports, memory and CPU limits, `no-new-privileges`. Budget about 2 GB of RAM at rest and more per open document.
+  sign WOPI calls (those carry the access token and the proof). Verified: with JWT on (secret from `JWT_SECRET_FILE`) opening,
+  editing and saving work, and the command API refuses a caller without the token. JWT is not needed for WOPI to work, and it
+  closes that API to everyone else on the office network.
+* Readiness: the discovery URL answers a minute before the editor can open a document. Use `/healthcheck` (answers `true` when ready).
+  Start-up takes about 1 to 2 minutes.
+* No published ports, memory and CPU limits, `no-new-privileges`. Measured with the pinned image: about 0.9 GB right after start, about 1.7 GB with one document open; a 4 GB limit is comfortable for a home install.
 * The editor renders untrusted documents. Keep it updated and keep it off every network except `eri-office`.
+
+## What the check on a real editor showed (28/12/2026, ONLYOFFICE Docs 10.0.0.1 community, ERI Files WOPI host)
+
+* Open, type, save: works for `docx` and `xlsx`, in a desktop and in a phone-sized browser, including the Android emulator's Chrome. A save
+  is a new version (the old content stays in `/versions`). The proof signature is required by default and verified with the real keys; a call
+  without it, or with a bogus one, is 401; a caller outside `ERI_FILES_WOPI_ALLOWED_PEERS` is 403.
+* **The app must POST the `form` of the edit-session answer** (`method`, `action`, `fields`), e.g. `WebView.postUrl(action, body)` on Android.
+  `editor_url` (the same address with the token in the query) is a GET, and this editor answers `Cannot GET /hosting/wopi/...` to it.
+  Some other editors accept the GET; do not rely on it.
+* **A conflicting write loses the editor's unsaved changes, not the file.** If something else (a sync client, WebDAV, another save) changes
+  the file while an editor session is open, the editor's next save is refused with 409; ERI Files keeps the other change and the editor
+  drops its own pending changes ("store forgotten" in its log), and the next open of that file may show a warning that it was opened from a
+  server backup copy. Locks of the WOPI host protect editor against editor; a WebDAV or sync write does not take them.
+* Locks: LOCK, REFRESH_LOCK, GET_LOCK, UNLOCK, UNLOCK_AND_RELOCK behave as the protocol says (409 with the holder's lock in `X-WOPI-Lock`
+  for a different holder or a wrong lock on save). Saving a body that is not a zip for a `docx` is 400.
+* Phone WebView: the editor page sets no frame-blocking header and needs no CORS settings when it is the top-level page of a WebView
+  (WOPI calls go from the editor to ERI Files, not from the browser). It carries a `viewport` meta tag.
+* Licence/limits seen: the community image reports no licence (`hasLicense: false`), no branding limit, and no connection figure other than
+  "unlimited"; no watermark or "not for production" banner was shown in the editor. The documented limit of the community edition (a
+  small number of simultaneous connections) was **not** tested.
 
 ## Turning it on
 

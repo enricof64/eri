@@ -1,4 +1,4 @@
-## 896. ERI Telefono: WhatsApp's missed calls in Recenti (2026-12-12, branch `phone-wa-missed`)
+## 896. ERI Phone: WhatsApp's missed calls in Recenti (2026-12-12, branch `phone-wa-missed`)
 
 WhatsApp calls never reach the system call log, so Recenti and its «Perse» filter did not show them. §189's design note already listed the channel as not wired.
 

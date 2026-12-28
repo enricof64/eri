@@ -643,6 +643,27 @@ impl GuardedFileSystem<Ctx> for Bridge {
         .boxed()
     }
 
+    /// `quota-used-bytes` / `quota-available-bytes` of a collection: the space it lives in (live files only; versions are
+    /// counted apart), against the space quota when one is set. A space with no quota reports the used bytes and no
+    /// available figure, so a client does not read "unlimited" as a number.
+    fn get_quota_at<'a>(
+        &'a self,
+        path: &'a DavPath,
+        ctx: &'a Ctx,
+    ) -> FsFuture<'a, (u64, Option<u64>)> {
+        async move {
+            match self.resolve(ctx, path, false)? {
+                Res::Root(_) => Err(FsError::NotImplemented),
+                Res::Target { space, .. } => {
+                    let used =
+                        blk(|| self.store.usage(space.id)).map_err(|_| FsError::GeneralFailure)?;
+                    Ok((used, space.quota_bytes))
+                }
+            }
+        }
+        .boxed()
+    }
+
     fn have_props<'a>(
         &'a self,
         _path: &'a DavPath,

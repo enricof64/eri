@@ -26,6 +26,7 @@ pub mod session;
 pub mod share;
 pub mod sharelinks;
 pub mod sharesettings;
+pub mod sort;
 pub mod uploads;
 pub mod wopi;
 
@@ -141,6 +142,7 @@ pub fn router(app: Arc<App>, trusted_identity: bool) -> axum::Router {
         .merge(api::routes())
         .merge(browse::routes())
         .merge(ask::routes())
+        .merge(sort::routes())
         .merge(share::routes())
         .merge(sharelinks::routes())
         .merge(wopi::routes())

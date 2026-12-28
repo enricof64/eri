@@ -1,4 +1,4 @@
-# apps/brain-android: ERI Brain (with the Assist), ERI Chat, ERI Note, ERI Task, ERI Message, ERI Telefono
+# apps/brain-android: ERI Brain (with the Assist), ERI Chat, ERI Note, ERI Task, ERI Message, ERI Phone
 
 One Gradle build, **several apps on a common core** (Kotlin Multiplatform
 libraries under `core/`, the apps do not depend on one another). Contract with the
@@ -12,7 +12,7 @@ server: [`docs/brain-assist/SPEC.md`](../../docs/brain-assist/SPEC.md).
 | **ERI Chat** | `app-chat` | Chat by projects on the server's history (SPEC §16), agents, ERI Code sessions; the only ERI in Android Auto (SPEC §179) |
 | **ERI Note** | `app-notes` | Offline-first notes on the user's Nextcloud Notes or ERI's own notes store (SPEC §24) |
 | **ERI Task** | `app-tasks` | Offline-first tasks behind brain-assist's `TaskBackend`: CalDAV on your Nextcloud by default (SPEC §36) |
-| **ERI Telefono** | `app-phone` | Released as `phone-v1.1.N`: secondary dialer with T9, recents, contacts, WhatsApp "Call with", experimental recording (SPEC §189) |
+| **ERI Phone** | `app-phone` | Released as `phone-v1.1.N`: secondary dialer with T9, recents, contacts, WhatsApp "Call with", experimental recording (SPEC §189) |
 | **ERI Message** | `app-messaggi` | Client for your own Matrix server (SPEC 530+) |
 | **ERI Auto** | `app-auto` | ERI in Android Auto only, a small companion app meant for Google Play (not in the GitHub releases): microphone, calls and contacts, no SMS (SPEC §901) |
 | iOS entry points | `app-ios-{brain,chat,note,task}` | iOS shells over the same KMP modules (internal TestFlight only; they are not built on Linux, only compiled to klib) |

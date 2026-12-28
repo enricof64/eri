@@ -1,5 +1,5 @@
 # ─────────────────────────────────────────────────────────────────────────────
-# App Android "ERI Telefono" (apps/brain-android/app-phone) on MAIN → test, lint, APK.
+# App Android "ERI Phone" (apps/brain-android/app-phone) on MAIN → test, lint, APK.
 #
 # The steps live in _android-app.yml (shared by all the apps): read the header
 # there for versioning, signing and "build once, reuse on merge".
@@ -13,11 +13,11 @@
 # host lock (measured: 5 jobs, 1356 s of runner time for ~600 s of Gradle).
 # Use this to rebuild just this app by hand.
 #
-# Built on a merge to main (by android-apk.yml) when ERI Telefono or anything it uses changes (core/, build-logic/,
+# Built on a merge to main (by android-apk.yml) when ERI Phone or anything it uses changes (core/, build-logic/,
 # gradle/, root Gradle files) — not for changes to the other apps only nor for
 # .md files. Same scope as its entry in .github/android-apps.json.
 # ─────────────────────────────────────────────────────────────────────────────
-name: ✅ Android app (ERI Telefono)
+name: ✅ Android app (ERI Phone)
 
 on:
   workflow_dispatch:
@@ -34,7 +34,7 @@ concurrency:
 
 jobs:
   eri-phone:
-    name: ERI Telefono
+    name: ERI Phone
     uses: ./.github/workflows/_android-app.yml
     secrets: inherit
     with:

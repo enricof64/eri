@@ -1,0 +1,58 @@
+// SPDX-License-Identifier: MPL-2.0
+package io.github.enricof64.eri.phone.carcall
+
+import android.app.role.RoleManager
+import android.content.Context
+import android.util.Log
+import androidx.core.content.edit
+import io.github.enricof64.eri.phone.PhoneContainer
+import io.github.enricof64.eri.phone.data.AssistantCarContactStore
+import io.github.enricof64.eri.phone.domain.AssistantCarContact
+import io.github.enricof64.eri.shared.profile.assistantName
+
+/**
+ * The opt-in «Show the assistant as a contact (for the car)» and the one place that keeps the address book in line with it.
+ * [sync] is cheap and idempotent: call it at start, on resume, after the name refresh, when the switch changes and when the
+ * profile changes. It creates, renames or removes the contact as [AssistantCarContact.plan] decides.
+ */
+object AssistantCarSync {
+    private const val TAG = "EriCarContact"
+    private const val PREFS = "assistant_car"
+    private const val KEY_ON = "contact_on"
+
+    fun enabled(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_ON, false)
+
+    fun setEnabled(context: Context, on: Boolean) =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putBoolean(KEY_ON, on) }
+
+    /** Is this app the call-redirection app? Without it a tap on the contact would try to dial the reserved number. */
+    fun redirectionRoleHeld(context: Context): Boolean = runCatching {
+        val rm = context.getSystemService(RoleManager::class.java)
+        rm.isRoleAvailable(ROLE_CALL_REDIRECTION) && rm.isRoleHeld(ROLE_CALL_REDIRECTION)
+    }.getOrDefault(false)
+
+    fun redirectionRoleAvailable(context: Context): Boolean =
+        runCatching { context.getSystemService(RoleManager::class.java).isRoleAvailable(ROLE_CALL_REDIRECTION) }.getOrDefault(false)
+
+    fun roleIntent(context: Context) = runCatching {
+        context.getSystemService(RoleManager::class.java).createRequestRoleIntent(ROLE_CALL_REDIRECTION)
+    }.getOrNull()
+
+    @Synchronized
+    fun sync(app: PhoneContainer) {
+        val ctx = app.context
+        val store = AssistantCarContactStore(ctx)
+        val action = AssistantCarContact.plan(
+            enabled = enabled(ctx), canWrite = store.canWrite(), redirectionRoleHeld = redirectionRoleHeld(ctx),
+            signedIn = app.profiles.state.value.active != null, assistantName = app.profiles.assistantName(), existing = store.find(),
+        )
+        if (action != AssistantCarContact.Action.None) {
+            Log.i(TAG, "sync: ${action::class.simpleName}")
+            store.apply(action)
+        }
+    }
+
+    /** `android.app.role.CALL_REDIRECTION` (RoleManager.ROLE_CALL_REDIRECTION, API 29; spelled out so lint need not know it). */
+    const val ROLE_CALL_REDIRECTION = "android.app.role.CALL_REDIRECTION"
+}

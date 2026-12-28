@@ -32,14 +32,19 @@ import java.util.Locale
 import java.util.UUID
 
 /**
- * A hands-free VOICE call with the assistant, run inside ERI Telefono: the same [AssistVoiceSession] ERI Chat's voice
+ * A hands-free VOICE call with the assistant, run inside ERI Phone: the same [AssistVoiceSession] ERI Chat's voice
  * mode and the Assist pill use (VAD turn-taking over the assistant socket, STT -> assistant -> TTS, barge-in), on the
  * same Android audio (communication mode, jitter-buffered playback). The turns go to the person's daily assistant
  * conversation (no `client` in the hello, like the pill), so they show up in the assistant's history.
  *
  * Lives as long as the call screen: [end] (hang up, screen left) closes the socket and gives the audio back.
  */
-class AssistantCall(private val context: Context, private val app: PhoneContainer) {
+class AssistantCall(
+    private val context: Context,
+    private val app: PhoneContainer,
+    /** True when Telecom owns the audio (the call started from the car): see [CommunicationRoute]. */
+    private val telecomManaged: Boolean = false,
+) {
     private val appContext = context.applicationContext
 
     data class UiState(val voice: VoiceState = VoiceState(), val muted: Boolean = false, val earpiece: Boolean = false, val routeToggle: Boolean = false)
@@ -62,7 +67,7 @@ class AssistantCall(private val context: Context, private val app: PhoneContaine
         if (active) return
         val s = CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1))
         val prefs = appContext.getSharedPreferences("assistant_call", Context.MODE_PRIVATE)
-        val r = CommunicationRoute(appContext, preferEarpiece = prefs.getBoolean("earpiece", false), takeFocus = true)
+        val r = CommunicationRoute(appContext, preferEarpiece = prefs.getBoolean("earpiece", false), takeFocus = true, telecomManaged = telecomManaged)
         val out = TrackPlayback()
         val sess = AssistVoiceSession(
             scope = s,
@@ -104,6 +109,9 @@ class AssistantCall(private val context: Context, private val app: PhoneContaine
         sess.setMicAvailable(!muted)
         if (!muted && st.voice.phase in setOf(VoicePhase.IDLE, VoicePhase.ERROR)) sess.toggleMic()
     }
+
+    /** Mute state asked from outside (the car's or the headset's mute button, through Telecom). */
+    fun setMuted(muted: Boolean) { if (muted != _state.value.muted) toggleMute() }
 
     /** Loudspeaker <-> earpiece; remembered for the next call. */
     fun toggleSpeaker() {

@@ -7,7 +7,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** SPEC §189.30: ERI Telefono's pill request is taken once, fresh, and only for known profiles. */
+/** SPEC §189.30: ERI Phone's pill request is taken once, fresh, and only for known profiles. */
 class PillRequestTest {
     @Test fun theNextPillTakesThePhoneProfileOnce() {
         assertTrue(PillRequest.offer("phone", "+1 555-0100", now = 1_000))

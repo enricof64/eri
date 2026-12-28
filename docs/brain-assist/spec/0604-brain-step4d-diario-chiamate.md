@@ -31,7 +31,7 @@ Step 4, part D, of the `androidApp` code-sharing plan (`_plans/audit-androidapp-
 8. iOS gains, and Android does not change: see 604.1 (Diario's day groups, the voice answer card, the level meter, a longer page; Chiamate with its summaries, actions and the tasks to create; «Open contact» goes to Contatti).
 
 ### 604.4 Not moved
-- The import of the recordings, `CallsCore`, `CallSettings`, `CallsWork`, the caller card and ERI Telefono stay in `androidApp` and `:app-phone`: they are the phone's.
+- The import of the recordings, `CallsCore`, `CallSettings`, `CallsWork`, the caller card and ERI Phone stay in `androidApp` and `:app-phone`: they are the phone's.
 - `SectionsCommon.kt` keeps what the sections that did not move (Task, Mappa, Notifiche, ...) still use (602.4).
 - `brain://calls/<id>` on iOS: the shell has no route for it (not in `ShellRouter`); the screen opens the call when the link arrives through `SectionNav`, which on iOS nothing sends.
 

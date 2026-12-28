@@ -136,7 +136,7 @@ class CallActions(
 private const val FOLD_BREAKPOINT_DP = 840
 
 /**
- * ERI Telefono's own in-call screen, when it is the default dialer (SPEC §189.9). Restyled
+ * ERI Phone's own in-call screen, when it is the default dialer (SPEC §189.9). Restyled
  * DESIGN.md §3 "In chiamata": a status pill, the name/number, the 220dp ERI orb (`rings`) at
  * the centre — thinking while ringing, idle on hold/muted, otherwise speaking/listening with
  * the real voices when «Orb con le voci vere» is on — the collapsed "Cosa sa ERI" card, the

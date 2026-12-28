@@ -760,6 +760,26 @@ impl Store {
         self.commit_put(space, to, &st, &Put::new(&Base::Any, actor))
     }
 
+    /// Copy of a FILE into ANOTHER space (or the same one), create-only: the new item goes through the ordinary commit of the destination
+    /// space (quota, journal, name rules), staged on the destination's own volume. The source is untouched; the caller verifies the hash
+    /// and only then removes the source. A crash in between leaves two copies, never none.
+    pub fn commit_copy_to(
+        &self,
+        from_space: &SpaceInfo,
+        from: &[String],
+        to_space: &SpaceInfo,
+        to: &[String],
+        actor: &Actor,
+    ) -> Result<Meta> {
+        let cur = self.lookup(from_space.id, from)?.ok_or(Error::NotFound)?;
+        if cur.is_dir {
+            return Err(Error::NameExists);
+        }
+        let st = self.stage_path(to_space);
+        fsops::reflink_or_copy(&self.phys(from_space, from).ok_or(Error::InvalidName)?, &st)?;
+        self.commit_put(to_space, to, &st, &Put::new(&Base::IfNoneMatch, actor))
+    }
+
     /// Put a trashed item back where it was. `NameExists` if the name is taken now.
     pub fn restore_trash(&self, space: &SpaceInfo, trash_id: i64, actor: &Actor) -> Result<Meta> {
         let mut conn = self.writer()?;

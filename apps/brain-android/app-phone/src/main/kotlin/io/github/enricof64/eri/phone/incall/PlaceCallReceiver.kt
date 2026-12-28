@@ -11,7 +11,7 @@ import io.github.enricof64.eri.phone.domain.SimPicker
 import io.github.enricof64.eri.phone.phoneContainerOrNull
 
 /**
- * SPEC §189.31: ERI Chat's car pill and ERI Brain's pill ask ERI Telefono to place a call, so
+ * SPEC §189.31: ERI Chat's car pill and ERI Brain's pill ask ERI Phone to place a call, so
  * the contact's channel (WhatsApp / Business / cellular, the server's `phone_contact_channels`)
  * and SIM hold from the car too. Protected by the family signature permission (only ERI apps
  * signed with the same key can send it). Ordered broadcast: the answer is the result code
@@ -33,7 +33,7 @@ class PlaceCallReceiver : BroadcastReceiver() {
     }
 
     private fun place(context: Context, number: String, via: String?): Pair<Boolean, String> {
-        val app = context.phoneContainerOrNull ?: return false to "ERI Telefono is not ready (safe mode)"
+        val app = context.phoneContainerOrNull ?: return false to "ERI Phone is not ready (safe mode)"
         if (number.isEmpty()) return false to ExternalCall.INVALID
         val numbers = listOf(number)
         val channel = ExternalCall.channel(via, app.channels.channelFor(numbers))

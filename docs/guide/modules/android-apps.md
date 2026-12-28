@@ -9,7 +9,7 @@ You do not need all of them: start with ERI Chat and add the rest only if you wa
 | Light companion | **ERI Note** | Offline-first notes on your Nextcloud Notes (or ERI's own notes store) |
 | Light companion | **ERI Task** | Tasks on CalDAV through the server's task API, offline-first |
 | Personal extra | **ERI Message** | A client for your own Matrix server (you need one); optional, not part of the base stack |
-| Personal extra | **ERI Telefono** | A secondary dialer with a call plan and a Brain card for the contact; optional |
+| Personal extra | **ERI Phone** | A secondary dialer with a call plan and a Brain card for the contact; optional |
 
 The Android apps are all optional extras on top of the server and the web UI. iOS has Brain, Chat, Note and
 Task only, in internal TestFlight testing (not a daily driver).

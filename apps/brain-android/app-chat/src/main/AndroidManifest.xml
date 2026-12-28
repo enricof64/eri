@@ -42,7 +42,7 @@
          The signature permission that guards the exchange comes from core:onboarding. -->
     <queries>
         <package android:name="${secondBrainPackage}" />
-        <!-- SPEC §189.31: calls from the car go through ERI Telefono (channel and SIM per contact) -->
+        <!-- SPEC §189.31: calls from the car go through ERI Phone (channel and SIM per contact) -->
         <package android:name="${phonePackage}" />
         <!-- photo capture -->
         <intent>
@@ -129,7 +129,7 @@
                 android:resource="@xml/shortcuts" />
         </activity>
 
-        <!-- «Call the assistant» from the other apps of the family (ERI Telefono's Favourites row): opens the
+        <!-- «Call the assistant» from the other apps of the family (ERI Phone's Favourites row): opens the
              voice mode on a new chat. Only apps signed with OUR key can start it (signature permission). -->
         <activity
             android:name=".VoiceCallActivity"

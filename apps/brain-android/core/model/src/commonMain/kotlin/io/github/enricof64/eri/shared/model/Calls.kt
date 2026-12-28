@@ -182,7 +182,7 @@ data class CallerContactCreated(
     val name: String? = null,
 )
 
-// ── ERI Telefono: who is this unknown number (SPEC §189.12) ────────────────
+// ── ERI Phone: who is this unknown number (SPEC §189.12) ────────────────
 
 @Serializable
 data class CallerLookupSource(val title: String = "", val url: String = "", val host: String = "", val snippet: String = "")

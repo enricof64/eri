@@ -488,7 +488,7 @@ class WhatsAppChannel:
 
     async def _turn(self, msg: Dict[str, Any], dec: identity.Decision, p) -> Optional[str]:
         w = self.conf.whatsapp
-        prof = identity.profile_for(dec.role, w.secretary.share_availability)
+        prof = identity.profile_for(dec.role, w.secretary.share_availability, dec.personal)
         chat = msg.get("chat", "")
         kind = msg.get("kind", "text")
         text = (msg.get("text") or "").strip()
