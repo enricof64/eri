@@ -388,8 +388,15 @@ class GatedPortfolioSource:
 
     def __init__(self, inner: PortfolioSource, store: SwitchStore):
         self.inner, self.store = inner, store
+        self._ready = False
 
     async def load(self, person: str, today: date) -> Optional[PortfolioData]:
+        if not self._ready:                        # after a restart no route has ensured the schema yet: do it once (idempotent)
+            try:
+                await self.store.ensure_schema()
+                self._ready = True
+            except StoreError:
+                return None                        # cannot tell who is native: the wrapper answers
         if await source_of(self.store, person) != "native":
             return None
         return await self.inner.load(person, today)

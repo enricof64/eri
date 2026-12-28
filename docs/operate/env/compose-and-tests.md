@@ -157,6 +157,7 @@ file next to the compose file. These variables only choose that file or fill a U
 | `FINANCE_PORTFOLIO_SCREEN_WRITES` | off | Finance service: accepts the app screen writes to the native ledger. Without it those routes answer 404; with it, 409 `not_native` for anybody whose source is not the native ledger. |
 | `FINANCE_SHARES_ENABLED` | off | Turns on shared ownership of finance accounts (consent between two ERI people, or an owner-asserted label for an external one). Needs a native finance database. Off: the routes answer 404 `finance.shares_disabled` and the status body does not change. Design: `docs/dev/eri-finance-shared-ownership.md`. |
 | `SHARES_TEST_PG_DSN` | unset | Test only: DSN of a throw-away Postgres for the shared-ownership real-database test; the test is skipped when it is not set. |
+| `PORTFOLIO_TEST_PG_DSN` | unset | Test only: DSN of a throw-away Postgres for the native portfolio source test; the test is skipped when it is not set. |
 | `HEALTH_AGENT_ENV` | `./health-agent.env` | Path of the optional env file of `health-agent`. |
 
 See [integrations.md](integrations.md) for the other variables of these agents.
