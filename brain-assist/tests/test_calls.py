@@ -670,3 +670,16 @@ def test_a_recording_waits_when_the_caller_index_cannot_be_read(client, fake):
     r = calls.get(cid)
     assert r["status"] == "queued" and r["attempts"] == 1 and not r["transcript"] and not r["summary"]
     assert not [c for c in fake.calls if c.url.path == "/v1/audio/transcriptions"]
+
+
+def test_task_mention_needs_the_whole_name_as_words():
+    """A business named after a town: a task about the town is not about the business. Invented data."""
+    from assist.calls import _mentions
+    biz = {"complete_name": "24/7 Artisan plombier Springfield", "first_name": "24/7 Artisan plombier Springfield"}
+    assert not _mentions({"title": "Renew the lease in Springfield"}, biz)
+    assert _mentions({"title": "Call 24/7 Artisan Plombier Springfield about the tap"}, biz)
+    nova = {"complete_name": "Nova Bianchi (Nova)", "first_name": "Nova", "last_name": "Bianchi", "nickname": "Novi"}
+    assert _mentions({"title": "Send Bianchi the draft, ask Nova"}, nova)
+    assert _mentions({"title": "Ask Novi"}, nova)
+    assert not _mentions({"title": "Nova Bianchini party"}, {"complete_name": "Nova Bianchi", "first_name": "Nova", "last_name": "Bianchi"})
+    assert _mentions({"title": "Chiama Zoe Muller"}, {"complete_name": "Zoé Müller"})

@@ -29,8 +29,8 @@
  * topic. Showing them under that contact's name would mean writing things on their card that don't
  * concern them: the worst way to break, because it looks like data.
  *
- * So the filter is not optional and it is LITERAL: a memory is kept only if
- * the contact's name (or surname) appears in the text. It is not a ranking, it is a
+ * So the filter is not optional and it is LITERAL: a memory is kept only if it is linked to the
+ * contact or the WHOLE name appears in the text (crm-know-model.js; a lone name token or a place name never qualifies). It is not a ranking, it is a
  * verifiable predicate — and the on-screen label says what the criterion is,
  * because a block titled «cosa sa il brain» that actually shows «memories
  * in which this name appears» would be a bigger promise than the data.
@@ -49,6 +49,7 @@ import * as PV from '../people/views.js';
 import { reviewApi, mountNoteReview } from '../people/note-review.js';
 import { mountHeat } from './crm-heat.js';
 import * as NM from '../people/names.js';
+import * as KM from './crm-know-model.js';
 import { mountTools } from '../people/tools.js';
 
 let root;
@@ -101,17 +102,6 @@ function crmSubtitle(c) {
 function crmDate(v) {
   if (!v) return '';
   return d(`${String(v).slice(0, 10)}T12:00:00`, { dateStyle: 'medium' });
-}
-
-/** The name tokens usable as a predicate: ≥3 characters, without the nickname in
- *  parentheses that Monica appends to the full name («Anna Bianchi (Anna)»). */
-function nameTokens(c) {
-  const raw = [c.first_name, c.last_name, (c.complete_name || '').replace(/\(.*?\)/g, '')];
-  const out = new Set();
-  for (const part of raw)
-    for (const w of String(part || '').toLowerCase().split(/[^\p{L}\p{N}]+/u))
-      if (w.length >= 3) out.add(w);
-  return [...out];
 }
 
 // ── module entry points ───────────────────────────────────────────────────────
@@ -608,36 +598,54 @@ async function openFactForget(id, f) {
 }
 
 // ── «Cosa sa il brain» ───────────────────────────────────────────────────────
-async function loadBrainFacts(id, c, token) {
-  const slot = () => root.querySelector('#crm-brain');
-  const name = (c.complete_name || c.first_name || '').replace(/\(.*?\)/g, '').trim();
-  const tokens = nameTokens(c);
-  if (!name || !tokens.length) {
-    if (slot() && token === detailToken) slot().innerHTML = `<p class="cr-none">${escHtml(t('tab.crm.brain_empty'))}</p>`;
+// Which memories belong to the contact is decided by crm-know-model.js (linked first, whole-name phrase,
+// never a lone common word or place name). Here: fetch, render, «show more».
+let nameIdx = null, nameIdxFor = null;
+/** Which name tokens are carried by more than one contact: built once per loaded list. */
+function nameIndex() {
+  if (!crmAll) return null;
+  if (nameIdxFor !== crmAll) { nameIdx = KM.buildNameIndex(crmAll); nameIdxFor = crmAll; }
+  return nameIdx;
+}
+let brainRows = [];
+let brainIdentity = [];
+let brainExpanded = false;
+
+function renderBrain(c) {
+  const slot = root.querySelector('#crm-brain');
+  if (!slot) return;
+  const role = KM.roleLine(c);
+  const headHtml = role ? `<p class="cr-brain-role">${escHtml(role)}</p>` : '';
+  // identity-document facts: one collapsed row, only on the owner's own card (never for a third party)
+  const identHtml = brainIdentity.length ? `<details class="cr-brain-identHtml"><summary>${escHtml(t('tab.crm.brain_identity'))}</summary>${
+    brainIdentity.map(r => `<div class="cr-fact"><span class="cr-fact-text">${escHtml(r.text)}</span></div>`).join('')}</details>` : '';
+  if (!brainRows.length) {
+    slot.innerHTML = `${headHtml}${identHtml}<p class="cr-none">${escHtml(t('tab.crm.brain_empty'))}</p>`;
     return;
   }
-  try {
-    const data = await api('/v1/memories/search/', {
-      body: { query: name, user_id: state.user, limit: 25 }, abortKey: 'crmbrain'
-    });
-    if (token !== detailToken || !slot()) return;
-    // Whole words, not substrings: «Rossi» must not match «prossima».
-    const words = m => new Set(String(m.memory || m.text || '').toLowerCase().split(/[^\p{L}\p{N}]+/u));
-    const hits = (data.results || data || []).filter(m => {
-      const ws = words(m);
-      return tokens.some(w => ws.has(w));
-    });
-    if (!hits.length) {
-      slot().innerHTML = `<p class="cr-none">${escHtml(t('tab.crm.brain_empty'))}</p>`;
-      return;
-    }
-    // Eight rows: the block lives next to ATTIVITÀ in a 250px column, and
-    // beyond that threshold it becomes the longest section of the card.
-    slot().innerHTML = hits.slice(0, 8).map(m => `
+  const { shown, more } = KM.capList(brainRows, KM.CAP, brainExpanded);
+  slot.innerHTML = headHtml + identHtml + shown.map(r => `
       <div class="cr-fact">
         <span class="cr-glyph cr-glyph--fact tdot" data-tone="lilac" aria-hidden="true"></span>
-        <span class="cr-fact-text">${escHtml(m.memory || m.text || '')}</span>
-      </div>`).join('');
+        <span class="cr-fact-text">${escHtml(r.text)}</span>
+      </div>`).join('')
+    + (more ? `<button type="button" class="cr-btn" data-action="brain-more">${escHtml(t('tab.crm.brain_more', { count: more }))}</button>`
+      : brainExpanded && brainRows.length > KM.CAP ? `<button type="button" class="cr-btn" data-action="brain-less">${escHtml(t('tab.crm.brain_less'))}</button>` : '');
+}
+
+async function loadBrainFacts(id, c, token) {
+  const slot = () => root.querySelector('#crm-brain');
+  brainRows = []; brainIdentity = []; brainExpanded = false;
+  const name = (c.complete_name || c.first_name || '').replace(/\(.*?\)/g, '').trim();
+  if (!name) { if (slot() && token === detailToken) renderBrain(c); return; }
+  try {
+    const data = await api('/v1/memories/search/', {
+      body: { query: name, user_id: state.user, limit: 50 }, abortKey: 'crmbrain'
+    });
+    if (token !== detailToken || !slot()) return;
+    const k = KM.knowledge({ ...c, id, addresses: currentDetail?.addresses || c.addresses }, data.results || data || [], { id, index: nameIndex() });
+    brainRows = k.about; brainIdentity = k.identity;
+    renderBrain(c);
   } catch (e) {
     if (e.name === 'AbortError' || token !== detailToken || !slot()) return;
     slot().innerHTML = `<p class="cr-none">${escHtml(t('tab.crm.error', { message: e.message }))}</p>`;
@@ -646,6 +654,8 @@ async function loadBrainFacts(id, c, token) {
 
 // ── event delegation ─────────────────────────────────────────────────────────
 function handleClick(e) {
+  if (e.target.closest('[data-action="brain-more"]')) { brainExpanded = true; renderBrain(currentDetail?.contact || {}); return; }
+  if (e.target.closest('[data-action="brain-less"]')) { brainExpanded = false; renderBrain(currentDetail?.contact || {}); return; }
   if (e.target.closest('#crm-refresh')) { crmAll = null; selectedId = null; loadContacts(); return; }
   if (e.target.closest('#crm-new')) { openContactForm(); return; }
 
