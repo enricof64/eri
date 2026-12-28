@@ -51,9 +51,11 @@ pages assume you have read it.
 | [eri-search-gaps.md](eri-search-gaps.md) | what exists and what is missing of ERI Search (the web-search gateway), with the order of the remaining work |
 | [eri-files-pdf-engines.md](eri-files-pdf-engines.md) | the PDF engines compared for the Files app (platform renderer, PDFium, MuPDF): sizes and licences, nothing decided |
 | [eri-files-wopi.md](eri-files-wopi.md) | the WOPI host of ERI Files: edit sessions, tokens, proof, locks, saves as versions, blank documents; off by default |
+| [eri-files-web.md](eri-files-web.md) | ERI Files in the web dashboard: the menu entry and the screens of `files.html`, which route each one uses |
 | [eri-files-folder-sharing.md](eri-files-folder-sharing.md) | plan (not built): sharing one folder with a person, on the server; before S5 of the Files app |
 | [rag-api-freeze.md](rag-api-freeze.md) | change the Python `eri-rag-api` while the Rust data plane (D3, D4) is ported: what is frozen, the exceptions, the dates |
 | [eri-files.md](eri-files.md) | run or change ERI Files (F1): volumes, the commit path, the WebDAV roots, auth, the pipeline, the href test, the commands |
+| [eri-files-web-admin.md](eri-files-web-admin.md) | the web page of ERI Files: the Admin section (counters, anomalies, public-link settings) and Read again |
 | [eri-pim.md](eri-pim.md) | native contacts and calendar (P0): architecture, schema `pim`, codecs, plain-file mirror, invitations only through a gate, never from data movement |
 | [eri-pim-contract.md](eri-pim-contract.md) | what `/v1/crm` and `/v1/calendar` must keep giving, consumer by consumer, with the golden files in `shared/pim-golden/` |
 | [native-vs-connectors.md](native-vs-connectors.md) | check that choosing the native module is a choice: per module, the selector, the states, the defaults, and the test that proves the external path still works |
