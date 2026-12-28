@@ -25,7 +25,7 @@
     <string name="tpl_name">Name</string>
     <string name="tpl_subject">Subject (optional)</string>
     <string name="tpl_body">Text</string>
-    <string name="tpl_vars">Write {{name}} for the recipient, {{me}} for you and {{date}} for today: ERI fills them in.</string>
+    <string name="tpl_vars">Write {{name}} for the recipient, {{me}} for you and {{date}} for today: they are filled in when you insert the template.</string>
     <string name="tpl_save">Save</string>
     <string name="tpl_delete_title">Delete this template?</string>
     <string name="tpl_delete">Delete</string>

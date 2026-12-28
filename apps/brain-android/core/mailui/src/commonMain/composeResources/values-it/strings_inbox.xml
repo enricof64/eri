@@ -25,7 +25,7 @@
     <string name="tpl_name">Nome</string>
     <string name="tpl_subject">Oggetto (facoltativo)</string>
     <string name="tpl_body">Testo</string>
-    <string name="tpl_vars">Scrivi {{name}} per il destinatario, {{me}} per te e {{date}} per oggi: ERI li compila.</string>
+    <string name="tpl_vars">Scrivi {{name}} per il destinatario, {{me}} per te e {{date}} per oggi: vengono compilati quando inserisci il modello.</string>
     <string name="tpl_save">Salva</string>
     <string name="tpl_delete_title">Eliminare questo modello?</string>
     <string name="tpl_delete">Elimina</string>
