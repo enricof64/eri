@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Editing office documents in ERI Files. Kept apart from files_strings.xml; FilesOfficeTextsTest checks en and it have the same keys. -->
+    <string name="office_edit">Edit</string>
+    <string name="office_view">View</string>
+    <string name="office_new_document">Document</string>
+    <string name="office_new_spreadsheet">Spreadsheet</string>
+    <string name="office_new_presentation">Presentation</string>
+    <string name="office_default_document">New document</string>
+    <string name="office_default_spreadsheet">New spreadsheet</string>
+    <string name="office_default_presentation">New presentation</string>
+    <string name="office_new_title">New %1$s</string>
+    <string name="office_create">Create</string>
+    <string name="office_creating">Creating...</string>
+    <string name="office_view_only">View only</string>
+    <string name="office_opening">Opening the editor...</string>
+    <string name="office_leave_title">Leave the editor?</string>
+    <string name="office_leave_text">The editor saves as you work. Leaving closes the document.</string>
+    <string name="office_leave">Leave</string>
+    <string name="office_keep_editing">Keep editing</string>
+    <string name="office_saving">Saving...</string>
+    <string name="office_saved">New version saved</string>
+    <string name="office_renew_failed">Reconnecting to the editor. Keep working. If this stays, save and reopen.</string>
+    <string name="office_open_other">Open with another app</string>
+    <string name="office_page_failed">The editor page did not load.</string>
+    <string name="office_problem_unsupported">This kind of file cannot be edited here.</string>
+    <string name="office_problem_too_large">This file is too big for the editor.</string>
+    <string name="office_problem_not_allowed">You cannot change this file.</string>
+    <string name="office_problem_unavailable">The editor is not available right now. Try again later.</string>
+    <string name="office_problem_busy">Too many documents are open. Try again in a minute.</string>
+    <string name="office_problem_not_found">This file is no longer there.</string>
+    <string name="office_problem_name_exists">A file with this name already exists here.</string>
+    <string name="office_problem_offline">No connection to your server.</string>
+    <string name="office_problem_other">The editor could not be opened.</string>
+</resources>

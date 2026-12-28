@@ -104,3 +104,22 @@ test('the vendored pdf.js has no eval or Function constructor call (the CSP forb
     assert.ok(!/(^|[^\w.$])eval\(|new Function\(|(^|[^\w.$])Function\(/.test(src), f);
   }
 });
+
+test('editing office documents: who is offered what, and how the editor is opened', () => {
+  assert.equal(M.editOffer(true, { writable: true }, 'a.DOCX'), 'edit');
+  assert.equal(M.editOffer(true, { writable: false }, 'a.xlsx'), 'view');
+  assert.equal(M.editOffer(true, { writable: true }, 'a.pdf'), null, 'not an editable kind');
+  assert.equal(M.editOffer(false, { writable: true }, 'a.docx'), null, 'the server has no editor');
+  assert.equal(M.editOffer(undefined, { writable: true }, 'a.docx'), null, 'an older server says nothing');
+  assert.equal(M.editSessionUrl('al ice', 'i/1'), '/files-api/v1/files/al%20ice/items/i%2F1/edit-session');
+  const form = { action: 'https://editor.example.org/x?WOPISrc=a', method: 'POST', fields: { access_token: 'wopi_t', access_token_ttl: 1800000600000 } };
+  const t1 = M.editorTarget({ editor_url: 'https://editor.example.org/x?access_token=wopi_t', access_token: 'wopi_t', form });
+  assert.deepEqual(t1, { action: form.action, method: 'POST', fields: { access_token: 'wopi_t', access_token_ttl: '1800000600000' } });
+  assert.ok(!t1.action.includes('wopi_t'), 'the token stays out of the address');
+  assert.equal(M.editorTarget({ editor_url: 'https://editor.example.org/x?a=b' }).method, 'GET');
+  assert.equal(M.editorTarget({ editor_url: 'javascript:alert(1)' }), null);
+  assert.equal(M.editorTarget({ form: { action: 'data:text/html,x', method: 'POST' }, editor_url: '' }), null);
+  assert.equal(M.editErrorKey(415), 'tab.files.office_err_unsupported');
+  assert.equal(M.editErrorKey(503), 'tab.files.office_err_unavailable');
+  assert.equal(M.editErrorKey(500), 'tab.files.office_err_other');
+});

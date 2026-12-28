@@ -129,6 +129,41 @@ export const thumbUrl = (space, id, size = THUMB_EDGE) => url(space, `items/${en
 export const previewUrl = (space, id) => url(space, `items/${encodeURIComponent(id)}/preview`);
 export const contentUrl = (space, id) => url(space, `items/${encodeURIComponent(id)}/content`);
 
+// ---- editing office documents (the server's WOPI host; docs/dev/eri-files-wopi.md) ----
+/** The kinds the editor opens, by extension. The server decides for real (415 otherwise); this only hides a button that would fail. */
+export const EDITABLE = ['docx', 'xlsx', 'pptx', 'odt', 'ods', 'odp', 'csv', 'txt'];
+export const isEditable = name => EDITABLE.includes(String(name || '').includes('.') ? String(name).split('.').pop().toLowerCase() : '');
+export const editSessionUrl = (space, id) => url(space, `items/${encodeURIComponent(id)}/edit-session`);
+
+/** 'edit' for a writer, 'view' for a reader, null when the server has no editor or the file is not an editable kind. */
+export function editOffer(editOffice, space, name) {
+  if (editOffice !== true || !isEditable(name)) return null;
+  return space?.writable === true ? 'edit' : 'view';
+}
+
+/** What to submit to open the editor: the form of the answer (the token stays in a request body, out of the address and the editor's access log), else the plain address. Null when there is no http(s) address. */
+export function editorTarget(session) {
+  const ok = u => typeof u === 'string' && /^https?:\/\//i.test(u);
+  const f = session?.form;
+  if (f && ok(f.action) && String(f.method || 'POST').toUpperCase() === 'POST') {
+    const fields = {};
+    for (const [k, v] of Object.entries(f.fields || {})) fields[k] = String(v);
+    if (!fields.access_token && session.access_token) fields.access_token = String(session.access_token);
+    return { action: f.action, method: 'POST', fields };
+  }
+  return ok(session?.editor_url) ? { action: session.editor_url, method: 'GET', fields: {} } : null;
+}
+
+/** The message key for a refused edit session, by the server's status. */
+export function editErrorKey(status) {
+  if (status === 415) return 'tab.files.office_err_unsupported';
+  if (status === 413) return 'tab.files.office_err_too_large';
+  if (status === 403) return 'tab.files.office_err_forbidden';
+  if (status === 503) return 'tab.files.office_err_unavailable';
+  if (status === 429) return 'tab.files.office_err_busy';
+  return 'tab.files.office_err_other';
+}
+
 /** What a preview of a file can be, by its name: the same table as the server (which decides for real). */
 export function previewKind(name) {
   const ext = String(name || '').includes('.') ? String(name).split('.').pop().toLowerCase() : '';

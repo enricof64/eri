@@ -82,6 +82,28 @@ any template; a unit test checks that every part is well-formed and every relati
   person's scope, operation `edit_session`, detail `space=<numeric id> mode=<edit|view>`. Saves are in the journal under the actor
   `wopi:<person>`. Names, paths and tokens are never written. A dedicated audit table can replace the reuse later.
 
+## Apps
+
+The Android Files app (`core/filesui`, shared by every Android app that embeds Files) and the web Files page use the routes above; iOS does not yet.
+
+* **Offer.** `edit_office` of `GET /v1/files/spaces` becomes the capability `EDIT_OFFICE` (`NativeBackend` keeps the last answer; an older server says
+  nothing and the capability stays off). Edit needs write on the space, View (a reader) needs read, "New document" needs write. The extension list
+  (`OfficeEditing.EDITABLE`) only hides a button that would fail: the server's 415 `unsupported_type` is the rule.
+* **Open.** `OfficeEditController` mints the session, `OfficeEditing.loadFor` builds the load: the server's `form` is POSTed
+  (`application/x-www-form-urlencoded`, `WebView.postUrl`), so the token is in a request body and not in the address; an answer without `form`
+  loads `editor_url`. Only an http(s) address is accepted.
+* **Renew.** `renewDelayMs`: one minute before `expires_at` (half the life for the shortest tokens), the life clamped to the server's 60 s to
+  3600 s so a skewed phone clock cannot make a hot loop. A failed renewal is retried every 10 s and the screen says so; 403 and 404 end the
+  session with a message.
+* **WebView.** One screen, destroyed on close: JavaScript on, no file or content access, no JS bridge, no mixed content, no geolocation, camera or
+  microphone, no downloads, no file chooser, no new windows, third-party cookies off, top-level navigation only on the editor's origin, keep-screen-on,
+  the page console swallowed, nothing logged. Back asks before leaving; leaving asks the editor to save, waits a moment and compares the item's revision.
+* **Not verified against a real editor** (none in CI, none on a device when this was written): the postMessage names used to hand over a renewed
+  token (`Action_ResetAccessToken`) and to ask for a save (`Action_Save`), both in `OfficeEditing.tokenScript` / `saveScript`, and whether the editor
+  accepts the form POST from a WebView. Check them first against the lab editor.
+* **Web page.** The preview of the Files page gets Edit / "Open to view" when `edit_office` is on; the session is requested with `fetch` and the form
+  is submitted to a new tab, so the token is not in a link either.
+
 ## Tests
 
 * Unit (`src/wopi.rs`, `src/office_new.rs`): token expiry, binding and tampering, the session bound, the lock state machine and its

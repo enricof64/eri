@@ -48,7 +48,11 @@ data class Space(
 }
 
 @Serializable
-data class SpacesResponse(val spaces: List<Space> = emptyList())
+data class SpacesResponse(val spaces: List<Space> = emptyList(), val capabilities: ServerCapabilities? = null)
+
+/** The `capabilities` object of `GET /v1/files/spaces`: what this server can do beyond the constant contract. */
+@Serializable
+data class ServerCapabilities(@SerialName("edit_office") val editOffice: Boolean = false)
 
 /** Document metadata of the pipeline (`doc` of `item_get`, `docs`). Everything optional: a file may not be classified. */
 @Serializable

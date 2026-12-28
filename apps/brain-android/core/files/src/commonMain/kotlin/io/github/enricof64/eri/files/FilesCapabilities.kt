@@ -29,6 +29,8 @@ enum class Capability {
     LOCKS,
     /** Document metadata of the pipeline: type, correspondent, deadlines. */
     DOCUMENT_METADATA,
+    /** Edit office documents in an editor (WOPI host): `capabilities.edit_office` of `GET /v1/files/spaces`. Learned, never assumed: the server has it only when its switch is on. */
+    EDIT_OFFICE,
 }
 
 /** Numbers a backend states about itself (the native server's are the ones in the code). */
@@ -96,6 +98,11 @@ enum class FilesAction(val needs: Set<Capability>, val role: SpaceRole) {
     CREATE_EXTERNAL_LINK(setOf(Capability.EXTERNAL_LINKS), SpaceRole.OWNER),
     SYNC_FOLDER(setOf(Capability.TWO_WAY_SYNC, Capability.OP_LOOKUP, Capability.WRITE), SpaceRole.WRITE),
     SHOW_LOCK(setOf(Capability.LOCKS), SpaceRole.READ),
+    /** Open an office document in the editor, read only ("View"). */
+    VIEW_OFFICE(setOf(Capability.EDIT_OFFICE, Capability.READ), SpaceRole.READ),
+    /** Open it to change it ("Edit"), and make a blank document: needs write on the space. */
+    EDIT_OFFICE(setOf(Capability.EDIT_OFFICE, Capability.READ, Capability.WRITE), SpaceRole.WRITE),
+    NEW_OFFICE(setOf(Capability.EDIT_OFFICE, Capability.WRITE), SpaceRole.WRITE),
 }
 
 /** The single gate: an action is offered when the backend has what it needs AND the role in this space is high enough. */

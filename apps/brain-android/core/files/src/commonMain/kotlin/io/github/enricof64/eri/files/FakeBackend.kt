@@ -680,6 +680,61 @@ class FakeBackend(
         shareSettingsNow = v
         return shareSettings()
     }
+
+    // ---- editing office documents (EDIT_OFFICE): the server's rules, no editor ----
+    /** The editor does not answer: a session is refused 503 `editor_unavailable` (the server fails closed, no token). */
+    var editorDown = false
+    /** Files bigger than this are refused 413 `too_large` for the editor. */
+    var editorMaxBytes = 50_000_000L
+    /** Life of a token in seconds, as the server's `ERI_FILES_WOPI_TOKEN_TTL_SECS`. */
+    var editorTokenSecs = 600L
+    /** The (space, item, mode) of every session minted, in order: a test reads how often a renewal asked. */
+    val editSessions = ArrayList<Triple<String, String, EditMode>>()
+    private var tokenCounter = 0
+
+    override suspend fun editSession(space: String, id: String, mode: EditMode): EditSession {
+        call("editSession")
+        if (Capability.EDIT_OFFICE !in capabilities) throw FilesError.NotFound("no such route")
+        val st = spaceOf(space)
+        val n = findById(st.root, id)?.takeIf { inShared(space, st, it) } ?: throw FilesError.NotFound("no such item")
+        if (n.isDir) throw FilesError.Other("unsupported_type", 415, "not a file")
+        if (mode == EditMode.EDIT && !st.info.writable) throw FilesError.Forbidden("read only")
+        if (editorDown) throw FilesError.Other("editor_unavailable", 503, "the document editor does not answer")
+        if (!OfficeEditing.editable(n.name)) throw FilesError.Other("unsupported_type", 415, "not opened in the editor")
+        if (n.bytes.size > editorMaxBytes) throw FilesError.TooLarge("too big for the editor")
+        editSessions.add(Triple(space, id, mode))
+        tokenCounter++
+        val exp = clockSec() + editorTokenSecs
+        val tok = "wopi_fake_$tokenCounter"
+        val action = "https://editor.example.org/browser/abc/cool.html?WOPISrc=https%3A%2F%2Ffiles.example.org%2Fwopi%2Ffiles%2F$id"
+        return EditSession(
+            editorUrl = "$action&access_token=$tok&access_token_ttl=${exp * 1000}", expiresAt = exp, accessToken = tok, accessTokenTtl = exp * 1000,
+            wopiSrc = "https://files.example.org/wopi/files/$id", mode = mode.wire,
+            form = EditForm(action, "POST", mapOf("access_token" to kotlinx.serialization.json.JsonPrimitive(tok), "access_token_ttl" to kotlinx.serialization.json.JsonPrimitive(exp * 1000))),
+        )
+    }
+
+    override suspend fun newOfficeDocument(space: String, name: String, parent: String?): FileItem {
+        call("newOfficeDocument")
+        if (Capability.EDIT_OFFICE !in capabilities) throw FilesError.NotFound("no such route")
+        val st = spaceOf(space)
+        requireWrite(st)
+        if (OfficeEditing.extension(name) !in setOf("docx", "xlsx", "pptx")) throw FilesError.BadRequest("bad_request", "only docx, xlsx or pptx")
+        val dir = if (parent == null) st.root else findById(st.root, parent)?.takeIf { it.isDir } ?: throw FilesError.NotFound("no such folder")
+        if (dir.children.any { !it.deleted && FilesNames.collide(it.name, name, names) }) throw FilesError.NameExists()
+        val node = Node(newId(), name, false, dir, "PK blank ${OfficeEditing.extension(name)}".encodeToByteArray())
+        dir.children.add(node); touch(st, node, "create")
+        return json(node, st)
+    }
+
+    /** What the editor does when the person saves: a new revision of the file (the old content becomes a version). */
+    fun editorSaves(space: String, id: String, bytes: ByteArray) {
+        val st = spaceOf(space)
+        val n = findById(st.root, id) ?: throw FilesError.NotFound("no such item")
+        st.versions.getOrPut(n.id) { ArrayList() }.add(FileVersion((st.versions[n.id]?.size ?: 0) + 1L, n.contentRev, n.bytes.size.toLong(), clockSec()))
+        n.bytes = bytes; n.contentRev++; touch(st, n, "modify")
+    }
+
 }
 
 private val HASH_FORMAT = Regex("[0-9a-fA-F]{64}")
