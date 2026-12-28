@@ -615,16 +615,16 @@ function renderBrain(c) {
   const slot = root.querySelector('#crm-brain');
   if (!slot) return;
   const role = KM.roleLine(c);
-  const head = role ? `<p class="cr-brain-role">${escHtml(role)}</p>` : '';
+  const headHtml = role ? `<p class="cr-brain-role">${escHtml(role)}</p>` : '';
   // identity-document facts: one collapsed row, only on the owner's own card (never for a third party)
-  const ident = brainIdentity.length ? `<details class="cr-brain-ident"><summary>${escHtml(t('tab.crm.brain_identity'))}</summary>${
+  const identHtml = brainIdentity.length ? `<details class="cr-brain-identHtml"><summary>${escHtml(t('tab.crm.brain_identity'))}</summary>${
     brainIdentity.map(r => `<div class="cr-fact"><span class="cr-fact-text">${escHtml(r.text)}</span></div>`).join('')}</details>` : '';
   if (!brainRows.length) {
-    slot.innerHTML = `${head}${ident}<p class="cr-none">${escHtml(t('tab.crm.brain_empty'))}</p>`;
+    slot.innerHTML = `${headHtml}${identHtml}<p class="cr-none">${escHtml(t('tab.crm.brain_empty'))}</p>`;
     return;
   }
   const { shown, more } = KM.capList(brainRows, KM.CAP, brainExpanded);
-  slot.innerHTML = head + ident + shown.map(r => `
+  slot.innerHTML = headHtml + identHtml + shown.map(r => `
       <div class="cr-fact">
         <span class="cr-glyph cr-glyph--fact tdot" data-tone="lilac" aria-hidden="true"></span>
         <span class="cr-fact-text">${escHtml(r.text)}</span>
