@@ -77,4 +77,10 @@ interface MailBackend {
     suspend fun threadSummary(mailbox: String, threadId: String, run: Boolean, force: Boolean = false): SummaryAnswer? = null
     /** `POST .../threads/{tid}/ai/smart-replies` (only when `aiFeatures().replies`). */
     suspend fun smartReplies(mailbox: String, threadId: String): SmartRepliesAnswer? = null
+    /** `GET /v1/mail/mailboxes/{m}/messages/{id}/unsubscribe`: what the message's headers offer (only when `features().unsubscribe`). */
+    suspend fun unsubscribeOffer(mailbox: String, messageId: String): UnsubOffer? = null
+    /** `POST` the same path with `{method}`: the person's tap on one method. */
+    suspend fun unsubscribe(mailbox: String, messageId: String, method: String): UnsubReply? = null
+    /** `GET /v1/mail/senders/card?address=`; only when `features().contacts`. Null = this backend has no address book. */
+    suspend fun senderCard(address: String): SenderCard? = null
 }

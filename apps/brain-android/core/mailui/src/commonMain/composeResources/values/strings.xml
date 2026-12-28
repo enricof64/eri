@@ -304,4 +304,27 @@
     <string name="replies_none">No safe suggestion for this message.</string>
     <string name="replies_last_mine">The last message is yours.</string>
     <string name="replies_failed">Could not get suggestions (%1$s).</string>
+    <string name="unsub_open">Unsubscribe…</string>
+    <string name="unsub_working">Working…</string>
+    <string name="unsub_one_click">Unsubscribe through %1$s</string>
+    <string name="unsub_one_click_note">The sender is asked to remove you. Nothing is sent from your mailbox.</string>
+    <string name="unsub_mailto">Write to %1$s</string>
+    <string name="unsub_mailto_note">You read the note first, then you send it.</string>
+    <string name="unsub_link_only">This sender only gives a web page (%1$s). The app does not open it for you.</string>
+    <string name="unsub_none">This message does not say how to unsubscribe.</string>
+    <string name="unsub_result_done">Done. %1$s accepted the request.</string>
+    <string name="unsub_result_redirect">The sender answered with a redirect. It may not have worked.</string>
+    <string name="unsub_result_refused">The sender refused the request.</string>
+    <string name="unsub_result_error">The sender could not be reached. Try again later.</string>
+    <string name="unsub_draft_to">The note goes to %1$s</string>
+    <string name="unsub_send">Send note</string>
+    <string name="unsub_sent">Note sent to %1$s.</string>
+    <string name="unsub_undo">Undo</string>
+    <string name="unsub_undo_late">Too late to undo.</string>
+    <string name="unsub_err_generic">Could not do that (%1$s).</string>
+    <string name="unsub_err_blocked">That address is not a public one. Nothing was sent.</string>
+    <string name="unsub_err_unavailable">This message does not offer that way any more.</string>
+    <string name="sender_unknown">Not in your contacts</string>
+    <string name="sender_last">Last contact: %1$s</string>
+    <string name="sender_notes">Notes: %1$d</string>
 </resources>

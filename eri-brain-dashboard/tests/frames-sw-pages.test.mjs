@@ -59,6 +59,8 @@ test('a blob: URL is only ever a download link, an <img>/<audio>/<video>, or the
     'js/chat/setup-chat.js',
     'js/files/browse.js', 'js/files/pdf.js',   // ERI Files thumbnails/previews: only ever an <img> of a JPEG the server re-encoded (never the user's bytes); pdf.js: an <img> of a JPEG this page drew from page 1 of a PDF on a canvas
     'js/people/tools.js',   // «Export all contacts»: a download link of the person's own vCard/CSV text, built from the answer (never shown)
+    'js/settings/export-data.js',   // «Export my data»: a download link of the person's own ZIP, never rendered
+    'js/settings/history-settings.js',   // «Download all chats»: a download link of the person's own history export, never rendered
     'js/files/server.js']);   // the Server tab: an <img> of a PNG/JPEG/GIF/WebP the read-only helper sniffed itself (never SVG)
   for (const f of js) if (/createObjectURL/.test(read(f))) assert.ok(allowed.has(f), 'new blob: URL in ' + f);
   const v = read('js/chat/attachment-viewer.js');

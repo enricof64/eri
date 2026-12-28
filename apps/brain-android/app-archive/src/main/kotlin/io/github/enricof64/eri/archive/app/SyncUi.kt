@@ -30,8 +30,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.enricof64.eri.archive.R
-import io.github.enricof64.eri.archive.sync.DeviceLabel
-import io.github.enricof64.eri.archive.sync.DownloadsArea
+import io.github.enricof64.eri.files.DeviceLabel
+import io.github.enricof64.eri.files.DownloadsRemote
 import io.github.enricof64.eri.archive.sync.NativeSync
 import io.github.enricof64.eri.archive.sync.PassResult
 import io.github.enricof64.eri.archive.sync.SyncFolder
@@ -43,8 +43,6 @@ import io.github.enricof64.eri.archive.sync.SyncWorker
 import io.github.enricof64.eri.files.FilesEndpoint
 import io.github.enricof64.eri.files.NativeBackend
 import io.github.enricof64.eri.files.Space
-import io.github.enricof64.eri.files.FileOp
-import io.github.enricof64.eri.files.OpIds
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
@@ -109,7 +107,7 @@ internal fun SyncSetup(app: ArchiveContainer, back: () -> Unit) {
     var token by remember { mutableStateOf("") }
     // the space the person tapped: the next step says what the first pass will do with the files already in Download
     var chosen by remember { mutableStateOf<Space?>(null) }
-    var label by remember { mutableStateOf(DeviceLabel.DEFAULT) }
+    var label by remember { mutableStateOf(DeviceLabel.ANDROID) }
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     BackHandler { if (chosen != null) chosen = null else back() }
@@ -140,16 +138,15 @@ internal fun SyncSetup(app: ArchiveContainer, back: () -> Unit) {
                 fun start(adopt: Boolean) {
                     val settings = SyncSettings(wifiOnly, charging)
                     val device = Build.MODEL.orEmpty().lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').ifEmpty { "phone" }
-                    val clean = DeviceLabel.clean(label)
+                    val clean = DeviceLabel.clean(label, DeviceLabel.ANDROID)
                     val state = java.io.File(ctx.filesDir, "sync-state/" + sp.name.filter { it.isLetterOrDigit() || it == '-' } + "-" + clean.filter { it.isLetterOrDigit() }).path
                     val base = FilesEndpoint.resolve(active!!) ?: return
                     busy = true
                     scope.launch {
-                        // the folders must exist before the engine looks them up: Downloads, then Downloads/<label> (an existing one is fine)
+                        // the folders must exist before the engine looks them up: Da sistemare, Downloads, then <label> (an existing one is fine)
                         runCatching {
                             val b = NativeBackend(base, { token }, app.http)
-                            b.apply(sp.name, listOf(FileOp.Mkdir(OpIds.newId(), DownloadsArea.ROOT)))
-                            b.apply(sp.name, listOf(FileOp.Mkdir(OpIds.newId(), DownloadsArea.folderFor(clean))))
+                            DownloadsRemote.ensureDeviceFolder(b, sp.name, clean, DeviceLabel.ANDROID)
                         }
                         app.sync.save(SyncFolder(dir, sp.name, device, active.id, clean, state), adopt)
                         app.sync.saveSettings(settings)

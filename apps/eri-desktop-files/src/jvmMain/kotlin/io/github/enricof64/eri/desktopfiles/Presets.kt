@@ -1,14 +1,11 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.desktopfiles
 
-import io.github.enricof64.eri.files.FileOp
+import io.github.enricof64.eri.files.DeviceLabel
+import io.github.enricof64.eri.files.DownloadsArea
+import io.github.enricof64.eri.files.RemoteFolders
 import io.github.enricof64.eri.files.FilesBackend
-import io.github.enricof64.eri.files.FilesError
-import io.github.enricof64.eri.files.FolderPage
-import io.github.enricof64.eri.files.OpIds
-import io.github.enricof64.eri.files.OpOutcome
 import io.github.enricof64.eri.files.Space
-import io.github.enricof64.eri.files.FilePath
 import java.io.File
 import java.nio.file.Files
 
@@ -22,7 +19,7 @@ import java.nio.file.Files
  *   server (a file deleted on the Mac is deleted on the server too, into its trash). The person may choose two-way instead ([SyncDirection.TWO_WAY]): the same folder, in step both ways.
  */
 enum class Preset(val key: String, val folder: String, private val base: List<String>, val direction: SyncDirection, private val perDevice: Boolean = false) {
-    DOWNLOADS("downloads", "Downloads", listOf("Da sistemare", "Downloads"), SyncDirection.UPLOAD_KEEP, perDevice = true),
+    DOWNLOADS("downloads", "Downloads", DownloadsArea.SEGMENTS, SyncDirection.UPLOAD_KEEP, perDevice = true),
     DESKTOP("desktop", "Desktop", listOf("Mac", "Desktop"), SyncDirection.UPLOAD_ONLY);
 
     /** The server folder: Downloads gets one subfolder per device ([deviceLabel]) so the apps can show where a file came from. */
@@ -36,10 +33,10 @@ object Presets {
         ".DS_Store", ".localized", "Thumbs.db", "desktop.ini", ".pending-*", ".trashed-*",
     )
 
-    const val DEFAULT_DEVICE_LABEL = "Mac"
+    const val DEFAULT_DEVICE_LABEL = DeviceLabel.MAC
 
     /** A label is one folder name: no slash, no control characters, never empty. A setting, never a person name hard-coded. */
-    fun cleanLabel(l: String): String = l.filter { it != '/' && it != '\\' && it.code >= 32 }.trim().take(60).ifEmpty { DEFAULT_DEVICE_LABEL }
+    fun cleanLabel(l: String): String = DeviceLabel.clean(l, DEFAULT_DEVICE_LABEL)
 
     fun localDir(p: Preset, home: File) = File(home, p.folder)
 }
@@ -76,36 +73,6 @@ fun interface CloudFolderDetector {
             "/Library/Mobile Documents/" in real || "/Library/CloudStorage/" in real ||
                 dir.list()?.any { it.startsWith(".") && it.endsWith(PLACEHOLDER_SUFFIX) } == true
         }
-    }
-}
-
-/** The folders of the server a preset needs: found by name, made when missing (a second run finds them). */
-object RemoteFolders {
-    /** The id of the folder at [segments] in [space], creating each missing one. */
-    suspend fun ensure(backend: FilesBackend, space: String, segments: List<String>): String {
-        var parent: String? = null
-        var path = ""
-        for (name in segments) {
-            path = FilePath.child(path, name)
-            parent = find(backend, space, parent, name) ?: run {
-                when (val r = backend.apply(space, listOf(FileOp.Mkdir(OpIds.newId(), path))).single()) {
-                    is OpOutcome.Done -> r.item.id
-                    // made by another device a moment ago: it is there now
-                    is OpOutcome.Failed -> if (r.error is FilesError.NameExists) find(backend, space, parent, name) ?: throw r.error else throw r.error
-                }
-            }
-        }
-        return parent ?: error("no folder name")
-    }
-
-    private suspend fun find(backend: FilesBackend, space: String, parent: String?, name: String): String? {
-        var after: String? = null
-        do {
-            val page: FolderPage = backend.listFolder(space, parent, after)
-            page.items.firstOrNull { it.isDir && it.name == name }?.let { return it.id }
-            after = page.next
-        } while (after != null)
-        return null
     }
 }
 

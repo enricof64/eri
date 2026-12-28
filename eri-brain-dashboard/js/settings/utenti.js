@@ -41,8 +41,11 @@ export async function renderUtenti(body) {
       </div>
       <div id="svc-list">${spinner()}</div>`)}
 
-    <div class="settings-note">${escHtml(t('tab.sistema.shared_svc.moved'))}</div>`;
+    <div class="settings-note">${escHtml(t('tab.sistema.shared_svc.moved'))}</div>
+    <div data-second-factor-policy></div>`;
 
+  // the second-factor policy (off / administrators / everyone): drawn on its own, a slow call never delays the list
+  import('./second-factor-card.js').then(m => m.mountSecondFactorPolicy(body.querySelector('[data-second-factor-policy]'))).catch(() => {});
   await loadUsersAdmin();
   await initServiceEditor();
 }

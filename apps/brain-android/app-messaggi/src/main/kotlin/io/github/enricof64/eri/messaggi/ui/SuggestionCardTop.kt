@@ -2,7 +2,15 @@
 package io.github.enricof64.eri.messaggi.ui
 
 import android.app.DatePickerDialog
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -33,7 +41,9 @@ import androidx.compose.ui.unit.dp
 import io.github.enricof64.eri.messaggi.MessaggiContainer
 import io.github.enricof64.eri.messaggi.domain.ChatMessage
 import android.app.TimePickerDialog
+import io.github.enricof64.eri.shared.model.CalendarChoices
 import io.github.enricof64.eri.shared.model.CalendarOption
+import io.github.enricof64.eri.shared.model.CalendarPicker
 import io.github.enricof64.eri.shared.model.EnrichCandidate
 import io.github.enricof64.eri.shared.model.ScheduleCardRequest
 import io.github.enricof64.eri.shared.model.SchedulePhase
@@ -295,32 +305,55 @@ internal fun suggestionDoneText(card: SuggestionDto): String = when (card.kind) 
     else -> stringResource(Res.string.sug_done)
 }
 
-/** A labelled outlined button with a caret that lists the person's calendars; read-only ones are greyed with the reason. */
+/**
+ * The calendar selector: one readable field (colour dot, name, small account line) opening a list of the calendars that can be
+ * written to. Read-only and helper calendars are not offered ([CalendarPicker]); [hint] is a short inline note (not an error).
+ */
 @Composable
-internal fun CalendarPickerField(options: List<CalendarOption>, calendar: String, refused: Set<String>, onPick: (String) -> Unit) {
+internal fun CalendarPickerField(choices: CalendarChoices, calendar: String, hint: String? = null, onPick: (String) -> Unit) {
     var menu by remember { mutableStateOf(false) }
-    if (options.isEmpty()) {
+    Text(stringResource(Res.string.sched_field_calendar), style = BrainType.meta, color = BrainTheme.colors.t3)
+    if (choices.usable.isEmpty()) {
         Text(stringResource(Res.string.sched_no_calendar), style = BrainType.meta)
+        choices.disabled.forEach { o ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                CalendarDot(o, 0.4f)
+                Text(stringResource(if (o.reason == "subscribed") Res.string.sched_cal_subscribed else Res.string.sched_cal_refused, o.name),
+                    style = BrainType.meta, color = BrainTheme.colors.t3)
+            }
+        }
         return
     }
-    Text(stringResource(Res.string.sched_field_calendar), style = BrainType.meta, color = BrainTheme.colors.t3)
-    OutlinedButton(onClick = { menu = true }, modifier = Modifier.fillMaxWidth()) {
-        Text(calendar, modifier = Modifier.weight(1f), maxLines = 1)
-        Text("▾")
+    val cur = choices.usable.firstOrNull { it.name == calendar } ?: choices.usable.first()
+    Box {
+        OutlinedButton(onClick = { menu = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp), shape = RoundedCornerShape(14.dp)) {
+            CalendarRow(cur, showAccount = true, Modifier.weight(1f))
+            Text("▾")
+        }
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            choices.usable.forEach { o ->
+                DropdownMenuItem(
+                    text = { CalendarRow(o, showAccount = true, Modifier.fillMaxWidth()) },
+                    onClick = { onPick(o.name); menu = false },
+                )
+            }
+        }
     }
-    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-        options.forEach { o ->
-            val no = !o.writable || o.name in refused
-            DropdownMenuItem(
-                text = {
-                    Text(when {
-                        o.reason == "subscribed" -> stringResource(Res.string.sched_cal_subscribed, o.name)
-                        no -> stringResource(Res.string.sched_cal_refused, o.name)
-                        else -> o.name
-                    })
-                },
-                enabled = !no, onClick = { onPick(o.name); menu = false },
-            )
+    if (hint != null) Text(hint, style = BrainType.meta, color = BrainTheme.colors.t2)
+}
+
+@Composable
+private fun CalendarDot(o: CalendarOption, alpha: Float = 1f) {
+    Box(Modifier.size(12.dp).clip(CircleShape).background(Color(CalendarPicker.dotColor(o)).copy(alpha = alpha)))
+}
+
+@Composable
+private fun CalendarRow(o: CalendarOption, showAccount: Boolean, modifier: Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        CalendarDot(o)
+        Column {
+            Text(o.name, maxLines = 1, style = BrainType.body, color = BrainTheme.colors.t1)
+            if (showAccount && o.account.isNotBlank()) Text(o.account, maxLines = 1, style = BrainType.meta, color = BrainTheme.colors.t3)
         }
     }
 }
@@ -345,7 +378,8 @@ private fun SuggestionConfirmDialog(
     var notes by remember(card.id) { mutableStateOf(f["notes"].orEmpty()) }
     var yearly by remember(card.id) { mutableStateOf(f["recurring"] == "true") }
     val options = remember(card.id) { card.calendarOptions.ifEmpty { card.calendars.map { CalendarOption(it) } } }
-    var calendar by remember(card.id) { mutableStateOf(card.calendar.ifBlank { options.firstOrNull { it.writable }?.name.orEmpty() }) }
+    val choices = remember(card.id, refused) { CalendarPicker.choices(options, refused, listOf(card.calendar, lastCalendarChoice(context))) }
+    var calendar by remember(card.id) { mutableStateOf(choices.selected) }
     val isDate = card.kind == "date"
     AlertDialog(
         onDismissRequest = { if (!busy) onCancel() },
@@ -370,7 +404,7 @@ private fun SuggestionConfirmDialog(
                         FilterChip(selected = !yearly, onClick = { yearly = false }, label = { Text(stringResource(Res.string.sug_once)) })
                         FilterChip(selected = yearly, onClick = { yearly = true }, label = { Text(stringResource(Res.string.sug_every_year)) })
                     }
-                    CalendarPickerField(options, calendar, refused) { calendar = it }
+                    CalendarPickerField(choices, calendar) { calendar = it }
                 } else {
                     OutlinedTextField(value = notes, onValueChange = { notes = it.take(400) }, label = { Text(stringResource(Res.string.sched_field_notes)) }, minLines = 2, maxLines = 4)
                 }
@@ -379,10 +413,10 @@ private fun SuggestionConfirmDialog(
         },
         confirmButton = {
             TextButton(
-                enabled = !busy && title.isNotBlank() && (!isDate || (day.isNotBlank() && calendar.isNotBlank() && calendar !in refused)),
+                enabled = !busy && title.isNotBlank() && (!isDate || (day.isNotBlank() && calendar.isNotBlank() && choices.usable.any { it.name == calendar })),
                 onClick = {
                     onConfirm(
-                        if (isDate) mapOf("title" to title.trim(), "date" to day.take(10), "recurring" to yearly.toString(), "calendar" to calendar)
+                        if (isDate) { rememberCalendarChoice(context, calendar); mapOf("title" to title.trim(), "date" to day.take(10), "recurring" to yearly.toString(), "calendar" to calendar) }
                         else mapOf("title" to title.trim(), "due" to day, "notes" to notes.trim()),
                     )
                 },

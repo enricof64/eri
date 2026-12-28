@@ -28,6 +28,8 @@ import { renderSpazi } from './spazi.js';
 import { renderProattivo } from './proattivo.js';
 import { renderAppSettings } from './app-settings.js';
 import { renderSafety } from './safety-settings.js';
+import { renderTransformations } from './transformations.js';
+import { renderApprovals } from './approvals-settings.js';
 import { spacesEnabled } from '../space-state.js';
 import { V2_KEY, v2Enabled } from './settings-pages-model.js';
 import { renderImportAi } from './import-ai.js';
@@ -101,6 +103,8 @@ const SECTIONS = [
   { id: 'visibilita',   admin: true,  group: 'admin' },
   { id: 'accessi',      admin: true,  group: 'admin' },
   { id: 'automazioni',  admin: true,  group: 'admin' },
+  // Reusable named prompts the owner applies to a document (eri-brain-api /v1/transformations; js/tabs/transformations.js)
+  { id: 'trasformazioni', admin: true, group: 'admin' },
   // Which server containers are behind (host snapshot, see
   // scripts/container_updates.py). Server internals: administrators only, and
   // eri-brain-api answers 403 to anyone else (GET /v1/system/updates).
@@ -228,7 +232,11 @@ async function renderLegacyInto(id, body) {
     else if (id === 'chat')       await renderChatPrefs(body);
     else if (id === 'proattivo')  await renderProattivo(body);
     else if (id === 'telefono')   await renderAppSettings(body);
-    else if (id === 'sicurezza')  await renderSafety(body);
+    else if (id === 'sicurezza')  {
+      // two independent panels: each re-draws only its own element
+      body.innerHTML = '<div data-set-safety></div><div data-set-approvals></div>';
+      await Promise.all([renderSafety(body.querySelector('[data-set-safety]')), renderApprovals(body.querySelector('[data-set-approvals]'))]);
+    }
     else if (id === 'panoramica')  await renderPanoramica(body);
     else if (id === 'servizi')     await renderServizi(body);
     else if (id === 'modelli')     await renderModelli(body);
@@ -237,6 +245,7 @@ async function renderLegacyInto(id, body) {
     else if (id === 'visibilita')  await renderVisibilita(body);
     else if (id === 'accessi')     await renderAccessi(body);
     else if (id === 'automazioni') renderAutomazioni(body);
+    else if (id === 'trasformazioni') await renderTransformations(body);
     else if (id === 'aggiornamenti') await renderAggiornamenti(body, { fmtDt, fmtAgo, copyable });
     else if (id === 'istanza')     await renderIstanza(body);
     else if (id === 'moduli')      await renderModuli(body);
@@ -250,10 +259,12 @@ async function renderLegacyInto(id, body) {
     else if (id === 'memaccess') {
       // accessi.js listens on the element it is given: a fresh child, so its
       // listener dies with the sub-section instead of piling up on #set-body.
-      body.innerHTML = '<div></div><div data-retention-card></div>';
+      body.innerHTML = '<div></div><div data-retention-card></div><div data-mydata-card></div>';
       await (await import('./accessi.js')).init(body.firstElementChild);
       // SPEC §822: how long the raw words are kept (the summaries and facts stay)
       await (await import('../settings/retention.js')).renderRetention(body.querySelector('[data-retention-card]'));
+      // GDPR access / portability: the ZIP of the person's own data
+      (await import('../settings/export-data.js')).mountExportData(body.querySelector('[data-mydata-card]'));
     }
 }
 

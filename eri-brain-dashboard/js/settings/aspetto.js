@@ -95,10 +95,13 @@ export function renderAspetto(body) {
       <div class="asp-group">
         <button class="btn btn-sm" data-action="asp-reset">${escHtml(t('tab.sistema.asp.reset'))}</button>
         <div class="settings-note">${escHtml(t('tab.sistema.asp.reset_note'))}</div>
-      </div>`)}<div data-today-widgets></div>`;
+      </div>`)}<div data-today-widgets></div><div data-second-factor></div>`;
 
   // SPEC §835: which widgets Today shows (per person, drawn on its own so a slow prefs call never delays the rest)
   renderTodayWidgets(body.querySelector('[data-today-widgets]'));
+
+  // the second factor: state and the link to the page that sets it up (drawn on its own, like the widgets)
+  import('./second-factor-card.js').then(m => m.mountSecondFactor(body.querySelector('[data-second-factor]'))).catch(() => {});
 
   // The language picker is the SAME as the sidebar's (js/i18n.js): it mounts a
   // <select> that reloads the page on change. Rewriting one here would mean two
