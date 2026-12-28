@@ -18,6 +18,8 @@ public enum BackendErrorCode: String, Error, Sendable {
 /// Every call blocks, as the C ABI does; the Apple layer calls it off the main thread.
 public protocol Backend: AnyObject, Sendable {
     func item(_ id: String) throws -> Item
+    /// Many items at once (`POST /lookup` on the server); the default asks one by one.
+    func items(_ ids: [String]) throws -> [String: Item]
     func children(_ id: String, offset: Int, limit: Int) throws -> ChildrenPage
     func currentAnchor() throws -> Int64
     func changesSince(_ anchor: Int64) throws -> ChangeSet
@@ -28,6 +30,15 @@ public protocol Backend: AnyObject, Sendable {
 
 public extension Backend {
     func fetch(_ id: String, to destination: URL, progress: Progress?) throws -> FetchResult { try fetch(id, to: destination) }
+    /// The current state of many items (a backend with a batch call overrides this). An id that is gone is absent from the answer.
+    func items(_ ids: [String]) throws -> [String: Item] { try itemsOneByOne(ids) }
+    func itemsOneByOne(_ ids: [String]) throws -> [String: Item] {
+        var out: [String: Item] = [:]
+        for id in ids {
+            do { out[id] = try item(id) } catch BackendErrorCode.notFound { continue }
+        }
+        return out
+    }
 }
 
 public struct ChildrenPage: Equatable, Sendable {
@@ -53,7 +64,8 @@ public struct FetchResult: Equatable, Sendable {
     public let hash: String
     public let size: Int64
     public let etag: String      // the version of the bytes that arrived (the server's etag), "" when unknown
-    public init(hash: String, size: Int64, etag: String = "") { self.hash = hash; self.size = size; self.etag = etag }
+    public let item: Item?       // the item as the server described it right after the download (saves the caller a request), nil when unknown
+    public init(hash: String, size: Int64, etag: String = "", item: Item? = nil) { self.hash = hash; self.size = size; self.etag = etag; self.item = item }
 }
 
 /// The write half (Slice 2). Every call blocks like the read half. A write is conditional where the server can say "this is what I saw":

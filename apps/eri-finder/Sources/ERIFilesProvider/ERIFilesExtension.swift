@@ -109,7 +109,7 @@ public final class ERIFilesExtension: NSObject, NSFileProviderReplicatedExtensio
                 let dir = (try? manager?.temporaryDirectoryURL()) ?? FileManager.default.temporaryDirectory
                 let dest = dir.appendingPathComponent(UUID().uuidString)
                 let r = try be.fetch(id(itemIdentifier), to: dest, progress: p)
-                var it = try be.item(id(itemIdentifier))
+                var it = try r.item ?? be.item(id(itemIdentifier))   // the download already described it: no second request
                 if !r.etag.isEmpty { it = it.atContentVersion(r.etag) }   // the bytes we hand over are THIS version, whatever the server holds now
                 p.completedUnitCount = 100
                 completionHandler(dest, wrap(it), nil)

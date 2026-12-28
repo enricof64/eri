@@ -55,6 +55,12 @@ weaknesses and decisions, is SPEC 991; the tests that break every boundary are `
   `hash`, `deleted`) or answers 404 `unknown_op` with the retention floor (`op_result_floor`, `X-Op-Floor`; results are kept
   30 days, `?sent=<ts>` turns an older-than-retention 404 into `op_expired`). Entries of `ops` that address a path accept
   `expected_item` (409 `item_mismatch` when another item is there). SPEC 994.
+- **Many items at once.** `POST /v1/files/{space}/lookup` `{"ids": [...]}` (1 to 500) answers `items` (the listing JSON, in the order
+  asked) and `missing` (unknown, elsewhere, deleted or not visible to the caller, with no distinction). A client that read the journal
+  describes the changed items with it instead of one `GET .../items/{uid}` each.
+- **Polling.** `GET /v1/files/spaces?heads=1` answers only `name`, `kind`, `scope`, role flags, `epoch`, `head`, `root`, `shared_roots`:
+  the usage sums (`used_bytes`, `versions_bytes`, `quota_bytes`, a `SUM` over the whole space) are left out. An older server ignores the
+  parameter. Measured on 100 000 items: 7.6 ms full, 0.25 ms with `heads=1` (median of 20).
 - **Journal.** `seq` never goes back (the floor is the high-water mark after a compaction); a 410 body carries `head` and
   `cursor` to resume from after listing. The journal does not name ancestors: SPEC 994, "Known gap".
 - **Recursive delete** in the native API needs `base_dir_rev`: 428 `dir_rev_required` otherwise.

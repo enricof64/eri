@@ -185,6 +185,8 @@ public final class HTTPBackend: WritableBackend, @unchecked Sendable {
     func spaces() throws -> [[String: Any]] {
         var comps = URLComponents(string: config.server.hasSuffix("/") ? String(config.server.dropLast()) : config.server)!
         comps.percentEncodedPath += "/v1/files/spaces"
+        // only epoch, head, root and role are read here: `heads=1` spares the server its usage sums on every poll (an older server ignores it)
+        comps.percentEncodedQuery = "heads=1"
         var req = URLRequest(url: comps.url!)
         req.setValue("Bearer \(config.token)", forHTTPHeaderField: "Authorization")
         let r = try run { done in session.dataTask(with: req, completionHandler: done) }
@@ -235,12 +237,42 @@ public final class HTTPBackend: WritableBackend, @unchecked Sendable {
                     dirRev: (j["dir_rev"] as? NSNumber)?.int64Value, modified: mtime)
     }
 
-    public func item(_ id: String) throws -> Item {
-        if id == Item.rootId { return Item(id: Item.rootId, parent: nil, name: "", isDir: true) }
+    public func item(_ id: String) throws -> Item { try itemAndPath(id).item }
+
+    /// One `GET /items/{id}`: the item and its path in the space (the server sends `path`, so a write never walks up the folders).
+    func itemAndPath(_ id: String) throws -> (item: Item, path: [String]?) {
+        if id == Item.rootId { return (Item(id: Item.rootId, parent: nil, name: "", isDir: true), []) }
         let r = try call("GET", "/items/\(id)")
         try check(r)
-        return try item(from: Self.json(r))
+        let j = Self.json(r)
+        return (try item(from: j), (j["path"] as? String).map { $0.split(separator: "/").map(String.init) })
     }
+
+    /// Set when the server has no `POST /lookup` (an older one): the items are then asked one by one.
+    private var lookupMissing = false
+    public static let lookupBatch = 500
+
+    /// The current state of many items: `POST /lookup`, 500 ids a request. Unknown or vanished ids are simply absent from the answer.
+    public func items(_ ids: [String]) throws -> [String: Item] {
+        lock.lock(); let missing = lookupMissing; lock.unlock()
+        if missing { return try itemsOneByOne(ids) }
+        var out: [String: Item] = [:]
+        var start = 0
+        while start < ids.count {
+            let part = Array(ids[start..<min(ids.count, start + Self.lookupBatch)])
+            let r = try call("POST", "/lookup", json: ["ids": part])
+            let j = Self.json(r)
+            if (r.status == 404 || r.status == 405) && j["error"] == nil {   // the route does not exist here (not a JSON refusal of ours)
+                lock.lock(); lookupMissing = true; lock.unlock()
+                return try itemsOneByOne(ids)
+            }
+            try check(r)
+            for e in j["items"] as? [[String: Any]] ?? [] { let i = try item(from: e); out[i.id] = i }
+            start += part.count
+        }
+        return out
+    }
+
 
     private func fetchPage(_ parent: String, after: String?) throws -> (items: [Item], next: String?) {
         var q = [("parent", parent), ("limit", "500")]
@@ -347,7 +379,8 @@ public final class HTTPBackend: WritableBackend, @unchecked Sendable {
         // The bytes are checked against the hash the server holds for THIS version: an item whose etag moved on meanwhile is not compared (the
         // bytes are a valid older version, not a corrupt one), and a folder or an item without a hash is not either.
         var verified = ""
-        if id != Item.rootId, let current = try? item(id), !current.isDir, let want = current.hash, !want.isEmpty,
+        let current = id == Item.rootId ? nil : try? item(id)
+        if let current, !current.isDir, let want = current.hash, !want.isEmpty,
            !etag.isEmpty, current.contentVersion == etag {
             do {
                 let got = try Blake3.hex(ofFile: part)
@@ -357,7 +390,7 @@ public final class HTTPBackend: WritableBackend, @unchecked Sendable {
         }
         try? FileManager.default.removeItem(at: destination)
         try FileManager.default.moveItem(at: part, to: destination)
-        return FetchResult(hash: verified, size: size, etag: etag)
+        return FetchResult(hash: verified, size: size, etag: etag, item: current)
     }
 
     // MARK: resumable uploads
@@ -443,7 +476,10 @@ public final class HTTPBackend: WritableBackend, @unchecked Sendable {
 
     // MARK: writes
 
+    /// The path of an item in the space: one request (the server's `path`), or a walk up the folders from a server that does not send it.
     func pathOf(_ id: String) throws -> [String] {
+        if id == Item.rootId { return [] }
+        if let p = try itemAndPath(id).path { return p }
         var parts: [String] = [], cur = id, hops = 0
         while cur != Item.rootId {
             let i = try item(cur)
@@ -506,13 +542,14 @@ public final class HTTPBackend: WritableBackend, @unchecked Sendable {
         let to = (try pathOf(toParent) + [name]).joined(separator: "/")
         if from == to { return try item(id) }
         // `expected_item`: the server refuses (409 item_mismatch) when the path now holds another item than this one
-        _ = try opsOne(["op": "move", "from": from, "to": to, "expected_item": try uid(id)])
+        // the result of the operation carries the moved item: no second request
+        if let moved = try opsOne(["op": "move", "from": from, "to": to, "expected_item": try uid(id)]) { return moved }
         return try item(id)
     }
 
     public func delete(_ id: String, baseEtag: String?) throws {
-        let current = try item(id)
-        var op: [String: Any] = ["op": "delete", "path": try pathOf(id).joined(separator: "/"), "expected_item": try uid(id)]
+        let (current, path) = try itemAndPath(id)
+        var op: [String: Any] = ["op": "delete", "path": try (path ?? pathOf(id)).joined(separator: "/"), "expected_item": try uid(id)]
         if current.isDir {
             op["base_dir_rev"] = current.dirRev ?? 0
         } else if let e = baseEtag, let rev = Int64(e.split(separator: "-").first ?? "") {
