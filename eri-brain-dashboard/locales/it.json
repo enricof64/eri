@@ -2017,8 +2017,8 @@
         }
       },
       "desktops": {
-        "title": "Computer con ERI Desktop",
-        "intro": "I computer dove hai fatto accedere l'app ERI Desktop. Revocarne uno gli impedisce di riconnettersi e chiude la sua sessione.",
+        "title": "Computer con l'app desktop",
+        "intro": "I computer dove hai fatto accedere l'app desktop. Revocarne uno gli impedisce di riconnettersi e chiude la sua sessione.",
         "off_on_server": "Il controllo del computer è spento su questo server. L'elenco resta comunque tuo da ripulire.",
         "none": "Nessun computer collegato.",
         "limit": "Al massimo {max} computer alla volta: revoca il più vecchio per aggiungerne un altro.",

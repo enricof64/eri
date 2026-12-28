@@ -2002,8 +2002,8 @@
         }
       },
       "desktops": {
-        "title": "Computers with ERI Desktop",
-        "intro": "The computers where you signed in the ERI Desktop app. Revoking one stops it from reconnecting and closes its session.",
+        "title": "Computers with the desktop app",
+        "intro": "The computers where you signed in the desktop app. Revoking one stops it from reconnecting and closes its session.",
         "off_on_server": "Computer control is switched off on this server. The list is still yours to clean up.",
         "none": "No computer signed in.",
         "limit": "At most {max} computers at a time: revoke the oldest to add another.",
