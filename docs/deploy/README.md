@@ -49,6 +49,7 @@ change the set:
 | `--profile chef` / `finance` / `health` | `chef-agent` / `finance-agent` / `health-agent` | packaged agents, experimental |
 | `-f docker-compose.code.yml` | `code-docker-proxy`, `code-runner`, `code-egress`; `code-hostd` with `--profile code-host`; `code-sandbox` image with `--profile code-image` | **ERI Code**, experimental (SPEC §25, §27). Needs two host folders and four secrets: see the file's header |
 | `-f docker-compose.contacts.yml` | `monica`, `monica-db`, `vdirsyncer` | a Monica run by this stack, synced with your Nextcloud contacts. Skip it if you already run Monica: set `MONICA_URL` |
+| `-f docker-compose.video.yml --profile video` | `livekit` (and the wiring of `brain-assist`) | the media server of **video-call links**, off by default; also set `VIDEO_CALLS_ENABLED=1` ([`../operate/video-calls.md`](../operate/video-calls.md)) |
 
 Overlays combine: `docker compose -f docker-compose.yml -f docker-compose.code.yml
 -f docker-compose.contacts.yml --profile auth up -d`.

@@ -152,6 +152,38 @@ The assistant can ring a person's phone like an incoming call. Everything is off
 | `URGENT_CALL_WORKER` | `1` | The sweeper that marks unanswered rings as missed and sends the one retry. Only `0`, `false` or `no` turn it off; it never starts while the feature is off. |
 | `URGENT_CALL_TICK_S` | `15` | Seconds between two sweeps. Minimum 1. |
 
+## Video calls (links to a call with a guest)
+
+A person creates a call link in an app or the dashboard; a guest opens it in a browser. Everything is off unless `VIDEO_CALLS_ENABLED` is set; the whole set-up (media server, DNS, ports) is in [video-calls.md](../video-calls.md). Secrets are read from files only.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `VIDEO_CALLS_ENABLED` | `0` (off) | Master switch. Off: every `/v1/calls/video...` route and the whole `/c/` guest page answer 404 `video.off`, and the sweeper does not start. |
+| `VIDEO_CALL_STORE` | `/data/video_calls.sqlite` | SQLite file with the calls, the lobby, the recordings (ids and times only) and the audit rows (event codes, no names). Never holds an end-to-end key. |
+| `VIDEO_CALL_BASE_URL` | unset | The `https://` origin of the guest page (for example `https://calls.example.org`), no path. Links are built from it, never from a request. Unset = calls cannot be created (`video.not_configured`). |
+| `VIDEO_CALL_PUBLIC_HOST` | host of `VIDEO_CALL_BASE_URL` | The host `/c/` answers on. On that host ONLY `/c/` exists. Must be a different host from `BOOKING_PUBLIC_HOST`. |
+| `VIDEO_CALL_ALLOW_ANY_HOST` | `0` | Development only: serve `/c/` on any Host. |
+| `LIVEKIT_URL` | unset | The `wss://` address browsers use to reach the media server (signalling), for example `wss://rtc.example.org`. Also allowed in the page's CSP. |
+| `LIVEKIT_API_URL` | `LIVEKIT_URL` with `http(s)`; the overlay sets `http://livekit:7880` | The address brain-assist calls the room API on (create/delete a room, count people), inside the Docker network. |
+| `LIVEKIT_KEYS_FILE` | unset | Path of the file with ONE line `<api key>: <api secret>`, mode 600: the same file the media server reads with `--key-file`. brain-assist reads the key and the secret from it. |
+| `LIVEKIT_API_KEY_FILE` / `LIVEKIT_API_KEY` / `LIVEKIT_API_SECRET_FILE` | unset | Alternative to `LIVEKIT_KEYS_FILE`: the key (it is an identifier, not a secret: a plain variable is accepted) and the secret, as separate files. There is no plain `LIVEKIT_API_SECRET` variable. |
+| `VIDEO_CALLS_E2EE_OFF` | `0` | Allow a call to be made WITHOUT end-to-end encryption. Off: `e2ee: false` is refused (422 `video.e2ee_required`) and the apps keep their encryption switch locked on (capability `video_calls_e2ee_off` is false). |
+| `VIDEO_CALL_TTL_S` | `3600` | Default life of a link and its call when the app does not ask for one. 60 s to 7 days. |
+| `VIDEO_CALL_MAX_TTL_S` | `86400` | The longest life an app may ask for with `ttl_s` (a larger value is clamped). |
+| `VIDEO_CALL_MAX_PARTICIPANTS` | `8` | People in one call at the same time (the room's cap on the media server). A link also cannot hand out more than three times that many join tokens. 2 to 50. |
+| `VIDEO_CALL_JOIN_TOKEN_TTL_S` | `3600` | Life of the media-server token a guest gets when joining (never longer than the call). |
+| `VIDEO_CALL_CREATE_PER_HOUR` | `20` | Calls one person may create per hour. |
+| `VIDEO_CALL_MAX_ACTIVE` | `5` | Active calls one person may have at once. |
+| `VIDEO_CALL_JOIN_PER_MIN` | `20` | Join attempts per client address per minute on the public page. |
+| `VIDEO_CALL_PASSWORD_FAILS` | `5` | Wrong passwords per client address and call in 10 minutes before that address is locked out of that call. |
+| `VIDEO_CALL_WORKER` | `1` | The sweeper that closes the rooms of expired calls and deletes old rows. Only `0`, `false` or `no` turn it off; it never starts while the feature is off. |
+| `VIDEO_CALL_TICK_S` | `30` | Seconds between two sweeps. |
+| `VIDEO_CALL_RETENTION_DAYS` | `7` | Days an ended call's row stays before it is deleted. |
+| `VIDEO_CALLS_RECORDING_ENABLED` | `0` (off) | The host's record button (`POST /v1/calls/video/{id}/recording`). Needs the recorder participant, which is not shipped yet: while there is none the button answers 503 and nothing is ever shown as recording. See [video-call-recording.md](../../dev/video-call-recording.md). |
+| `VIDEO_CALL_RECORDING_KEEP_DAYS` | `7` | Days the raw audio of a recorded call is kept before it is purged (used by the recorder, slice 2). 1 to 90. |
+
+Compose-only variables of `docker-compose.video.yml`: `LIVEKIT_CONFIG_FILE` (config file, default `./install/video-livekit.yaml`), `LIVEKIT_SIGNAL_BIND` (default `127.0.0.1:7880`), `LIVEKIT_MEDIA_BIND` (address the media ports 7881/tcp and 7882/udp are bound to, default `127.0.0.1`: nothing is reachable from outside until you set it), `LIVEKIT_MEM_LIMIT` (`512m`), `LIVEKIT_CPUS` (`2`).
+
 ## WhatsApp to other people (off by default)
 
 The assistant can text a person from the owner's address book ("send a message to Nova") **from the assistant's own WhatsApp number** (the number wa-bridge is paired with). It is a two-step tool: it prepares a draft with the recipient (number partly masked) and the exact text, and sends only after the owner's explicit yes in their next message. The first message to a number starts with a one-line introduction ("Hi, I'm <assistant>, <owner>'s assistant.") in the owner's language; later messages do not. Sending from the owner's *own* number is not available yet.

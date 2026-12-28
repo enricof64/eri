@@ -78,6 +78,7 @@ const IDS = {
   'secret-cards': ['sc_0123456789abcdef0123456789abcdef'],   // SPEC §838: the secure setup card
   contacts: ['42'], notes: ['42'], facts: ['0123456789ab'],   // SPEC §190.4: the contact fact cards
   drafts: ['0123abcd'],                               // SPEC §863: the share card's draft (8 hex)
+  video: ['vc_0123456789abcdef0123'], lobby: ['w_0123456789abcdef'],   // video calls: the call id, the waiting guest
   machines: ['m_0123456789abcdef0123'],               // SPEC §580: a machine of the eri CLI remote control
 };
 const GENERIC = ['ws_' + U, 'pr_' + U, 'tk_' + U, 'ta_' + U, '0123456789abcdef', '0123456789abcdef0123456789abcdef',

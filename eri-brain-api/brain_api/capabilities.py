@@ -129,10 +129,14 @@ async def build() -> Dict[str, Any]:
     stored, pinned = _saved_toggles()
     res = _modules.resolve(core_signals(assist), addon_capabilities=caps, stored=stored, pinned=pinned)
     cats = _categories.categories()
+    # Video-call links: only brain-assist knows. Absent or unreachable = off (the apps hide the feature), never a guess.
+    video = (assist or {}).get("video") if isinstance((assist or {}).get("video"), dict) else {}
+    vc_on, vc_e2ee_off = bool(video.get("video_calls")), bool(video.get("video_calls_e2ee_off"))
     return {
         "version": VERSION,
-        "modules": {k: v["on"] for k, v in res.items()},
-        "sources": {k: v["source"] for k, v in res.items()},
+        "video_calls": vc_on, "video_calls_e2ee_off": vc_e2ee_off,
+        "modules": {**{k: v["on"] for k, v in res.items()}, "video_calls": vc_on},
+        "sources": {**{k: v["source"] for k, v in res.items()}, "video_calls": "assist"},
         "addons": [dict(r["manifest"].public(), ok=True) if r["ok"] else {"id": r["id"], "ok": False, "error": r["error"]}
                    for r in results],
         "assist": {"reachable": assist is not None},

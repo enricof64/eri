@@ -6,8 +6,12 @@
  */
 import * as sms from './messaggi-sms.js';
 import { homeserverFromConfig } from './messaggi-model.js';
+<<<<<<< HEAD
+import * as video from './messaggi-video.js';
+=======
 import { t } from '../i18n.js';
 import { messagesAppHref } from '../messages-app/model.js';
+>>>>>>> origin/main
 
 let mode = '';
 let mx = null;
@@ -37,6 +41,7 @@ export async function init(el, o = {}) {
 
 async function start(el) {
   host = el;
+  video.mount(el);                      // the "Video call" strip (links for a guest); a no-op when it is already there
   const hs = homeserverFromConfig(globalThis.SB_CONFIG);
   if (hs && !flag()) {
     mode = 'mx';
