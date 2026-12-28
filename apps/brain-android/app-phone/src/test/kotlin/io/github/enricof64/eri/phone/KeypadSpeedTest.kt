@@ -27,25 +27,40 @@ class KeypadSpeedTest {
      * with Normalizer + Regex at every key press, on the main thread. Now the index is built
      * once and a key press is string compares, off the main thread.
      *
-     * A hard millisecond budget flaked on shared CI runners (a noisy neighbour stalls one run
-     * for tens of milliseconds). So the test measures the BEST of several rounds (a stall
-     * cannot lower a minimum) and checks what the design promises, a RELATIVE fact: a key
-     * press on the prebuilt index is faster than the same search that rebuilds the index each
-     * time. The absolute bound is only a far-away sanity ceiling, not the assertion that matters.
+     * A wall-clock budget (and even a best-of-N wall-clock comparison) flaked on shared CI
+     * runners: the two measurements ran one after the other, so a slow patch of the machine
+     * (a noisy neighbour, a CPU frequency or GC phase) could fall on one of them only. This
+     * checks the RELATIVE fact the design promises, and removes that noise at the source:
+     * the two variants are measured interleaved (same machine state for both) and in THIS
+     * thread's CPU time (time spent descheduled is not counted), best of several rounds.
+     * A key press on the prebuilt index must beat the same search that rebuilds the index
+     * each time. There is no absolute millisecond bound.
      */
     @Test fun aKeyPressSearchIsFast() {
         val ix = T9.index(book)
         val keys = "62742"
+        // java.lang.management is not on the Android compile classpath of the unit tests: reached by reflection (JVM at run time).
+        val cpuNanos: (() -> Long)? = runCatching {
+            val bean = Class.forName("java.lang.management.ManagementFactory").getMethod("getThreadMXBean").invoke(null)
+            val m = Class.forName("java.lang.management.ThreadMXBean").getMethod("getCurrentThreadCpuTime")
+            val f = { m.invoke(bean) as Long }
+            f().also { check(it >= 0) }
+            f
+        }.getOrNull()
+        fun clock(): Long = cpuNanos?.invoke() ?: System.nanoTime()
         fun round(block: (String) -> Unit): Double {
-            val t0 = System.nanoTime()
+            val t0 = clock()
             for (k in 1..keys.length) block(keys.take(k))
-            return (System.nanoTime() - t0) / 1e6 / keys.length
+            return (clock() - t0) / 1e6 / keys.length
         }
         repeat(3) { round { T9.search(it, ix); T9.search(it, book) } } // warm-up (JIT)
-        val indexed = (1..9).minOf { round { T9.search(it, ix) } }
-        val rebuilt = (1..9).minOf { round { T9.search(it, book) } }
+        var indexed = Double.MAX_VALUE
+        var rebuilt = Double.MAX_VALUE
+        repeat(9) {
+            indexed = minOf(indexed, round { T9.search(it, ix) })
+            rebuilt = minOf(rebuilt, round { T9.search(it, book) })
+        }
         assertTrue(indexed < rebuilt, "indexed $indexed ms per key press should beat rebuilding the index each time ($rebuilt ms)")
-        assertTrue(indexed < 250, "search per key press: $indexed ms")
         assertEquals(T9.search(keys, book).map { it.contact.id }, T9.search(keys, ix).map { it.contact.id })
     }
 
