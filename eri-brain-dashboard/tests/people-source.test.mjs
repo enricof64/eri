@@ -116,3 +116,40 @@ test('live source: documented routes, the person\'s scope on every call, a merge
   assert.equal(await off.available(), false);
   assert.equal(await s.available(), true);
 });
+
+test('live: the photo link routes and the ingest candidates go to the paths the servers have, with the person id in the query or body', async () => {
+  const seen = [];
+  const call = async (path, o = {}) => { seen.push([o.method || 'GET', path, o.body]); return {}; };
+  const assist = async (path, o = {}) => { seen.push(['ASSIST ' + (o.method || 'GET'), path, o.body]); return { candidates: [] }; };
+  const s = liveSource({ call, user: () => 'ada', assist });
+  await s.photoCandidates('Fiona');
+  await s.photoLink(7, 'p-fiona');
+  await s.photoUnlink(3);
+  await s.photoSync(7);
+  await s.toConfirm();
+  await s.confirmCandidate('c1', 4);
+  await s.dismissCandidate('c1');
+  assert.deepEqual(seen, [
+    ['GET', '/v1/people/photos/candidates?name=Fiona&user_id=ada', undefined],
+    ['POST', '/v1/people/7/photo-link', { provider_person_id: 'p-fiona', user_id: 'ada' }],
+    ['DELETE', '/v1/people/photo-links/3?user_id=ada', undefined],
+    ['POST', '/v1/people/7/photos/sync', { user_id: 'ada' }],
+    ['ASSIST GET', '/v1/people-ingest/candidates', undefined],
+    ['ASSIST POST', '/v1/people-ingest/candidates/c1/confirm', { person_id: 4 }],
+    ['ASSIST POST', '/v1/people-ingest/candidates/c1/dismiss', undefined],
+  ]);
+});
+
+test('demo: link, unlink, and a confirmed or dismissed candidate leaves the list; a person of the photo library is linked once', async () => {
+  const s = demoSource({ today: '2026-12-24' });
+  assert.equal((await s.photoCandidates('han')).people.length, 1);
+  const l = await s.photoLink(9, 'p-hana');
+  await assert.rejects(() => s.photoLink(4, 'p-hana'), (e) => e.status === 409);
+  assert.equal((await s.photos(9)).linked, true);
+  await s.photoUnlink(l.id);
+  assert.equal((await s.photos(9)).linked, false);
+  assert.equal((await s.toConfirm()).candidates.length, 1);
+  await s.confirmCandidate('c1', 4);
+  assert.equal((await s.toConfirm()).candidates.length, 0);
+  await assert.rejects(() => s.dismissCandidate('c1'), (e) => e.status === 404);
+});

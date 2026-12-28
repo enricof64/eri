@@ -161,6 +161,43 @@ test('mergeChoice reads one chosen card per group and the cards that fold into i
   assert.deepEqual(mergeChoice(groups, root).map((x) => [x.keep.id, x.drop.map((d) => d.id)]), [[8, [4]]]);
 });
 
+test('photos: pick a person of the library, link, then unlink; a refusal is shown in the photos slot only', async () => {
+  const m = await mount(null, 9);
+  assert.match(m.slots.ph.innerHTML, /data-pim="ph-pick"/);
+  await m.click('ph-pick');
+  assert.match(m.slots.ph.innerHTML, /data-pim="ph-search"/);
+  m.fields.ph = { q: 'han' };
+  await m.click('ph-search');
+  assert.match(m.slots.ph.innerHTML, /data-pim="ph-link"[^>]*data-id="p-hana"/);
+  await m.click('ph-link', { id: 'p-hana' });
+  assert.match(m.slots.ph.innerHTML, /data-pim="ph-unlink"/);
+  assert.equal(m.changed() > 0, true);
+  await m.click('ph-unlink', { id: String((await m.src.photoLinks(9)).links[0].id) });
+  assert.match(m.slots.ph.innerHTML, /data-pim="ph-pick"/);
+  // a library person already linked to somebody else is refused where it happened
+  await m.click('ph-pick'); m.fields.ph = { q: 'fiona' }; await m.click('ph-search');
+  await m.click('ph-link', { id: 'p-fiona' });
+  assert.match(m.slots.ph.innerHTML, /role="alert"/);
+});
+
+test('to confirm: nothing is linked until a person picks; the list empties and the tab is told', async () => {
+  const { mountToConfirm } = await import('../js/people/panels.js');
+  const src = demoSource({ today: TODAY });
+  const host = { hidden: true, innerHTML: '', handlers: {}, addEventListener(t, f) { this.handlers[t] = f; }, removeEventListener() {}, contains: () => true };
+  let told = 0;
+  const c = mountToConfirm(host, { source: src, h: peopleH(), onChange: () => { told++; } });
+  await settle();
+  assert.equal(host.hidden, false);
+  assert.match(host.innerHTML, /h\*\*\*@example\.org/);
+  assert.match(host.innerHTML, /data-pim="cand-confirm"[^>]*data-person="4"/);
+  assert.equal((await src.toConfirm()).candidates.length, 1);       // drawing it changed nothing
+  await host.handlers.click({ target: { closest: () => ({ dataset: { pim: 'cand-confirm', id: 'c1', person: '4' } }) } });
+  await settle();
+  assert.equal(host.hidden, true);
+  assert.equal(told, 1);
+  c.destroy();
+});
+
 test('timeline: a long history comes in pages, «load more» goes on from the oldest day, and the end hides the button', async () => {
   const src = demoSource({ today: TODAY });
   const all = Array.from({ length: 130 }, (_, i) => ({ id: 1000 + i, person_id: 4, summary: `Entry ${i}`, description: '', date: new Date(Date.UTC(2026, 11, 20) - i * 86400000).toISOString().slice(0, 10), kind: 'note', source: 'manual' }));

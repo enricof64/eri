@@ -78,6 +78,7 @@ const IDS = {
   'secret-cards': ['sc_0123456789abcdef0123456789abcdef'],   // SPEC §838: the secure setup card
   contacts: ['42'], notes: ['42'], facts: ['0123456789ab'],   // SPEC §190.4: the contact fact cards
   drafts: ['0123abcd'],                               // SPEC §863: the share card's draft (8 hex)
+  candidates: ['0123456789abcdef'],                   // roadmap C2 ingest: an address to confirm (16 hex)
   video: ['vc_0123456789abcdef0123'], lobby: ['w_0123456789abcdef'],   // video calls: the call id, the waiting guest
   machines: ['m_0123456789abcdef0123'],               // SPEC §580: a machine of the eri CLI remote control
 };
@@ -540,4 +541,17 @@ test('2026-12-25: EVERY write of the Finance contract passes nginx with its own 
   assert.equal(nginxFinance('POST', '/assist/v1/finance/view/statement').body, '6m');
   assert.equal(nginxFinance('POST', '/assist/v1/finance/view/overview'), null, 'a read path must not accept writes');
   assert.equal(nginxFinance('POST', '/assist/v1/finance/view/portfolio/activities'), null, 'not part of the contract: stays closed');
+});
+
+test('2026-12-26: the people-ingest settings and the addresses to confirm pass nginx with every method they use, and nothing else does', () => {
+  const re = allowRegex();
+  const id = '0123456789abcdef';
+  // GET prefs, PUT prefs, GET candidates, POST confirm, POST dismiss (nginx decides on the path; the method is brain-assist's)
+  for (const ok of ['people-ingest/prefs', 'people-ingest/candidates', `people-ingest/candidates/${id}/confirm`, `people-ingest/candidates/${id}/dismiss`]) {
+    assert.ok(re.test('/assist/v1/' + ok), ok);
+  }
+  for (const no of ['people-ingest', 'people-ingest/', 'people-ingest/run', 'people-ingest/candidates/', `people-ingest/candidates/${id}`, 'people-ingest/candidates/zz/confirm',
+    `people-ingest/candidates/${id}/confirm/x`, `people-ingest/candidates/${id}/link`, 'people-ingest/../internal/jobs/people-ingest', 'internal/jobs/people-ingest']) {
+    assert.equal(re.test('/assist/v1/' + no), false, no);
+  }
 });

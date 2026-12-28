@@ -22,7 +22,7 @@ const qs = (o) => { const p = new URLSearchParams(); for (const [k, v] of Object
 
 // ── live ─────────────────────────────────────────────────────────────────────
 
-export function liveSource({ call, user }) {
+export function liveSource({ call, user, assist }) {
   const pim = (path, params, opts) => call(`/v1/pim${path}${qs({ ...params, user_id: user() })}`, opts || {});
   const body = (b) => ({ ...b, user_id: user() });
   return {
@@ -50,6 +50,16 @@ export function liveSource({ call, user }) {
     /** «This is me»: marks the contact as the owner (`on`, a POST: the pass-through has no PUT) or clears the mark. A person's act; the server moves a previous mark. */
     setSelf: (id, on) => pim(`/people/${id}/self`, {}, { method: on ? 'POST' : 'DELETE' }),
     photos: (id) => call(`/v1/people/${id}/photos${qs({ limit: 12, user_id: user() })}`, {}),
+    /** The named people of the photo library (id and name only), to pick the one this contact is. */
+    photoCandidates: (name) => call(`/v1/people/photos/candidates${qs({ name, user_id: user() })}`, {}),
+    photoLink: (id, providerPersonId) => call(`/v1/people/${id}/photo-link`, { method: 'POST', body: body({ provider_person_id: providerPersonId }) }),
+    photoUnlink: (linkId) => call(`/v1/people/photo-links/${linkId}${qs({ user_id: user() })}`, { method: 'DELETE' }),
+    /** Counts the days of photos together (counts only) so the heatmap shows them. */
+    photoSync: (id) => call(`/v1/people/${id}/photos/sync`, { method: 'POST', body: body({}) }),
+    /** The addresses the interactions ingest could not match with certainty: the person decides (brain-assist, personal). */
+    toConfirm: () => (assist ? assist('/v1/people-ingest/candidates') : Promise.resolve({ candidates: [] })),
+    confirmCandidate: (cid, personId) => assist(`/v1/people-ingest/candidates/${cid}/confirm`, { method: 'POST', body: { person_id: Number(personId) } }),
+    dismissCandidate: (cid) => assist(`/v1/people-ingest/candidates/${cid}/dismiss`, { method: 'POST' }),
     async merge() { throw Object.assign(new Error('merge.unavailable'), { status: 501 }); },
   };
 }
@@ -64,6 +74,7 @@ export function demoSource({ today = localToday() } = {}) {
   let ix = D.interactions(today);
   let cm = D.commitments(today);
   const links = D.PHOTO_LINKS.map((x) => ({ ...x }));
+  const candidates = D.CANDIDATES.map((x) => ({ ...x, suggested: x.suggested.map((y) => ({ ...y })) }));
   let seq = 1000;
   const person = (id) => people.find((p) => p.id === Number(id));
   const nameOf = (id) => (person(id) || {}).name || '';
@@ -179,6 +190,28 @@ export function demoSource({ today = localToday() } = {}) {
     },
     heat: async (id, year, kinds) => heatOf(id, year, kinds),
     async photoLinks(id) { return { links: links.filter((l) => l.person_id === Number(id)) }; },
+    async photoCandidates(name) {
+      const all = D.PHOTO_PEOPLE;
+      const q = String(name || '').trim().toLowerCase();
+      return { people: q ? all.filter((x) => x.name.toLowerCase().includes(q)) : all };
+    },
+    async photoLink(id, providerPersonId) {
+      need(id);
+      if (links.some((l) => l.provider_person_id === providerPersonId)) throw nope(409, 'pim.photo_person_taken');
+      const row = { id: ++seq, person_id: Number(id), provider: 'photo-service', provider_account: 'demo', provider_person_id: providerPersonId, linked_by: 'demo', created_at: today + 'T09:00:00Z' };
+      links.push(row);
+      return { ...row, created: true };
+    },
+    async photoUnlink(linkId) { const n = links.length; const i = links.findIndex((l) => l.id === Number(linkId)); if (i < 0) throw nope(404, 'not found'); links.splice(i, 1); return { deleted: n - links.length }; },
+    async photoSync() { return { photos: 3, days: 3 }; },
+    async toConfirm() { return { candidates: candidates.map((c) => ({ ...c })) }; },
+    async confirmCandidate(cid, personId) {
+      const i = candidates.findIndex((c) => c.id === cid);
+      if (i < 0) throw nope(404, 'people_ingest.not_found');
+      candidates.splice(i, 1);
+      return { id: cid, state: 'linked', person_id: Number(personId) };
+    },
+    async dismissCandidate(cid) { const i = candidates.findIndex((c) => c.id === cid); if (i < 0) throw nope(404, 'people_ingest.not_found'); candidates.splice(i, 1); return { id: cid, state: 'dismissed' }; },
     async setSelf(id, on) { need(id); me = on ? Number(id) : null; return { person_id: Number(id), is_self: on && me === Number(id) }; },
     async photos(id) {
       const linked = links.some((l) => l.person_id === Number(id));
@@ -199,7 +232,7 @@ export function demoSource({ today = localToday() } = {}) {
   };
 }
 
-export function createSource({ demo = false, call, user = () => '' } = {}) {
-  return demo ? demoSource() : liveSource({ call, user });
+export function createSource({ demo = false, call, user = () => '', assist } = {}) {
+  return demo ? demoSource() : liveSource({ call, user, assist });
 }
 export { isoOf };
