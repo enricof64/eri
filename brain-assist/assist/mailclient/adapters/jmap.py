@@ -197,7 +197,7 @@ class JmapAdapter:
         msg = mail_triage.Msg(headers=hdr, folder=folder, thrid=thread, uid=str(d.get("id") or ""))
         return B.Envelope(
             id="j:" + str(d.get("id") or ""), thread_id=thread, from_name=fname, from_addr=faddr, to=M.addrs(hdr.get("to", "")),
-            cc=M.addrs(hdr.get("cc", "")), subject=hdr.get("subject", ""),
+            cc=M.addrs(hdr.get("cc", "")), bcc=M.addrs(hdr.get("bcc", "")), subject=hdr.get("subject", ""),
             snippet=B.clip(mail_text.clean_mail_text(str(d.get("preview") or "")), 200),
             date=_iso(str(d.get("receivedAt") or "")) or M.iso_date(hdr.get("date", "")), seen="$seen" in kw, flagged="$flagged" in kw,
             has_attachment=bool(d.get("hasAttachment")), containers=boxes, size=int(d.get("size") or 0),

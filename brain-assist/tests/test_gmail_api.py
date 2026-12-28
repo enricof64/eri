@@ -231,7 +231,7 @@ def test_metadata_asks_only_the_triage_headers(gm):
     gm.add(gmsg("m1"))
     run(backend().peek("m1"))
     q = gm.log[-1][2]
-    assert q["format"] == ["metadata"] and q["metadataHeaders"] == list(himalaya.HEADERS)
+    assert q["format"] == ["metadata"] and q["metadataHeaders"] == list(himalaya.HEADERS) + ["Bcc"]
     assert "snippet" in q["fields"][0] and "payload(mimeType,headers)" in q["fields"][0]
 
 

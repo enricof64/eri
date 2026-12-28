@@ -456,6 +456,7 @@
     <string name="msg_unsubscribe">Unsubscribe</string>
     <string name="msg_details_show">Details</string>
     <string name="msg_details_hide">Hide details</string>
+    <string name="msg_bcc">Bcc: %1$s</string>
     <string name="msg_cc">Cc: %1$s</string>
     <string name="msg_from_line">From: %1$s</string>
     <string name="msg_star">Star this message</string>
@@ -483,6 +484,10 @@
     <string name="extract_err_no_calendar">No calendar is linked. Link one in ERI Brain.</string>
     <string name="extract_err_no_contact">The sender is not one of your contacts yet. Add the contact first.</string>
     <string name="extract_err_decided">This was already answered.</string>
+    <string name="extract_add_payment_task">Create payment reminder</string>
+    <string name="extract_add_payment_calendar">Add deadline to calendar</string>
+    <string name="extract_ref">Reference %1$s</string>
+    <string name="extract_codes_only">A verification code was found: copy it from the message below.</string>
     <string name="code_copy">Copy code %1$s</string>
     <string name="attachment_preview_of">Preview of %1$s</string>
 </resources>

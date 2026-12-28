@@ -34,7 +34,7 @@ from . import mime as M
 from .. import threads as T
 from ... import mail_text, mail_triage
 
-HDR_FIELDS = ("FROM TO CC SUBJECT DATE MESSAGE-ID IN-REPLY-TO REFERENCES LIST-ID LIST-UNSUBSCRIBE LIST-UNSUBSCRIBE-POST PRECEDENCE "
+HDR_FIELDS = ("FROM TO CC BCC SUBJECT DATE MESSAGE-ID IN-REPLY-TO REFERENCES LIST-ID LIST-UNSUBSCRIBE LIST-UNSUBSCRIBE-POST PRECEDENCE "
               "AUTO-SUBMITTED X-AUTO-RESPONSE-SUPPRESS RETURN-PATH SENDER RECEIVED AUTHENTICATION-RESULTS X-SPAM-FLAG "
               "X-SPAM-STATUS X-SPAM-SCORE CONTENT-TYPE CONTENT-TRANSFER-ENCODING MIME-VERSION X-MAILER FEEDBACK-ID")
 SNIPPET_BYTES = 2048
@@ -549,7 +549,7 @@ class ImapAdapter:
                               thrid=thread, uid=m["uid"])
         return B.Envelope(
             id=f"i:{fh}.{uv}.{m['uid']}", thread_id=thread, from_name=fname, from_addr=faddr, to=M.addrs(hdr.get("to", "")),
-            cc=M.addrs(hdr.get("cc", "")), subject=hdr.get("subject", ""), snippet=_snippet(m["lit"].get("header", b""), m["lit"].get("text", b"")),
+            cc=M.addrs(hdr.get("cc", "")), bcc=M.addrs(hdr.get("bcc", "")), subject=hdr.get("subject", ""), snippet=_snippet(m["lit"].get("header", b""), m["lit"].get("text", b"")),
             date=_internal_iso(m["date"]) or M.iso_date(hdr.get("date", "")), seen="\\seen" in flags, flagged="\\flagged" in flags,
             has_attachment=("multipart/mixed" in ctype or "multipart/report" in ctype), containers=[name], size=m["size"],
             message_id=hdr.get("message-id", ""), in_reply_to=hdr.get("in-reply-to", ""), list_id=hdr.get("list-id", ""),
@@ -729,7 +729,7 @@ class ImapAdapter:
         fh, _uv, uid = self._split(mid)
         fname, faddr = M.from_parts(hdrs.get("from", ""))
         env = B.Envelope(id=mid, thread_id=thread_id_of(hdrs),
-                         from_name=fname, from_addr=faddr, to=M.addrs(hdrs.get("to", "")), cc=M.addrs(hdrs.get("cc", "")),
+                         from_name=fname, from_addr=faddr, to=M.addrs(hdrs.get("to", "")), cc=M.addrs(hdrs.get("cc", "")), bcc=M.addrs(hdrs.get("bcc", "")),
                          subject=hdrs.get("subject", ""), date=arrived or M.iso_date(hdrs.get("date", "")), attachments=atts,
                          has_attachment=bool(atts), containers=[name], size=len(raw), message_id=hdrs.get("message-id", ""),
                          in_reply_to=hdrs.get("in-reply-to", ""), list_id=hdrs.get("list-id", ""),

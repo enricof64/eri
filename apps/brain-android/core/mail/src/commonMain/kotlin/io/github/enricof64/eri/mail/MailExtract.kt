@@ -15,7 +15,7 @@ import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * One thing the server found in a conversation. [kind] is `date` (an event: [start], optional [end], [allDay]), `task` ([title], optional [due])
- * or `commitment` ([text], [direction], optional [due]). [quote] is the passage of the mail that backs it. [status] is `proposed`, `accepted` or
+ * `commitment` ([text], [direction], optional [due]), `code` (a one-time code to copy) or `payment` (an amount to pay: [amount], [currency], optional [issuer], [due], [reference]). [quote] is the passage of the mail that backs it. [status] is `proposed`, `accepted` or
  * `dismissed`; [made] says what an accepted proposal created (`calendar:..`, `task:..`, `commitment:..`).
  */
 @Serializable
@@ -23,6 +23,10 @@ data class ExtractProposal(
     val id: String = "", val kind: String = "", val title: String = "", val text: String = "", val start: String = "", val end: String = "",
     @SerialName("all_day") val allDay: Boolean = false, val due: String = "", val direction: String = "", val quote: String = "",
     val status: String = "proposed", val made: String = "",
+    /** `code`: the one-time code as written, and how long the text says it is valid (0 = it does not say). */
+    val code: String = "", @SerialName("valid_minutes") val validMinutes: Int = 0,
+    /** `payment`: only what the mail states; empty when it does not. */
+    val amount: String = "", val currency: String = "", val issuer: String = "", val reference: String = "",
 ) {
     /** The line the card shows. */
     val label: String get() = (if (kind == "commitment") text else title).trim()
@@ -79,20 +83,31 @@ class ExtractController(private val backend: MailBackend, private val scope: Cor
         }
     }
 
-    fun accept(id: String) = decide(id, true)
+    /** [target] is only for a payment: `task` (a reminder, the default) or `calendar` (an all-day event on the due date). */
+    fun accept(id: String, target: String = "") = decide(id, true, target)
     fun dismiss(id: String) = decide(id, false)
 
-    private fun decide(id: String, accept: Boolean) {
+    /** The one-time codes the server found (not set aside), or null while the server has not answered: then the on-phone matcher is the fallback. */
+    fun serverCodes(): List<String>? = codesOf(_state.value)
+
+    private fun decide(id: String, accept: Boolean, target: String = "") {
         val cur = _state.value as? ExtractUi.Ready ?: return
         if (cur.proposals.firstOrNull { it.id == id }?.proposed != true) return
         scope.launch {
             _state.value = try {
-                val d = backend.extractDecide(mailbox, tid, id, accept) ?: throw MailError(MailErrorKind.NOT_FOUND, "http_404")
+                val d = backend.extractDecide(mailbox, tid, id, accept, target) ?: throw MailError(MailErrorKind.NOT_FOUND, "http_404")
                 val now = (_state.value as? ExtractUi.Ready ?: cur)
                 ExtractUi.Ready(now.proposals.map { if (it.id == id) it.copy(status = d.status.ifBlank { if (accept) "accepted" else "dismissed" }, made = d.made) else it })
             } catch (e: MailError) { ExtractUi.Ready((_state.value as? ExtractUi.Ready ?: cur).proposals, note = e.code) }
         }
     }
+}
+
+/** The codes of a state the server has answered ([ExtractUi.Ready] or «found nothing»), `null` when it has not (idle, loading, failed, switched off). */
+fun codesOf(s: ExtractUi): List<String>? = when (s) {
+    is ExtractUi.Ready -> s.proposals.filter { it.kind == "code" && it.status != "dismissed" && it.code.isNotBlank() }.map { it.code }
+    is ExtractUi.Nothing -> if (s.reason == "empty") emptyList() else null
+    else -> null
 }
 
 /** `GET .../messages/{id}/source`: the headers the server keeps (name -> value) and the text. */

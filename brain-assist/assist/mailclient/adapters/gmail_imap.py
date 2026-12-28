@@ -634,7 +634,7 @@ class GmailImapAdapter(ImapAdapter):
                               folder="spam" if "SPAM" in cont else "inbox" if "INBOX" in cont else "all", thrid=tid, uid=hid)
         return GmailImapEnvelope(
             id="g:" + hid, thread_id=tid, from_name=fname, from_addr=faddr, to=M.addrs(hdr.get("to", "")),
-            cc=M.addrs(hdr.get("cc", "")), subject=hdr.get("subject", ""),
+            cc=M.addrs(hdr.get("cc", "")), bcc=M.addrs(hdr.get("bcc", "")), subject=hdr.get("subject", ""),
             snippet=_snippet(m["lit"].get("header", b""), m["lit"].get("text", b"")) if "header" in m["lit"] else "",
             date=_internal_iso(m["date"]) or M.iso_date(hdr.get("date", "")), seen="\\seen" in flags, flagged="\\flagged" in flags,
             has_attachment=("multipart/mixed" in ctype or "multipart/report" in ctype), containers=cont,

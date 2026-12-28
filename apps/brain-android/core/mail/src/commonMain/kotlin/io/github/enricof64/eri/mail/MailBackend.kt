@@ -106,7 +106,7 @@ interface MailBackend {
     suspend fun extractProposals(mailbox: String, threadId: String, run: Boolean): ExtractAnswer? = null
 
     /** `POST .../threads/{tid}/ai/extract/{pid}`: the person's answer to one proposal. Accepting is what creates the event, task or commitment on the server. */
-    suspend fun extractDecide(mailbox: String, threadId: String, proposalId: String, accept: Boolean): ExtractDecision? = null
+    suspend fun extractDecide(mailbox: String, threadId: String, proposalId: String, accept: Boolean, target: String = ""): ExtractDecision? = null
 
     /** `GET .../messages/{id}/source`: the headers worth reading and the text, for «Show original». */
     suspend fun messageSource(mailbox: String, messageId: String): MessageSource? = null

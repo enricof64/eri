@@ -307,9 +307,9 @@ class FakeMailBackend(private val nowMs: () -> Long = { 1_798_000_000_000L }, se
         return extractAnswer
     }
 
-    override suspend fun extractDecide(mailbox: String, threadId: String, proposalId: String, accept: Boolean): ExtractDecision {
+    override suspend fun extractDecide(mailbox: String, threadId: String, proposalId: String, accept: Boolean, target: String): ExtractDecision {
         check(); decisionError?.let { throw it }
-        extractCalls += (if (accept) "accept:" else "dismiss:") + proposalId
+        extractCalls += (if (accept) "accept:" else "dismiss:") + proposalId + (if (target.isNotBlank()) "@$target" else "")
         return ExtractDecision(proposalId, if (accept) "accepted" else "dismissed", if (accept) "calendar:x" else "")
     }
 

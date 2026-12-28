@@ -701,6 +701,11 @@ def _addr_list(xs: Any) -> List[str]:
     return [safe.neutralise(x, keep_newlines=False) for x in (xs or [])]
 
 
+def _sent_by_owner(e: B.Envelope, box: Box) -> bool:
+    own = {str(a).lower() for a in [box.address] + ([box.acc.twin.email] if getattr(box.acc, "twin", None) is not None else []) if a}
+    return bool(e.from_addr) and e.from_addr.strip().lower() in own
+
+
 def env_json(e: B.Envelope, box: Box, *, verdict: Optional[Tuple[str, float, str, int]] = None) -> Dict[str, Any]:
     """The row a client shows. Everything DISPLAYED goes through `safe.neutralise` (bidi controls, zero-width and other
     invisible formatting) and the sender carries `display_domain` / `suspicious_domain` (look-alike or punycode domain);
@@ -708,12 +713,16 @@ def env_json(e: B.Envelope, box: Box, *, verdict: Optional[Tuple[str, float, str
     v = verdict or verdict_of(e, box)
     dv = safe.domain_view(e.from_addr)
     n = lambda x: safe.neutralise(x, keep_newlines=False)  # noqa: E731
-    return {"id": e.id, "thread_id": e.thread_id, "from": {"name": n(e.from_name), "addr": n(e.from_addr), **dv},
-            "to": _addr_list(e.to), "cc": _addr_list(e.cc),
-            "subject": n(e.subject), "snippet": n(e.snippet), "date": e.date, "flags": _flags(e), "has_att": e.has_attachment,
-            "size": e.size, "attachments": [{"id": a.id, "name": n(a.name), "size": a.size, "mime": a.mime} for a in e.attachments],
-            "containers": e.containers, "triage": {"label": v[0], "reason": v[2], "layer": v[3]},
-            "message_id": e.message_id, "in_reply_to": e.in_reply_to, "list_id": e.list_id}
+    row = {"id": e.id, "thread_id": e.thread_id, "from": {"name": n(e.from_name), "addr": n(e.from_addr), **dv},
+           "to": _addr_list(e.to), "cc": _addr_list(e.cc),
+           "subject": n(e.subject), "snippet": n(e.snippet), "date": e.date, "flags": _flags(e), "has_att": e.has_attachment,
+           "size": e.size, "attachments": [{"id": a.id, "name": n(a.name), "size": a.size, "mime": a.mime} for a in e.attachments],
+           "containers": e.containers, "triage": {"label": v[0], "reason": v[2], "layer": v[3]},
+           "message_id": e.message_id, "in_reply_to": e.in_reply_to, "list_id": e.list_id}
+    if e.bcc and _sent_by_owner(e, box):
+        row["bcc"] = _addr_list(e.bcc)             # a Bcc the provider kept in a message the person SENT; never shown on received mail
+    return row
+
 
 
 def filemail_container(box: Box) -> str:
@@ -875,7 +884,7 @@ def _parse_blob(raw: bytes, mid: str, row: Optional[Dict[str, Any]]) -> B.Messag
     fname, faddr = M.from_parts(hdrs.get("from", ""))
     row = row or {}
     env = B.Envelope(id=mid, thread_id=str(row.get("thread_id") or ""), from_name=fname, from_addr=faddr, to=M.addrs(hdrs.get("to", "")),
-                     cc=M.addrs(hdrs.get("cc", "")), subject=hdrs.get("subject", ""),
+                     cc=M.addrs(hdrs.get("cc", "")), bcc=M.addrs(hdrs.get("bcc", "")), subject=hdrs.get("subject", ""),
                      date=str(row.get("date") or "") or M.iso_date(hdrs.get("date", "")),      # the arrival, like the list; `sent_at` has the header
                      seen="seen" in (row.get("flags") or []), flagged="flagged" in (row.get("flags") or []), attachments=atts,
                      has_attachment=bool(atts), containers=list(row.get("containers") or []), size=len(raw),

@@ -244,6 +244,7 @@ class ExtractDecisionIn(BaseModel):
     start: Optional[str] = Field(None, max_length=16)
     end: Optional[str] = Field(None, max_length=16)
     due: Optional[str] = Field(None, max_length=10)
+    target: Optional[str] = Field(None, pattern="^(task|calendar)$")      # a payment proposal: a reminder (default) or an all-day event
 
 
 @router.post("/mailboxes/{mailbox}/threads/{tid}/ai/extract/{pid}")
@@ -253,8 +254,8 @@ async def post_extract_decision(mailbox: str, tid: str, pid: str, req: ExtractDe
     flags.require("extract")
     uid = _person(p)
     _rate(uid, "ai", 30)
-    edits = {k: v for k, v in req.model_dump().items() if k != "action" and v}
-    return await _guard(EX.decide(uid, await _box(uid, mailbox), _check_ref(tid), pid[:8], req.action, edits))
+    edits = {k: v for k, v in req.model_dump().items() if k not in ("action", "target") and v}
+    return await _guard(EX.decide(uid, await _box(uid, mailbox), _check_ref(tid), pid[:8], req.action, edits, req.target or ""))
 
 
 # ── the opt-in semantic index (behind MAIL_AI_SEMANTIC and the mailbox's own `semantic_index`) ─────────────────────────────────
