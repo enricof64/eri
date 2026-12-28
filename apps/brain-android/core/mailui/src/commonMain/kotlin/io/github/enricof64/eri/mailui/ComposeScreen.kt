@@ -130,6 +130,7 @@ internal fun ComposeScreen(env: MailAppEnv, session: MailSession, s: ComposeStat
                     s.subject, cc::setSubject, label = { Text(stringResource(Res.string.compose_subject)) }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = Space.xs),
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Next),
                 )
+                TemplatePicker(session, s, inbox.features.templates)
                 if (inbox.features.assistDraft) AssistBar(session, assist, s, inbox.tone)
                 OutlinedTextField(
                     s.body, cc::setBody, label = { Text(stringResource(Res.string.compose_body)) }, minLines = 10,

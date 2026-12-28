@@ -103,3 +103,15 @@ def delete(person: str, sid: str) -> None:
             raise SavedSearchError(404, "mail.saved_search_not_found", "no such saved search")
     finally:
         c.close()
+
+
+def update(person: str, sid: str, name: Any, text: Any) -> Dict[str, Any]:
+    """Rename a saved search (and, if the person changed it, its text). The id and the order stay; another person's id is just not found."""
+    name, text = _clean(name, text)
+    c = _db()
+    try:
+        if not c.execute("UPDATE mail_saved_searches SET name=?, text=? WHERE id=? AND person=?", (name, text, sid, person)).rowcount:
+            raise SavedSearchError(404, "mail.saved_search_not_found", "no such saved search")
+        return _view(c.execute("SELECT * FROM mail_saved_searches WHERE id=?", (sid,)).fetchone())
+    finally:
+        c.close()
