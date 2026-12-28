@@ -9,6 +9,7 @@ import { messageHtml } from './states.js';
 import { settled, missingHtml, field } from './cash-parts.js';
 import { cardHtml } from './parts.js';
 import { settingWrite } from './cash-write.js';
+import { classifyModel, classifyCardHtml, wireClassify } from './view-classify.js';
 
 /** The two switches of a `native/plan/setting` read, or null when the server has no plan. */
 export function switchesModel(setting) {
@@ -42,17 +43,27 @@ export function switchesCardHtml(h, part, msg) {
 export const settings = {
   async load(ctx) {
     if (ctx.prefs.person === 'family') return { family: true };
-    return { setting: await settled(ctx.client.get('native/plan/setting', {}, { signal: ctx.signal })), msg: null };
+    return { setting: await settled(ctx.client.get('native/plan/setting', {}, { signal: ctx.signal })), msg: null,
+      classify: await settled(ctx.client.get('books/classification', {}, { signal: ctx.signal })), clsMsg: null };
   },
 
   render(data, ctx) {
     const { h } = ctx;
     if (data.family) return messageHtml(h, { kind: 'info', title: h.t('finance.set.family.title'), body: h.t('finance.set.family.body') });
-    return `<p class="fa-muted">${escHtml(h.t('finance.set.intro'))}</p><div class="fa-grid-ov">${String(switchesCardHtml(h, data.setting, data.msg))}</div>`;
+    const cls = classifyModel(data.classify && data.classify.ok);
+    return `<p class="fa-muted">${escHtml(h.t('finance.set.intro'))}</p><div class="fa-grid-ov">${String(switchesCardHtml(h, data.setting, data.msg))}` +
+      `${cls ? String(classifyCardHtml(h, cls, data.clsMsg)) : ''}</div>`;
   },
 
   after(el, data, ctx) {
     if (data.family) return;
+    const card = el.querySelector ? el.querySelector('#fa-cls') : null;
+    if (card) {
+      wireClassify(card, ctx.client, {
+        say: (kind, key) => { data.clsMsg = { kind, key }; },
+        reload: async () => { data.classify = await settled(ctx.client.get('books/classification', {}, { signal: ctx.signal })); ctx.rerender(); },
+      });
+    }
     const form = el.querySelector('[data-set-form="layers"]');
     if (!form) return;
     form.addEventListener('submit', async e => {
