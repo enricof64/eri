@@ -22,8 +22,8 @@ import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
 /** True when tapping «Turn on» for [flag] can change something: the person's switch is off and the server operator released the feature. */
-internal fun MailboxInfo.canTurnOn(flag: MailboxFlag): Boolean = when (flag) { MailboxFlag.WRITE -> write.canBeTurnedOn; MailboxFlag.SEND -> send.canBeTurnedOn && !send.available }
-internal fun MailboxInfo.isOn(flag: MailboxFlag): Boolean = when (flag) { MailboxFlag.WRITE -> canWrite; MailboxFlag.SEND -> send.available }
+internal fun MailboxInfo.canTurnOn(flag: MailboxFlag): Boolean = when (flag) { MailboxFlag.WRITE -> write.canBeTurnedOn; MailboxFlag.SEND -> send.canBeTurnedOn }
+internal fun MailboxInfo.isOn(flag: MailboxFlag): Boolean = when (flag) { MailboxFlag.WRITE -> canWrite; MailboxFlag.SEND -> send.enabled }
 
 /**
  * A banner that says a switch is off and, where the person can change it, offers «Turn on». The button only opens [SwitchDialog]; the switch
@@ -33,6 +33,7 @@ internal fun MailboxInfo.isOn(flag: MailboxFlag): Boolean = when (flag) { Mailbo
 internal fun SwitchBanner(box: MailboxInfo, flag: MailboxFlag, c: MailController, text: String) {
     val colors = BrainTheme.colors
     if (box.canTurnOn(flag)) Banner(text, colors.amber, actionLabel = stringResource(Res.string.switch_turn_on), onAction = { c.flags.request(box, flag) })
+    else if (box.isOn(flag)) Banner(text + " " + stringResource(Res.string.switch_gmail_note), colors.amber)       // the switch is on but the provider still refuses: its own consent is missing
     else Banner(text + " " + stringResource(Res.string.switch_operator_off), colors.amber)
 }
 

@@ -35,6 +35,8 @@ data class ComposeState(
     val suggestions: List<ContactSuggestion> = emptyList(),
     /** The body before the last AI insertion, for «Undo». */
     val beforeAssist: String? = null,
+    /** The thread being answered: the AI draft reads the whole of it. Blank when unknown (the assist then reads the one message). */
+    val threadId: String = "",
 ) {
     /** The part of the body the person writes: above the signature and the quoted message. */
     val ownText: String get() = MailQuote.ownPart(body)
@@ -99,16 +101,16 @@ class ComposeController(
     /** The fields of the message inside its undo window, to come back to when it is undone. */
     private var sentState: ComposeState? = null
 
-    fun start(mailbox: String, mode: ComposeMode, messageId: String? = null, body: String = "", subject: String = "") {
+    fun start(mailbox: String, mode: ComposeMode, messageId: String? = null, body: String = "", subject: String = "", threadId: String = "") {
         autosave?.cancel()
-        _state.value = ComposeState(mailbox, mode, messageId, phase = ComposePhase.LOADING)
+        _state.value = ComposeState(mailbox, mode, messageId, phase = ComposePhase.LOADING, threadId = threadId)
         scope.launch {
             _state.value = try {
                 val a = backend.compose(mailbox, mode, messageId, body, subject)
                 nonce = a.nonce
                 // the card as `compose` returns it has no `from_options`: reading it once more gives the From choices the picker needs
                 val c = try { backend.cardGet(a.cardId) } catch (e: MailError) { a.card }
-                ComposeState(mailbox, mode, messageId, a.cardId, c.to, c.cc, c.subject, c.body, c.from, c.fromOptions, c.account.ifBlank { mailbox }, ComposePhase.EDITING)
+                ComposeState(mailbox, mode, messageId, a.cardId, c.to, c.cc, c.subject, c.body, c.from, c.fromOptions, c.account.ifBlank { mailbox }, ComposePhase.EDITING).copy(threadId = threadId)
             } catch (e: MailError) {
                 ComposeState(mailbox, mode, messageId, phase = ComposePhase.FAILED_TO_START, error = e)
             }

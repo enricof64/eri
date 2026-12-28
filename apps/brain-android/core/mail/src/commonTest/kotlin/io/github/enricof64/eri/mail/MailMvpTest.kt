@@ -97,6 +97,12 @@ class MailMvpTest {
 
     // ── compose: quoting, headers, signature ────────────────────────────────────
 
+    @Test fun aReplyRemembersItsThreadSoTheAiDraftCanReadAllOfIt() = runTest {
+        val cc = composer(); val msg = backend.convs.first { it.cid == "c01" }.messages.first()
+        cc.start("home", ComposeMode.REPLY, msg.id, threadId = "t-c01"); assertEquals("t-c01", cc.state.value!!.threadId)
+        advanceUntilIdle(); assertEquals("t-c01", cc.state.value!!.threadId, "still there once the card is loaded")
+    }
+
     private fun TestScope.composer(autosave: Long = 0, replaces: Boolean = false) = ComposeController(backend, this, { now }, autosave, { replaces })
 
     @Test fun replyQuotesTheOriginalThreadsItAndKeepsTheSignatureOnceAboveTheQuote() = runTest {

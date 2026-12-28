@@ -184,7 +184,7 @@ internal fun ThreadScreen(
     if (askOpen && last != null) ThreadAskSheet(ask, item.mailbox.id, last.id, inbox.tone) { askOpen = false }
     if (draftOpen && last != null) ThreadDraftSheet(draft, inbox.tone, canReplyAll = t.messages.any { it.to.size + it.cc.size > 1 }, onUse = { text, all ->
         draftOpen = false
-        session.compose.start(item.mailbox.id, if (all) ComposeMode.REPLY_ALL else ComposeMode.REPLY, last.id, body = text)
+        session.compose.start(item.mailbox.id, if (all) ComposeMode.REPLY_ALL else ComposeMode.REPLY, last.id, body = text, threadId = tid)
     }, onClose = { draftOpen = false })
     if (snooze) SnoozeDialog(onPick = { c.snooze(item, it); snooze = false; c.close() }, onDismiss = { snooze = false })
 }
