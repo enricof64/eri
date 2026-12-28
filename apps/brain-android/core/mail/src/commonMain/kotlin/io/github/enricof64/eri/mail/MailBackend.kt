@@ -90,6 +90,9 @@ interface MailBackend {
     /** `POST .../threads/{tid}/ai/smart-replies` (only when `aiFeatures().replies`). */
     suspend fun smartReplies(mailbox: String, threadId: String): SmartRepliesAnswer? = null
 
+    /** `POST .../threads/{tid}/ai/ask` (only when `aiFeatures().ask`): a question about the conversation; read-only. [messageId] focuses one message. */
+    suspend fun askThread(mailbox: String, threadId: String, question: String, history: List<AskTurn> = emptyList(), messageId: String? = null): AskAnswer? = null
+
     /** `GET /v1/mail/mailboxes/{m}/messages/{id}/signals` (only when `features().signals`): facts about the message, never a verdict. */
     suspend fun signals(mailbox: String, messageId: String): List<MessageSignal> = emptyList()
 }

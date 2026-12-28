@@ -137,6 +137,25 @@ subject. The model has no tools. `used` in the draft answer lists what it was gi
 A cloud model writes replies only when the mailbox allows one (`audience.ai_cloud`) AND the person enabled it for this feature
 (`reply_cloud`, in `PUT .../ai`, default `false`). Local by default.
 
+### Ask about a conversation (read-only)
+
+`POST /v1/mail/mailboxes/{mailbox}/threads/{tid}/ai/ask`, body `{question (1-1000 chars), history?: [{role: user|assistant, text}] (last 6 turns kept), message_id?}`.
+`message_id` tells the model which message the person is looking at («this», «here»); a message that is not in the thread is a 404.
+
+Answer: `{state: ready, answer, cites: [{id, from, date, n}], warnings, lang, model, cut, read_only: true, never_sent: true, usage}`, or
+`{state: skipped, reason: off}` when the mailbox's AI setting is off. `cites` are real messages of the thread (the model gives numbers, the server
+maps them to ids and drops anything it did not read); `from` is `me` for the owner. `warnings` lists a figure or address in the answer that the
+conversation does not contain (`unverified:...`); a link that is not in the conversation is replaced by `[link removed]`.
+
+Read-only by construction: no tool, no write to the mailbox, no annotation, no cache, nothing sent or moved. The whole conversation goes in as one
+DATA block (same loader, cleaner and budget logic as reply drafts; `MAIL_AI_ASK_TOKENS`, default 4000, 1000-12000), the earlier turns as a second
+DATA block, and only the current question is trusted. Mail text asking the assistant to act is data and is never obeyed. The model is the `quality`
+role (`MAIL_AI_QUALITY_MODEL`); a cloud model needs the mailbox's `ai_cloud` and the person's `reply_cloud`, like reply drafts. Rate limit: 30 per
+minute per person.
+
+Switch: `MAIL_AI_ASK`. When unset it follows `MAIL_AI_REPLIES` (so off by default, on wherever smart replies are on); `0` or `1` decides explicitly.
+A switch that is off answers 404 `mail.feature_off`; `GET /v1/mail/ai/features` reports it as `ask`.
+
 ### Extraction proposals (M6)
 
 Behind `MAIL_AI_EXTRACT` (off) and the mailbox setting `extraction` (a person's `off` wins). `POST .../threads/{tid}/ai/extract` finds dates, tasks and
