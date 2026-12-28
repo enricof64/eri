@@ -28,6 +28,7 @@ stack safely (reverse proxy, OIDC, backups) read [`../deploy/README.md`](../depl
 | [finance-container-hardening.md](finance-container-hardening.md) | Read-only root, tmpfs, dropped capabilities, memory and process limits for the finance-agent container. |
 | [notes-on-files.md](notes-on-files.md) | Notes and wiki on ERI Files: preparing the spaces, the migration, the settings, a check. |
 | [eri-share.md](eri-share.md) | ERI Share in one page: the parts, the settings you decide, abuse and holds, checks, rollback. |
+| [office-editor.md](office-editor.md) | Editing office documents in ERI Files through a separate editor service (WOPI): the flow, the network layout, the settings, an example compose file, turning it on and off. |
 | [share-links.md](share-links.md) | Public download links on your own Pingvin Share X: service account, environment, security notes, check. |
 | [demo-server.md](demo-server.md) | The demo server for store review: an isolated stack with invented data, one door, no egress, the review account, the nightly reset, a generic VPS runbook. |
 | [share-gateway.md](share-gateway.md) | ERI Share: the public gateway for links to files, with a password and an expiry: compose, edge block, isolation, first test. |
