@@ -12590,6 +12590,28 @@
         "rate": "Give a percentage between 0.01 and 100, like 15.5.",
         "amount": "Give an amount, like 120.00."
       }
+    },
+    "cls": {
+      "title": "Categories",
+      "intro": "Your rules and what you categorised by hand put each movement in a category. Check your movements to see what is proposed.",
+      "learning_on": "Learning from your own categories is on: a suggestion says how many of your earlier choices it follows.",
+      "run": "Check my movements",
+      "queue": "Waiting for you",
+      "queue_empty": "Nothing is waiting for your review.",
+      "category": "Category",
+      "accept": "Accept",
+      "dismiss": "Dismiss",
+      "auto": "Applied by itself",
+      "keep": "Keep",
+      "undo": "Undo",
+      "unknown": "Movement",
+      "msg": {
+        "run": "Checked. New suggestions are listed below.",
+        "set": "The category is set.",
+        "dismissed": "The suggestion is dismissed.",
+        "kept": "The category is confirmed.",
+        "undone": "The category is taken back."
+      }
     }
   },
   "booking": {
