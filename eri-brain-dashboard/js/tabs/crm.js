@@ -29,8 +29,8 @@
  * topic. Showing them under that contact's name would mean writing things on their card that don't
  * concern them: the worst way to break, because it looks like data.
  *
- * So the filter is not optional and it is LITERAL: a memory is kept only if
- * the contact's name (or surname) appears in the text. It is not a ranking, it is a
+ * So the filter is not optional and it is LITERAL: a memory is kept only if it is linked to the
+ * contact or the WHOLE name appears in the text (crm-know-model.js; a lone name token or a place name never qualifies). It is not a ranking, it is a
  * verifiable predicate — and the on-screen label says what the criterion is,
  * because a block titled «cosa sa il brain» that actually shows «memories
  * in which this name appears» would be a bigger promise than the data.
@@ -49,7 +49,11 @@ import * as PV from '../people/views.js';
 import { reviewApi, mountNoteReview } from '../people/note-review.js';
 import { mountHeat } from './crm-heat.js';
 import * as NM from '../people/names.js';
+import * as KM from './crm-know-model.js';
 import { mountTools } from '../people/tools.js';
+import { formValues, readForm, patchBody, createBody, problem } from '../people/contact-form.js';
+import { duplicateCandidates, duplicateIdSet } from '../people/duplicates.js';
+import { mountDuplicates } from '../people/duplicates-ui.js';
 
 let root;
 let crmAll = null;          // lista completa in cache
@@ -76,6 +80,9 @@ let pimPanels = null;
 let reviewCard = null;     // «Notes to review» under the open card
 let reviewGlobal = null;   // the banner «N imported notes are waiting» above the list
 let pimFlags = { open: new Set(), confirm: new Set() };
+let crmPhones = [];        // entries of /v1/crm/phone-index: the «same phone» reason of the duplicates finder
+let dupGroups = [];        // possible duplicates, with the reason (people/duplicates.js)
+let dupIds = new Set();
 const pimFilter = { company: '', only: '', sort: 'name' };
 const pimH = () => ({ t, d, n, err: errMessage });
 
@@ -103,17 +110,6 @@ function crmDate(v) {
   return d(`${String(v).slice(0, 10)}T12:00:00`, { dateStyle: 'medium' });
 }
 
-/** The name tokens usable as a predicate: ≥3 characters, without the nickname in
- *  parentheses that Monica appends to the full name («Anna Bianchi (Anna)»). */
-function nameTokens(c) {
-  const raw = [c.first_name, c.last_name, (c.complete_name || '').replace(/\(.*?\)/g, '')];
-  const out = new Set();
-  for (const part of raw)
-    for (const w of String(part || '').toLowerCase().split(/[^\p{L}\p{N}]+/u))
-      if (w.length >= 3) out.add(w);
-  return [...out];
-}
-
 // ── module entry points ───────────────────────────────────────────────────────
 export async function init(el) {
   root = el;
@@ -134,6 +130,8 @@ export async function init(el) {
         </div>
         <label class="cr-pref"><input type="checkbox" id="crm-nickfirst"> ${escHtml(t('tab.crm.nick_first'))}</label>
         <div id="crm-tools" class="cr-tools" hidden></div>
+        <div id="crm-pim-off" class="cr-hint cr-pim-off" role="status" hidden></div>
+        <div id="crm-dupes" class="cr-dupes" hidden></div>
         <div id="crm-pim-filters" class="cr-pim-filterwrap" hidden></div>
         <div id="crm-pim-confirm" class="cr-pim-confirmwrap" hidden></div>
         <div id="crm-list" class="cr-list">${spinner()}</div>
@@ -175,13 +173,31 @@ export async function init(el) {
 async function startPim() {
   const demo = demoAllowed();
   pimSrc = createSource({ demo, call: (path, o) => api(path, { space: false, ...o }), user: () => state.user, assist: (path, o) => assist(path, { space: false, ...o }) });
-  try { pimOn = await pimSrc.available(); } catch { pimOn = false; }
+  let feat = null;
+  try { feat = await pimSrc.features(); pimOn = feat.relations === 'on' || feat.interactions === 'on'; } catch { pimOn = false; }
+  showOffNotice(feat);
   if (pimOn) {
     try { pimFlags = await loadFlags(pimSrc); } catch { /* the filters just have nothing to count */ }
     const host = root.querySelector('#crm-pim-confirm');
     if (host) { if (pimConfirm) pimConfirm.destroy(); pimConfirm = mountToConfirm(host, { source: pimSrc, h: pimH() }); }
   }
   mountGlobalReview();
+}
+
+/** Says, once, which contact features the server has switched off: they would otherwise be silently missing from the page. */
+function showOffNotice(feat) {
+  const el = root.querySelector('#crm-pim-off');
+  if (!el) return;
+  const parts = [];
+  if (feat) {
+    if (feat.relations === 'api_off') parts.push(t('tab.crm.pim_off_api'));
+    else {
+      if (feat.relations === 'off') parts.push(t('tab.crm.pim_off_relations'));
+      if (feat.interactions === 'off') parts.push(t('tab.crm.pim_off_interactions'));
+    }
+  }
+  el.hidden = !parts.length;
+  el.textContent = parts.length ? t('tab.crm.pim_off_notice', { parts: parts.join(', ') }) : '';
 }
 
 /** The banner of imported notes still to review (live service only; it hides itself when nothing waits). */
@@ -231,6 +247,8 @@ async function loadContacts() {
       crmAll = (j.contacts || []).slice().sort((a, b) =>
         String(a.name || '').localeCompare(String(b.name || ''), undefined, { sensitivity: 'base' }));
       crmTotal = j.total || crmAll.length;
+      computeDuplicates();
+      loadPhoneIndex();
     } catch (e) {
       list.innerHTML = empty(t('tab.crm.error', { message: e.message }));
       return;
@@ -249,7 +267,7 @@ function renderPimFilters() {
   if (!el) return;
   if (!pimOn || !crmAll) { el.hidden = true; el.innerHTML = ''; return; }
   el.hidden = false;
-  el.innerHTML = PV.filtersHtml(pimH(), { companies: PM.companiesOf(crmAll), ...pimFilter, dupes: PM.duplicateGroups(crmAll).length });
+  el.innerHTML = PV.filtersHtml(pimH(), { companies: PM.companiesOf(crmAll), ...pimFilter, dupes: 0 });
 }
 
 function renderList() {
@@ -294,6 +312,7 @@ function renderList() {
         <span class="cr-row-name">${escHtml(nm.main || c.name || '—')}${c.is_self ? ` <span class="cr-you">${escHtml(t('tab.crm.you'))}</span>` : ''}</span>
         ${nm.sub ? `<span class="cr-row-sub">${escHtml(nm.sub)}</span>` : ''}
         ${sub ? `<span class="cr-row-sub">${escHtml(sub)}</span>` : ''}
+        ${dupIds.has(String(c.id)) ? `<span class="cr-row-sub cr-dup-mark">${escHtml(t('tab.crm.dup_mark'))}</span>` : ''}
       </span>
     </button>`;
   }
@@ -608,36 +627,54 @@ async function openFactForget(id, f) {
 }
 
 // ── «Cosa sa il brain» ───────────────────────────────────────────────────────
-async function loadBrainFacts(id, c, token) {
-  const slot = () => root.querySelector('#crm-brain');
-  const name = (c.complete_name || c.first_name || '').replace(/\(.*?\)/g, '').trim();
-  const tokens = nameTokens(c);
-  if (!name || !tokens.length) {
-    if (slot() && token === detailToken) slot().innerHTML = `<p class="cr-none">${escHtml(t('tab.crm.brain_empty'))}</p>`;
+// Which memories belong to the contact is decided by crm-know-model.js (linked first, whole-name phrase,
+// never a lone common word or place name). Here: fetch, render, «show more».
+let nameIdx = null, nameIdxFor = null;
+/** Which name tokens are carried by more than one contact: built once per loaded list. */
+function nameIndex() {
+  if (!crmAll) return null;
+  if (nameIdxFor !== crmAll) { nameIdx = KM.buildNameIndex(crmAll); nameIdxFor = crmAll; }
+  return nameIdx;
+}
+let brainRows = [];
+let brainIdentity = [];
+let brainExpanded = false;
+
+function renderBrain(c) {
+  const slot = root.querySelector('#crm-brain');
+  if (!slot) return;
+  const role = KM.roleLine(c);
+  const headHtml = role ? `<p class="cr-brain-role">${escHtml(role)}</p>` : '';
+  // identity-document facts: one collapsed row, only on the owner's own card (never for a third party)
+  const identHtml = brainIdentity.length ? `<details class="cr-brain-identHtml"><summary>${escHtml(t('tab.crm.brain_identity'))}</summary>${
+    brainIdentity.map(r => `<div class="cr-fact"><span class="cr-fact-text">${escHtml(r.text)}</span></div>`).join('')}</details>` : '';
+  if (!brainRows.length) {
+    slot.innerHTML = `${headHtml}${identHtml}<p class="cr-none">${escHtml(t('tab.crm.brain_empty'))}</p>`;
     return;
   }
-  try {
-    const data = await api('/v1/memories/search/', {
-      body: { query: name, user_id: state.user, limit: 25 }, abortKey: 'crmbrain'
-    });
-    if (token !== detailToken || !slot()) return;
-    // Whole words, not substrings: «Rossi» must not match «prossima».
-    const words = m => new Set(String(m.memory || m.text || '').toLowerCase().split(/[^\p{L}\p{N}]+/u));
-    const hits = (data.results || data || []).filter(m => {
-      const ws = words(m);
-      return tokens.some(w => ws.has(w));
-    });
-    if (!hits.length) {
-      slot().innerHTML = `<p class="cr-none">${escHtml(t('tab.crm.brain_empty'))}</p>`;
-      return;
-    }
-    // Eight rows: the block lives next to ATTIVITÀ in a 250px column, and
-    // beyond that threshold it becomes the longest section of the card.
-    slot().innerHTML = hits.slice(0, 8).map(m => `
+  const { shown, more } = KM.capList(brainRows, KM.CAP, brainExpanded);
+  slot.innerHTML = headHtml + identHtml + shown.map(r => `
       <div class="cr-fact">
         <span class="cr-glyph cr-glyph--fact tdot" data-tone="lilac" aria-hidden="true"></span>
-        <span class="cr-fact-text">${escHtml(m.memory || m.text || '')}</span>
-      </div>`).join('');
+        <span class="cr-fact-text">${escHtml(r.text)}</span>
+      </div>`).join('')
+    + (more ? `<button type="button" class="cr-btn" data-action="brain-more">${escHtml(t('tab.crm.brain_more', { count: more }))}</button>`
+      : brainExpanded && brainRows.length > KM.CAP ? `<button type="button" class="cr-btn" data-action="brain-less">${escHtml(t('tab.crm.brain_less'))}</button>` : '');
+}
+
+async function loadBrainFacts(id, c, token) {
+  const slot = () => root.querySelector('#crm-brain');
+  brainRows = []; brainIdentity = []; brainExpanded = false;
+  const name = (c.complete_name || c.first_name || '').replace(/\(.*?\)/g, '').trim();
+  if (!name) { if (slot() && token === detailToken) renderBrain(c); return; }
+  try {
+    const data = await api('/v1/memories/search/', {
+      body: { query: name, user_id: state.user, limit: 50 }, abortKey: 'crmbrain'
+    });
+    if (token !== detailToken || !slot()) return;
+    const k = KM.knowledge({ ...c, id, addresses: currentDetail?.addresses || c.addresses }, data.results || data || [], { id, index: nameIndex() });
+    brainRows = k.about; brainIdentity = k.identity;
+    renderBrain(c);
   } catch (e) {
     if (e.name === 'AbortError' || token !== detailToken || !slot()) return;
     slot().innerHTML = `<p class="cr-none">${escHtml(t('tab.crm.error', { message: e.message }))}</p>`;
@@ -646,12 +683,14 @@ async function loadBrainFacts(id, c, token) {
 
 // ── event delegation ─────────────────────────────────────────────────────────
 function handleClick(e) {
+  if (e.target.closest('[data-action="brain-more"]')) { brainExpanded = true; renderBrain(currentDetail?.contact || {}); return; }
+  if (e.target.closest('[data-action="brain-less"]')) { brainExpanded = false; renderBrain(currentDetail?.contact || {}); return; }
   if (e.target.closest('#crm-refresh')) { crmAll = null; selectedId = null; loadContacts(); return; }
   if (e.target.closest('#crm-new')) { openContactForm(); return; }
 
   const row = e.target.closest('[data-action="open-contact"]');
   if (row) { openContact(row.dataset.id); return; }
-  if (e.target.closest('#crm-pim-filters [data-pim="dupes"]')) { openMerge(); return; }
+  if (e.target.closest('#crm-pim-filters [data-pim="dupes"], [data-action="open-dupes"]')) { openMerge(); return; }
 
   if (!selectedId) return;
   if (e.target.closest('[data-action="back"]')) { selectedId = null; renderList(); renderDetail(); return; }
@@ -777,66 +816,65 @@ function openReminderForm(id) {
   });
 }
 
-/* Creation and editing are the same form with two real differences: in editing
- * the name already arrives split by Monica, and email/phone are absent because
- * PATCH doesn't touch them — showing them empty would suggest they can be cleared. */
+/* Creation and editing are the same form with one real difference: in editing e-mail and phone are absent because
+ * PATCH doesn't touch them — showing them empty would suggest they can be cleared. The values and the request bodies
+ * come from people/contact-form.js (tested): a save sends only the fields that changed. */
 function openContactForm(c = null) {
   const isEdit = !!c?.id;
+  const v0 = formValues(c);
   const bk = modal(`
     <h2 id="cr-form-title" class="cr-modal-title">${escHtml(t(isEdit ? 'tab.crm.form_edit' : 'tab.crm.form_new'))}</h2>
     <div class="cr-modal-col">
       <div class="cr-modal-row">
-        <input id="cr-first" type="text" value="${escHtml(first0 || '')}"
+        <input id="cr-first" type="text" value="${escHtml(v0.first)}"
                placeholder="${escHtml(t('tab.crm.first_name'))}" aria-label="${escHtml(t('tab.crm.first_name'))}">
-        <input id="cr-last" type="text" value="${escHtml(rest.join(' '))}"
+        <input id="cr-last" type="text" value="${escHtml(v0.last)}"
                placeholder="${escHtml(t('tab.crm.last_name'))}" aria-label="${escHtml(t('tab.crm.last_name'))}">
       </div>
-      <input id="cr-nick" type="text" placeholder="${escHtml(t('tab.crm.nickname'))}"
+      <input id="cr-nick" type="text" value="${escHtml(v0.nickname)}" placeholder="${escHtml(t('tab.crm.nickname'))}"
              aria-label="${escHtml(t('tab.crm.nickname'))}">
       <label class="cr-modal-field">${escHtml(t('tab.crm.birthday'))}
-        <input id="cr-bday" type="date"></label>
+        <input id="cr-bday" type="date" value="${escHtml(v0.birthdate)}"></label>
       ${isEdit ? '' : `
       <input id="cr-email" type="email" placeholder="${escHtml(t('tab.crm.email'))}"
              aria-label="${escHtml(t('tab.crm.email'))}">
       <input id="cr-phone" type="tel" placeholder="${escHtml(t('tab.crm.phone'))}"
              aria-label="${escHtml(t('tab.crm.phone'))}">`}
       <textarea id="cr-desc" rows="2" placeholder="${escHtml(t('tab.crm.description'))}"
-                aria-label="${escHtml(t('tab.crm.description'))}">${escHtml(c?.description || '')}</textarea>
+                aria-label="${escHtml(t('tab.crm.description'))}">${escHtml(v0.description)}</textarea>
+      <p class="cr-none" id="cr-form-err" role="alert" hidden></p>
       <div class="cr-modal-actions">
         <button class="btn" data-action="c-cancel">${escHtml(t('common.cancel'))}</button>
         <button class="btn btn--primary" data-action="c-save">${escHtml(t('common.save'))}</button>
       </div>
     </div>`);
   bk.querySelector('.modal').setAttribute('aria-labelledby', 'cr-form-title');
+  const fail = (msg) => { const el = bk.querySelector('#cr-form-err'); el.textContent = msg; el.hidden = !msg; };
   setTimeout(() => bk.querySelector('#cr-first').focus(), 50);
   bk.addEventListener('click', async e => {
     if (e.target.dataset.action === 'c-cancel') { bk.remove(); return; }
     if (e.target.dataset.action !== 'c-save') return;
-    const first = bk.querySelector('#cr-first').value.trim();
-    if (!first) { toast(t('tab.crm.name_required')); return; }
-    const body = {
-      first_name: first,
-      last_name: bk.querySelector('#cr-last').value.trim(),
-      nickname: bk.querySelector('#cr-nick').value.trim(),
-      description: bk.querySelector('#cr-desc').value.trim(),
-      birthdate: bk.querySelector('#cr-bday').value || null,
-      user_id: state.user,
-    };
+    const v1 = readForm({ first: bk.querySelector('#cr-first').value, last: bk.querySelector('#cr-last').value,
+      nickname: bk.querySelector('#cr-nick').value, birthdate: bk.querySelector('#cr-bday').value, description: bk.querySelector('#cr-desc').value });
+    if (problem(v1)) { fail(t('tab.crm.name_required')); return; }
+    const btn = e.target;
+    btn.disabled = true; fail('');
     try {
       if (isEdit) {
-        await api(`/v1/crm/contacts/${c.id}`, { method: 'PATCH', body });
-        toast(t('tab.crm.updated'));
+        const patch = patchBody(v0, v1);
+        if (Object.keys(patch).length) {
+          await api(`/v1/crm/contacts/${c.id}`, { method: 'PATCH', body: { ...patch, user_id: state.user } });
+          toast(t('tab.crm.updated'));
+        }
       } else {
-        body.email = bk.querySelector('#cr-email').value.trim() || null;
-        body.phone = bk.querySelector('#cr-phone').value.trim() || null;
-        await api('/v1/crm/contacts', { body });
+        await api('/v1/crm/contacts', { body: { ...createBody(v1, { email: bk.querySelector('#cr-email').value, phone: bk.querySelector('#cr-phone').value }), user_id: state.user } });
         toast(t('tab.crm.created'));
       }
       bk.remove();
       crmAll = null;
       await loadContacts();
       if (isEdit) openContact(c.id);
-    } catch (err) { toast(t('tab.crm.error', { message: err.message })); }
+    } catch (err) { btn.disabled = false; fail(t('tab.crm.error', { message: errMessage(err) })); }
   });
 }
 
@@ -844,22 +882,30 @@ function openContactForm(c = null) {
 /** A merge is never one click: the person picks which card stays, and sees what moves before it happens. */
 function openMerge() {
   if (!crmAll) return;
-  const groups = PM.duplicateGroups(crmAll);
-  const supported = !!(pimSrc && pimSrc.capabilities && pimSrc.capabilities.merge);
-  const draw = (error) => { bk.querySelector('.modal').innerHTML = PV.mergeHtml(pimH(), { groups, supported, error: error || '' }); };
   const bk = modal('');
-  bk.querySelector('.modal').setAttribute('aria-labelledby', 'cr-merge-title');
-  draw();
-  bk.addEventListener('click', async (e) => {
-    if (e.target.closest('[data-pim="merge-close"]')) { bk.remove(); return; }
-    if (!e.target.closest('[data-pim="merge-go"]') || !supported) return;
-    const picks = mergeChoice(groups, bk);
-    if (!picks.length) { draw(t('tab.crm.pim_merge_pick_first')); return; }
-    try {
-      for (const p of picks) for (const x of p.drop) await pimSrc.merge(p.keep.id, x.id);
-      bk.remove();
-      toast(t('tab.crm.pim_merged'));
-      crmAll = null; selectedId = null; await loadContacts();
-    } catch (err) { draw(errMessage(err)); }
-  });
+  const regroup = () => { computeDuplicates(); return dupGroups; };
+  mountDuplicates(bk, { source: pimSrc, call: (path, o) => api(path, { space: false, ...o }), user: () => state.user, h: pimH(), groups: dupGroups, people: crmAll,
+    getDetail: async (id) => { const r = await fetch(`/api/v1/crm/contacts/${encodeURIComponent(id)}?user_id=${encodeURIComponent(state.user)}`); if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); },
+    toast, regroup,
+    onChange: async () => { crmAll = null; selectedId = null; await loadContacts(); renderDetail(); } });
+}
+
+/** Groups of possible duplicates from the loaded list and the phone index; the bar above the list says how many. */
+function computeDuplicates() {
+  dupGroups = crmAll ? duplicateCandidates(crmAll, crmPhones) : [];
+  dupIds = duplicateIdSet(dupGroups);
+  const el = root && root.querySelector('#crm-dupes');
+  if (!el) return;
+  el.hidden = !dupGroups.length;
+  el.innerHTML = dupGroups.length ? `<button type="button" class="cr-btn cr-btn--sm" data-action="open-dupes">${escHtml(t('tab.crm.pim_dupes', { count: dupGroups.length }))}</button>` : '';
+  if (crmAll && root.querySelector('#crm-list')) renderList();
+}
+
+/** The phone index is a second, quiet call: without it the finder still works on names and nicknames. */
+async function loadPhoneIndex() {
+  try {
+    const j = pimSrc && pimSrc.mode === 'demo' ? { entries: [] } : await api(`/v1/crm/phone-index?user_id=${encodeURIComponent(state.user)}`, { space: false });
+    crmPhones = (j && j.entries) || [];
+  } catch { crmPhones = []; }
+  computeDuplicates();
 }

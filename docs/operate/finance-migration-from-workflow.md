@@ -150,3 +150,23 @@ and only then decide on removing anything yourself.
 * **Rotation**: not supported in place yet. The key wraps each person's data key, and the append-only rules of the database refuse an update of
   the wrapped key; a rewrap tool belongs to a later phase (C8). Until then do not improvise: if the file is exposed, restrict access, keep the
   original in place and ask for the rewrap procedure before changing anything.
+
+## 10. Manually valued assets («Beni») from the wrapper
+
+The importers above cover the bank feed and the investment activities. The properties, vehicles and collectibles a person keeps in the wrapper are
+a third family: in native mode the Beni screens read ERI's own asset tables, which start empty. One command moves them (off unless
+`FINANCE_ASSETS_ENABLED` and `FINANCE_NATIVE_ENABLED` are on; read-only on the wrapper; counts and opaque handles only):
+
+```
+python -m finance_agent.assets.wf_migrate preview --person P [--review-file review.json] [--category-map map.json]
+python -m finance_agent.assets.wf_migrate commit  --person P --expect-assets N --expect-valuations M --revert-file revert.json [--category-map map.json]
+python -m finance_agent.assets.wf_migrate verify  --person P [--category-map map.json]
+python -m finance_agent.assets.wf_migrate revert  --person P --revert-file revert.json [--apply]
+```
+
+`preview` is the default and writes nothing; `commit` refuses unless the two numbers are the preview's. Running it twice adds nothing, an asset already
+there is never overwritten, and a killed run is resumed by running the same command. Each asset carries `attributes.migration` and each value
+`source = import:wrapper-migration-20261228`; the asset is ERI's own (it is not a wrapper sidecar). A quote in a currency other than the asset's is
+refused, never converted. Wrapper collectibles map to `collection`; `--review-file` lists them (mode 0600) so the person can answer with a category map.
+Liabilities, investments and assets with no value are counted and left alone. `verify` prints MATCH or MISMATCH per check (never an amount). `revert`
+is a dry run unless `--apply` and keeps anything edited, linked or not created by the migration.
