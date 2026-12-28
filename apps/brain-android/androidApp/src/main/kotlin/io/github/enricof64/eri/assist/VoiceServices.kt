@@ -47,6 +47,8 @@ class BrainVoiceInteractionService : VoiceInteractionService() {
             }
         }
         Log.i(TAG, "VoiceInteractionService pronto: Second Brain è l'assistente attivo")
+        // The system keeps this service alive: a cheap moment to notice a dead wake word and try to bring it back.
+        runCatching { io.github.enricof64.eri.assist.voice.offline.WakeWordLiveness.check(this, "assistant-ready", tryStart = true) }
         // Modello locale caldo fin dall'avvio (se acceso, scaricato e la RAM basta).
         runCatching { (application as BrainApplication).container.localModels.keepWarm("servizio assistente pronto") }
     }

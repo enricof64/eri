@@ -115,7 +115,8 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) takeIntent(intent)
         PushManager.registerAll(applicationContext)
         // P4b: la parola di attivazione riparte con l'app in primo piano (Android 14 non lo lascia partire dal background).
-        if (app.offlineVoice.settings.value.wakeWord) io.github.enricof64.eri.assist.voice.offline.WakeWordService.start(this)
+        // Checks first (records why it was not alive, e.g. killed), then restarts; a crash-guard pause waits for an explicit tap.
+        io.github.enricof64.eri.assist.voice.offline.WakeWordLiveness.check(this, "launch", tryStart = true)
         setContent {
             // Tema (redesign v1): sistema / chiaro / scuro, scelto nelle impostazioni; barre di sistema allineate.
             // The assistant's name is per person (`/v1/me`), cached in the profile and refreshed at session bootstrap.
