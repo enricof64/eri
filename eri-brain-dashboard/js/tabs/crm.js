@@ -50,6 +50,7 @@ import { reviewApi, mountNoteReview } from '../people/note-review.js';
 import { mountHeat } from './crm-heat.js';
 import * as NM from '../people/names.js';
 import { mountTools } from '../people/tools.js';
+import { formValues, readForm, patchBody, createBody, problem } from '../people/contact-form.js';
 
 let root;
 let crmAll = null;          // lista completa in cache
@@ -777,66 +778,65 @@ function openReminderForm(id) {
   });
 }
 
-/* Creation and editing are the same form with two real differences: in editing
- * the name already arrives split by Monica, and email/phone are absent because
- * PATCH doesn't touch them — showing them empty would suggest they can be cleared. */
+/* Creation and editing are the same form with one real difference: in editing e-mail and phone are absent because
+ * PATCH doesn't touch them — showing them empty would suggest they can be cleared. The values and the request bodies
+ * come from people/contact-form.js (tested): a save sends only the fields that changed. */
 function openContactForm(c = null) {
   const isEdit = !!c?.id;
+  const v0 = formValues(c);
   const bk = modal(`
     <h2 id="cr-form-title" class="cr-modal-title">${escHtml(t(isEdit ? 'tab.crm.form_edit' : 'tab.crm.form_new'))}</h2>
     <div class="cr-modal-col">
       <div class="cr-modal-row">
-        <input id="cr-first" type="text" value="${escHtml(first0 || '')}"
+        <input id="cr-first" type="text" value="${escHtml(v0.first)}"
                placeholder="${escHtml(t('tab.crm.first_name'))}" aria-label="${escHtml(t('tab.crm.first_name'))}">
-        <input id="cr-last" type="text" value="${escHtml(rest.join(' '))}"
+        <input id="cr-last" type="text" value="${escHtml(v0.last)}"
                placeholder="${escHtml(t('tab.crm.last_name'))}" aria-label="${escHtml(t('tab.crm.last_name'))}">
       </div>
-      <input id="cr-nick" type="text" placeholder="${escHtml(t('tab.crm.nickname'))}"
+      <input id="cr-nick" type="text" value="${escHtml(v0.nickname)}" placeholder="${escHtml(t('tab.crm.nickname'))}"
              aria-label="${escHtml(t('tab.crm.nickname'))}">
       <label class="cr-modal-field">${escHtml(t('tab.crm.birthday'))}
-        <input id="cr-bday" type="date"></label>
+        <input id="cr-bday" type="date" value="${escHtml(v0.birthdate)}"></label>
       ${isEdit ? '' : `
       <input id="cr-email" type="email" placeholder="${escHtml(t('tab.crm.email'))}"
              aria-label="${escHtml(t('tab.crm.email'))}">
       <input id="cr-phone" type="tel" placeholder="${escHtml(t('tab.crm.phone'))}"
              aria-label="${escHtml(t('tab.crm.phone'))}">`}
       <textarea id="cr-desc" rows="2" placeholder="${escHtml(t('tab.crm.description'))}"
-                aria-label="${escHtml(t('tab.crm.description'))}">${escHtml(c?.description || '')}</textarea>
+                aria-label="${escHtml(t('tab.crm.description'))}">${escHtml(v0.description)}</textarea>
+      <p class="cr-none" id="cr-form-err" role="alert" hidden></p>
       <div class="cr-modal-actions">
         <button class="btn" data-action="c-cancel">${escHtml(t('common.cancel'))}</button>
         <button class="btn btn--primary" data-action="c-save">${escHtml(t('common.save'))}</button>
       </div>
     </div>`);
   bk.querySelector('.modal').setAttribute('aria-labelledby', 'cr-form-title');
+  const fail = (msg) => { const el = bk.querySelector('#cr-form-err'); el.textContent = msg; el.hidden = !msg; };
   setTimeout(() => bk.querySelector('#cr-first').focus(), 50);
   bk.addEventListener('click', async e => {
     if (e.target.dataset.action === 'c-cancel') { bk.remove(); return; }
     if (e.target.dataset.action !== 'c-save') return;
-    const first = bk.querySelector('#cr-first').value.trim();
-    if (!first) { toast(t('tab.crm.name_required')); return; }
-    const body = {
-      first_name: first,
-      last_name: bk.querySelector('#cr-last').value.trim(),
-      nickname: bk.querySelector('#cr-nick').value.trim(),
-      description: bk.querySelector('#cr-desc').value.trim(),
-      birthdate: bk.querySelector('#cr-bday').value || null,
-      user_id: state.user,
-    };
+    const v1 = readForm({ first: bk.querySelector('#cr-first').value, last: bk.querySelector('#cr-last').value,
+      nickname: bk.querySelector('#cr-nick').value, birthdate: bk.querySelector('#cr-bday').value, description: bk.querySelector('#cr-desc').value });
+    if (problem(v1)) { fail(t('tab.crm.name_required')); return; }
+    const btn = e.target;
+    btn.disabled = true; fail('');
     try {
       if (isEdit) {
-        await api(`/v1/crm/contacts/${c.id}`, { method: 'PATCH', body });
-        toast(t('tab.crm.updated'));
+        const patch = patchBody(v0, v1);
+        if (Object.keys(patch).length) {
+          await api(`/v1/crm/contacts/${c.id}`, { method: 'PATCH', body: { ...patch, user_id: state.user } });
+          toast(t('tab.crm.updated'));
+        }
       } else {
-        body.email = bk.querySelector('#cr-email').value.trim() || null;
-        body.phone = bk.querySelector('#cr-phone').value.trim() || null;
-        await api('/v1/crm/contacts', { body });
+        await api('/v1/crm/contacts', { body: { ...createBody(v1, { email: bk.querySelector('#cr-email').value, phone: bk.querySelector('#cr-phone').value }), user_id: state.user } });
         toast(t('tab.crm.created'));
       }
       bk.remove();
       crmAll = null;
       await loadContacts();
       if (isEdit) openContact(c.id);
-    } catch (err) { toast(t('tab.crm.error', { message: err.message })); }
+    } catch (err) { btn.disabled = false; fail(t('tab.crm.error', { message: errMessage(err) })); }
   });
 }
 
