@@ -207,6 +207,7 @@ class FilesContainer(private val context: Context) {
             pins, host(owner), now, demo, uploads, kick, address, shareBase = kotlinx.coroutines.flow.MutableStateFlow(shareBase), persistShareBase = persist,
             account = account, onExitDemo = onExitDemo, connect = connect ?: this.connect,
             devices = if (demo) null else netDevices,
+            downloadsLabel = io.github.enricof64.eri.files.DeviceLabel.ANDROID,
         )
     }
 }

@@ -169,4 +169,9 @@ class FilesEnv(
     val connect: FilesConnect? = null,
     /** Network scanners and printers (saved devices, discovery, HTTP); null = this host offers none (the demo, a platform without them yet). */
     val devices: DevicesEnv? = null,
+    /**
+     * This device's badge for the shared Downloads (`iPhone`, `Android`): when set, the "+" offers "Save to Downloads", which sends the picked
+     * files into `Da sistemare/Downloads/<label>` of the chosen space (docs/dev/eri-files-downloads.md). Null = the host does not offer it.
+     */
+    val downloadsLabel: String? = null,
 )

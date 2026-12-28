@@ -177,6 +177,8 @@ data class FoldersAnswer(val containers: List<FolderInfo> = emptyList())
 @Serializable
 data class MailFeatures(
     val contacts: Boolean = false,
+    /** The safety signals of a message (`/messages/{id}/signals`). */
+    val signals: Boolean = false,
     /** Smart replies are on (`/v1/mail/ai/features`, not `/features`: [MailRepository.features] fills it in). */
     @SerialName("ai_replies") val aiReplies: Boolean = false,
     /** Calendar invitations are read (`/messages/{id}/invite`). */

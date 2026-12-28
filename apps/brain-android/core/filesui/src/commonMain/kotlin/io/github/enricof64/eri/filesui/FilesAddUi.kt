@@ -37,6 +37,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import io.github.enricof64.eri.files.EnqueueResult
 import io.github.enricof64.eri.files.Space
+import io.github.enricof64.eri.files.DownloadsArea
+import io.github.enricof64.eri.files.DownloadsRemote
 import io.github.enricof64.eri.files.UploadTargets
 import io.github.enricof64.eri.files.WriteController
 import io.github.enricof64.eri.files.WriteResult
@@ -46,7 +48,7 @@ import io.github.enricof64.eri.filesui.resources.*
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
-private enum class AddKind { SCAN, NETSCAN, UPLOAD, FOLDER }
+private enum class AddKind { SCAN, NETSCAN, UPLOAD, FOLDER, DOWNLOAD }
 
 /**
  * The "+" of the spaces list. A space is not a place to put a file in, so it asks WHICH space first (the last one used comes first),
@@ -66,11 +68,13 @@ internal fun SpacesAddButton(env: FilesEnv, spaces: List<Space>, modifier: Modif
     var last by rememberSaveable { mutableStateOf<String?>(null) }
     var notice by remember { mutableStateOf<WriteNotice?>(null) }
     var queued by remember { mutableStateOf<String?>(null) }
+    // where the next picked files go inside the chosen space: the root, or this device's Downloads folder
+    var folderPath by remember { mutableStateOf("") }
 
     fun queue(f: io.github.enricof64.eri.filesui.PickedFile) {
         val t = target ?: return
         if (uploads == null) return
-        val r = uploads.enqueue(t.name, "", f.name, f.size, f.ref)
+        val r = uploads.enqueue(t.name, folderPath, f.name, f.size, f.ref)
         if (r is EnqueueResult.Rejected) notice = WriteNotice.Failed(FilesError.NameExists()) else queued = t.name
         env.kickUploads?.invoke()
     }
@@ -78,6 +82,7 @@ internal fun SpacesAddButton(env: FilesEnv, spaces: List<Space>, modifier: Modif
     val scan = if (uploads != null && targets.isNotEmpty()) env.local.rememberDocumentScanner { queue(it) } else null
     val netScan = if (targets.isNotEmpty()) rememberNetScanner(env) { queue(it) } else null
     val canFolder = targets.isNotEmpty()
+    val downloads = env.downloadsLabel
     if (pick == null && scan == null && netScan == null && !canFolder) return
 
     Box(modifier) {
@@ -86,6 +91,7 @@ internal fun SpacesAddButton(env: FilesEnv, spaces: List<Space>, modifier: Modif
             if (scan != null) DropdownMenuItem({ Text(stringResource(Res.string.action_scan_document)) }, { menu = false; kind = AddKind.SCAN; choosing = true }, leadingIcon = { Icon(Icons.Default.DocumentScanner, null) })
             if (netScan != null) DropdownMenuItem({ Text(stringResource(Res.string.netscan_title)) }, { menu = false; kind = AddKind.NETSCAN; choosing = true }, leadingIcon = { Icon(Icons.Default.Scanner, null) })
             if (pick != null) DropdownMenuItem({ Text(stringResource(Res.string.action_upload)) }, { menu = false; kind = AddKind.UPLOAD; choosing = true }, leadingIcon = { Icon(Icons.Default.UploadFile, null) })
+            if (pick != null && downloads != null) DropdownMenuItem({ Text(stringResource(Res.string.action_save_downloads)) }, { menu = false; kind = AddKind.DOWNLOAD; choosing = true }, leadingIcon = { Icon(Icons.Default.UploadFile, null) })
             if (canFolder) DropdownMenuItem({ Text(stringResource(Res.string.action_new_folder)) }, { menu = false; kind = AddKind.FOLDER; choosing = true }, leadingIcon = { Icon(Icons.Default.CreateNewFolder, null) })
         }
     }
@@ -105,10 +111,17 @@ internal fun SpacesAddButton(env: FilesEnv, spaces: List<Space>, modifier: Modif
                         leadingContent = { Icon(Icons.Default.Folder, null) },
                         modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable {
                             choosing = false; target = s; last = s.name
+                            folderPath = ""
                             when (kind) {
                                 AddKind.SCAN -> scan?.invoke()
                                 AddKind.NETSCAN -> netScan?.invoke()
                                 AddKind.UPLOAD -> pick?.invoke()
+                                AddKind.DOWNLOAD -> scope.launch {
+                                    // the folder must exist before the queue sends into it (a second call finds it)
+                                    runCatching { DownloadsRemote.ensureDeviceFolder(env.backend, s.name, downloads.orEmpty()) }
+                                        .onSuccess { folderPath = DownloadsArea.folderFor(downloads.orEmpty()); pick?.invoke() }
+                                        .onFailure { notice = WriteNotice.Failed(it as? FilesError ?: FilesError.Unreachable(it.message.orEmpty(), it)) }
+                                }
                                 AddKind.FOLDER -> naming = true
                                 null -> Unit
                             }

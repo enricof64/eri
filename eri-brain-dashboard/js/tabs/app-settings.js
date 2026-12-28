@@ -181,6 +181,10 @@ export async function renderAppSettings(body) {
     } catch (e) { toast(errMessage(e)); }
     again();
   }));
+  // which wake word ERI listens for, and the erase of the voice data (drawn on its own)
+  const voiceHost = document.createElement('div');
+  body.append(voiceHost);
+  import('../settings/voice-profile.js').then(m => m.mountVoiceProfile(voiceHost)).catch(() => {});
   // who of the household may ask where you are (drawn on its own)
   const locHost = document.createElement('div');
   body.append(locHost);

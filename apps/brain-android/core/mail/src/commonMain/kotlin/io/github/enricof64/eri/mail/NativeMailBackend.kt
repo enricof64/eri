@@ -218,6 +218,9 @@ class NativeMailBackend(serverUrl: String, private val token: String, private va
     override suspend fun smartReplies(mailbox: String, threadId: String): SmartRepliesAnswer =
         postJson(SmartRepliesAnswer.serializer(), buildJsonObject { }, "mailboxes", mailbox, "threads", threadId, "ai", "smart-replies")
 
+    override suspend fun signals(mailbox: String, messageId: String): List<MessageSignal> =
+        get(SignalsAnswer.serializer(), "mailboxes", mailbox, "messages", messageId, "signals").signals
+
     private suspend fun <T> postJson(s: KSerializer<T>, body: JsonObject, vararg segments: String): T {
         segments.forEach(::checkSegment)
         return call(s, { http.post(base) {
