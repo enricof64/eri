@@ -152,6 +152,25 @@ The assistant can ring a person's phone like an incoming call. Everything is off
 | `URGENT_CALL_WORKER` | `1` | The sweeper that marks unanswered rings as missed and sends the one retry. Only `0`, `false` or `no` turn it off; it never starts while the feature is off. |
 | `URGENT_CALL_TICK_S` | `15` | Seconds between two sweeps. Minimum 1. |
 
+## Assistant calls the person, assistant contact, low-data voice
+
+Three small features of the voice side. Design and contracts: [SPEC 1004](../../brain-assist/spec/1004-low-data-voice-profile.md), [SPEC 1005](../../brain-assist/spec/1005-assistant-as-a-contact.md), [SPEC 1006](../../brain-assist/spec/1006-assistant-outbound-call.md). Each person also has their own switch in the app settings (`assistant_calls_enabled`, `assistant_contact_enabled`, both default off).
+
+| Variable | Default | What it does |
+|---|---|---|
+| `ASSISTANT_OUTBOUND_CALLS` | `0` (off) | Master switch for the assistant phoning the person (`incoming_assistant_call` push). Off: every `/v1/app/assistant-call/...` route answers 404 `assistant_call.off`, the `call_me` tool is not registered and the sweeper does not start. |
+| `ASSISTANT_CALL_DAILY_LIMIT` | `3` | Calls per person per local day started by jobs (morning brief, alarm, reminder escalation). |
+| `ASSISTANT_CALL_PERSON_CEILING` | `10` | Hard ceiling per local day for calls the person asked for themself. |
+| `ASSISTANT_CALL_EXPIRES_S` | `45` | How long a ring lives (clamped 15-120): the push TTL and `expires_s` in the payload. |
+| `ASSISTANT_CALL_PUSH_APPS` | `phone` | Comma list of the push apps the ring goes to (the person's own registrations with encryption keys only). |
+| `ASSISTANT_CALL_STORE` | `/data/assistant_call.sqlite` | SQLite file with the call sessions and the audit rows (codes and ids, no text). |
+| `ASSISTANT_CALL_TICK_S` / `ASSISTANT_CALL_WORKER` | `10` / `1` | Sweeper interval, and `0` to keep the sweeper off. |
+| `ASSISTANT_CONTACT_SYNC` | `1` | Instance switch for the assistant's own card in people's contacts. Needs eri-pim and `PIM_API=on`; each person must opt in. |
+| `ASSISTANT_PHONE_E164` | unset | The assistant's own mobile/WhatsApp number in E.164 (`+...`), written on the contact card. Unset: taken from the linked device of wa-bridge, else the card goes without a number. Never logged. |
+| `ASSISTANT_VOIP_URI` | `sip:assistant@eri.invalid` | The call endpoint on the contact card (a `sip:` URI the phone app recognises). |
+| `ASSISTANT_CONTACT_RECONCILE_S` / `ASSISTANT_CONTACT_WORKER` | `21600` / `1` | How often the card of everybody who opted in is re-checked (minimum 300), and `0` to keep that loop off. |
+| `VOICE_LOW_DATA` | `1` | `0`: the voice WebSocket never offers the Opus profile (`ready.features` loses `low_data`). libopus comes with the `av` package. |
+
 ## Video calls (links to a call with a guest)
 
 A person creates a call link in an app or the dashboard; a guest opens it in a browser. Everything is off unless `VIDEO_CALLS_ENABLED` is set; the whole set-up (media server, DNS, ports) is in [video-calls.md](../video-calls.md). Secrets are read from files only.

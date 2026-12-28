@@ -28,7 +28,8 @@ def test_defaults_and_nothing_stored(client, users):
                              "chat_focus_landscape": False, "chat_gallery_resume_last": False,
                              "notes_text_size": "normal", "notes_eri_reads": True, "notes_list_hidden": False,
                              "phone_contact_channels": {}, "phone_spam_lookup": False,
-                             "phone_reply_templates": [], "urgent_call_enabled": False}
+                             "phone_reply_templates": [], "urgent_call_enabled": False,
+                             "assistant_calls_enabled": False, "assistant_contact_enabled": False}
     assert d["stored"] == [] and d["devices"] == []
     assert d["choices"]["wake_phrase"] == ["eri", "ehi-eri"]
     assert d["defaults"] == d["settings"]

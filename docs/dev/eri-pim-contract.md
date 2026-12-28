@@ -166,3 +166,10 @@ interoperability suite).
   birthday, photo, group, members) for every card of the corpus.
 - **A committed sample**: `shared/pim-golden/mirror-sample/` is the export of the invented corpus; a Rust test keeps it equal
   to a fresh export, and `eri-brain-api/tests/test_pim_golden.py` opens its calendar files with an independent iCalendar parser.
+
+## The assistant's own card (`POST /v1/pim/people/assistant-card`)
+
+Not part of the frozen `/v1/crm` contract: a `/v1/pim` route for the assistant's card in a person's address book (find by marker
+or by the assistant's number, adopt, rename, picture and markers only; never touches a field the person edited). Body
+`{user_id, enabled, name, phone?, photo_b64?, voip?}`, answer `{action, contact_id, matched_by, kept}`. Details:
+[SPEC 1005](../brain-assist/spec/1005-assistant-as-a-contact.md).

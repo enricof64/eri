@@ -25,7 +25,7 @@ from typing import Any, Awaitable, Callable, Dict, Optional
 from fastapi import WebSocket, WebSocketDisconnect
 
 from .. import __version__, attachments, config, lifecycle, llm, longjob, memory_end, orchestrator, ratelimit, spaces, suspended, turns, vision, warmcache
-from . import earcons, live_stt, livebus, cue as voice_cue, metrics as voice_metrics, rt as voice_rt
+from . import earcons, live_stt, livebus, lowdata, cue as voice_cue, metrics as voice_metrics, rt as voice_rt
 from .. import desktops
 from . import speech_text, style as voice_style
 from .. import ephemeral
@@ -349,14 +349,52 @@ class Conn:
         self.shown_approvals: set = set()
         # the spoken opening of a call (`greet`) is given once per connection
         self.greeted = False
+        # LOW-DATA profile (spec 1004): `standard` = PCM both ways; `low` = Opus packets, one per binary message.
+        # The codecs belong to the CONNECTION (a turn can re-attach to another one), never to the turn.
+        self.audio_profile = lowdata.STANDARD
+        # the reason of the outbound call this connection answered (spec 1006); "" = none
+        self.call_reason = ""
+        self.enc: Optional["lowdata.OpusEncoder"] = None
+        self.dec: Optional["lowdata.OpusDecoder"] = None
 
     async def send(self, obj: dict) -> None:
         async with self.lock:
+            if self.audio_profile == lowdata.LOW:
+                t = obj.get("type")
+                if t == "audio_start":
+                    # a new answer: a fresh encoder (no state from the last one), and the client is told the codec
+                    self._new_encoder()
+                    up = lowdata.PROFILES[lowdata.LOW]["down"]
+                    obj = {**obj, "codec": up["codec"], "sample_rate": up["rate"], "bitrate": up["bitrate"],
+                           "frame_ms": up["frame_ms"]}
+                elif t == "audio_end" and self.enc is not None:
+                    for pkt in self.enc.flush():        # the tail of the answer, BEFORE the end marker
+                        await self.ws.send_bytes(pkt)
+                    self.enc = None
             await self.ws.send_text(json.dumps(obj, ensure_ascii=False))
+
+    def _new_encoder(self) -> None:
+        d = lowdata.PROFILES[lowdata.LOW]["down"]
+        self.enc = lowdata.OpusEncoder(d["rate"], d["bitrate"], d["frame_ms"])
 
     async def send_bytes(self, data: bytes) -> None:
         async with self.lock:
+            if self.audio_profile == lowdata.LOW:
+                if self.enc is None:
+                    self._new_encoder()
+                for pkt in self.enc.feed(data):         # PCM 24 kHz in, one Opus packet per message out
+                    await self.ws.send_bytes(pkt)
+                return
             await self.ws.send_bytes(data)
+
+    def decode_audio(self, packet: bytes) -> bytes:
+        """Incoming binary message -> PCM16 16 kHz for `conn.audio`. `standard`: as it came. `low`: one Opus packet
+        (ValueError on a bad one)."""
+        if self.audio_profile != lowdata.LOW:
+            return packet
+        if self.dec is None:
+            self.dec = lowdata.OpusDecoder(IN_RATE)
+        return self.dec.decode(packet)
 
     # ── turni ───────────────────────────────────────────────────────────────
     def start(self, turn_id: str, factory: Callable[["turns.TurnRun"], Awaitable[None]],
@@ -1009,6 +1047,14 @@ async def assist_ws(websocket: WebSocket):
             conn.context["mode"] = hello["mode"]
         if (hello.get("audio_format") or "pcm16_16k") != "pcm16_16k":
             raise ApiError(400, "ws.audio_format", "only pcm16_16k is supported")
+        # spec 1004: `hello.profile` = "low" asks for the Opus profile; the answer is `ready.audio` (an old client sends
+        # nothing, an old server ignores the field: both stay on PCM)
+        conn.audio_profile = lowdata.choose(hello.get("profile"))
+        # spec 1006: the phone answered an outbound call of the assistant: `hello.call_id` is checked (this person's, still
+        # ringing, not expired) and the reason opens the call
+        if hello.get("call_id"):
+            from .. import assistant_call           # function-local: the import-cycle ratchet
+            conn.call_reason = assistant_call.claim(conn.p.user_id, hello.get("call_id")).get("reason") or ""
         if not eph:
             # Prefisso in cache mentre l'utente parla (in background, best effort).
             conn.prewarm = asyncio.create_task(orchestrator.prewarm(
@@ -1025,7 +1071,9 @@ async def assist_ws(websocket: WebSocket):
                          **({"space": conn.p.space.as_dict()} if conn.p.space is not None else {}),
                          "server_version": __version__,
                          # SPEC §161: client messages this server understands beyond §1.3
-                         "features": list(FEATURES) + (["secret_card"] if secret_card.enabled() else [])})
+                         "audio": lowdata.ready_block(conn.audio_profile),
+                         "features": (list(FEATURES) + (["secret_card"] if secret_card.enabled() else [])
+                                      + (["low_data"] if lowdata.offered() else []))})
         if not eph:
             # SPEC §713: a temporary chat is not «showing» any conversation: no pushes suppressed for the
             # person's other chats, no `turn_state`/`conversation_updated`, no approval cards of another chat
@@ -1055,13 +1103,20 @@ async def assist_ws(websocket: WebSocket):
                 conn.sess.last = time.time()          # an open temporary chat does not expire while it is used or idle
             if m.get("bytes") is not None:
                 if conn.audio is not None:
-                    if len(conn.audio) + len(m["bytes"]) > MAX_AUDIO_BYTES:
+                    try:
+                        chunk = conn.decode_audio(m["bytes"])
+                    except ValueError:
+                        # one bad packet is dropped, the turn goes on (TCP delivers whole messages: it is not loss)
+                        await conn.send({"type": "error", "turn_id": conn.audio_turn,
+                                         "code": "audio.bad_packet", "message": "invalid Opus packet"})
+                        continue
+                    if len(conn.audio) + len(chunk) > MAX_AUDIO_BYTES:
                         conn.audio = None
                         conn.stop_partials()
                         await conn.send({"type": "error", "turn_id": conn.audio_turn,
                                          "code": "audio.too_long", "message": "max 60 s"})
                     else:
-                        conn.audio.extend(m["bytes"])
+                        conn.audio.extend(chunk)
                 continue
             try:
                 msg = json.loads(m.get("text") or "{}")
@@ -1168,6 +1223,7 @@ async def dispatch(conn: Conn, msg: dict) -> None:
         conn.cancel_turn()          # parlare sopra ERI = barge-in implicito
         conn.drop_early()
         conn.audio, conn.audio_turn = bytearray(), turn_id
+        conn.dec = None                    # a new utterance: a fresh Opus decoder (low-data profile, spec 1004)
         conn.shadow = (voice_metrics.Shadow(list(conn.sess.device_tools) if conn.sess else ())
                        if voice_metrics.shadow_enabled() else None)
         if conn.p is not None and conn.sess is not None:
@@ -1379,7 +1435,10 @@ def _greeting_line(conn: Conn, msg: dict) -> Optional[str]:
     """The opening line of a call for this person (None = say nothing): their `call_greeting` style or own phrase."""
     from .. import call_greeting  # function-local: the import-cycle ratchet
     hour = msg.get("hour")
-    return call_greeting.line_for(conn.p, hour if isinstance(hour, int) and not isinstance(hour, bool) else None)
+    line = call_greeting.line_for(conn.p, hour if isinstance(hour, int) and not isinstance(hour, bool) else None)
+    if conn.call_reason:                    # the assistant called: it says why, whatever the greeting style
+        return f"{line or ''} {conn.call_reason}".strip()
+    return line
 
 
 async def _greet(conn: Conn, msg: dict, turn_id: str) -> None:

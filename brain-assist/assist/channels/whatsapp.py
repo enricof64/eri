@@ -224,6 +224,15 @@ class Bridge:
         except (httpx.HTTPError, ValueError) as e:
             raise BridgeError(f"/health: {type(e).__name__}")
 
+    async def status(self) -> dict:
+        """`/status`: the linked device (`self_jid`). Read only; the caller never logs or returns the number."""
+        try:
+            r = await http.client().get(f"{self.url}/status", headers=self._h(), timeout=5)
+            r.raise_for_status()
+            return r.json()
+        except (httpx.HTTPError, ValueError) as e:
+            raise BridgeError(f"/status: {type(e).__name__}")
+
     async def send(self, chat: str, text: str, mentions: List[str] | None = None) -> str:
         body = {"chat": chat, "text": text}
         if mentions:

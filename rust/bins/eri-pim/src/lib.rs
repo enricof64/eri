@@ -15,6 +15,7 @@
 
 pub mod actorauth;
 pub mod admin;
+pub mod assistant_card;
 pub mod calapi;
 pub mod contact;
 pub mod contacts_export;
@@ -124,6 +125,7 @@ pub fn router(app: App) -> Router {
     let api = Router::new()
         .route("/v1/pim/export.zip", get(admin::export_zip))
         .merge(crm::routes())
+        .merge(assistant_card::routes())
         .merge(calapi::routes())
         .merge(relations::routes())
         .merge(interactions::routes())
