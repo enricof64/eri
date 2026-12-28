@@ -107,6 +107,7 @@ class AgentSwitch(val on: Boolean, val set: (Boolean) -> Unit)
 
 @Composable
 private fun FolderCard(f: SyncFolder, s: SyncStatus, texts: MacTexts, running: Boolean, agent: AgentSwitch?, onRemove: () -> Unit, onRelease: (String) -> Unit) {
+    var shortcutMessage by remember { mutableStateOf<String?>(null) }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(f.dir, style = MaterialTheme.typography.titleSmall)
@@ -135,8 +136,11 @@ private fun FolderCard(f: SyncFolder, s: SyncStatus, texts: MacTexts, running: B
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton({ runCatching { java.awt.Desktop.getDesktop().open(File(f.dir)) } }) { Text(texts.localFolderOpen) }
+                OutlinedButton({ shortcutMessage = FinderShortcuts().createOnDesktop(File(f.dir)).fold({ texts.finder.shortcutDone }, { texts.finder.shortcutFailed }) }) { Text(texts.finder.desktopShortcut) }
                 OutlinedButton(onRemove) { Text(texts.remove) }
             }
+            shortcutMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+            Text(texts.finder.sidebarHint, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
