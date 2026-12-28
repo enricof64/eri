@@ -280,10 +280,10 @@
     <string name="unsub_open">Annulla iscrizione…</string>
     <string name="unsub_working">Un momento…</string>
     <string name="unsub_one_click">Annulla l’iscrizione tramite %1$s</string>
-    <string name="unsub_one_click_note">ERI chiede al mittente di toglierti dalla lista. Dalla tua casella non parte niente.</string>
+    <string name="unsub_one_click_note">Al mittente viene chiesto di toglierti dalla lista. Dalla tua casella non parte niente.</string>
     <string name="unsub_mailto">Scrivi a %1$s</string>
     <string name="unsub_mailto_note">Prima leggi il messaggio, poi lo invii tu.</string>
-    <string name="unsub_link_only">Questo mittente dà solo una pagina web (%1$s). ERI non la apre al posto tuo.</string>
+    <string name="unsub_link_only">Questo mittente dà solo una pagina web (%1$s). L’app non la apre al posto tuo.</string>
     <string name="unsub_none">Questo messaggio non dice come annullare l’iscrizione.</string>
     <string name="unsub_result_done">Fatto. %1$s ha accettato la richiesta.</string>
     <string name="unsub_result_redirect">Il mittente ha risposto con un reindirizzamento. Potrebbe non aver funzionato.</string>
