@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 """Translate one message (`POST .../messages/{id}/ai/translate`): the flag, read-only by construction, the message as DATA (an invented mail that
 tries to give orders), link/figure checks, same-language shortcut, the cloud gate and the rate limit. Fake model, invented mail only."""
 import base64
