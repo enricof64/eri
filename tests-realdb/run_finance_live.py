@@ -3,7 +3,7 @@
 
 Those files read their DSN at import time (`FINANCE_PLAN_PG_TEST_DSN`, `BOOKS_TEST_PG_DSN`, `ASSETS_TEST_PG_DSN`, `SHARES_TEST_PG_DSN`) and skip
 without it, so the database must exist before pytest starts. This script makes a scratch database and a NON-superuser owner role (the
-finance store refuses a superuser), exports the four DSNs, runs pytest on the WHOLE finance suite (the DSN-gated tests, the `*_live_pg.py`
+finance store refuses a superuser), exports the DSNs, runs pytest on the WHOLE finance suite (the DSN-gated tests, the `*_live_pg.py`
 files and the ops tests that repeat on Postgres, run for real; the rest runs as usual) and drops everything. No feature flag is exported: the
 suite tests the flags-off behaviour too. The plan schema under the flags is `tests-realdb/test_finance_real.py`.
 
@@ -54,7 +54,7 @@ def main(argv: list[str]) -> int:
     c.cursor().execute(f"GRANT ALL ON SCHEMA public TO {role}")
     c.close()
     admin_url = bool(urlsplit(admin).hostname)        # the raw-ledger tests parse a URL; pgserver's socket URI has no host
-    env = dict(os.environ, FINANCE_PLAN_PG_TEST_DSN=owner, FINANCE_DERIVE_PG_TEST_DSN=owner, BOOKS_TEST_PG_DSN=owner, ASSETS_TEST_PG_DSN=owner, SHARES_TEST_PG_DSN=owner,
+    env = dict(os.environ, FINANCE_PLAN_PG_TEST_DSN=owner, FINANCE_DERIVE_PG_TEST_DSN=owner, BOOKS_TEST_PG_DSN=owner, ASSETS_TEST_PG_DSN=owner, SHARES_TEST_PG_DSN=owner, PORTFOLIO_TEST_PG_DSN=owner,
                **({"ERI_TEST_FINANCE_PG_ADMIN_DSN": admin} if admin_url else {}))
     try:
         return subprocess.call([sys.executable, "-m", "pytest", "-q", "-ra", "--tb=short", "-p", "no:cacheprovider", *argv], cwd=SERVER, env=env)
