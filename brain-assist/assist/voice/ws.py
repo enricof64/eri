@@ -352,6 +352,8 @@ class Conn:
         # LOW-DATA profile (spec 1004): `standard` = PCM both ways; `low` = Opus packets, one per binary message.
         # The codecs belong to the CONNECTION (a turn can re-attach to another one), never to the turn.
         self.audio_profile = lowdata.STANDARD
+        # the reason of the outbound call this connection answered (spec 1006); "" = none
+        self.call_reason = ""
         self.enc: Optional["lowdata.OpusEncoder"] = None
         self.dec: Optional["lowdata.OpusDecoder"] = None
 
@@ -1048,6 +1050,11 @@ async def assist_ws(websocket: WebSocket):
         # spec 1004: `hello.profile` = "low" asks for the Opus profile; the answer is `ready.audio` (an old client sends
         # nothing, an old server ignores the field: both stay on PCM)
         conn.audio_profile = lowdata.choose(hello.get("profile"))
+        # spec 1006: the phone answered an outbound call of the assistant: `hello.call_id` is checked (this person's, still
+        # ringing, not expired) and the reason opens the call
+        if hello.get("call_id"):
+            from .. import assistant_call           # function-local: the import-cycle ratchet
+            conn.call_reason = assistant_call.claim(conn.p.user_id, hello.get("call_id")).get("reason") or ""
         if not eph:
             # Prefisso in cache mentre l'utente parla (in background, best effort).
             conn.prewarm = asyncio.create_task(orchestrator.prewarm(
@@ -1428,7 +1435,10 @@ def _greeting_line(conn: Conn, msg: dict) -> Optional[str]:
     """The opening line of a call for this person (None = say nothing): their `call_greeting` style or own phrase."""
     from .. import call_greeting  # function-local: the import-cycle ratchet
     hour = msg.get("hour")
-    return call_greeting.line_for(conn.p, hour if isinstance(hour, int) and not isinstance(hour, bool) else None)
+    line = call_greeting.line_for(conn.p, hour if isinstance(hour, int) and not isinstance(hour, bool) else None)
+    if conn.call_reason:                    # the assistant called: it says why, whatever the greeting style
+        return f"{line or ''} {conn.call_reason}".strip()
+    return line
 
 
 async def _greet(conn: Conn, msg: dict, turn_id: str) -> None:
