@@ -7655,7 +7655,7 @@
   "tab.files.office_err_forbidden": "You cannot change this file.",
   "tab.files.office_err_unavailable": "The editor is not available right now. Try again later.",
   "tab.files.office_err_busy": "Too many documents are open. Try again in a minute.",
-  "tab.files.office_err_other": "The editor could not be opened.",
+  "tab.files.office_err_generic": "The editor could not be opened.",
   "tab.files.close": "Close",
   "tab.files.preview_none": "No preview for this file: download it instead.",
   "tab.files.preview_big": "This picture is too large to preview: download it instead.",

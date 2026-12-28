@@ -121,5 +121,5 @@ test('editing office documents: who is offered what, and how the editor is opene
   assert.equal(M.editorTarget({ form: { action: 'data:text/html,x', method: 'POST' }, editor_url: '' }), null);
   assert.equal(M.editErrorKey(415), 'tab.files.office_err_unsupported');
   assert.equal(M.editErrorKey(503), 'tab.files.office_err_unavailable');
-  assert.equal(M.editErrorKey(500), 'tab.files.office_err_other');
+  assert.equal(M.editErrorKey(500), 'tab.files.office_err_generic');
 });

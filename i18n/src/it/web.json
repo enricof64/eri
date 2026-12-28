@@ -7777,7 +7777,7 @@
   "tab.files.office_err_forbidden": "Non puoi modificare questo file.",
   "tab.files.office_err_unavailable": "L'editor non è disponibile ora. Riprova più tardi.",
   "tab.files.office_err_busy": "Ci sono troppi documenti aperti. Riprova tra un minuto.",
-  "tab.files.office_err_other": "Non è stato possibile aprire l'editor.",
+  "tab.files.office_err_generic": "Non è stato possibile aprire l'editor.",
   "tab.files.close": "Chiudi",
   "tab.files.preview_none": "Nessuna anteprima per questo file: scaricalo.",
   "tab.files.preview_big": "Questa immagine è troppo grande per l'anteprima: scaricala.",

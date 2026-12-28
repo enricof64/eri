@@ -161,7 +161,7 @@ export function editErrorKey(status) {
   if (status === 403) return 'tab.files.office_err_forbidden';
   if (status === 503) return 'tab.files.office_err_unavailable';
   if (status === 429) return 'tab.files.office_err_busy';
-  return 'tab.files.office_err_other';
+  return 'tab.files.office_err_generic';
 }
 
 /** What a preview of a file can be, by its name: the same table as the server (which decides for real). */

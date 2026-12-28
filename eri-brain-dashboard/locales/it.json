@@ -9269,7 +9269,7 @@
       "office_err_forbidden": "Non puoi modificare questo file.",
       "office_err_unavailable": "L'editor non è disponibile ora. Riprova più tardi.",
       "office_err_busy": "Ci sono troppi documenti aperti. Riprova tra un minuto.",
-      "office_err_other": "Non è stato possibile aprire l'editor.",
+      "office_err_generic": "Non è stato possibile aprire l'editor.",
       "close": "Chiudi",
       "preview_none": "Nessuna anteprima per questo file: scaricalo.",
       "preview_big": "Questa immagine è troppo grande per l'anteprima: scaricala.",

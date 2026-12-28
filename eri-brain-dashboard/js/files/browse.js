@@ -170,7 +170,7 @@ export function mountBrowse(host, space, opts = {}) {
       f.method = target.method; f.action = target.action; f.target = '_blank'; f.rel = 'noopener noreferrer'; f.hidden = true;
       for (const [k, v] of Object.entries(target.fields)) { const i = document.createElement('input'); i.type = 'hidden'; i.name = k; i.value = v; f.appendChild(i); }
       document.body.appendChild(f); f.submit(); f.remove();
-    } catch { toast(t('tab.files.office_err_other')); } finally { btn.disabled = false; }
+    } catch { toast(t('tab.files.office_err_generic')); } finally { btn.disabled = false; }
   }
   /** PDF: page 1 first, previous/next page (buttons and PageUp/PageDown), drawn on a canvas by pdf.js. */
   async function showPdf(body, url, ctrl) {

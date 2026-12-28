@@ -9145,7 +9145,7 @@
       "office_err_forbidden": "You cannot change this file.",
       "office_err_unavailable": "The editor is not available right now. Try again later.",
       "office_err_busy": "Too many documents are open. Try again in a minute.",
-      "office_err_other": "The editor could not be opened.",
+      "office_err_generic": "The editor could not be opened.",
       "close": "Close",
       "preview_none": "No preview for this file: download it instead.",
       "preview_big": "This picture is too large to preview: download it instead.",
