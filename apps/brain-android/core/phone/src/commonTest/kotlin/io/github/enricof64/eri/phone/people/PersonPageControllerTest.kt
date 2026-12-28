@@ -186,13 +186,4 @@ class PersonPageControllerTest {
         val m = c.state.value.merge!!
         assertTrue(m.refused); assertFalse(m.done); assertEquals(8L, m.winnerId); assertEquals(4L, m.loserId)
     }
-
-    @Test fun theSearchReadsTheListWithTheQuery() = runTest(UnconfinedTestDispatcher()) {
-        val f = Fake().apply { answers["/v1/app/contacts"] = j(dup) }
-        val s = PeopleSearchController(f, backgroundScope, debounceMs = 0)
-        s.start(); advanceUntilIdle()
-        assertEquals(listOf("Dora Moretti", "Gino", "Moretti Dora"), (s.state.value.list as Part.Ready).value.map { it.name })
-        s.setQuery("Dora"); advanceUntilIdle()
-        assertEquals("/v1/app/contacts?limit=60&q=Dora", f.gets.last())
-    }
 }

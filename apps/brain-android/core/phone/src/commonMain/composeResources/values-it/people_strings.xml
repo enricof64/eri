@@ -3,9 +3,7 @@
     <string name="pp_title">Persona</string>
     <string name="pp_back">Indietro</string>
     <string name="pp_more_about">Di più su questa persona</string>
-    <string name="pp_search_title">Persone</string>
     <string name="pp_search_hint">Cerca persone</string>
-    <string name="pp_search_none">Nessuno trovato.</string>
     <string name="pp_edit_contact">Modifica nome e numeri</string>
     <string name="pp_edit_contact_hint">Nomi e numeri stanno nei contatti di questo telefono.</string>
     <string name="pp_locked">Sblocca il telefono per vedere questa persona.</string>

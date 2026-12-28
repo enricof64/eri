@@ -15,8 +15,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.text.BasicTextField
@@ -537,40 +535,6 @@ private fun MergeBody(controller: PersonPageController, m: MergeState, myName: S
                     BrainButton(stringResource(Res.string.pp_merge_confirm), { controller.confirmMerge() }, enabled = !m.busy)
                     BrainButton(stringResource(Res.string.pp_merge_swap), { controller.previewMerge(m.other, keepThis = !keepThis) }, filled = false, enabled = !m.busy)
                     BrainButton(stringResource(Res.string.pp_merge_cancel), { controller.cancelMerge() }, filled = false)
-                }
-            }
-        }
-    }
-}
-
-// ── the search that leads to a person ───────────────────────────────────────────
-
-/** A simple search of the people the server knows; a tap opens the person page. NOT an address book. */
-@Composable
-fun PeopleSearchScreen(controller: PeopleSearchController, onBack: () -> Unit, onOpen: (Long) -> Unit, modifier: Modifier = Modifier) {
-    val c = BrainTheme.colors
-    val ui by controller.state.collectAsStateWithLifecycle()
-    LaunchedEffect(Unit) { controller.start() }
-    Column(modifier.fillMaxSize().background(c.bg).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            BrainButton(stringResource(Res.string.pp_back), onBack, filled = false)
-            Text(stringResource(Res.string.pp_search_title), style = BrainType.cardTitle, color = c.t1)
-        }
-        BrainSearchField(ui.query, controller::setQuery, stringResource(Res.string.pp_search_hint))
-        when (val l = ui.list) {
-            Part.Loading -> Text("…", style = BrainType.bodySmall, color = c.t3)
-            is Part.Failed -> Text(stringResource(Res.string.pp_failed), style = BrainType.bodySmall, color = c.t3)
-            Part.Off -> Text(stringResource(Res.string.pp_off), style = BrainType.bodySmall, color = c.t3)
-            is Part.Ready -> if (l.value.isEmpty()) Text(stringResource(Res.string.pp_search_none), style = BrainType.bodySmall, color = c.t3)
-            else LazyColumn(Modifier.fillMaxSize()) {
-                items(l.value, key = { it.id }) { p ->
-                    Row(Modifier.fillMaxWidth().clickable { onOpen(p.id) }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Avatar(initials(p.name), size = 36.dp)
-                        Column {
-                            Text(p.name, style = BrainType.bodySmall, color = c.t1)
-                            if (p.subtitle.isNotBlank()) Text(p.subtitle, style = BrainType.meta, color = c.t3)
-                        }
-                    }
                 }
             }
         }
