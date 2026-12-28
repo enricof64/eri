@@ -231,6 +231,9 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
     }
     // The assistant's name as cached from /v1/me (never stored by this app): re-read when the profile state changes.
     val profileState by app.profiles.state.collectAsStateWithLifecycle()
+    // video-call invites: hidden unless the server says `video_calls` (default off, also offline)
+    val videoCap = io.github.enricof64.eri.ui.video.rememberVideoCapability(app.profiles, app.http)
+    var videoInvite by remember { mutableStateOf<io.github.enricof64.eri.ui.video.VideoInviteRequest?>(null) }
     val assistantName = remember(profileState) { app.profiles.assistantName() }
     // This app never read /v1/me, so a profile imported from another app kept the name it had then (or none → ERI).
     // Refresh it (cached in the profile, same call as the other apps) at start, on resume and when Favourites/Keypad
@@ -408,6 +411,10 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
             onAddContact = if (ctP.id < 0) ({ open = null; addContact(ctP.numbers.first()) }) else null,
             onAddToExisting = if (ctP.id < 0) ({ open = null; pickingFor = ctP.numbers.first() }) else null,
             onAddNumber = if (ctP.id >= 0) ({ open = null; editToAdd(ctP.id, "") }) else null,
+            onInviteVideo = if (videoCap.enabled) ({
+                videoInvite = io.github.enricof64.eri.ui.video.VideoInviteRequest(io.github.enricof64.eri.ui.video.VideoInviteMode.SEND,
+                    io.github.enricof64.eri.phone.domain.VideoInviteNumbers.candidates(schedaView?.phones.orEmpty(), ctP.numbers), ctP.name)
+            }) else null,
             onPill = { pill(ctP.numbers.first()) },
             onLinked = { a, row -> app.contactReader.linkedIntent(a, row)?.let { runCatching { ctx.startActivity(it) } } },
             onCloneChat = { n -> if (!wideP) open = null; call(n ?: ctP.numbers.first(), ctP.name, CallChannel.WHATSAPP_CLONE, ctP.numbers, simOv = null) },
@@ -578,6 +585,7 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
         }
     }
 
+    io.github.enricof64.eri.ui.video.VideoInviteDialogs(videoInvite, videoCap, app.profiles, app.http, onDone = { videoInvite = null })
     ui.afterCall?.let { p ->
         val appCtx = androidx.compose.ui.platform.LocalContext.current.phoneContainer
         val info = vm.brainOf(p.number)
@@ -726,7 +734,7 @@ private fun EriScreen(
         recorder = recorderAvailability, recordingOn = recordingOn, wifiAutoSwitch = wifiAutoSwitch,
         meterOn = meterOn, meterNeedsShizuku = !app.recorder.shellReady(),
         voipOn = voipOn, voipMap = voipMap, autoRecordMode = autoRecordMode,
-        debug = BuildConfig.DEBUG, simDiag = simDiag,
+        debug = BuildConfig.DEBUG, simDiag = simDiag, videoCapability = io.github.enricof64.eri.ui.video.rememberVideoCapability(app.profiles, app.http),
         onConnect = onConnect, onPreviewInCall = onPreview, onPermissions = onPermissions,
         onGrantNotifications = { runCatching {
             ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
