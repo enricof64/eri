@@ -36,6 +36,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
+import io.github.enricof64.eri.phone.data.ContactsWriter
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -139,6 +140,7 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
     var hasClone by remember { mutableStateOf(false) }
     // contact editor (§189.18): (the loaded contact or a blank one, its contact id)
     var editing by remember { mutableStateOf<Pair<ContactDraft, Long?>?>(null) }
+    var contactProblem by remember { mutableStateOf<ContactsWriter.Loaded?>(null) }
     // SPEC §319: the number being added to an existing contact («Add number»: blank), and the picker's number
     var addingNumber by remember { mutableStateOf<String?>(null) }
     var pickingFor by remember { mutableStateOf<String?>(null) }
@@ -182,7 +184,6 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
     val saveFailed = stringResource(Res.string.contact_save_failed)
     val writeDenied = stringResource(Res.string.contact_write_denied)
     val callDeleted = stringResource(Res.string.call_deleted)
-    val readOnlyContact = stringResource(R.string.contact_read_only)
     val favouriteFailed = stringResource(R.string.favourite_failed)
     val undoLabel = stringResource(Res.string.undo)
     fun saveContact(d: ContactDraft) {
@@ -282,8 +283,8 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
         if (app.contactReader.setStarred(id, on)) { vm.reload(); then() } else Toast.makeText(ctx, favouriteFailed, Toast.LENGTH_LONG).show()
     }
     fun editToAdd(contactId: Long, number: String) {
-        val d = writer.load(contactId)
-        if (d != null) { accounts = writer.accounts(); addingNumber = number; editing = d to contactId } else Toast.makeText(ctx, saveFailed, Toast.LENGTH_SHORT).show()
+        val r = writer.loadResult(contactId)
+        if (r is ContactsWriter.Loaded.Ok) { accounts = writer.accounts(); addingNumber = number; editing = r.draft to contactId } else contactProblem = r
     }
     fun addContact(n: String) {
         accounts = writer.accounts()
@@ -401,9 +402,9 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
             recents = ui.recents, simLabel = { id -> if (sims.size >= 2) sims.firstOrNull { it.id == id }?.let { io.github.enricof64.eri.phone.domain.SimPicker.short(it) } else null },
             wide = wideP, onBack = onBackP,
             onEdit = if (ctP.id >= 0) ({
-                val d = writer.load(ctP.id)
-                if (d != null) { open = null; accounts = writer.accounts(); editing = d to ctP.id }
-                else Toast.makeText(ctx, readOnlyContact, Toast.LENGTH_LONG).show()
+                val r = writer.loadResult(ctP.id)
+                if (r is ContactsWriter.Loaded.Ok) { open = null; accounts = writer.accounts(); editing = r.draft to ctP.id }
+                else contactProblem = r
             }) else null,
             onChannel = { vm.setChannel(ctP, it) },
             sims = sims, sim = simChoices.let { vm.simFor(ctP.numbers) }, onSim = { vm.setSim(ctP.numbers, it) },
@@ -627,6 +628,21 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
             text = { Text(stringResource(Res.string.delete_contact_body)) },
         )
     }
+    contactProblem?.let { p ->
+        val davx = ctx.packageManager.getLaunchIntentForPackage("at.bitfire.davdroid")
+        AlertDialog(
+            onDismissRequest = { contactProblem = null },
+            confirmButton = { TextButton({ contactProblem = null }) { Text(stringResource(Res.string.ok)) } },
+            dismissButton = if (p is ContactsWriter.Loaded.ReadOnlyBook && davx != null) ({
+                TextButton({ contactProblem = null; runCatching { ctx.startActivity(davx) } }) { Text(stringResource(R.string.open_davx)) }
+            }) else null,
+            text = { Text(stringResource(when (p) {
+                ContactsWriter.Loaded.OnlyAppAccounts -> R.string.contact_read_only
+                ContactsWriter.Loaded.ReadOnlyBook -> R.string.contact_book_read_only
+                else -> R.string.contact_load_failed
+            })) },
+        )
+    }
     if (callLogHelp) AlertDialog(
         onDismissRequest = { callLogHelp = false },
         confirmButton = { TextButton({ callLogHelp = false }) { Text(stringResource(Res.string.ok)) } },
@@ -711,6 +727,17 @@ private fun EriScreen(
     val waAccess = androidx.core.app.NotificationManagerCompat.getEnabledListenerPackages(ctx).contains(ctx.packageName)
     var wifiAutoSwitch by remember { mutableStateOf(app.wifiGuard.autoSwitch) }
     var simDiag by remember { mutableStateOf<List<String>?>(null) }
+    val writer = app.contactsWriter
+    var accountChoices by remember { mutableStateOf(emptyList<io.github.enricof64.eri.phone.domain.ContactAccount>()) }
+    var accountsShown by remember { mutableStateOf(emptySet<String>()) }
+    fun refreshAccounts() {
+        if (writer.canWrite() || app.provider.has(Manifest.permission.READ_CONTACTS)) runCatching {
+            accountChoices = writer.allAccounts()
+            accountsShown = io.github.enricof64.eri.phone.domain.ContactAccountPolicy.chooser(accountChoices, writer.shownKeys())
+                .map { io.github.enricof64.eri.phone.domain.ContactAccountPolicy.key(it) }.toSet()
+        }
+    }
+    androidx.compose.runtime.LaunchedEffect(Unit) { refreshAccounts() }
     // G4 (what the default dialer needs to ring at all) and §189.25 (full-screen intent) are
     // re-read each recomposition, same as the pre-restyle screen did — no new state to track.
     val notificationsOff = isDefault && !androidx.core.app.NotificationManagerCompat.from(ctx).areNotificationsEnabled()
@@ -744,6 +771,8 @@ private fun EriScreen(
             waOn = true; app.waMissed.enabled = true // the person asked for it; it works as soon as Android's access is on
             runCatching { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
         },
+        accountChoices = accountChoices, accountsShown = accountsShown,
+        onAccountsShown = { writer.setShownKeys(it); refreshAccounts() },
         onSaveReplies = { app.replies.set(it) },
         onSpamChange = { app.spam.set(it) },
         carOn = carOn, carName = AssistantFavourite.displayName(assistantName),
