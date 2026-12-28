@@ -44,13 +44,15 @@ public final class DeleteGuard: @unchecked Sendable {
 }
 
 /// How many entries are below a folder, counted up to `cap` (more than that is "a lot" and the exact number is not needed).
-public func countBelow(_ b: Backend, folder: String, cap: Int) -> Int {
+/// It THROWS when a listing fails: a guard that counted a big folder as "1" because one page did not arrive would let it through.
+public func countBelow(_ b: Backend, folder: String, cap: Int) throws -> Int {
     var count = 0
     var queue = [folder]
     while let f = queue.popLast(), count <= cap {
         var offset = 0
         while count <= cap {
-            guard let p = try? b.children(f, offset: offset, limit: 200), !p.items.isEmpty else { break }
+            let p = try b.children(f, offset: offset, limit: 200)
+            if p.items.isEmpty { break }
             for i in p.items { count += 1; if i.isDir { queue.append(i.id) } }
             offset += p.items.count
             if offset >= p.total { break }
