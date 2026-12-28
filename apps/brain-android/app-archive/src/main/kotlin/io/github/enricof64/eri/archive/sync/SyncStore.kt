@@ -2,6 +2,7 @@
 package io.github.enricof64.eri.archive.sync
 
 import android.content.Context
+import io.github.enricof64.eri.files.DeviceLabel
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.boolean
@@ -27,7 +28,7 @@ class SyncStore(private val prefs: SyncPrefs) {
     fun folder(): SyncFolder? = prefs.get(FOLDER)?.let { t ->
         runCatching {
             val o = Json.parseToJsonElement(t).jsonObject
-            SyncFolder(o.str("dir"), o.str("space"), o.str("device"), o.str("profile"), o.str("label").ifEmpty { DeviceLabel.DEFAULT }, o.str("state"))
+            SyncFolder(o.str("dir"), o.str("space"), o.str("device"), o.str("profile"), o.str("label").ifEmpty { DeviceLabel.ANDROID }, o.str("state"))
         }.getOrNull()?.takeIf { it.dir.isNotEmpty() && it.space.isNotEmpty() }
     }
 

@@ -210,6 +210,8 @@ Decided by the owner on 2026-12-25. They replace the recommendations that stood 
 2. **Device badge.** One subfolder per device under the Downloads area on the server (`Downloads/Mac`, `Downloads/Android`,
    `Downloads/iPhone`). The label comes from a setting and is never a real person's name. The app shows **one merged list** and
    takes the badge (Mac, Android, iPhone) from the subfolder name.
+   *Layout settled 2026-12-28:* the area is `Da sistemare/Downloads/<label>` for every device, `Mail` is a fourth badge (attachments
+   saved from ERI Mail), and the older `Downloads/<label>` at the space root is still read. See `docs/dev/eri-files-downloads.md`.
 3. **Deleting on one device does not delete the server copy.** The server is the archive (E5, left versus deleted).
 4. **Hidden files are not shown by default** (a switch on the folder screen).
 5. **Local trash in the app: yes, 30 days.**

@@ -994,6 +994,75 @@ fn a_mirror_sends_and_never_receives() {
     assert_eq!(status_json(&m)["direction"], "upload-only");
 }
 
+/// Downloads on the Mac (`upload-keep`): everything new goes up, a file deleted here stays on the server, nothing comes back.
+#[test]
+fn an_upload_keep_folder_sends_and_a_local_deletion_never_reaches_the_server() {
+    let s = Server::start();
+    let a = Folder::new(&s, true);
+    a.write("from-server.txt", "theirs");
+    a.until_synced();
+    let dir = tmp("keep");
+    let tokf = tmp("keep-token").join("t");
+    std::fs::write(&tokf, &s.token).unwrap();
+    let init = Command::new(SYNC)
+        .args([
+            "init",
+            "--dir",
+            &dir.display().to_string(),
+            "--url",
+            &s.url(),
+            "--space",
+            "docs",
+        ])
+        .args([
+            "--token-file",
+            &tokf.display().to_string(),
+            "--device",
+            "downloads",
+            "--adopt",
+        ])
+        .args(["--direction", "upload-keep"])
+        .output()
+        .unwrap();
+    assert!(init.status.success());
+    let m = Folder { dir };
+    m.write("report.txt", "v1");
+    m.until_synced();
+    assert_eq!(
+        s.tree().get("report.txt"),
+        Some(&Some(b"v1".to_vec())),
+        "new files go up"
+    );
+    assert!(!m.dir.join("from-server.txt").exists(), "nothing came back");
+    // an edit goes up
+    m.write("report.txt", "v2 longer");
+    m.until_synced();
+    assert_eq!(
+        s.tree().get("report.txt"),
+        Some(&Some(b"v2 longer".to_vec()))
+    );
+    // a deletion here does not reach the server
+    std::fs::remove_file(m.dir.join("report.txt")).unwrap();
+    m.until_synced();
+    assert_eq!(
+        s.tree().get("report.txt"),
+        Some(&Some(b"v2 longer".to_vec())),
+        "the server keeps what was deleted here"
+    );
+    assert!(
+        !m.dir.join("report.txt").exists(),
+        "and it does not come back"
+    );
+    // the same name written again is an edit of the kept item
+    m.write("report.txt", "v3 again");
+    m.until_synced();
+    assert_eq!(
+        s.tree().get("report.txt"),
+        Some(&Some(b"v3 again".to_vec()))
+    );
+    assert_eq!(status_json(&m)["direction"], "upload-keep");
+}
+
 /// The Mac shell asks the engine what it can do before it gives it a Desktop or Downloads folder; an engine that does not answer is given nothing.
 #[test]
 fn capabilities_answers_one_json_object_the_shell_reads() {

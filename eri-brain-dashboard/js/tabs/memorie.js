@@ -53,6 +53,7 @@ import { t, d, n } from '../i18n.js';
 import * as Caps from '../capabilities.js';
 import * as MR from './memory-review-model.js';
 import * as MP from './memory-proposals-model.js';
+import { mountBeliefs } from './memory-beliefs.js';
 import { sourceDocHtml } from '../chat/citations.js';
 
 let root;
@@ -164,6 +165,8 @@ export async function init(el) {
                aria-label="${escHtml(t('tab.memorie.proposals.region'))}"></section>
       <section id="mem-stale" class="mm-conflicts mm-review"
                aria-label="${escHtml(t('tab.memorie.stale.region'))}"></section>
+      <section id="mem-beliefs" class="mm-conflicts mm-review"
+               aria-label="${escHtml(t('tab.memorie.beliefs.region'))}"></section>
       <div class="mm-bar">
         <label class="mm-search">
           <span class="mm-search-glyph" aria-hidden="true">${icon('search', { size: 19 })}</span>
@@ -221,6 +224,7 @@ async function load() {
   loadReview();
   loadProposals();
   loadStale();
+  mountBeliefs(root.querySelector('#mem-beliefs'), state.user, load);
 }
 
 // ── the pyramid ───────────────────────────────────────────────────────────────
