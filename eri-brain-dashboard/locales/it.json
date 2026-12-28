@@ -13308,6 +13308,37 @@
         "kept": "La categoria è confermata.",
         "undone": "La categoria è stata ritirata."
       }
+    },
+    "src": {
+      "title": "Da dove si leggono i tuoi investimenti",
+      "now": {
+        "wrapper": "Le schermate degli investimenti leggono la tua app del portafoglio.",
+        "native": "Le schermate degli investimenti leggono il portafoglio integrato.",
+        "native_override": "Le schermate degli investimenti leggono il portafoglio integrato. Hai cambiato prima che il confronto fosse finito, con un motivo scritto che è stato registrato."
+      },
+      "ready": "Il confronto con la tua app del portafoglio è riuscito, quindi puoi passare.",
+      "go": "Usa il portafoglio integrato",
+      "back": "Torna alla mia app del portafoglio",
+      "progress": "Il confronto non è finito: {streak} giorni puliti su {required}.",
+      "reason": {
+        "label": "Passa subito comunque: perché va bene così?",
+        "hint": "Scrivi almeno {min} caratteri. Poi una scheda ti chiede di approvare dal telefono, e il motivo viene registrato."
+      },
+      "override": "Passa comunque",
+      "na": "Il portafoglio nativo non può ancora essere attivato per te.",
+      "note": "Niente viene copiato, spostato o cancellato: entrambe le parti tengono i loro dati e qui puoi tornare indietro quando vuoi. Il cambio avviene solo quando approvi la scheda dal telefono.",
+      "msg": {
+        "pending": "Fatto: approva la scheda sul telefono per finire.",
+        "nochange": "Niente da cambiare: è già la fonte.",
+        "reason": "Non inviato: scrivi un motivo di almeno dieci caratteri.",
+        "fail": {
+          "notready": "Non fatto: il confronto non è finito.",
+          "invalid": "Non fatto: la richiesta non è valida.",
+          "cards": "Non fatto: serve la tua sessione personale.",
+          "off": "Non fatto: il portafoglio nativo non è attivo.",
+          "error": "Non fatto: qualcosa è andato storto. Non è stato cambiato nulla."
+        }
+      }
     }
   },
   "booking": {
