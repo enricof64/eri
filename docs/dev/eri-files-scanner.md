@@ -4,6 +4,8 @@
 
 **Status:** implemented in `apps/brain-android/core/filesui` (`scan/` packages). Not yet tried on a real phone (see "Not verified").
 
+Network scanners and printers (eSCL, IPP) are a separate feature: [eri-files-scan-print.md](eri-files-scan-print.md).
+
 ## What it does
 
 One scan is one document of 1..N pages that ends up in ONE PDF.
