@@ -11,9 +11,11 @@ import { mountServer } from './server.js';
 import { mountLinks, probe as probeLinks } from './share.js';
 import { mountOrganisation, probe as probeOrganisation } from './organisation.js';
 import { mountTidy } from './filing.js';
+import { mountAdmin, probe as probeAdmin } from './admin.js';
+import { reprocessUrl } from './admin-model.js';
 
 const main = document.getElementById('main');
-const S = { spaces: [], space: '', section: 'archive', q: '', items: [], busy: false, browse: null, server: null, links: null, org: null, tidy: null, hostro: false, shareOn: false, orgOn: false, editOffice: false };
+const S = { spaces: [], space: '', section: 'archive', q: '', items: [], busy: false, browse: null, server: null, links: null, org: null, tidy: null, admin: null, adminOn: false, hostro: false, shareOn: false, orgOn: false, editOffice: false };
 const today = () => new Date().toISOString().slice(0, 10);
 
 async function call(path, opts = {}) {
@@ -35,7 +37,7 @@ function shell() {
     <div id="ef-body" aria-live="polite"></div>
     <p class="ef-note">${escHtml(t('tab.files.note'))}</p></div>`;
   const tabs = document.getElementById('ef-tabs');
-  tabs.innerHTML = M.sectionsFor(S.hostro, S.shareOn, S.orgOn, S.orgOn).map(id => `<button type="button" data-s="${escHtml(id)}" aria-pressed="${S.section === id}">${escHtml(t(`tab.files.${id}`))}</button>`).join('');
+  tabs.innerHTML = M.sectionsFor(S.hostro, S.shareOn, S.orgOn, S.orgOn, S.adminOn).map(id => `<button type="button" data-s="${escHtml(id)}" aria-pressed="${S.section === id}">${escHtml(t(`tab.files.${id}`))}</button>`).join('');
   tabs.onclick = e => { const b = e.target.closest('button[data-s]'); if (b) { S.section = b.dataset.s; shell(); fillSpaces(); load(); } };
 }
 
@@ -60,19 +62,20 @@ function chip(status) {
   return status ? `<span class="ef-chip" data-status="${escHtml(status)}">${escHtml(t(`tab.files.status_${status}`, null, status))}</span>` : '';
 }
 
-function rowHtml(r, review) {
+function rowHtml(r, review, canWrite) {
   const meta = [r.type, r.correspondent, r.date, M.fmtSize(r.size)].filter(Boolean).map(escHtml).join(' · ');
   const tags = r.tags.map(x => `<span class="ef-chip">${escHtml(x)}</span>`).join(' ');
   const edit = review ? `<div class="ef-edit" data-id="${escHtml(r.id)}">
       <input data-f="doc_type" value="${escHtml(r.type)}" placeholder="${escHtml(t('tab.files.type'))}" aria-label="${escHtml(t('tab.files.type'))}">
       <input data-f="correspondent" value="${escHtml(r.correspondent)}" placeholder="${escHtml(t('tab.files.correspondent'))}" aria-label="${escHtml(t('tab.files.correspondent'))}">
       <button type="button" data-act="approve">${escHtml(t('tab.files.approve'))}</button></div>` : '';
+  const reprocessHtml = canWrite ? `<div class="ef-acts"><button type="button" data-act="reprocess" data-id="${escHtml(r.id)}">${escHtml(t('tab.files.reprocess'))}</button></div>` : '';
   const statusHtml = chip(r.status);
   const tagsHtml = tags;
   const metaHtml = meta;
   const editHtml = edit;
   return `<li class="ef-row"><div class="ef-row-main"><span class="ef-name">${escHtml(r.title || r.name)}</span>${statusHtml} ${tagsHtml}</div>
-    <div class="ef-path">${escHtml(r.path)}</div><div class="ef-meta">${metaHtml}</div>${editHtml}</li>`;
+    <div class="ef-path">${escHtml(r.path)}</div><div class="ef-meta">${metaHtml}</div>${editHtml}${reprocessHtml}</li>`;
 }
 
 function render() {
@@ -110,10 +113,22 @@ function render() {
   }
   const review = S.section === 'review';
   const rows = S.items.map(M.rowOf);
-  const rowsHtml = rows.map(r => rowHtml(r, review)).join('');
+  const canWrite = S.spaces.find(x => x.name === S.space)?.writable === true;
+  const rowsHtml = rows.map(r => rowHtml(r, review, canWrite)).join('');
   body.innerHTML = rows.length ? `<ul class="ef-list">${rowsHtml}</ul>`
     : `<div class="ef-empty">${escHtml(t(review ? 'tab.files.empty_review' : 'tab.files.empty'))}</div>`;
   body.onclick = async e => {
+    const rp = e.target.closest('button[data-act="reprocess"]');
+    if (rp) {
+      rp.disabled = true;
+      // 202 with no body: the document goes back to the start of the pipeline
+      try {
+        const r = await fetch(reprocessUrl(S.space, rp.dataset.id), { method: 'POST' });
+        if (!r.ok) { rp.disabled = false; toast(t(r.status === 403 ? 'tab.files.denied' : 'tab.files.unavailable')); return; }
+        toast(t('tab.files.reprocess_queued'));
+      } catch { rp.disabled = false; toast(t('tab.files.unavailable')); }
+      return;
+    }
     const b = e.target.closest('button[data-act="approve"]');
     if (!b) return;
     const box = b.closest('.ef-edit');
@@ -138,9 +153,11 @@ async function load() {
   S.links?.destroy(); S.links = null;
   S.org?.destroy(); S.org = null;
   S.tidy?.destroy(); S.tidy = null;
+  S.admin?.destroy(); S.admin = null;
   bar();
   const body = document.getElementById('ef-body');
   if (S.section === 'server') { body.onclick = null; body.innerHTML = ''; S.server = mountServer(body); return; }
+  if (S.section === 'admin') { body.onclick = null; body.innerHTML = ''; S.admin = mountAdmin(body, S.spaces.find(x => x.name === S.space)); return; }
   if (S.section === 'tidy') { body.onclick = null; body.innerHTML = ''; S.tidy = mountTidy(body); return; }
   if (S.section === 'organisation') { body.onclick = null; body.innerHTML = ''; S.org = mountOrganisation(body, S.space); return; }
   if (S.section === 'links') { body.onclick = null; body.innerHTML = ''; S.links = mountLinks(body); return; }
@@ -169,6 +186,7 @@ async function start() {
   // the Server section appears only where the owner's read-only helper answers (it says nothing without credentials)
   S.shareOn = await probeLinks();
   S.orgOn = await probeOrganisation();
+  S.adminOn = await probeAdmin();
   S.hostro = await fetch(`${M.HOSTRO}/health`).then(r => r.ok && r.headers.get('content-type')?.includes('text/plain'), () => false);
   shell();
   try {
