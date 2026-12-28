@@ -235,3 +235,6 @@ See also [`docs/dev/developer-knobs.md`](../../dev/developer-knobs.md).
 | (none) | | The audit listed `CLAMAV_NO_*` as unused, but the ClamAV image reads them (see above). Every other variable on this page has a reader. |
 | `ERI_FILES_BIN` | unset | Test only: path of a built `eri-files` binary; when set, the file-provider conformance suite (`packages/brain_core/files`) also runs against the real server. |
 | `ERI_DEMO_SMOKE` | unset | Test only: `1` lets `tests/test_demo_smoke.py` boot the real demo stack (`scripts/demo-smoke.sh`: builds images, minutes, needs Docker). Unset, that one test is skipped. |
+| `NOVA_URL` | unset | Test only: address of the invented service `nova` declared by `tests/test_service_health.py`. |
+| `NOVA_ENABLED` | unset | Test only: enable flag of the invented service `nova` in `tests/test_service_health.py`. |
+| `HEALTH_URL_NOVA` | unset | Test only: the `HEALTH_URL_<ID>` override exercised for the invented service `nova`. |
