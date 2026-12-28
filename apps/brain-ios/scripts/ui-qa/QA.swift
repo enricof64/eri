@@ -39,7 +39,7 @@ final class QA: XCTestCase {
         let sb = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let labels = p.count > 1 ? p[1].split(separator: "|").map(String.init) : ["Allow", "Allow While Using App", "OK", "Consenti", "Consenti mentre usi l’app"]
         let btn = sb.alerts.buttons.matching(NSPredicate(format: "label IN %@", labels)).firstMatch
-        if btn.waitForExistence(timeout: 4) { btn.tap(); log("dismissed \(btn.label)") }
+        if btn.waitForExistence(timeout: 4) { let name = btn.label; btn.tap(); log("dismissed \(name)") }  // read the label BEFORE the tap: the alert is gone after it
       case "alive":
         // the app is still running (a crash while the script drove it shows up here); PASS/FAIL line in result.txt
         let up = app.state == .runningForeground || app.state == .runningBackground
