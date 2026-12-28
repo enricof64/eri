@@ -174,7 +174,7 @@ class HostGuard:
         if scope["type"] == "websocket":
             if on_public:
                 await receive()
-                return await send({"type": "websocket.close", "code": 1008})
+                return await send(dict(type="websocket.close", code=1008))   # an ASGI message, not an ERI event
             return await self.app(scope, receive, send)
         if (on_public and not is_c) or (is_c and not on_public and not settings.allow_any_host()):
             return await PlainTextResponse("not found", status_code=404)(scope, receive, send)
