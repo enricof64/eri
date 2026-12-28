@@ -1,6 +1,6 @@
 # ERI Files: the Downloads of every device (decision and layout)
 
-Status: **built for Android and the Mac app; iPhone and Mail save targets follow** (see "Not done"). Names in examples are invented
+Status: **built for Android, the Mac app and the "Save to Downloads" action of the Files apps; Mail and the iPhone Downloads list follow** (see "Not done"). Names in examples are invented
 (Alice, `example.org`). This page is the single reference for the layout; the design that led to it is
 [`eri-files-shared-folders.md`](eri-files-shared-folders.md), the owner's answers are spec 1000.10.
 
@@ -35,7 +35,7 @@ Alice / Da sistemare / Downloads / Mac       <- ~/Downloads of the Mac          
 |---|---|---|
 | Mac | "Use my Downloads folder" in the Mac app: `eri-sync watch` on `~/Downloads`, direction `upload-keep` | the Downloads screen of the Mac app (merged list, grouped by device) |
 | Android | the Archive app pairs the `Download` folder, direction `upload-keep` | the Downloads screen of the Archive app |
-| iPhone | no folder can be watched on iOS: a "Save to Downloads" upload target in the Files app (label `iPhone`) | the Downloads list of the Files app (not yet) |
+| iPhone | no folder can be watched on iOS: **"Add > Save to Downloads"** in the Files app (label `iPhone`; the Android Files app offers the same with label `Android`) sends the picked files to `Da sistemare/Downloads/iPhone`, through the normal upload queue | the Downloads list of the Files app (not yet) |
 | Mail | "Save to ERI Files" on a scanned attachment (label `Mail`) | like any device |
 
 ## Semantics that matter

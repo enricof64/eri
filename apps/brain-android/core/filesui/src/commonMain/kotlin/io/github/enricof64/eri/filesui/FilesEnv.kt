@@ -148,4 +148,9 @@ class FilesEnv(
     val onExitDemo: (() -> Unit)? = null,
     /** Connect with an address and a device token, from the "Files server" screen; null = the host cannot (the token field is then hidden). */
     val connect: FilesConnect? = null,
+    /**
+     * This device's badge for the shared Downloads (`iPhone`, `Android`): when set, the "+" offers "Save to Downloads", which sends the picked
+     * files into `Da sistemare/Downloads/<label>` of the chosen space (docs/dev/eri-files-downloads.md). Null = the host does not offer it.
+     */
+    val downloadsLabel: String? = null,
 )
