@@ -15,6 +15,7 @@ pages assume you have read it.
 | [integration-contract.md](integration-contract.md) | know what a public integration must ship (native-interface connector, scoped token guide, tool catalogue, approval classes, fake server, conformance check, privacy), with Wealthfolio as the reference |
 | [brain-assist-tools-and-agents.md](brain-assist-tools-and-agents.md) | add a built-in tool to the assistant, or ship an agent preset |
 | [android.md](android.md) | change or add an Android app or a `core:*` module |
+| [emulator-lab.md](emulator-lab.md) | smoke-test the Android apps on a throwaway emulator (no phone) |
 | [eri-finance-app.md](eri-finance-app.md) | work on the ERI Finance mobile app: modules, demo mode, privacy, roadmap tied to the server slices |
 | [ios-mac-verification.md](ios-mac-verification.md) | the first Mac session for the four iOS apps (checklist; script: `scripts/ios-verify-all.sh`) |
 | [wiki-in-files.md](wiki-in-files.md) | move a wiki into ERI Files (per-wiki store record, the move tool and its rollback) and share it |
