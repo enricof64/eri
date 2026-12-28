@@ -2,6 +2,7 @@
 package io.github.enricof64.eri.mailui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import io.github.enricof64.eri.mail.MailCache
 import io.github.enricof64.eri.shared.BrainRepository
 import kotlinx.coroutines.flow.Flow
@@ -36,4 +37,14 @@ class MailAppEnv(
     val sharingPackage: String? = null,
     /** «Allow screenshots» (a local setting): null = the host has none and the row is not drawn (iOS). */
     val screenshots: io.github.enricof64.eri.ui.privacy.ScreenshotPolicy? = null,
+    /** Draws the server's already sanitised HTML of a message with NO network and NO script (Android: a locked WebView); null = the screens show the plain text only. */
+    val htmlView: (@Composable (html: String, modifier: Modifier) -> Unit)? = null,
+    /** Opens or shares a downloaded attachment through the system (Android); null = the attachment rows only list the files. */
+    val files: MailFiles? = null,
 )
+
+/** What the platform does with the bytes of an attachment the server already scanned. Both return false when no app can take the file. */
+interface MailFiles {
+    fun open(name: String, mime: String, bytes: ByteArray): Boolean
+    fun share(name: String, mime: String, bytes: ByteArray): Boolean
+}

@@ -133,6 +133,7 @@ class MailContainer(
         val f = file(profileId)
         listOf("", "-wal", "-shm", "-journal").forEach { File(f.path + it).delete() }
         cipher(profileId).destroyKey()
+        AndroidMailFiles.purge(context)
     }
 
     private companion object {

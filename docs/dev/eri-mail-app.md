@@ -1,4 +1,4 @@
-# ERI Mail on the phones (M4a: read and triage)
+# ERI Mail on the phones (M4a: read and triage; MVP: drawer, folders, reading, writing, assistant)
 
 ERI Mail is a phone app for the mail that the ERI server already holds. This page is the architecture of the first phone slice
 (roadmap `docs/design/2026-12-eri-mail-roadmap.md`, row M4, part **a**: read and triage, Android first). It follows ERI Files and ERI Finance:
@@ -64,7 +64,7 @@ resolved at send time** (all the messages of the conversation, at most 200 ids a
   and kept as a failed entry, shown at the top of the inbox with the reason until dismissed. A refresh never undoes a change that is still waiting.
 - 401 stops the flush and keeps everything queued.
 - The server writes are **off by default** (`MAIL_CLIENT_WRITES` and, per mailbox, `write_enabled`). Where they are off the screens do not offer archive or star (the outbox would only
-  collect refusals) and say how to turn them on in ERI Brain. Nothing in the app sends or deletes mail.
+  collect refusals) and say how to turn them on in ERI Brain. The same switches gate Delete (move to Trash) and Spam. Sending is a separate switch (`send.available`): the buttons Reply / Forward / Write are drawn only where it is on.
 
 ## Snooze is on the phone only
 
@@ -77,7 +77,7 @@ It does not go through the outbox because there is nothing to send. When M5 adds
 - The lock is **on by default** (BiometricPrompt with the device credential as the fallback; the OS owns the retry limits). While locked nothing is composed, so no mail is drawn or read from
   the cache whatever started the app. A new process is always locked; the unlocked state is never stored. A phone with no screen lock gets an explicit «use without a lock».
 - `FLAG_SECURE` on the window (no screenshot, no recents thumbnail), `allowBackup=false`, one exported component (the launcher), **no deep link** (a test reads the manifest).
-- No analytics, no crash reporter, no remote images, no HTML: the phone shows the server's cleaned text.
+- No analytics, no crash reporter. Remote content never loads: the plain text is the default, and the formatted view is the server's sanitised HTML in a WebView with no script and no network (loads blocked, every sub-request answered empty, no file access, no navigation).
 
 ## Tests
 
@@ -121,11 +121,55 @@ earlier build cannot be told apart: its first sign-out still revokes.
   number (`GET /v1/mail/inbox/counts`, the unread count), never opens the sealed cache, and announces a rise as a count only when the push
   alert is not registered (so nobody is told twice). The first check only remembers the number.
 
+## Navigation: the drawer
+
+A left drawer (modal on a phone, a permanent panel from 840 dp wide, where a conversation also opens in a reading pane beside the list). Top to bottom: **All accounts**,
+the smart views (**Starred**, **To read**, **To reply**: a view is a filter over every account), the person's **accounts** (picking one opens its folders: Inbox, Drafts, Sent,
+Archive, Spam, Trash, then their own folders as a tree, a name with a slash being a sub-folder, with unread counts), and, apart at the bottom, **AI agent mailboxes**.
+An account is an agent's when the server says `owner_kind: "agent"` on `GET /v1/mail/mailboxes` (absent = person): no new field was needed. Agent mailboxes are never in All accounts
+(the server leaves them out of `/v1/mail/inbox`), are read through `GET /mailboxes/{m}/messages` and `/threads/{tid}`, and offer no write button.
+Only the Inbox has an offline copy: any other folder, and an agent's mailbox, is read online and says so when offline. Search is scoped to what the drawer shows (account and folder) with a switch to «Everywhere».
+
+## Reading
+
+Conversation with its messages, the newest open; top bar actions (archive, delete, star, mark unread, snooze, spam); a bottom bar with **Reply**, **Reply all** and **Forward** where the mailbox may send.
+Attachments are listed with **Open** and **Share or save** (the file goes through the server's attachment gate, is written to the app's cache folder, handed over by a non-exported
+FileProvider with a one-file read grant, and the folder is emptied before the next file and at sign-out). Rows can be swiped (right and left actions are set in Settings: archive, delete, read, star, snooze, nothing)
+or long-pressed to tick several for a bulk archive / delete / read / star through the same outbox. A long thread (3+ messages) offers **Summarise this thread** when the server has the assistant.
+
+## Writing
+
+The composer is the server's card (`POST /mailboxes/{m}/compose`): the SERVER writes `Re:` / `Fwd:`, the quoted original, In-Reply-To / References and the account's signature (above the quote), and the app never
+builds a message. Fields: From (the mailboxes that may send), To / Cc with contact suggestions (`GET /v1/mail/contacts/suggest`, only when `features.contacts`), Subject, text.
+**Send** starts the server's undo window (default 10 s, `window_s`): the screen closes and a snackbar offers Undo until the window ends; undo brings the text back. **Save draft** puts it in Drafts.
+Only a provider that REPLACES its draft (a mailbox connected through its provider's API: `draft_id` + revision) is saved by itself after 20 s of quiet typing; an IMAP save APPENDS a copy to Drafts, so those are saved only by the
+person's click or «Save draft» when leaving. Leaving with unsaved changes asks (save, discard, keep writing).
+
+## The writing assistant
+
+`POST /v1/mail/assist/draft {account_id, message_id?, mode: reply|reply_all|new|rewrite|summarize, instruction?, tone?: formal|neutral|friendly|short, current_text?}` returns `{text, subject?, language}`; the error `assist_unavailable`
+(also `mail.assist_unavailable`) is shown as such. The screens draw the buttons only when `GET /v1/mail/features` says `mail_assist: true` (default off: an older server never gets a button that would 404; a `new` draft needs an instruction, the server answers 422 `mail.assist_input` otherwise).
+**Draft a reply** (free instruction, presets accept / decline / ask for details / thank, tone), **Improve my text** (fix, shorten, more formal, friendlier), **Summarise this thread**. A draft goes into the body above the
+signature and the quote, editable, with Undo and Try again; nothing is ever sent by it. The default tone is in Settings.
+
+## The server's mail filter (client only)
+
+When `features.mail_filter` is true (the filter's routes are on main: `routes_filter.py`): label chips on a conversation (to reply, important, newsletter, updates, promotions, for your information, suspicious), feedback actions in the conversation menu
+(`POST /v1/mail/filter/feedback {account_id, message_id, action: not_spam|spam|always_notify|never_notify|block_sender}`) and a per-account notification policy screen in Settings
+(`GET/PUT /v1/mail/filter/policy`: the app edits `notify: all|important_only|none` and `mode: tag_only|sort`; the PUT carries only those two, the sender lists stay in ERI Brain).
+The app does not touch the server's notification path.
+
+## Notifications
+
+The server's push (UnifiedPush, a count only) is the main path: the server decides whether to send (a future per-address filter belongs there, and the app shows whatever count the server sends).
+The 30-minute periodic check is only a fallback for phones without push: on by default, but OFF by default once the push is registered (the person's own choice always wins). If the notification
+permission is refused, Settings says so in one line and offers a button that opens the system notification settings.
+
 ## Not done (next, in order)
 
 1. **Verify on a device against a real server.** Nothing ran outside the JVM. Open points: that a device token (`sbmcp_...`) is accepted by `/v1/mail/*` («the person's own session only»), the sealed file on a
    real Keystore, BiometricPrompt, and a mailbox with writes switched on.
 2. **iOS app** (`:app-ios-mail` + SwiftUI host, TestFlight): `:core:mail` and `:core:mailui` are written for it; the Keychain cipher compiles but is not tested; on the Mac.
-3. Attachments (names are listed, opening them goes through the sandbox gate, §844), the AI panel and reply, compose (M5), the section inside ERI Brain,
+3. Attaching files and Bcc in the composer (the card has no upload route and no Bcc field), loading remote images for one message (the sanitised HTML has no such mode), the section inside ERI Brain,
    a final launcher icon.
 4. Server-side snooze and the `snoozed=only` list, when M5 lands.

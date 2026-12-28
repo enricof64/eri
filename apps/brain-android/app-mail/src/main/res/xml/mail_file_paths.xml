@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only the folder where a downloaded attachment is put for the system to open or share; nothing else is reachable through the provider. -->
+<paths>
+    <cache-path name="mail_files" path="mail-files/" />
+</paths>

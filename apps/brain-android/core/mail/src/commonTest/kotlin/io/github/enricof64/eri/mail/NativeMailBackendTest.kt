@@ -89,4 +89,54 @@ class NativeMailBackendTest {
         val l = api(body = """{"mailboxes":[{"id":"a","write":{"available":true,"enabled":true},"write_enabled":true},{"id":"b","write":{"available":true,"enabled":false},"write_enabled":false},{"id":"c","write":{"available":false},"write_enabled":true}]}""").mailboxes()
         assertEquals(listOf(true, false, false), l.map { it.canWrite })
     }
+
+    // ── the routes of the MVP: folders, the composer card, the assistant, the filter ─────────────────────────
+
+    @Test fun aFolderIsAskedForByItsContainer() = runTest {
+        api(body = """{"items":[],"accounts":[]}""").inbox(InboxFilter(accounts = listOf("home"), container = "Sent"), null, 50)
+        assertEquals("Sent", seen.single().url.parameters["container"])
+        seen.clear(); api(body = """{"items":[],"accounts":[]}""").inbox(InboxFilter(), null, 50)
+        assertEquals(null, seen.single().url.parameters["container"], "the Inbox sends no container")
+    }
+
+    @Test fun foldersAreReadFromTheMailboxRoute() = runTest {
+        val f = api(body = """{"containers":[{"id":"INBOX","name":"Inbox","role":"inbox","unread":3,"total":9}],"views":[]}""").folders("home")
+        assertEquals("/v1/mail/mailboxes/home/folders", seen.single().url.encodedPath); assertEquals(3, f.single().unread)
+    }
+
+    @Test fun composeAndTheCardSendCarryOnlyTheContractsKeys() = runTest {
+        val a = api(body = """{"card_id":"mc_${"a".repeat(32)}","nonce":"n0nce000","card":{"id":"mc_x","subject":"Re: Hi","to":["bob@example.org"]}}""")
+        val c = a.compose("home", ComposeMode.REPLY_ALL, "i:1")
+        assertEquals("/v1/mail/mailboxes/home/compose", seen.single().url.encodedPath)
+        assertEquals("""{"mode":"reply_all","message_id":"i:1"}""", bodies.single()); assertEquals("Re: Hi", c.card.subject)
+        a.cardSend(c.cardId, c.nonce, SendMode.DRAFT, "home", CardFields(listOf("bob@example.org"), emptyList(), "Re: Hi", "text", from = "alice@example.org", rev = 2))
+        val r = seen.last()
+        assertEquals("/v1/mail/cards/${c.cardId}/send", r.url.encodedPath)
+        assertEquals("""{"nonce":"n0nce000","mode":"draft","account":"home","fields":{"to":["bob@example.org"],"cc":[],"subject":"Re: Hi","body":"text","from":"alice@example.org","rev":2}}""", bodies.last())
+        assertFailsWith<MailError> { a.cardSend("../x", "n", SendMode.NOW, "home", CardFields(emptyList(), emptyList(), "", "")) }
+    }
+
+    @Test fun theAssistRouteAndItsErrors() = runTest {
+        val r = api(body = """{"text":"Thursday works.","language":"en"}""").assistDraft(AssistRequest("home", AssistMode.REPLY, "i:1", "say Thursday", AssistTone.FRIENDLY))
+        assertEquals("/v1/mail/assist/draft", seen.single().url.encodedPath); assertEquals("Thursday works.", r.text)
+        val e = assertFailsWith<MailError> { api(HttpStatusCode.ServiceUnavailable, """{"error":{"code":"assist_unavailable","message":"x"}}""").assistDraft(AssistRequest("home", AssistMode.NEW, null, "hello")) }
+        assertEquals("mail.assist_unavailable", e.code); assertTrue(e.retryable)
+    }
+
+    @Test fun theFilterPolicyPutCarriesOnlyWhatTheAppEdits() = runTest {
+        val a = api(body = """{"account_id":"home","mode":"tag_only","notify":"important_only","folders":{"junk":""},"always_notify":[{"kind":"sender","id":"h:ab"}]}""")
+        val p = a.setFilterPolicy(FilterPolicy("home", "sort", "none"))
+        assertEquals(HttpMethod.Put, seen.single().method); assertEquals("/v1/mail/filter/policy", seen.single().url.encodedPath)
+        assertEquals("""{"account_id":"home","mode":"sort","notify":"none"}""", bodies.single()); assertEquals("important_only", p.notify)
+        seen.clear(); a.filterPolicy("home"); assertEquals("home", seen.single().url.parameters["account_id"])
+        seen.clear(); bodies.clear(); a.filterFeedback("home", "i:1", FilterAction.BLOCK_SENDER)
+        assertEquals("/v1/mail/filter/feedback", seen.single().url.encodedPath); assertEquals("""{"account_id":"home","message_id":"i:1","action":"block_sender"}""", bodies.single())
+    }
+
+    @Test fun theSignatureIsAPatchOfTheMailboxAndHtmlIsNullWhenThereIsNone() = runTest {
+        api().setSignature("home", "Alice")
+        assertEquals(HttpMethod.Patch, seen.single().method); assertEquals("/v1/mail/mailboxes/home", seen.single().url.encodedPath); assertEquals("""{"signature":"Alice"}""", bodies.single())
+        assertEquals(null, api(HttpStatusCode.NotFound, """{"error":{"code":"mail.no_html"}}""").html("home", "i:1"))
+        assertEquals("<p>x</p>", api(body = "<p>x</p>").html("home", "i:1"))
+    }
 }
