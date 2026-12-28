@@ -317,8 +317,9 @@ The extension no longer polls (its timer died with the process). The host agent 
   the token was dead reached the server).
 
 Real run (test server, a Mac): a file created on the server was in Finder 4 s later **with no `watch` command running**. The regression script
-`Spike/run-live.sh` (online half of section 11) ran with 11 of 12 passing; the one failure was a leftover: `from-server.txt` already existed from the
-first run, so the script's own `If-None-Match: *` write got 412 and the old text stayed (the next check, the edit on the server, passed).
+`Spike/run-live.sh` (online half of section 11) ran twice: 11 of 12 (the one failure was the test data: the seeded `Notes.txt` had no trailing newline, and the
+edit did reach the server) and, on a later build, 10 of 11 (`from-server.txt` already existed from the first run, so the script's own `If-None-Match: *` write got 412
+and the old text stayed; the next check, the edit on the server, passed). No failure was a product failure.
 
 ### 12.2 The shared token (App Group and Keychain)
 
