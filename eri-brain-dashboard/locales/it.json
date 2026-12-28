@@ -785,6 +785,14 @@
           "bank_stale": "Nessun dato nuovo da alcuni giorni",
           "bank_paused": "Sincronizzazione in pausa"
         },
+        "updated": "Aggiornato {when}",
+        "last_worked": "Ultimo funzionamento: {when}",
+        "action": {
+          "reconnect": "Ricollega",
+          "retry": "Riprova",
+          "configure": "Configura"
+        },
+        "banks_title": "Collegamenti bancari",
         "server_env": "Si imposta nell'ambiente del server",
         "github_title": "GitHub e forge",
         "tools_title": "Strumenti per agenti",

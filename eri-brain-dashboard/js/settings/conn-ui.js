@@ -9,7 +9,7 @@
 import { escHtml } from '../ui.js';
 import { t } from '../i18n.js';
 import { iconFor, iconSvg, monogram } from './conn-icons.js';
-import { STATUS } from './conn-model.js';
+import { cardLines, STATUS } from './conn-model.js';
 
 /** Logo tile. `kind` picks the vendored mark; without one, a monogram of `label`. */
 export function tileHtml(kind, label, size = '') {
@@ -26,13 +26,43 @@ export function chipHtml(status) {
 }
 
 /**
+ * «Updated when», the plain-language problem and the way to fix it, for one item of GET /v1/integrations.
+ * `configure: false` on cards that already have their own «Manage» button. A link goes to the server's `web` address
+ * (same page or another one); `retry` asks the page to look again.
+ */
+// same words as `fmtAgo` of core.js, kept here so this module stays free of the page's network imports
+function ago(value) {
+  const ms = Date.now() - new Date(value).getTime();
+  if (Number.isNaN(ms)) return '';
+  const s = ms / 1000;
+  if (s < 0) return new Date(value).toLocaleString();
+  if (s < 90) return t('tab.sistema.ago.now');
+  if (s < 5400) return t('tab.sistema.ago.minutes', { count: Math.round(s / 60) });
+  if (s < 172800) return t('tab.sistema.ago.hours', { count: Math.round(s / 3600) });
+  return t('tab.sistema.ago.days', { count: Math.round(s / 86400) });
+}
+
+export function integrationLinesHtml(it, { configure = true, error = true } = {}) {
+  const l = cardLines(it, { t, ago, configure });
+  if (!error) l.error = '';
+  if (!l.updated && !l.error && !l.actions.length) return '';
+  const act = l.actions.map(a => a.id === 'retry'
+    ? `<button type="button" class="btn btn-sm" data-conn-retry data-conn-action="retry">${escHtml(a.label)}</button>`
+    : (a.web ? `<a class="btn btn-sm${a.id === 'reconnect' ? ' btn-primary' : ''}" href="${escHtml(a.web)}" data-conn-action="${escHtml(a.id)}">${escHtml(a.label)}</a>` : '')).join('');
+  return `<div class="conn-lines" data-conn-lines>
+    ${l.updated ? `<p class="conn-updated">${escHtml(l.updated)}</p>` : ''}
+    ${l.error ? `<p class="conn-error" role="status">${escHtml(l.error)}</p>` : ''}
+    ${act ? `<div class="conn-fix">${act}</div>` : ''}</div>`;
+}
+
+/**
  * A connection card. `inner` is the (already built, already escaped) body of the
  * manage dialog; the card keeps the `.svc[data-svc]` hooks the save/test handlers
  * look for. `actions` = which overflow actions exist.
  */
 
 export function connCardHtml({ key, label, summary, status, identity, inner: innerHtml, multi = false, testable = false,
-  canDisconnect = false, category = '', extraHtml = '' }) {
+  canDisconnect = false, category = '', extraHtml = '', integration = null }) {
   const nameHtml = escHtml(label);
   const logoHtml = tileHtml(key, label);
   const logoLgHtml = tileHtml(key, label, 'lg');
@@ -61,7 +91,7 @@ export function connCardHtml({ key, label, summary, status, identity, inner: inn
       <p class="conn-ident${identity ? '' : ' conn-ident--none'}">${identity
         ? `<span class="conn-ident-k">${escHtml(t('tab.sistema.hub.account'))}</span> <span class="conn-ident-v">${escHtml(identity)}</span>`
         : escHtml(t('tab.sistema.hub.no_account'))}</p>
-      ${extraHtml}
+      ${extraHtml}${integrationLinesHtml(integration, { configure: false })}
       <div class="conn-actions">
         <button type="button" class="btn btn-sm ${status === STATUS.OFF ? 'btn-primary' : ''}" data-conn-open="${escHtml(key)}"
                 aria-haspopup="dialog">${escHtml(primary)}</button>

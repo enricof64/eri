@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 /** Impostazioni → Servizi: connector catalog, server add-ons and the ingest sources (Sorgenti). */
-import { tileHtml } from './conn-ui.js';
+import { integrationLinesHtml, tileHtml } from './conn-ui.js';
 import { api } from '../api.js';
 import { escHtml, spinner, toast } from '../ui.js';
 import { lang, n, t } from '../i18n.js';
@@ -311,6 +311,6 @@ export function integrationRowsHtml(items) {
         <span style="margin-left:auto;font-size:var(--f-xs)"><span class="set-chip ${escHtml(integrationChipClass(it.state))}">${escHtml(t(integrationStateKey(it.state)))}</span></span>
       </div>
       <div class="settings-note settings-tight">${escHtml(integrationReason(it, t))}</div>
-      ${noteHtml}${envHtml}</div>`;
+      ${integrationLinesHtml(it, { error: false })}${noteHtml}${envHtml}</div>`;
   }).join('');
 }

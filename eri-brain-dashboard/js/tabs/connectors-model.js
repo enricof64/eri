@@ -49,5 +49,5 @@ export function integrationStateKey(state) {
 export function integrationReason(item, t) {
   if (item.reason === 'missing_fields') return item.message || '';
   const key = `tab.sistema.int.reason.${item.reason}`;
-  return t(key, null, item.message || '');
+  return t(key, item.reason_args || null, item.message || '');
 }
