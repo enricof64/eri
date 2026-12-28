@@ -39,30 +39,36 @@ export async function booksWrite(client, operation, args) {
 
 function rowLabel(h, r) {
   const day = r.day ? h.f.day(r.day) : '';
-  const who = r.merchant ? escHtml(r.merchant) : escHtml(h.t('finance.cls.unknown'));
-  const amount = Number.isFinite(r.cents) ? ` <span class="fa-muted">${escHtml(h.f.money(r.cents / 100))}</span>` : '';
-  return `<span>${escHtml(day)}</span> <strong>${String(who)}</strong>${amount}`;
+  const who = r.merchant ? r.merchant : h.t('finance.cls.unknown');
+  const amount = Number.isFinite(r.cents) ? ' <span class="fa-muted">' + escHtml(h.f.money(r.cents / 100)) + '</span>' : '';
+  return '<span>' + escHtml(day) + '</span> <strong>' + escHtml(who) + '</strong>' + amount;
 }
 
+const btn = (h, attr, tx, key) => '<button type="button" class="fa-btn" ' + attr + '="' + escHtml(tx) + '">' + escHtml(h.t(key)) + '</button>';
+
 export function classifyCardHtml(h, model, msg) {
-  const live = `<p class="fa-live-msg" id="fa-cls-msg" role="status" aria-live="polite"${msg ? ` data-kind="${escHtml(msg.kind)}"` : ''}>${msg ? escHtml(h.t(msg.key)) : ''}</p>`;
-  const learn = model.learning ? `<p class="fa-muted">${escHtml(h.t('finance.cls.learning_on'))}</p>` : '';
-  const run = `<div class="fa-fields"><button type="button" class="fa-btn fa-btn-primary" data-cls-run>${escHtml(h.t('finance.cls.run'))}</button></div>`;
-  const queue = model.queue.length
-    ? `<h3>${escHtml(h.t('finance.cls.queue'))}</h3><ul class="fa-list">` + model.queue.map(r =>
-      `<li class="fa-row" data-cls-tx="${escHtml(r.tx_id)}"><div>${String(rowLabel(h, r))}<br><span class="fa-muted">${escHtml(r.rationale || '')}</span></div>` +
-      `<label class="fa-sr" for="fa-cls-c-${escHtml(r.tx_id)}">${escHtml(h.t('finance.cls.category'))}</label>` +
-      `<input class="fa-field" id="fa-cls-c-${escHtml(r.tx_id)}" name="category" maxlength="60" value="${escHtml(r.category)}" data-suggested="${escHtml(r.category)}">` +
-      `<button type="button" class="fa-btn" data-cls-accept="${escHtml(r.tx_id)}">${escHtml(h.t('finance.cls.accept'))}</button>` +
-      `<button type="button" class="fa-btn" data-cls-dismiss="${escHtml(r.tx_id)}">${escHtml(h.t('finance.cls.dismiss'))}</button></li>`).join('') + '</ul>'
-    : `<p class="fa-muted">${escHtml(h.t('finance.cls.queue_empty'))}</p>`;
-  const auto = model.auto.length
-    ? `<h3>${escHtml(h.t('finance.cls.auto'))}</h3><ul class="fa-list">` + model.auto.map(r =>
-      `<li class="fa-row" data-cls-auto="${escHtml(r.tx_id)}"><div>${String(rowLabel(h, r))} <span>${escHtml(r.category)}</span></div>` +
-      `<button type="button" class="fa-btn" data-cls-keep="${escHtml(r.tx_id)}">${escHtml(h.t('finance.cls.keep'))}</button>` +
-      `<button type="button" class="fa-btn" data-cls-undo="${escHtml(r.tx_id)}">${escHtml(h.t('finance.cls.undo'))}</button></li>`).join('') + '</ul>'
-    : '';
-  return cardHtml({ id: 'fa-cls', title: h.t('finance.cls.title'), bodyHtml: `<p class="fa-muted">${escHtml(h.t('finance.cls.intro'))}</p>${learn}${run}${queue}${auto}${live}` });
+  const kind = msg ? ' data-kind="' + escHtml(msg.kind) + '"' : '';
+  const live = '<p class="fa-live-msg" id="fa-cls-msg" role="status" aria-live="polite"' + kind + '>' + (msg ? escHtml(h.t(msg.key)) : '') + '</p>';
+  const learn = model.learning ? '<p class="fa-muted">' + escHtml(h.t('finance.cls.learning_on')) + '</p>' : '';
+  const run = '<div class="fa-fields"><button type="button" class="fa-btn fa-btn-primary" data-cls-run>' + escHtml(h.t('finance.cls.run')) + '</button></div>';
+  let queue = '<p class="fa-muted">' + escHtml(h.t('finance.cls.queue_empty')) + '</p>';
+  if (model.queue.length) {
+    queue = '<h3>' + escHtml(h.t('finance.cls.queue')) + '</h3><ul class="fa-list">' + model.queue.map(r => {
+      const cid = 'fa-cls-c-' + r.tx_id;
+      return '<li class="fa-row" data-cls-tx="' + escHtml(r.tx_id) + '"><div>' + rowLabel(h, r) + '<br><span class="fa-muted">' + escHtml(r.rationale || '') + '</span></div>' +
+        '<label class="fa-sr" for="' + escHtml(cid) + '">' + escHtml(h.t('finance.cls.category')) + '</label>' +
+        '<input class="fa-field" id="' + escHtml(cid) + '" name="category" maxlength="60" value="' + escHtml(r.category) + '" data-suggested="' + escHtml(r.category) + '">' +
+        btn(h, 'data-cls-accept', r.tx_id, 'finance.cls.accept') + btn(h, 'data-cls-dismiss', r.tx_id, 'finance.cls.dismiss') + '</li>';
+    }).join('') + '</ul>';
+  }
+  let auto = '';
+  if (model.auto.length) {
+    auto = '<h3>' + escHtml(h.t('finance.cls.auto')) + '</h3><ul class="fa-list">' + model.auto.map(r =>
+      '<li class="fa-row" data-cls-auto="' + escHtml(r.tx_id) + '"><div>' + rowLabel(h, r) + ' <span>' + escHtml(r.category) + '</span></div>' +
+      btn(h, 'data-cls-keep', r.tx_id, 'finance.cls.keep') + btn(h, 'data-cls-undo', r.tx_id, 'finance.cls.undo') + '</li>').join('') + '</ul>';
+  }
+  const body = '<p class="fa-muted">' + escHtml(h.t('finance.cls.intro')) + '</p>' + learn + run + queue + auto + live;
+  return cardHtml({ id: 'fa-cls', title: h.t('finance.cls.title'), bodyHtml: body });
 }
 
 /** Wires the buttons; `reload()` re-reads the classification and re-renders, `say(kind, key)` shows the live message. */

@@ -52,7 +52,7 @@ export const settings = {
     if (data.family) return messageHtml(h, { kind: 'info', title: h.t('finance.set.family.title'), body: h.t('finance.set.family.body') });
     const cls = classifyModel(data.classify && data.classify.ok);
     return `<p class="fa-muted">${escHtml(h.t('finance.set.intro'))}</p><div class="fa-grid-ov">${String(switchesCardHtml(h, data.setting, data.msg))}` +
-      `${cls ? String(classifyCardHtml(h, cls, data.clsMsg)) : ''}</div>`;
+      (cls ? classifyCardHtml(h, cls, data.clsMsg) : '') + '</div>';
   },
 
   after(el, data, ctx) {
