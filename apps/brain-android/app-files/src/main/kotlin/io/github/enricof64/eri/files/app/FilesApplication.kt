@@ -56,7 +56,8 @@ import io.github.enricof64.eri.store.openAndroidSqlDb
 /** Hand-written dependencies, as in the other apps: this app's own profiles and tokens (its own Keystore key), one database, one HTTP client. */
 class FilesContainer(private val context: Context) {
     val profiles = PersistentProfileStore(PrefsKeyValueStorage(context), KeystoreSecretStorage(context))
-    val http = brainHttpClient()
+    // the manifest allows cleartext for LAN scanners and printers: this client refuses plain http to any host outside the LAN or VPN
+    val http = brainHttpClient(lanOnlyCleartext = true)
     val repository = BrainRepository(profiles, http)
 
     private val db: SqlDb by lazy { openAndroidSqlDb(context, "eri-files.db", FilesSchema) }

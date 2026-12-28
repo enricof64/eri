@@ -58,7 +58,8 @@ fun MainViewController(): UIViewController {
     // DEBUG SEAM: an unsigned simulator build may be refused by the Keychain; a dev run then keeps the token in memory too.
     val secrets = if (dev != null) DevLaunchConfig.MemoryFallback(keychain) else keychain
     val profiles = PersistentProfileStore(UserDefaultsKeyValueStorage(), secrets)
-    val http = brainHttpClient()
+    // the manifest allows cleartext for LAN scanners and printers: this client refuses plain http to any host outside the LAN or VPN
+    val http = brainHttpClient(lanOnlyCleartext = true)
     val repository = BrainRepository(profiles, http)
     // a fixture run never touches the real database
     val db: SqlDb by lazy { openIosSqlDb(filesDirectory() + if (dev?.fixture == true) "/fixture-${nowMs()}.db" else "/eri-files.db", FilesSchema) }
