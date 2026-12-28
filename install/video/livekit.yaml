@@ -1,0 +1,16 @@
+# LiveKit server config for ERI video calls (template, NO secrets: the API key/secret pair is a separate file passed with
+# --key-file, see docker-compose.video.yml and docs/operate/video-calls.md).
+# Mounted read-only at /etc/livekit.yaml. Copy it somewhere you own and edit the copy.
+port: 7880                    # signalling (WebSocket + HTTP API): reverse proxy it with TLS; never publish it raw
+log_level: info
+rtc:
+  tcp_port: 7881              # ICE over TCP, for networks that block UDP
+  udp_port: 7882              # ONE UDP port for all media (single-port mode): the only UDP port you open
+  use_external_ip: true       # learn the public address through STUN; or set NODE_IP on the container
+room:
+  auto_create: false          # a room exists only because brain-assist created it for a call: a key holder cannot make rooms
+  empty_timeout: 300          # seconds an empty room lives
+  departure_timeout: 30
+  max_participants: 16        # hard ceiling; each call asks for its own (VIDEO_CALL_MAX_PARTICIPANTS) below it
+turn:
+  enabled: false              # embedded TURN: needs a TLS certificate and a domain; see the docs before turning it on

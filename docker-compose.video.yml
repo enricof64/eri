@@ -1,0 +1,74 @@
+# =============================================================================
+#  Video-call links — overlay of docker-compose.yml: a LiveKit media server
+#
+#      docker compose -f docker-compose.yml -f docker-compose.video.yml --profile video up -d
+#
+#  Optional, OFF by default. Feature flag on brain-assist: VIDEO_CALLS_ENABLED=1 (docs/operate/video-calls.md).
+#  This file adds ONLY the media server (a third-party image, pinned by tag AND digest, never built here) and the wiring
+#  brain-assist needs. It opens nothing to the internet by itself: the signalling port is on the loopback and the media
+#  ports are bound to LIVEKIT_MEDIA_BIND (default 127.0.0.1 = nobody outside this machine). Publishing them is a decision of
+#  yours, described in the docs: one UDP port (7882) and TCP 7881, plus a TLS reverse proxy to 7880.
+#
+#    livekit   media server (SFU). Own network `video`: it reaches nothing else, and only brain-assist reaches it.
+#
+#  Required in .env: LIVEKIT_KEYS_FILE (host path of a file holding ONE line `<api key>: <api secret>`, mode 600; generate it with
+#  `docker run --rm livekit/livekit-server generate-keys`), VIDEO_CALL_BASE_URL (https origin of the guest page),
+#  LIVEKIT_URL (wss origin the browsers use for signalling).
+# =============================================================================
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+
+  livekit:
+    logging: *default-logging
+    # Third-party image, no automatic update (docs/dev/third-party.md, row img-livekit).
+    image: livekit/livekit-server:v1.14.1@sha256:d5156d09b1053fd51a11d4cb568031185813044ea6a93a19363705fa270b1b3c
+    pull_policy: missing
+    profiles: ["video"]
+    restart: unless-stopped
+    # NOT `:?` here: compose interpolates services of inactive profiles too, and that would break installs without video calls.
+    command: ["--config", "/etc/livekit.yaml", "--key-file", "/run/secrets/livekit_keys"]
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    read_only: true
+    mem_limit: ${LIVEKIT_MEM_LIMIT:-512m}
+    cpus: ${LIVEKIT_CPUS:-2}
+    volumes:
+      - ${LIVEKIT_CONFIG_FILE:-./install/video/livekit.yaml}:/etc/livekit.yaml:ro
+      - ${LIVEKIT_KEYS_FILE:-/dev/null}:/run/secrets/livekit_keys:ro
+    ports:
+      - "${LIVEKIT_SIGNAL_BIND:-127.0.0.1:7880}:7880"          # signalling: put a TLS reverse proxy in front
+      - "${LIVEKIT_MEDIA_BIND:-127.0.0.1}:7881:7881/tcp"        # ICE over TCP (fallback)
+      - "${LIVEKIT_MEDIA_BIND:-127.0.0.1}:7882:7882/udp"        # all media in ONE UDP port
+    networks: [video]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:7880 || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  # brain-assist reaches the room API through the `video` network and reads the same key file (read-only).
+  brain-assist:
+    logging: *default-logging
+    networks: [video]
+    volumes:
+      - ${LIVEKIT_KEYS_FILE:-/dev/null}:/run/secrets/livekit_keys:ro
+    environment:
+      VIDEO_CALLS_ENABLED: ${VIDEO_CALLS_ENABLED:-0}
+      VIDEO_CALL_BASE_URL: ${VIDEO_CALL_BASE_URL:-}
+      LIVEKIT_URL: ${LIVEKIT_URL:-}
+      LIVEKIT_API_URL: ${LIVEKIT_API_URL:-http://livekit:7880}
+      LIVEKIT_KEYS_FILE: /run/secrets/livekit_keys
+
+networks:
+  video:
+    ipam:
+      config:
+        - subnet: 172.29.40.0/24

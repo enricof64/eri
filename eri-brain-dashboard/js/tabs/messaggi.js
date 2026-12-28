@@ -6,6 +6,7 @@
  */
 import * as sms from './messaggi-sms.js';
 import { homeserverFromConfig } from './messaggi-model.js';
+import * as video from './messaggi-video.js';
 
 let mode = '';
 let mx = null;
@@ -18,6 +19,7 @@ function useMatrix() { flag(false); return init(host); }
 
 export async function init(el) {
   host = el;
+  video.mount(el);                      // the "Video call" strip (links for a guest); a no-op when it is already there
   const hs = homeserverFromConfig(globalThis.SB_CONFIG);
   if (hs && !flag()) {
     mode = 'mx';
