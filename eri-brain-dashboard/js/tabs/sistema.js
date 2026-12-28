@@ -28,6 +28,7 @@ import { renderSpazi } from './spazi.js';
 import { renderProattivo } from './proattivo.js';
 import { renderAppSettings } from './app-settings.js';
 import { renderSafety } from './safety-settings.js';
+import { renderTransformations } from './transformations.js';
 import { renderApprovals } from './approvals-settings.js';
 import { spacesEnabled } from '../space-state.js';
 import { V2_KEY, v2Enabled } from './settings-pages-model.js';
@@ -102,6 +103,8 @@ const SECTIONS = [
   { id: 'visibilita',   admin: true,  group: 'admin' },
   { id: 'accessi',      admin: true,  group: 'admin' },
   { id: 'automazioni',  admin: true,  group: 'admin' },
+  // Reusable named prompts the owner applies to a document (eri-brain-api /v1/transformations; js/tabs/transformations.js)
+  { id: 'trasformazioni', admin: true, group: 'admin' },
   // Which server containers are behind (host snapshot, see
   // scripts/container_updates.py). Server internals: administrators only, and
   // eri-brain-api answers 403 to anyone else (GET /v1/system/updates).
@@ -242,6 +245,7 @@ async function renderLegacyInto(id, body) {
     else if (id === 'visibilita')  await renderVisibilita(body);
     else if (id === 'accessi')     await renderAccessi(body);
     else if (id === 'automazioni') renderAutomazioni(body);
+    else if (id === 'trasformazioni') await renderTransformations(body);
     else if (id === 'aggiornamenti') await renderAggiornamenti(body, { fmtDt, fmtAgo, copyable });
     else if (id === 'istanza')     await renderIstanza(body);
     else if (id === 'moduli')      await renderModuli(body);

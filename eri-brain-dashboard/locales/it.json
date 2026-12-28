@@ -391,7 +391,8 @@
         "funzioni": "Funzioni",
         "setup": "Chat di configurazione",
         "sicurezza": "Sicurezza di ERI Code",
-        "moduli": "Moduli"
+        "moduli": "Moduli",
+        "trasformazioni": "Trasformazioni"
       },
       "copy_hint": "Clicca per copiare",
       "online": "online",
@@ -3156,6 +3157,58 @@
           "forge-read": "leggere dall'host del codice",
           "host-own": "leggere la cartella di lavoro"
         }
+      },
+      "trasf": {
+        "intro": "Una trasformazione è un'istruzione salvata che applichi a un documento, per esempio un riassunto breve. Il risultato resta salvato: lo stesso documento non è rielaborato due volte, se non lo chiedi.",
+        "empty": "Nessuna trasformazione.",
+        "owner_only": "Solo il titolare di questa installazione gestisce le trasformazioni.",
+        "error": "Impossibile caricare le trasformazioni: {message}",
+        "new": "Nuova trasformazione",
+        "edit": "Modifica",
+        "f": {
+          "name": "Nome",
+          "slug": "Id breve",
+          "description": "Cosa fa",
+          "kind": "Risultato",
+          "prompt": "Istruzione",
+          "prompt_hint": "Scrivi {text} dove va il documento. {title} è il titolo del documento.",
+          "enabled": "Attiva"
+        },
+        "kind": {
+          "text": "Testo",
+          "json": "JSON"
+        },
+        "save": "Salva",
+        "cancel": "Annulla",
+        "saved": "Salvato.",
+        "deleted": "Eliminata.",
+        "on": "Attiva",
+        "off": "Spenta",
+        "uses": "{n} applicazioni",
+        "turn_on": "Accendi",
+        "turn_off": "Spegni",
+        "results": "Risultati",
+        "no_results": "Nessun risultato.",
+        "delete": "Elimina",
+        "delete_confirm": "Eliminare \"{name}\" e i suoi risultati salvati?",
+        "doc": "Id del documento",
+        "doc_ph": "come in Documenti",
+        "doc_missing": "Scrivi prima l'id del documento.",
+        "redo": "Rifai",
+        "apply": "Applica",
+        "doc_apply": "Trasforma questo documento",
+        "working": "Sto elaborando…",
+        "from_cache": "Risultato salvato",
+        "fresh": "Nuovo risultato · {model}",
+        "apply_error": "Non ha funzionato: {message}",
+        "bad": {
+          "slug": "L'id breve: da 2 a 40 lettere, numeri o trattini.",
+          "name": "Dagli un nome.",
+          "placeholder": "L'istruzione deve contenere {text}.",
+          "kind": "Scegli il tipo di risultato.",
+          "exists": "Questo id è già usato."
+        },
+        "slow": "Ci vuole un po'. Il risultato viene salvato quando è pronto: premi di nuovo Applica tra un minuto (senza Rifai)."
       }
     },
     "journal": {
@@ -11004,6 +11057,11 @@
         "title": "Moduli",
         "sub": "Quali aree opzionali si mostrano",
         "keywords": "moduli funzioni schede interruttore finanza posta wiki squadre tarocchi"
+      },
+      "transformations": {
+        "title": "Trasformazioni",
+        "sub": "Istruzioni salvate per un documento",
+        "keywords": "istruzione riassunto documento applica risultato"
       }
     }
   },
