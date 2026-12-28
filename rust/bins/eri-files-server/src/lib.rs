@@ -18,6 +18,7 @@ pub mod identity_import;
 pub mod lockcap;
 pub mod media;
 pub mod notify;
+pub mod office_new;
 pub mod preview;
 pub mod runner;
 pub mod scope;
@@ -25,7 +26,9 @@ pub mod session;
 pub mod share;
 pub mod sharelinks;
 pub mod sharesettings;
+pub mod sort;
 pub mod uploads;
+pub mod wopi;
 
 use auth::{Auth, Cred, Principal};
 use axum::body::Body;
@@ -58,6 +61,8 @@ pub struct App {
     pub queries: tokio::sync::Semaphore,
     pub media: Arc<media::Media>,
     pub uploads: Arc<uploads::UploadGate>,
+    /// The WOPI host (`ERI_FILES_WOPI=1`, docs/dev/eri-files-wopi.md): `None` = off, every WOPI route answers 404.
+    pub wopi: Option<wopi::Wopi>,
 }
 
 impl App {
@@ -110,6 +115,7 @@ impl App {
                 .map(|d| d.join("share-settings.json")),
         );
         let (cfg_thumb_workers, cfg_thumb_cache) = (cfg.thumb_workers, cfg.thumb_cache_bytes);
+        let wopi = cfg.wopi.clone().map(wopi::Wopi::new);
         App {
             dav_native: mk("/dav"),
             dav_compat: mk("/remote.php/dav/files"),
@@ -123,6 +129,7 @@ impl App {
             queries: tokio::sync::Semaphore::new(16),
             media: Arc::new(media::Media::new(cfg_thumb_workers, cfg_thumb_cache)),
             uploads: Arc::default(),
+            wopi,
         }
     }
 }
@@ -135,8 +142,10 @@ pub fn router(app: Arc<App>, trusted_identity: bool) -> axum::Router {
         .merge(api::routes())
         .merge(browse::routes())
         .merge(ask::routes())
+        .merge(sort::routes())
         .merge(share::routes())
         .merge(sharelinks::routes())
+        .merge(wopi::routes())
         .fallback(dav_entry)
         .layer(axum::middleware::from_fn_with_state(
             (app.clone(), trusted_identity),
@@ -197,7 +206,9 @@ async fn authenticate(
     next: Next,
 ) -> Response {
     let path = req.uri().path();
-    if path == "/health" || path == "/metrics" {
+    // The editor service has no ERI credential: its calls carry a WOPI token that `wopi.rs` checks itself (and answers 404
+    // when the feature is off). Nothing else is opened by this: a path under /wopi/files/ reaches only those handlers.
+    if path == "/health" || path == "/metrics" || path.starts_with("/wopi/files/") {
         return next.run(req).await;
     }
     let is_dav = !path.starts_with("/v1/");

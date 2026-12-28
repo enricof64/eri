@@ -64,6 +64,9 @@ COPY eri-brain-dashboard/files.html /usr/share/nginx/html/files.html
 COPY eri-brain-dashboard/finance.html /usr/share/nginx/html/finance.html
 # ERI Mail, the new web client: without this line /mail.html falls back to index.html (try_files)
 COPY eri-brain-dashboard/mail.html /usr/share/nginx/html/mail.html
+# ERI Messages, the conversations as a page of its own (messages.html + js/messages-app): without these two lines /messages.html falls back to index.html (try_files)
+COPY eri-brain-dashboard/messages.html /usr/share/nginx/html/messages.html
+COPY eri-brain-dashboard/messages-manifest.json /usr/share/nginx/html/messages-manifest.json
 COPY eri-brain-dashboard/index.html /usr/share/nginx/html/index.html
 COPY eri-brain-dashboard/manifest.json /usr/share/nginx/html/manifest.json
 COPY eri-brain-dashboard/sw.js /usr/share/nginx/html/sw.js

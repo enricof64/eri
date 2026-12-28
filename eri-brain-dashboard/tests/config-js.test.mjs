@@ -41,7 +41,7 @@ const HOSTILE = [
 test('every hostile value round-trips exactly and nothing executes', () => {
   for (const v of HOSTILE) {
     const { js, cfg } = render({ MAP_TILE_URL: v, MAP_TILE_ATTRIBUTION: v, ASSIST_REASONING_MODEL: v, VOICE_CHAT_VOICE: v, VOICE_CHAT_MODEL: v });
-    assert.deepEqual(cfg, { mapTileUrl: v, mapTileAttribution: v, assistReasoningModel: v, voiceChatVoice: v, voiceChatModel: v, matrixHomeserver: '' }, JSON.stringify(v));
+    assert.deepEqual(cfg, { mapTileUrl: v, mapTileAttribution: v, assistReasoningModel: v, voiceChatVoice: v, voiceChatModel: v, matrixHomeserver: '', messagesUrl: '' }, JSON.stringify(v));
     assert.match(js, /^[\x20-\x7e]+\n$/, 'output is plain printable ASCII on one line');
     assert.ok(!/["'\\<>;]/.test(js.replace(/\(function\(\)\{function d\(s\)\{try\{return decodeURIComponent\(s\)\}catch\(e\)\{return ""\}\}window\.SB_CONFIG=\{|\};\}\)\(\);\n$/g, '').replace(/[a-zA-Z]+:d\("[%0-9a-f]*"\),?/g, '')), 'no value byte can reach the JS');
   }
@@ -49,7 +49,7 @@ test('every hostile value round-trips exactly and nothing executes', () => {
 
 test('unset variables give empty strings', () => {
   const { cfg } = render({});
-  assert.deepEqual(cfg, { mapTileUrl: '', mapTileAttribution: '', assistReasoningModel: '', voiceChatVoice: '', voiceChatModel: '', matrixHomeserver: '' });
+  assert.deepEqual(cfg, { mapTileUrl: '', mapTileAttribution: '', assistReasoningModel: '', voiceChatVoice: '', voiceChatModel: '', matrixHomeserver: '', messagesUrl: '' });
 });
 
 test('MAP_TILE_ORIGIN keeps only source-expression characters (it lands in the CSP header)', () => {

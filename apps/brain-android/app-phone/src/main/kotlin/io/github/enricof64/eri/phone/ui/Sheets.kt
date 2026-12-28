@@ -86,7 +86,7 @@ fun CallerCardCompact(info: CallerInfo?, modifier: Modifier = Modifier, onOpenCo
     val summary = remember(ct, unlocked) { if (unlocked) BriefText.summary(ct) else null }
     val todos = remember(ct, unlocked) { if (unlocked) BriefText.todoLines(ct) else emptyList() }
     val head = view.summary ?: summary
-        ?: if (view.withheld) stringResource(Res.string.card_withheld) else stringResource(Res.string.cosa_sa_eri_empty)
+        ?: if (view.withheld) stringResource(Res.string.card_withheld) else stringResource(Res.string.cosa_sa_eri_empty, assistantLabel())
     val shape = RoundedCornerShape(18.dp)
     Column(
         modifier.fillMaxWidth().clip(shape).background(c.lilac.copy(alpha = 0.08f).compositeOver(c.s1))

@@ -44,11 +44,16 @@ internal fun SearchScreen(env: MailAppEnv, s: SearchState, inbox: InboxState, c:
     val colors = BrainTheme.colors
     var q by rememberSaveable { mutableStateOf(s.query) }
     // the server rate-limits search (30 a minute): wait for a pause in the typing
-    LaunchedEffect(q) { if (q.isNotBlank()) { delay(350); c.runSearch(q.trim()) } else c.clearSearch() }
+    var everywhere by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(q, everywhere) { if (q.isNotBlank()) { delay(350); c.runSearch(q.trim(), everywhere) } else c.clearSearch() }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(start = Space.xs, end = Space.margin, top = Space.sm), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(Res.string.action_back), tint = colors.t1) }
             BrainSearchField(q, { q = it }, stringResource(Res.string.search_hint), Modifier.weight(1f))
+        }
+        androidx.compose.foundation.layout.Row(Modifier.padding(horizontal = Space.margin), horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+            io.github.enricof64.eri.ui.components.BrainChip(stringResource(Res.string.search_scope_here), selected = !everywhere, onClick = { everywhere = false })
+            io.github.enricof64.eri.ui.components.BrainChip(stringResource(Res.string.search_scope_all), selected = everywhere, onClick = { everywhere = true })
         }
         if (s.offline) Banner(stringResource(Res.string.search_offline), colors.amber)
         if (s.skipped.isNotEmpty()) Banner(stringResource(Res.string.search_skipped, s.skipped.joinToString(", ") { it.id }), colors.amber)
@@ -57,7 +62,7 @@ internal fun SearchScreen(env: MailAppEnv, s: SearchState, inbox: InboxState, c:
             s.loading && s.items.isEmpty() -> Box(Modifier.fillMaxWidth().padding(Space.xl), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = colors.t2, strokeWidth = 2.dp, modifier = Modifier.size(24.dp)) }
             s.items.isEmpty() -> Text(stringResource(Res.string.search_empty), style = BrainType.bodySmall, color = colors.t3, modifier = Modifier.padding(Space.margin))
             else -> LazyColumn(Modifier.fillMaxSize()) {
-                items(s.items, key = { it.key }) { item -> ConversationRow(item, env, showAccount = inbox.accounts.size > 1, writable = false, onOpen = { c.open(item) }, onStar = null) }
+                items(s.items, key = { it.key }) { item -> ConversationRow(item, env, showAccount = inbox.persons.size > 1, writable = false, onOpen = { c.open(item) }, onStar = null) }
                 if (s.nextCursor != null) item { TextButton(onClick = c::moreSearch, modifier = Modifier.fillMaxWidth()) { Text(stringResource(Res.string.action_load_more), color = colors.t2) } }
             }
         }

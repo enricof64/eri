@@ -15,6 +15,7 @@
 //!     eri-files device-add --name N --scope S  a device token (shown once)
 //!     eri-files devices-expiring [--days 30]   live devices that run out soon (id, scope, expiry; never a token)
 //!     eri-files identity-import --file FILE [--apply]   attach the identities an import wrote (dry run without --apply)
+//!     eri-files relink-seed --file FILE --mirror-dir DIR [--apply]   text cache + ledger for relinked documents (dry run without --apply)
 //!     eri-files golden-check --ids FILE --work DIR [--shares TSV]   the cutover href test (private doc_id list)
 //!     eri-files gen-corpus --out DIR [--count 200] [--seed 42]
 //!     eri-files eval-classify --dir DIR --labels-template CSV        the sheet to fill in (one row per file)
@@ -395,6 +396,21 @@ fn run_store(a: &Args) -> Result<(), String> {
             let apply = a.flag("apply");
             println!("mode={}", if apply { "apply" } else { "dry-run" });
             for (k, v) in eri_files_server::identity_import::run(&s, &text, apply) {
+                println!("{k}={v}");
+            }
+            Ok(())
+        }
+        "relink-seed" => {
+            let s = open(&cfg)?;
+            let text = std::fs::read_to_string(a.get("file")?).map_err(|_| "file unreadable")?;
+            let apply = a.flag("apply");
+            println!("mode={}", if apply { "apply" } else { "dry-run" });
+            for (k, v) in eri_files_core::seed::run(
+                &s,
+                &text,
+                std::path::Path::new(a.get("mirror-dir")?),
+                apply,
+            ) {
                 println!("{k}={v}");
             }
             Ok(())

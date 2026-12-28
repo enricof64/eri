@@ -41,7 +41,7 @@ class VoiceController(
     private val screenText: () -> String? = { null },
     /** P3: immagine da allegare al turno (schermo su richiesta, foto, fotocamera). */
     images: TurnImageProvider? = null,
-    /** SPEC §189.30: the tool profile of the pill being shown (ERI Telefono's), or null. */
+    /** SPEC §189.30: the tool profile of the pill being shown (ERI Phone's), or null. */
     private val pill: () -> io.github.enricof64.eri.assist.PillRequest.Active? = { null },
 ) {
     private val appContext = context.applicationContext

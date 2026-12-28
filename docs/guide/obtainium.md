@@ -34,7 +34,7 @@ installation source, Allow insecure HTTP requests, Expected signing certificate 
 | ERI Chat | `^eri-chat-` |
 | ERI Note | `^eri-note-` |
 | ERI Task | `^eri-task-` |
-| ERI Telefono | `^eri-phone-` |
+| ERI Phone | `^eri-phone-` |
 | ERI Message | `^eri-messaggi-` |
 | ERI Files | `^eri-files-` |
 | ERI Finance | `^eri-finance-` |

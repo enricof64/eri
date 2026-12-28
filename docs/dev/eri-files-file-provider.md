@@ -1,5 +1,7 @@
 # ERI Files File Provider (macOS and iOS): design
 
+> Owner-facing decision, alternatives, shortcuts (sidebar, Desktop aliases) and slices: [`eri-files-finder.md`](eri-files-finder.md) (2026-12-28).
+
 Status: **design plus the Rust half of M1/M2** (crate `eri-files-sync-ffi`, header `rust/crates/eri-files-sync-ffi/include/eri_files_sync.h`).
 **No Swift has been written or built.** On 2026-12-24 the Mac did not answer SSH (connection timed out, three tries), and
 FileProvider.framework does not exist on Linux, so nothing Apple-side could be compiled or tested. Everything marked *(unverified)* is from the

@@ -45,7 +45,7 @@ def test_profile_does_not_outlive_its_context_message():
 
 def test_context_block_carries_the_pill_line():
     out = prompt.context_block({"profile": "phone", "subject_number": "+15550100"})
-    assert "[Pill: Pill opened from ERI Telefono" in out
+    assert "[Pill: Pill opened from ERI Phone" in out
     assert "[Pill:" not in prompt.context_block({"battery": 10})
 
 

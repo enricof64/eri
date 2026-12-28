@@ -737,3 +737,21 @@ async def send_urgent_call(user_id: str, payload: Dict[str, Any], *, ttl_s: int)
     except Exception as e:  # noqa: BLE001 — a failed ring is "not delivered"
         log.exception("urgent call push to %s failed", user_id)
         return {"sent": 0, "failed": 0, "results": [], "error": type(e).__name__}
+
+
+async def send_assistant_call(user_id: str, payload: Dict[str, Any], *, ttl_s: int, apps: Optional[list] = None) -> Dict[str, Any]:
+    """The ring of an outbound assistant call (`assistant_call.py`): the same exit as `send_urgent_call` (high-priority
+    data push, encrypted registrations only, living `ttl_s` seconds, no archive row, no digest, no WhatsApp or
+    Second Brain fallback), to the person's registrations of each app in `apps` (default: the phone app). Never raises:
+    `{"sent": n, ...}`; `sent` is the total over the apps."""
+    sent = failed = 0
+    last: Dict[str, Any] = {}
+    for app in (apps or ["phone"]):
+        try:
+            last = await push.send_push(user_id, payload, app=app, fallback=False, urgent_ttl=ttl_s)
+        except Exception as e:  # noqa: BLE001 — a failed ring is "not delivered"
+            log.exception("assistant call push to %s failed", user_id)
+            last = {"sent": 0, "failed": 0, "error": type(e).__name__}
+        sent += int(last.get("sent") or 0)
+        failed += int(last.get("failed") or 0)
+    return {"sent": sent, "failed": failed, **({"error": last["error"]} if not sent and last.get("error") else {})}

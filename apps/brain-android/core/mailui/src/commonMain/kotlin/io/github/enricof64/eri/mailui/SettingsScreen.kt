@@ -46,7 +46,7 @@ internal fun SettingsScreen(env: MailAppEnv, session: MailSession, inbox: InboxS
         Column(Modifier.padding(horizontal = Space.margin)) {
             if (inbox.accounts.isNotEmpty()) {
                 Section(stringResource(Res.string.settings_accounts))
-                inbox.accounts.forEach { a ->
+                inbox.accounts.filter { !it.isAgent }.forEach { a ->
                     Column(Modifier.padding(vertical = Space.xs)) {
                         Text(a.label.ifBlank { a.address }, style = BrainType.body, color = colors.t1)
                         Text(a.address, style = BrainType.meta, color = colors.t3)
@@ -54,6 +54,7 @@ internal fun SettingsScreen(env: MailAppEnv, session: MailSession, inbox: InboxS
                     }
                 }
             }
+            MailClientSettings(inbox, c)
             Section(stringResource(Res.string.settings_cache))
             val sizes = listOf(CacheSize.RECENT to Res.string.cache_recent, CacheSize.MONTHS_3 to Res.string.cache_3m, CacheSize.MONTHS_12 to Res.string.cache_12m, CacheSize.EVERYTHING to Res.string.cache_all)
             sizes.forEach { (size, label) ->
@@ -144,6 +145,6 @@ internal fun NewMailSettings(alerts: MailAlerts) {
             Text(stringResource(Res.string.alerts_sync), style = BrainType.body, color = colors.t1, modifier = Modifier.weight(1f))
             Switch(checked = syncOn, onCheckedChange = alerts::setSync)
         }
-        Text(stringResource(Res.string.alerts_sync_hint), style = BrainType.meta, color = colors.t3)
+        Text(stringResource(Res.string.alerts_sync_hint_fallback), style = BrainType.meta, color = colors.t3)
     }
 }

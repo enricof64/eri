@@ -209,7 +209,7 @@
   },
   {
     "app": "eri-phone",
-    "name": "ERI Telefono",
+    "name": "ERI Phone",
     "module": "app-phone",
     "artifact": "eri-phone-debug",
     "workflow": "android-phone-apk.yml",

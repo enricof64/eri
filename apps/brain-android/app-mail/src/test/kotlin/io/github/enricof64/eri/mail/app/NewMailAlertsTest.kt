@@ -71,6 +71,13 @@ class NewMailAlertsTest {
         assertNull(MailSyncPolicy.toAnnounce(2, 5, pushRegistered = false, canNotify = false))
     }
 
+    @Test fun thePeriodicCheckIsOnlyAFallbackForPhonesWithoutPush() {
+        assertTrue(MailSyncPolicy.effectiveSyncOn(null, pushRegistered = false))
+        assertFalse(MailSyncPolicy.effectiveSyncOn(null, pushRegistered = true))
+        assertTrue(MailSyncPolicy.effectiveSyncOn(true, pushRegistered = true))     // the person's own choice always wins
+        assertFalse(MailSyncPolicy.effectiveSyncOn(false, pushRegistered = false))
+    }
+
     @Test fun theUnreadCountIsReadFromTheCountsAnswer() {
         val body = """{"total":{"conversations":9,"unread":4,"starred":1,"snoozed":0,"views":{"needs_reply":2}},"accounts":{"m1":{"unread":3}}}"""
         assertEquals(4, MailSyncPolicy.unreadOf(body))

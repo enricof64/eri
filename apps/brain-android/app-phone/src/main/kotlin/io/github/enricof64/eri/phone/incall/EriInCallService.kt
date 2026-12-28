@@ -14,7 +14,7 @@ import io.github.enricof64.eri.phone.data.FullScreen
 import io.github.enricof64.eri.phone.phoneContainerOrNull
 
 /**
- * ERI Telefono's InCallService (P2, SPEC §189.9): Telecom binds it only while the app
+ * ERI Phone's InCallService (P2, SPEC §189.9): Telecom binds it only while the app
  * holds ROLE_DIALER. Calls stay on the carrier's ConnectionService; this is the UI. A
  * crash here does not stop a call (Telecom keeps it); for emergency calls Telecom also
  * binds the system dialer's UI if ours does not come up.

@@ -109,7 +109,7 @@ private val PERMISSIONS = buildList {
 }.toTypedArray()
 
 /**
- * ERI Telefono (SPEC §189). Bottom bar: Preferiti · Recenti · Tastiera · Contatti. The orb
+ * ERI Phone (SPEC §189). Bottom bar: Preferiti · Recenti · Tastiera · Contatti. The orb
  * is the call button on the keypad and, at the top right of every screen, the way to ERI:
  * tap = ERI's page (profile, default phone, screening, recording), long press = the ERI
  * pill with the calls profile.
@@ -209,7 +209,7 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
     LaunchedEffect(tabRequest) { tabRequest?.let { switchTab(it); settings = false; onTabHandled() } }
     val failed = stringResource(Res.string.call_failed)
     val previewName = stringResource(Res.string.preview_name)
-    val noPill = stringResource(Res.string.pill_missing)
+    val noPill = stringResource(Res.string.pill_missing, assistantLabel())
     val noVoicemail = stringResource(Res.string.no_voicemail)
     val blockedToast = stringResource(Res.string.blocked_done)
     var blockTick by remember { mutableStateOf(0) }
@@ -230,17 +230,19 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
     }
     // The assistant's name as cached from /v1/me (never stored by this app): re-read when the profile state changes.
     val profileState by app.profiles.state.collectAsStateWithLifecycle()
+    // video-call invites: hidden unless the server says `video_calls` (default off, also offline)
+    val videoCap = io.github.enricof64.eri.ui.video.rememberVideoCapability(app.profiles, app.http)
+    var videoInvite by remember { mutableStateOf<io.github.enricof64.eri.ui.video.VideoInviteRequest?>(null) }
     val assistantName = remember(profileState) { app.profiles.assistantName() }
     // This app never read /v1/me, so a profile imported from another app kept the name it had then (or none → ERI).
-    // Refresh it (cached in the profile, same call as the other apps) at start, on resume and when Favourites/Keypad
-    // open; short timeout, off the UI path, a failure keeps the last cached name.
+    // Refresh it (cached in the profile, same call as the other apps) at start, on every resume and when Favourites/Keypad
+    // open (also for the car contact, which has to follow a rename made while the app was closed); short timeout, off the UI path, a failure keeps the last cached name.
     val nameProfileId = profileState.active?.id
     val nameResumes = remember { androidx.compose.runtime.mutableIntStateOf(0) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { nameResumes.intValue++ }
     var nameLastAt by remember { mutableStateOf<Long?>(null) }
     androidx.compose.runtime.LaunchedEffect(nameProfileId, nameResumes.intValue, tab == Tab.FAVOURITES || tab == Tab.KEYPAD) {
         val id = nameProfileId ?: return@LaunchedEffect
-        if (tab != Tab.FAVOURITES && tab != Tab.KEYPAD) return@LaunchedEffect
         val now = System.currentTimeMillis()
         if (!AssistantFavourite.refreshDue(nameLastAt, now)) return@LaunchedEffect
         nameLastAt = now
@@ -255,6 +257,10 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
             nameLastAt = null
             android.util.Log.w("EriPhone", "assistant name refresh failed: ${e::class.simpleName} ${(e as? io.github.enricof64.eri.shared.net.BrainApiException)?.code.orEmpty()}")
         }
+    }
+    // The car contact (opt-in) follows the name, the sign-in and the permissions: re-decided whenever one of them changes or on resume.
+    androidx.compose.runtime.LaunchedEffect(assistantName, nameProfileId, nameResumes.intValue) {
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { io.github.enricof64.eri.phone.carcall.AssistantCarSync.sync(app) } }
     }
     val noAccount = androidx.compose.ui.res.stringResource(R.string.assistant_call_no_account, AssistantNames.isolate(assistantName))
     fun callAssistant() {
@@ -407,6 +413,10 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
             onAddContact = if (ctP.id < 0) ({ open = null; addContact(ctP.numbers.first()) }) else null,
             onAddToExisting = if (ctP.id < 0) ({ open = null; pickingFor = ctP.numbers.first() }) else null,
             onAddNumber = if (ctP.id >= 0) ({ open = null; editToAdd(ctP.id, "") }) else null,
+            onInviteVideo = if (videoCap.enabled) ({
+                videoInvite = io.github.enricof64.eri.ui.video.VideoInviteRequest(io.github.enricof64.eri.ui.video.VideoInviteMode.SEND,
+                    io.github.enricof64.eri.phone.domain.VideoInviteNumbers.candidates(schedaView?.phones.orEmpty(), ctP.numbers), ctP.name)
+            }) else null,
             onPill = { pill(ctP.numbers.first()) },
             onLinked = { a, row -> app.contactReader.linkedIntent(a, row)?.let { runCatching { ctx.startActivity(it) } } },
             onCloneChat = { n -> if (!wideP) open = null; call(n ?: ctP.numbers.first(), ctP.name, CallChannel.WHATSAPP_CLONE, ctP.numbers, simOv = null) },
@@ -447,7 +457,7 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
                     if (settings) {
                         BackHandler { settings = false }
                         SettingsHeader(stringResource(Res.string.open_settings)) { settings = false }
-                        EriScreen(app, vm, ui.connected, isDefault, onConnect, onPreview = { settings = false; preview = (previewName to "+00 000 000 000") },
+                        EriScreen(app, vm, ui.connected, isDefault, assistantName, onConnect, onPreview = { settings = false; preview = (previewName to "+00 000 000 000") },
                             onPermissions = { ask.launch(PERMISSIONS) })
                         return@Column
                     }
@@ -577,6 +587,7 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
         }
     }
 
+    io.github.enricof64.eri.ui.video.VideoInviteDialogs(videoInvite, videoCap, app.profiles, app.http, onDone = { videoInvite = null })
     ui.afterCall?.let { p ->
         val appCtx = androidx.compose.ui.platform.LocalContext.current.phoneContainer
         val info = vm.brainOf(p.number)
@@ -667,12 +678,26 @@ private fun SettingsHeader(title: String, onBack: () -> Unit) {
  */
 @Composable
 private fun EriScreen(
-    app: PhoneContainer, vm: PhoneViewModel, connected: Boolean, isDefault: Boolean,
+    app: PhoneContainer, vm: PhoneViewModel, connected: Boolean, isDefault: Boolean, assistantName: String?,
     onConnect: () -> Unit, onPreview: () -> Unit, onPermissions: () -> Unit,
 ) {
     val ctx = LocalContext.current
     val roleLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { vm.reload() }
     val spamOn by app.spam.on.collectAsStateWithLifecycle()
+    // «Show the assistant as a contact (for the car)»: permissions and the role are asked only when the switch goes on
+    var carOn by remember { mutableStateOf(io.github.enricof64.eri.phone.carcall.AssistantCarSync.enabled(ctx)) }
+    fun carSync() { app.scope.launch(kotlinx.coroutines.Dispatchers.IO) { runCatching { io.github.enricof64.eri.phone.carcall.AssistantCarSync.sync(app) } } }
+    fun carOff() { carOn = false; io.github.enricof64.eri.phone.carcall.AssistantCarSync.setEnabled(ctx, false); carSync() }
+    val carRoleLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        if (io.github.enricof64.eri.phone.carcall.AssistantCarSync.redirectionRoleHeld(ctx)) carSync() else carOff()
+    }
+    val carPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r ->
+        if (r.values.all { it }) {
+            if (io.github.enricof64.eri.phone.carcall.AssistantCarSync.redirectionRoleHeld(ctx)) carSync()
+            else io.github.enricof64.eri.phone.carcall.AssistantCarSync.roleIntent(ctx)?.let { carRoleLauncher.launch(it) } ?: carOff()
+        } else carOff()
+    }
+    val carRationale = stringResource(R.string.car_contact_rationale, AssistantNames.isolate(AssistantFavourite.displayName(assistantName)))
     val recorderAvailability by app.recorder.availability.collectAsStateWithLifecycle()
     val replies by app.replies.list.collectAsStateWithLifecycle()
     val defaultReplies = listOf(stringResource(Res.string.reply_busy), stringResource(Res.string.reply_later), stringResource(Res.string.reply_driving))
@@ -699,7 +724,7 @@ private fun EriScreen(
         recorder = recorderAvailability, recordingOn = recordingOn, wifiAutoSwitch = wifiAutoSwitch,
         meterOn = meterOn, meterNeedsShizuku = !app.recorder.shellReady(),
         voipOn = voipOn, voipMap = voipMap, autoRecordMode = autoRecordMode,
-        debug = BuildConfig.DEBUG, simDiag = simDiag,
+        debug = BuildConfig.DEBUG, simDiag = simDiag, videoCapability = io.github.enricof64.eri.ui.video.rememberVideoCapability(app.profiles, app.http),
         onConnect = onConnect, onPreviewInCall = onPreview, onPermissions = onPermissions,
         onGrantNotifications = { runCatching {
             ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
@@ -721,6 +746,15 @@ private fun EriScreen(
         },
         onSaveReplies = { app.replies.set(it) },
         onSpamChange = { app.spam.set(it) },
+        carOn = carOn, carName = AssistantFavourite.displayName(assistantName),
+        carAvailable = io.github.enricof64.eri.phone.carcall.AssistantCarSync.redirectionRoleAvailable(ctx),
+        onCarChange = { on ->
+            if (!on) carOff() else {
+                carOn = true; io.github.enricof64.eri.phone.carcall.AssistantCarSync.setEnabled(ctx, true)
+                Toast.makeText(ctx, carRationale, Toast.LENGTH_LONG).show()
+                carPermLauncher.launch(arrayOf(Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS, Manifest.permission.RECORD_AUDIO))
+            }
+        },
         onRecordingChange = { recordingOn = it; app.recorder.enabled = it },
         onAllowShizukuRecording = { app.recorder.requestPermission() },
         onOpenShizuku = {

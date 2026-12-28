@@ -79,12 +79,12 @@ log = logging.getLogger("brain-assist.push")
 router = APIRouter(prefix="/v1/app/push")
 
 PUSH_TYPES = ("assist", "reminder", "system", "briefing", "confirm", "test",
-              "approval", "approval_result", "refresh", "dismiss", "urgent_call")
+              "approval", "approval_result", "refresh", "dismiss", "urgent_call", "incoming_assistant_call")
 # `refresh` (SPEC §177) is data-only: the phone redraws its widgets and shows
 # nothing. Sent only to devices whose app asked for it (agenda/widget.py).
 # Apps that receive pushes. `brain` = Second Brain (the default and the
 # fallback), `chat` = ERI Chat, `notes` = ERI Note, `tasks` = ERI Task, `mail` = ERI Mail.
-APPS = ("brain", "chat", "notes", "tasks", "mail")
+APPS = ("brain", "chat", "notes", "tasks", "mail", "phone")
 DEFAULT_APP = "brain"
 _APP_ALIASES = {"second_brain": "brain", "secondbrain": "brain", "second-brain": "brain",
                 "eri_chat": "chat", "eri-chat": "chat", "eri_note": "notes", "eri-note": "notes",
@@ -290,6 +290,9 @@ class PushPayload(BaseModel):
     # The assistant calls the person (`urgent_call.py`): `{call_id, expires_at, reason, attempt?}` or
     # `{call_id, cancel: true}`. Only in the encrypted push, never in the archive.
     urgent_call: Optional[Dict[str, Any]] = None
+    # The assistant phones the person's ERI Telefono (`assistant_call.py`): `{call_id, expires_s, reason?}` or
+    # `{call_id, cancel: true}`. Only in the encrypted push, never in the archive.
+    incoming_assistant_call: Optional[Dict[str, Any]] = None
 
     def clean(self) -> Dict[str, Any]:
         t = self.type if self.type in PUSH_TYPES else "system"
@@ -314,6 +317,12 @@ class PushPayload(BaseModel):
                                 for k, v in uc.items()
                                 if k in ("call_id", "expires_at", "reason", "attempt", "cancel")
                                 and isinstance(v, (str, int, bool))}
+        if t == "incoming_assistant_call" and self.incoming_assistant_call:
+            ac = self.incoming_assistant_call
+            d["incoming_assistant_call"] = {k: (v if isinstance(v, bool) else str(v)[:120] if isinstance(v, str) else int(v))
+                                            for k, v in ac.items()
+                                            if k in ("call_id", "expires_s", "reason", "cancel")
+                                            and isinstance(v, (str, int, bool))}
         if self.checkin and isinstance(self.checkin.get("id"), str):
             d["checkin"] = {"id": self.checkin["id"][:32],
                             "actions": [{"id": str(a.get("id"))[:16], "label": str(a.get("label"))[:40]}

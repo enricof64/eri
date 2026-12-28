@@ -1,0 +1,214 @@
+# ERI Files in Finder (macOS) and in the Files app (iOS): decision and plan
+
+Status: **design, 2026-12-28.** Nothing in this page was compiled or run on a Mac: the Mac did not answer on the network during the session
+that wrote it, and FileProvider.framework does not exist on Linux. Where a claim comes from a page on developer.apple.com read that day it says
+*(Apple docs)*; where it comes from this repository it says *(repo)*; everything else is *(unverified)* and is a checklist item for the first Mac
+session.
+
+This page is the **owner-facing decision**. The engineering detail it builds on stays in force:
+[`eri-files-mac.md`](eri-files-mac.md) (sections 2 to 4, 6, 11), [`eri-files-file-provider.md`](eri-files-file-provider.md) (mapping, C ABI,
+milestones M1 to M6, checklist), [`eri-files-sync.md`](eri-files-sync.md) ("The Mac client contract"). Names here are generic and data is invented.
+
+## 1. What the owner asked for
+
+His spaces must be **real places in Finder**: a sidebar entry per space, openable from any app's Open/Save dialog, files downloaded only when
+used, plus shortcuts (sidebar entries, Desktop shortcuts to spaces and folders), as the big cloud-drive clients do.
+
+## 2. Recommendation (one paragraph)
+
+Build a **File Provider extension** (`NSFileProviderReplicatedExtension`, Swift) with **one domain per space**, on top of the Rust core that
+already exists (`eri-files-sync-ffi`, read half). It is the only route that gives all of: a persistent sidebar location, placeholders
+(files on demand), Open/Save dialog integration, offline pinning, eviction and Quick Look, using the system's own machinery. The existing folder
+engine (`eri-sync`, "Folders on this Mac") stays as the no-signing fallback. A WebDAV mount can be offered as a documented stop-gap, FUSE is
+not an option. Ship in three slices (section 9). The owner must supply Apple-account items (section 8); everything else is ours.
+
+## 3. Architecture choice, with evidence
+
+### 3.1 The API *(Apple docs unless marked)*
+
+* A **domain** (`NSFileProviderDomain`) "is a location in the Finder sidebar (macOS) or the Files app (iOS)". One extension can have several
+  domains and **the system creates one extension instance per domain**. Domain display names must be unique (a clash returns
+  `NSFileWriteFileExistsError`). Added with `NSFileProviderManager.add(_:)`.
+* **Replicated** means the system owns the local copies and does the on-disk bookkeeping; the extension supplies metadata and content, and is told
+  of local changes. Minimum: adopt `NSFileProviderReplicatedExtension` and `NSFileProviderEnumerating`, an enumerator, an item type with
+  `NSFileProviderItemVersion`.
+* **Working set** (`.workingSet`): items of interest; its enumerator must support `enumerateChanges(for:from:)`. A too-old anchor is answered
+  with `NSFileProviderError.syncAnchorExpired` and the system restarts. The extension tells the system about remote changes with
+  `NSFileProviderManager.signalEnumerator(for:)`. A PushKit `fileProvider` push type can trigger a working-set enumeration (we use polling plus a
+  server hint, see `eri-files-mac.md` gap 3).
+* **Dataless** items (metadata only) call `fetchContents(for:version:request:)`; `fetchPartialContents` (`NSFileProviderPartialContentFetching`)
+  serves POSIX partial reads (our server supports `Range`, *repo*). `modifyItem` returns `remainingFields` and `shouldFetchContent`.
+* **Materialisation and eviction:** `enumeratorForMaterializedItems()` tells the extension what is on disk; `evictItem(identifier:)`,
+  `reimportItems(below:)`, `NSFileProviderContentPolicy` ("keep downloaded") and `claimKnownFolders` (Desktop and Documents, macOS 15+) exist on
+  `NSFileProviderManager` (class availability macOS 11+).
+* **Domain removal:** on macOS a `DomainRemovalMode` can keep downloaded files and files with unsynced edits. On iOS removal deletes the files.
+* **Decorations (badges):** `NSFileProviderItemDecorating` (macOS 11+, iOS 16+), declared under `NSFileProviderDecorations` in the extension's
+  Info.plist with categories `Badge`, `Sharing`, `FolderBadge`.
+* **Custom actions:** declared under `NSExtensionFileProviderActions` (each with identifier, localised name and an **activation rule predicate,
+  without which the action is not shown**; `TRUEPREDICATE` always shows it). Since macOS 11 an action can be implemented **inside** the File
+  Provider extension (`NSFileProviderCustomAction`, runs without UI); an action that needs a window uses a File Provider UI extension
+  (`FPUIActionExtensionViewController`, macOS 10.15+). `NSFileProviderUserInteractionSuppressing` is **not** an actions API: it suppresses system
+  alerts (listed with the testing protocols).
+* **Sidebar icon:** Apple has a page "Setting the Finder Sidebar Icon" (symbol name in the extension's bundle icons).
+* **Testing:** `NSFileProviderDomain.testingModes` and the entitlement `com.apple.developer.fileprovider.testing-mode`, **development only**.
+  Forum reports say the host app must carry it too, and some see error -2014 "extension not registered" with only testing mode on *(forum, not
+  confirmed)*. It must never be in a release build.
+* **Other domain properties** that matter: `isHidden`, `userEnabled`, `isDisconnected`, `supportsSyncingTrash`, `supportsStringSearchRequest`,
+  `backingStoreIdentity`, and an initialiser with `volumeURL` (domains on an external volume; availability not verified).
+* The Apple sample ("Synchronizing files using file provider extensions") states minimums of macOS 15 / iOS 18 for the sample itself; the
+  framework class is macOS 11+. We target **macOS 14+ as floor** and use macOS 15 APIs behind `#available` *(decision, check on the Mac)*.
+* Where the files live on the Mac (`~/Library/CloudStorage/<Provider>-<Domain>`) and the System Settings toggle for the extension are behaviours
+  we know from using such clients but did **not** find in the pages read: *(unverified)*, first Mac checklist item. Never hard-code the path:
+  ask `getUserVisibleURL(for:)`.
+
+### 3.2 One domain per space, or one domain with spaces as folders
+
+| | One domain per space (recommended) | One domain "ERI Files", spaces as top folders |
+|---|---|---|
+| Sidebar | one entry per space, named by us, **created by our code** | one entry; per-space entries only if the user drags folders into Favourites by hand |
+| Programmatic shortcuts | `add(domain)` is the only supported way to put a place in the sidebar. Favourites have no public add API *(unverified: the old shared-file-list API is deprecated)* | none |
+| Isolation | a revoked space or shared-folder member disconnects only that domain; one index per domain, one role set per domain (read-only viewers get read-only capabilities) | one working set mixes roles and scopes; a revocation touches part of a tree |
+| Cross-space move | not possible: Finder copies across domains, which is what the server does too (a move across spaces is a copy plus delete) | looks like a move, must be emulated |
+| Cost | N extension instances (system creates one per domain) and N change pollers. Mitigation: the host app polls once and signals the right domains; the user chooses which spaces are shown. Measure with 8 spaces on the first Mac session | one instance, one poller |
+| Matches the existing design | yes (`eri-files-file-provider.md` section 2) | no |
+
+Decision: **one domain per space**, with a host-app list "which spaces appear in Finder" (default: the person's own space plus spaces they pin).
+`isHidden` / removing the domain hides one without touching the others. If measurement shows N instances too heavy, the fallback is the single
+domain, and the Rust mapping does not change (the root becomes a synthetic folder of spaces).
+
+### 3.3 The alternatives
+
+**(1) WebDAV mount through the existing endpoint** (`/dav/<space>/`, *repo* `dav.rs`: PROPFIND, PUT, MKCOL, MOVE, COPY, DELETE and LOCK exist,
+Basic with the device token as password, *repo* `auth.rs`). Cost: close to zero, no Apple account, works today with Finder "Connect to Server".
+Limits, all *(unverified here, known Finder behaviour)*: no placeholders (Finder lists remotely, a file is downloaded whole when opened, no
+Spotlight, no real offline), it is a network volume under `/Volumes` that disappears on sleep or network change and must be re-mounted, Finder
+writes `.DS_Store` and `._*` files onto it, writes need class-2 locking, big files and many small files are slow. Verdict: **offer as a
+documented stop-gap** (a "Connect with Finder" button that opens the `https` DAV address) until Slice 1 ships; not the product.
+
+**(2) Mirror folders + sidebar favourite + Desktop alias** (what exists: "Folders on this Mac", *repo* `eri-files-mac.md` section 14). Reliable
+and needs no Apple account, but every file is stored twice in full (no on-demand), the folder is an ordinary folder (a "space" is not a place),
+and the owner's Mac disk fills with spaces he rarely opens. Verdict: **keep as the fallback and for people who want a full copy**.
+
+**(3) FUSE-style mount (macFUSE, FUSE-T).** Reasons not to *(unverified, check licences before quoting)*: both are third-party installs the user
+must trust and approve; macFUSE historically ships a kernel extension, which Apple deprecated in favour of system extensions, and needs
+approval in Recovery on Apple silicon; FUSE-T avoids a kext but is closed-source and its licence terms limit redistribution; neither is an
+Apple-blessed provider, so no placeholders in the Finder sense, no Quick Look/Spotlight integration, no Open/Save sidebar guarantees. A product
+that needs a third-party driver to open a file is the wrong default. Verdict: **no**.
+
+**Finder Sync extension** (`FIFinderSync`, the older mechanism): badges and menus over folders the extension *monitors*; it does not provide
+content. It can decorate the mirror folders of option (2) but cannot make a place. Not used.
+
+## 4. Language and layout in this repo
+
+Swift is mandatory (the framework is Apple's). Layout, following the existing `apps/brain-ios` convention (a Ruby `xcodeproj` generator, nothing
+generated is committed, the team id comes from `ERI_APPLE_TEAM` and is never written to the repo):
+
+```
+apps/eri-finder/
+  README.md                       what it is, how to build, how to try, how to remove
+  Package.swift                   SwiftPM: ERIFilesCore (pure Swift, builds and tests anywhere Swift runs) + ERIFilesProvider (imports FileProvider)
+  Sources/ERIFilesCore/           Backend protocol, item model, anchors, the pure enumerator logic (no Apple import)
+  Sources/ERIFilesProvider/       NSFileProviderReplicatedExtension, enumerator and item adapters, error mapping, Rust wrapper
+  Tests/                          XCTest with a FAKE backend; no network, no Finder
+  App/ and Extension/             host app (menu bar) and .appex sources, Info.plist, entitlements templates
+  generate-xcodeproj.rb           builds ERIFinder.xcodeproj (host + extension + iOS extension) from the package
+  scripts/mac-build-test.sh       rsync to ~/eri-dev, xcodebuild build/test, ad-hoc signed
+```
+
+Not built on Linux CI (no Mac runner); it is documented and verified on the owner's Mac, as `eri-files-file-provider.md` section 4 already says.
+Linux CI keeps covering the Rust crate and the header test.
+
+**Data path.** Extension (Swift) -> C ABI `eri_fs_*` (JSON) -> `eri-files-sync` -> server `/v1/files`. The server contract the extension needs
+already exists *(repo)*: `GET /spaces`, `GET /{space}/tree` (paged), `GET /{space}/changes?cursor=<epoch>.<seq>` (a journal, 410 on an old
+cursor or a new epoch), `GET /items/{id}`, `GET /items/{id}/content` (Range), conditional `PUT /content`, `POST /ops` (+ `GET /ops/{op_id}`),
+resumable `/uploads`, `GET /items/{id}/versions`, `POST /versions/{vid}/restore`, trash routes, share links (`/v1/share-links`). Gaps remain as listed
+in `eri-files-mac.md` section 9 (opaque cursor for folder-only members, no push, no tags).
+
+**Sharing the device token (extension and app are different sandboxed processes).** The current Compose app keeps the token in a login-keychain
+item written through `/usr/bin/security`; a sandboxed extension in another bundle cannot read that item. Plan: the token lives in the
+**data-protection keychain under a shared keychain access group** (`<TEAMID>.<bundle prefix>.files`, entitlement `keychain-access-groups`) written by the
+host helper; the Compose app hands a new token to the helper once (`eri-finder set-token`, token on standard input, never an argument) and
+the extension reads it at `init(domain:)`. The domain list, per-space index (`<App Group>/domains/<space>/index.sqlite`) and non-secret
+settings live in the **App Group container**. Both entitlements are restricted: they only work with a provisioning profile (section 8).
+
+**Registering and removing domains from the Compose app.** `NSFileProviderManager.add/remove` are Apple API: the Kotlin/JVM app cannot call them
+directly. A small **native helper** (Swift, "ERI Files Finder", menu-bar, no Dock icon) does it; the Compose app drives it with a CLI
+(`eri-finder domains list|add <space>|remove <space> [--keep-files]|status`, JSON on stdout) or a URL scheme. **Open question to settle in the
+first spike:** which process may call `add` for an extension: the app that *contains* the `.appex` almost certainly (that is how every sync
+client works), so the helper app embeds the extension and the Compose app either nests the helper (`Contents/Library/...`) or ships it next to it.
+Nesting keeps one download; if the system refuses a nested container, ship `ERI Files Finder.app` as a second, tiny app. This is the single
+biggest architectural unknown and costs half a day to answer.
+
+## 5. Shortcuts: how the owner actually gets them
+
+**(i) A sidebar entry per space.** Adding a domain *is* adding the place; Finder shows it under Locations with the display name and the icon
+the extension declares. Nothing else to do for the owner except one first-time approval of the extension in System Settings if the system
+asks *(unverified)*. Display names must be unique: `<space name>` (a clash becomes `<space name> (<owner>)`).
+
+**(ii) A shortcut to a folder, in the sidebar.** The owner drags the folder from Finder into the sidebar Favourites (standard Finder
+behaviour for any folder). A programmatic "Add to Sidebar" has no supported API, so the host app offers "Show in Finder" and a one-line hint
+("drag the folder to the sidebar"); we do not use deprecated private list APIs.
+
+**(iii) Desktop shortcuts to a space or a folder.** The helper creates a **Finder alias**: ask the manager for the user-visible URL
+(`getUserVisibleURL(for: .rootContainer)` or the item id; *Apple docs*: macOS 11+, and "calling it marks the process so that accessing the URL
+does not materialise the item"), build bookmark data with `.suitableForBookmarkFile`, write it with `URL.writeBookmarkData(_:to:)` to
+`~/Desktop/<name>`. An alias survives the target being renamed or moved and opens placeholders on demand; a symlink would not survive
+a domain re-add and shows a generic icon. The write needs the user's one-time consent for the Desktop folder (the system asks the first
+time; the helper must have the right purpose string) *(unverified)*. Also: **Dock stack** (drag a folder to the Dock's right side) is user
+action, documented in the host app's help. **One-click from the menu bar:** yes. Menu items "Add Desktop shortcut" for each space, and "Desktop
+shortcut..." in a folder's context menu through a custom action (Slice 3, `NSExtensionFileProviderActions`), both call the same helper
+function. Aliases created by us are named like the space and never overwrite an existing file.
+
+## 6. Phases
+
+| Slice | Content | Server work | Hours (agent) | Needs the Mac |
+|---|---|---|---|---|
+| **0 (this PR)** | This design; a Swift skeleton with a fake backend only when a Mac can build it | none | 6 | no |
+| **1 read-only** | Host helper, extension: enumerators for root and folders, working set with anchors from `eri_fs_changes_since`, `fetchContents` with progress, `fetchPartialContents`, one domain per space, sign-in handoff and keychain group, sidebar entries, Desktop aliases from the helper, capabilities read-only everywhere | none (opaque cursor for folder-only members is M1, `eri-files-mac.md` gap 1) | 70 to 100 (M1 + M2 of the old plan) | 70% |
+| **2 write** | `createItem`, `modifyItem` (rename, move, content), `deleteItem` via conditional writes, durable operation ids, resumable uploads, conflict copies, mass-delete guard, role-based capabilities, trash container, errors shown as Finder messages | none expected | 90 to 130 (M3 + M4) | 50% |
+| **3 actions and iOS** | Custom actions (Copy ERI link via `/v1/share-links`, Share..., Version history via `/versions` and restore, Keep downloaded, Desktop shortcut), decorations, thumbnails, search (`NSFileProviderSearching`), polling hint, **iOS/iPadOS extension target** from the same package (Files app location "ERI Files", one domain per space or one per account, user enables it in Files), Developer ID release job + TestFlight | push hint endpoint | 80 to 120 | 70% |
+
+Total about 240 to 350 hours, in line with `eri-files-mac.md` section 11 (302 to 418 for M0 to M5 including parts already done). Each slice is one
+branch and one PR. The 5-day soak of the old plan applies before "stable".
+
+**iOS reuse.** The package is platform-neutral: `ERIFilesCore` and the extension class compile for macOS and iOS; only the host app, Info.plist
+and entitlements differ. The Rust core becomes an xcframework (`aarch64-apple-darwin`, `aarch64-apple-ios`, `aarch64-apple-ios-sim`).
+iOS has its own limits (tight extension memory budget, background execution through `URLSession`), already noted in
+`eri-files-file-provider.md` section 3. The iOS app is `apps/brain-ios/ERIFiles`.
+
+## 7. Risks and unknowns (to close in the first Mac session)
+
+1. Which process may register domains (section 4). 2. Whether Developer ID signing with a File Provider extension, app group and keychain group
+works with our profiles (section 8). 3. Cost of N domains (instances, memory, pollers) with 8 spaces. 4. The CloudStorage location, naming of the
+folder and the System Settings approval flow. 5. Alias creation into the domain folder and Desktop consent. 6. Whether a custom action can put text
+on the pasteboard from inside the sandboxed extension (otherwise the "Copy link" action uses a File Provider UI extension with a button).
+7. Behaviour on macOS 26 changes to File Provider (the external-volume domain initialiser, known folders): read the headers of the installed SDK
+first. 8. The Compose build and `xcodebuild` in one release pipeline (the existing job signs inside-out with Developer ID; the `.appex` must be
+signed by Xcode with its profile first).
+
+## 8. What the owner must provide
+
+* **Apple Developer Program** account and its **Team ID** (10 characters). Given to the generator as `ERI_APPLE_TEAM`; never committed.
+* In the portal: explicit **App IDs** for the host app, the extension (and the iOS pair); capabilities **App Groups** (one group) and **Keychain
+  Sharing**; for development, the **File Provider Testing Mode** capability (development only).
+* **Provisioning profiles** (restricted entitlements only work with a profile embedded in the bundle): macOS development profiles, and **Developer ID**
+  profiles for the same IDs for notarised distribution. The `release` environment already holds the Developer ID Application certificate and the
+  notarisation API key used by `files-mac-release.yml` *(repo)*; the profiles must be added as secrets by him.
+* The owner's Mac currently has only Apple Development identities *(eri-files-mac.md section 6)*: enough for ad-hoc and development builds, **not for
+  distribution**. TestFlight (internal) is the simplest route to a second Mac, the notarised download the route for the rest.
+* One approval at the first run: the extension in System Settings if asked, and consent for the Desktop folder when a shortcut is created.
+
+## 9. How to try it on the owner's Mac (Slice 1, once it exists; nothing registers anything today)
+
+1. In `~/eri-dev`, `scripts/mac-build-test.sh` builds and runs the package tests (fake backend, no Finder).
+2. With his team id and a development profile: `ERI_APPLE_TEAM=XXXXXXXXXX ruby apps/eri-finder/generate-xcodeproj.rb`, build the host app in Xcode,
+   run it. Debug builds carry the testing-mode entitlement.
+3. In the helper's menu: "Add space..." registers one domain, a sidebar entry appears. Stop: "Remove" (keeps downloaded files by default).
+4. Diagnostics when something looks wrong: `fileproviderctl` (shipped with macOS, *unverified options*), Console filtered on the subsystem.
+5. Removal of everything: remove every domain from the helper (or `eri-finder domains remove --all --keep-files`), quit, delete the app. The
+   per-space indexes live in the App Group container and can be deleted; his files are never in it.
+
+## 10. Not decided here
+
+Desktop and Documents redirection (stays opt-in, last, behind a spike), Finder tags (no wire support), content search of dataless files, the Mac App
+Store, packages/bundles (`.app`, `.pages`) policy.

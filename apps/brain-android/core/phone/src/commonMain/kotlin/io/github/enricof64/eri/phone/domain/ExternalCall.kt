@@ -2,7 +2,7 @@
 package io.github.enricof64.eri.phone.domain
 
 /**
- * SPEC §189.31: a call another ERI app asks ERI Telefono to place — ERI Chat's car pill
+ * SPEC §189.31: a call another ERI app asks ERI Phone to place — ERI Chat's car pill
  * (Android Auto) or ERI Brain's pill — so the person's per-contact choices hold everywhere:
  * the channel (cellular / WhatsApp / Business / clone, synced with the server's
  * `phone_contact_channels`) and the SIM (this phone's). Pure: the receiver only runs it.
@@ -57,7 +57,7 @@ object ExternalCall {
     const val NEEDS_SHIZUKU = "a WhatsApp call needs the phone screen or Shizuku running on the phone; offer a cellular call"
     const val NO_CALL_ROW = "this contact has no WhatsApp call entry on this phone (or it is in the clone): offer a cellular call"
     const val NO_WHATSAPP = "WhatsApp is not available for this number on this phone: offer a cellular call"
-    const val NOT_DEFAULT = "ERI Telefono cannot place calls by itself without the phone permission"
+    const val NOT_DEFAULT = "ERI Phone cannot place calls by itself without the phone permission"
     const val EMERGENCY = "emergency numbers are dialled by the person, never by the assistant"
     const val INVALID = "not a number that can be called"
 }

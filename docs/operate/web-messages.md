@@ -31,6 +31,8 @@ and answer `OPTIONS` on `/_matrix/` with 204. The routes used: `/_matrix/client/
 
 `.well-known` is not needed: the origin is configured, not discovered.
 
+If you also serve the page on its own address ([messages-web-client.md](messages-web-client.md)), that origin must be allowed too (a second `Access-Control-Allow-Origin` value chosen by `Origin`, never `*`).
+
 ## 3. Accounts and devices
 
 Everyone signs in with the account they already use in the ERI Messaggi app (username + password, `m.login.password`). Each sign-in
@@ -46,7 +48,7 @@ Chrome records WebM/Opus, which the bridge has to convert; if voice notes arrive
 
 ## 5. Security notes
 
-- Token: `sessionStorage` of the tab only. A script running in the dashboard could read it: that is why the CSP keeps `script-src 'self'`.
+- Token: `sessionStorage` of the tab only (so every origin, and every browser tab, signs in on its own). A script running in the dashboard could read it: that is why the CSP keeps `script-src 'self'`.
 - Passwords are sent to the configured homeserver only (never to the dashboard server).
 - The dashboard server never sees message text, tokens or media for this feature.
 - Revoke access: remove the "ERI Messaggi (web)" devices on the account.

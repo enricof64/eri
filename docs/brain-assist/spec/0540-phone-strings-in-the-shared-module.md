@@ -1,4 +1,4 @@
-## 540. ERI Telefono: screenshot harness and strings in `:core:phone` (2026-11-25, branch `refactor/phone-share-1`)
+## 540. ERI Phone: screenshot harness and strings in `:core:phone` (2026-11-25, branch `refactor/phone-share-1`)
 
 First step of the audit `audit-messaggi-phone-20261125` for `:app-phone`: what is portable moves to `commonMain` so the repo has one shape for every app. iOS Phone is NOT planned (no dialer role, no `InCallService`, no call log on iOS): the shared module exists for coherence and for the pieces ERI Brain/Messaggi may want (contact model, T9, DialPlan). No visible change on Android; no function removed.
 
