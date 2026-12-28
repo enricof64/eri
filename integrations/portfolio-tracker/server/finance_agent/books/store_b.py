@@ -60,6 +60,19 @@ class CategoryStore(abc.ABC):
     async def match_counts(self, person: str) -> Dict[int, int]:
         """{rule id: movements it matched in the last runs}."""
 
+    @abc.abstractmethod
+    async def auto_put(self, person: str, tx_id: str, category: str, confidence: float, reason: str) -> None:
+        """Remember that `category` was applied by the machine (state `applied`); replaces an older row of that movement."""
+
+    @abc.abstractmethod
+    async def autos(self, person: str, state: str = "applied") -> List[Dict[str, Any]]: ...
+
+    @abc.abstractmethod
+    async def auto_row(self, person: str, tx_id: str) -> Optional[Dict[str, Any]]: ...
+
+    @abc.abstractmethod
+    async def auto_set_state(self, person: str, tx_id: str, state: str) -> None: ...
+
     async def rev(self, person: str, names: Sequence[str] = ()) -> str:
         want = {n.lower() for n in names}
         rows = [[c.name, c.parent, c.archived, c.kind] for c in await self.categories(person) if not want or c.name.lower() in want or (c.parent or "").lower() in want]
@@ -75,6 +88,7 @@ class MemoryCategories(CategoryStore):
         self._cats: Dict[str, Dict[str, Cat]] = {}
         self._runs: Dict[str, List[Run]] = {}
         self._match: Dict[str, Dict[str, Tuple[int, str, int]]] = {}
+        self._auto: Dict[str, Dict[str, Dict[str, Any]]] = {}
         self._n = 0
 
     async def ensure_schema(self) -> None:
@@ -111,6 +125,21 @@ class MemoryCategories(CategoryStore):
             out[rule] = out.get(rule, 0) + 1
         return out
 
+    async def auto_put(self, person, tx_id, category, confidence, reason) -> None:
+        self._auto.setdefault(person, {})[tx_id] = {"tx_id": tx_id, "category": category, "confidence": float(confidence),
+                                                    "reason": reason[:200], "state": "applied", "at": _now()}
+
+    async def autos(self, person, state="applied") -> List[Dict[str, Any]]:
+        return [dict(v) for v in self._auto.get(person, {}).values() if v["state"] == state]
+
+    async def auto_row(self, person, tx_id) -> Optional[Dict[str, Any]]:
+        v = self._auto.get(person, {}).get(tx_id)
+        return None if v is None else dict(v)
+
+    async def auto_set_state(self, person, tx_id, state) -> None:
+        if tx_id in self._auto.get(person, {}):
+            self._auto[person][tx_id]["state"] = state
+
 
 SQL_CATS = stmt("SELECT name, parent, kind, position, archived FROM finance.category WHERE person = %(person)s ORDER BY position, lower(name)")
 SQL_PUT = stmt("INSERT INTO finance.category (person, name, parent, kind, position, archived) VALUES (%(person)s, %(name)s, %(parent)s, %(kind)s, "
@@ -123,10 +152,18 @@ SQL_LAST = stmt("SELECT id, at::text AS at, engine, days, examined, matched, sug
 SQL_MATCH = stmt("INSERT INTO finance.rule_match (person, tx_id, rule_id, category, run_id) VALUES (%(person)s, %(tx)s, %(rule)s, %(category)s, %(run)s) "
                  "ON CONFLICT (person, tx_id) DO UPDATE SET rule_id = EXCLUDED.rule_id, category = EXCLUDED.category, run_id = EXCLUDED.run_id")
 SQL_COUNTS = stmt("SELECT rule_id, count(*)::int AS n FROM finance.rule_match WHERE person = %(person)s GROUP BY rule_id")
+SQL_AUTO_PUT = stmt("INSERT INTO finance.category_auto (person, tx_id, category, confidence, reason) VALUES (%(person)s, %(tx)s, %(category)s, "
+                    "%(confidence)s, %(reason)s) ON CONFLICT (person, tx_id) DO UPDATE SET category = EXCLUDED.category, "
+                    "confidence = EXCLUDED.confidence, reason = EXCLUDED.reason, state = 'applied', applied_at = now()")
+SQL_AUTOS = stmt("SELECT tx_id, category, confidence::float8 AS confidence, reason, state, applied_at::text AS at FROM finance.category_auto "
+                 "WHERE person = %(person)s AND state = %(state)s ORDER BY applied_at, tx_id")
+SQL_AUTO_ROW = stmt("SELECT tx_id, category, confidence::float8 AS confidence, reason, state, applied_at::text AS at FROM finance.category_auto "
+                    "WHERE person = %(person)s AND tx_id = %(tx)s")
+SQL_AUTO_STATE = stmt("UPDATE finance.category_auto SET state = %(state)s WHERE person = %(person)s AND tx_id = %(tx)s")
 
 
 class PgCategories(PgBase, CategoryStore):
-    schema_files = ("schema_books_b.sql",)
+    schema_files = ("schema_books_b.sql", "schema_books_learn.sql")
 
     async def categories(self, person: str) -> List[Cat]:
         return [Cat(r["name"], r["parent"], r["kind"], int(r["position"]), bool(r["archived"]))
@@ -157,6 +194,19 @@ class PgCategories(PgBase, CategoryStore):
 
     async def match_counts(self, person: str) -> Dict[int, int]:
         return {int(r["rule_id"]): int(r["n"]) for r in await self._run([(SQL_COUNTS, {"person": person})], fetch=True)}
+
+    async def auto_put(self, person, tx_id, category, confidence, reason) -> None:
+        await self._run([(SQL_AUTO_PUT, {"person": person, "tx": tx_id, "category": category, "confidence": confidence, "reason": reason[:200]})])
+
+    async def autos(self, person, state="applied") -> List[Dict[str, Any]]:
+        return [dict(r) for r in await self._run([(SQL_AUTOS, {"person": person, "state": state})], fetch=True)]
+
+    async def auto_row(self, person, tx_id) -> Optional[Dict[str, Any]]:
+        rows = await self._run([(SQL_AUTO_ROW, {"person": person, "tx": tx_id})], fetch=True)
+        return dict(rows[0]) if rows else None
+
+    async def auto_set_state(self, person, tx_id, state) -> None:
+        await self._run([(SQL_AUTO_STATE, {"person": person, "tx": tx_id, "state": state})])
 
 
 registry.register_store("categories", PgCategories)

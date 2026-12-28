@@ -46,7 +46,7 @@ class PhoneContactsTest {
 
     @Test fun aPhoneThatFailsOrIsAbsentFallsBackToTheServer() = runTest {
         val c = composer(); advanceUntilIdle()
-        c.phoneContacts = { throw SecurityException("permission was taken back") }
+        c.phoneContacts = { throw IllegalStateException("permission was taken back") }
         c.suggestFor("bo"); advanceUntilIdle()
         assertEquals(listOf("Bob Rossi"), c.state.value!!.suggestions.map { it.name })
         c.phoneContacts = null; c.suggestFor("ca"); advanceUntilIdle()

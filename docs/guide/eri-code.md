@@ -72,6 +72,16 @@ Plan mode uses OpenSpec. If the project has no OpenSpec folder, ERI asks before 
 When the agent wants to do something that waits for you, you get an **approval card** on your phone and in the chat. The card says
 what it wants to do. It never shows secret content. Tap **Approve** or **Refuse**. The session continues by itself.
 
+### Change it in the web
+
+**Settings > Me > Chat > Safety** (the page of ERI Code's safety settings) now ends with **Approvals of ERI Code**. Pick a preset,
+**Quiet** (asks only for what is serious) or **Strict** (asks more often), then choose a mode and set each kind of action to
+**Go ahead**, **Ask me** or **Never**. A cell you change is kept on top of the preset; **Back to the preset** clears them. The
+kinds in the floor show as locked ("Always asks"), the server's own kinds are locked for anyone who is not an administrator, and
+reads never ask in Semi-auto and Full-auto. The page shows the last five changes (a count, never a command). It needs your own
+signed-in browser: a shared or automatic client gets a clear refusal and nothing changes. The per-category rate steps and the
+per-person Full-auto switch are not on this screen yet.
+
 ### What always asks
 
 This is the **floor**. It holds in every mode, for every person. There is one declared exception: an **administrator's own

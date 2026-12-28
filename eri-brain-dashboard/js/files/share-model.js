@@ -164,3 +164,36 @@ export function dateOf(sec) {
   const n = Number(sec);
   return Number.isFinite(n) && n > 0 ? new Date(n * 1000).toISOString().slice(0, 10) : '';
 }
+
+// ---- held links and the access report ------------------------------------------------------------------------------------
+
+export const reportUrl = id => `${SHARE_BASE}/${encodeURIComponent(id)}/report`;
+export const releaseUrl = id => `${SHARE_BASE}/${encodeURIComponent(id)}/release`;
+
+/** A link someone reported through the public page: the gateway holds it until its owner releases it (or revokes it). */
+export const isHeld = (link, now) => link?.held === true && stateOf(link, now) === 'active';
+
+/**
+ * `GET /v1/share-links/{id}/report`, defensively. Times are Unix seconds. `available` is false when the server keeps no access log;
+ * the events are the 200 most recent, newest first; `client` is a network prefix, not an address.
+ */
+export function readReport(body) {
+  const list = v => (Array.isArray(v) ? v : []);
+  const str = v => (typeof v === 'string' ? v : '');
+  const num = v => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : 0);
+  return {
+    available: body?.available === true,
+    first: num(body?.first_access), last: num(body?.last_access), reportedAt: num(body?.reported_at), held: body?.held === true,
+    downloads: Number(body?.downloads) || 0, zips: Number(body?.zip_downloads) || 0, failed: Number(body?.failed_attempts) || 0,
+    events: list(body?.events).map(e => ({ ts: num(e?.ts), kind: str(e?.kind), entry: Number.isInteger(e?.entry) ? e.entry : null, client: str(e?.client) }))
+      .filter(e => e.ts).sort((a, b) => b.ts - a.ts),
+    audit: list(body?.audit).map(a => ({ ts: num(a?.ts), actor: str(a?.actor), op: str(a?.op), detail: str(a?.detail) }))
+      .filter(a => a.ts).sort((a, b) => b.ts - a.ts),
+  };
+}
+
+/** `YYYY-MM-DD HH:MM` (UTC) of a Unix-seconds time. */
+export function stampOf(sec) {
+  const n = Number(sec);
+  return Number.isFinite(n) && n > 0 ? new Date(n * 1000).toISOString().slice(0, 16).replace('T', ' ') : '';
+}

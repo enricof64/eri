@@ -70,4 +70,7 @@ interface MailBackend {
 
     /** `POST /v1/mail/assist/draft`. Errors: `assist_unavailable` (also `mail.assist_unavailable`) as a [MailError] code. */
     suspend fun assistDraft(req: AssistRequest): AssistResult
+
+    /** `GET /v1/mail/senders/card?address=`; only when `features().contacts`. Null = this backend has no address book. */
+    suspend fun senderCard(address: String): SenderCard? = null
 }
