@@ -67,11 +67,10 @@ export async function renderRetention(body) {
     onCancel: saved => fields.forEach(el => { el.value = saved[el.dataset.retention]; }),
     onSave: async draft => {
       const changes = Object.entries(draft).filter(([id, v]) => v !== String(bar.state.saved[id]));
-      for (const [id, v] of changes) {
-        const days = parseDays(v);
-        if (days === null) throw new Error(t('tab.sistema.retention.invalid', { max: MAX_DAYS }));
-        await api('/v1/retention', { method: 'PUT', body: { class: id, days } });
-      }
+      // validate everything first: a bad field must not leave the others half-saved
+      const parsed = changes.map(([id, v]) => [id, parseDays(v)]);
+      if (parsed.some(([, days]) => days === null)) throw new Error(t('tab.sistema.retention.invalid', { max: MAX_DAYS }));
+      for (const [id, days] of parsed) await api('/v1/retention', { method: 'PUT', body: { class: id, days } });
       toast(t('tab.sistema.retention.saved'));
       renderRetention(body);          // the server's view, with the new preview
     },

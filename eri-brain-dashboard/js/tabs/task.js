@@ -26,7 +26,7 @@
  * VIKUNJA» label that sat at the top of the tab was a duplicate.
  */
 import { api, errMessage } from '../api.js';
-import { escHtml, toast, spinner, empty, modal, icon } from '../ui.js';
+import { escHtml, toast, empty, modal, icon } from '../ui.js';
 import { skeleton, errorState, bindRetry } from '../states.js';
 import * as TM from './task-model.js';
 import { t, n, d } from '../i18n.js';
@@ -86,7 +86,7 @@ export async function init(el) {
           <button type="submit" class="tk-add-go" id="task-create">${escHtml(t('tab.task.create'))}</button>
         </form>
         <div class="tk-parse" id="tk-parse" aria-live="polite"></div>
-        <div id="tasks-list">${spinner()}</div>
+        <div id="tasks-list">${skeleton(5)}</div>
       </div>
     </section>`;
   el.addEventListener('click', handleClick);
@@ -275,7 +275,7 @@ async function showItems(on = true) {
 async function loadItems() {
   const host = root.querySelector('#tasks-list');
   if (!host) return;
-  host.innerHTML = spinner();
+  host.innerHTML = skeleton(5);
   try {
     const r = await api(`/v1/items?${TM.itemsQuery(itemFilter, state.user)}`);
     host.innerHTML = itemsFilterHtml() + itemsHtml(r);
