@@ -90,7 +90,7 @@ class GatedWakeWordTest {
             for (f in frames) g.accept(f)
             val ns = t0.elapsedNow().inWholeNanoseconds
             val fed = 100.0 * g.framesFed / g.framesIn
-            println("BENCH $name: fed ${g.framesFed}/${g.framesIn} frames (${"%.1f".format(fed)}%), gate cost ${ns / g.framesIn} ns/frame on the JVM")
+            println("BENCH $name: fed ${g.framesFed}/${g.framesIn} frames (${kotlin.math.round(fed * 10) / 10}%), gate cost ${ns / g.framesIn} ns/frame on the JVM")
             if (name.startsWith("quiet")) assertTrue(fed < 2.0, "quiet room must almost never reach the model: $fed%")
             if (name.startsWith("continuous")) assertTrue(fed > 90.0, "continuous speech must reach the model: $fed%")
             if (name.startsWith("TV")) assertTrue(fed < 40.0, "20% speech should feed well under half: $fed%")
