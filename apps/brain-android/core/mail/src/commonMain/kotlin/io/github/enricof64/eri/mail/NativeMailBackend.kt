@@ -236,6 +236,26 @@ class NativeMailBackend(serverUrl: String, private val token: String, private va
             if (!messageId.isNullOrEmpty()) put("message_id", messageId)
         }, "mailboxes", mailbox, "threads", threadId, "ai", "ask")
 
+    override suspend fun extractProposals(mailbox: String, threadId: String, run: Boolean): ExtractAnswer =
+        if (!run) get(ExtractAnswer.serializer(), "mailboxes", mailbox, "threads", threadId, "ai", "extract")
+        else postJson(ExtractAnswer.serializer(), buildJsonObject { }, "mailboxes", mailbox, "threads", threadId, "ai", "extract")
+
+    override suspend fun extractDecide(mailbox: String, threadId: String, proposalId: String, accept: Boolean): ExtractDecision =
+        postJson(ExtractDecision.serializer(), buildJsonObject { put("action", if (accept) "accept" else "dismiss") }, "mailboxes", mailbox, "threads", threadId, "ai", "extract", proposalId)
+
+    override suspend fun messageSource(mailbox: String, messageId: String): MessageSource =
+        MessageSource.of(get(MessageSourceWire.serializer(), "mailboxes", mailbox, "messages", messageId, "source"))
+
+    override suspend fun attachmentPreview(mailbox: String, messageId: String, attachmentId: String): ByteArray? {
+        checkSegment(mailbox); checkSegment(messageId); checkSegment(attachmentId)
+        return try {
+            val resp = http.get(base) { bearer(); url { appendPathSegments("v1", "mail", "mailboxes", mailbox, "messages", messageId, "attachments", attachmentId, "preview") } }
+            if (resp.status.value == 404 || resp.status.value == 422) return null
+            if (!resp.status.isSuccess()) throw failure(resp.status.value, resp.bodyAsText())
+            resp.body<ByteArray>()
+        } catch (e: CancellationException) { throw e } catch (e: MailError) { throw e } catch (e: Exception) { throw MailError(MailErrorKind.NETWORK, "network", cause = e) }
+    }
+
     override suspend fun signals(mailbox: String, messageId: String): List<MessageSignal> =
         get(SignalsAnswer.serializer(), "mailboxes", mailbox, "messages", messageId, "signals").signals
 

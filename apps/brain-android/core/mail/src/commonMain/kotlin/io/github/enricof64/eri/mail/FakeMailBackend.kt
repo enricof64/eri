@@ -245,7 +245,7 @@ class FakeMailBackend(private val nowMs: () -> Long = { 1_798_000_000_000L }, se
     }
 
     /** Thread AI: tests set what the server answers; [summaryCalls] / [replyCalls] count the questions that reached it. */
-    var aiFeaturesAnswer = AiFeatures(replies = true)
+    var aiFeaturesAnswer = AiFeatures(replies = true, extract = true)
     var summaryAnswer: (Boolean) -> SummaryAnswer = { SummaryAnswer("ready", summary = ThreadSummary(listOf("Bob asks to move the meeting."), listOf("Which day suits you?"), listOf(SummaryAction("Reply to Bob", "me", "2026-12-30"))), lang = "en") }
     var storedSummary: SummaryAnswer = SummaryAnswer("none")
     var smartAnswer = SmartRepliesAnswer("ready", replies = listOf("Yes, that works for me.", "Can we do Friday instead?"))
@@ -282,6 +282,37 @@ class FakeMailBackend(private val nowMs: () -> Long = { 1_798_000_000_000L }, se
         askCalls += listOf(threadId, question, history.size.toString(), messageId)
         return askAnswer
     }
+
+    /** Proposals the server "finds" (tests put them here); [extractCalls] holds `run` for each ask and `accept:<id>` / `dismiss:<id>` for each decision. */
+    var extractAnswer = ExtractAnswer("ready", proposals = listOf(
+        ExtractProposal("d1", "date", title = "Dinner with Nova", start = "2026-12-31T20:00", quote = "Friday at eight"),
+        ExtractProposal("t1", "task", title = "Book the table", due = "2026-12-30", quote = "please book the table"),
+    ))
+    var storedExtract = ExtractAnswer("none")
+    var decisionError: MailError? = null
+    val extractCalls = mutableListOf<String>()
+
+    override suspend fun extractProposals(mailbox: String, threadId: String, run: Boolean): ExtractAnswer {
+        check(); aiError?.let { throw it }
+        if (!run) return storedExtract
+        extractCalls += "run"
+        return extractAnswer
+    }
+
+    override suspend fun extractDecide(mailbox: String, threadId: String, proposalId: String, accept: Boolean): ExtractDecision {
+        check(); decisionError?.let { throw it }
+        extractCalls += (if (accept) "accept:" else "dismiss:") + proposalId
+        return ExtractDecision(proposalId, if (accept) "accepted" else "dismissed", if (accept) "calendar:x" else "")
+    }
+
+    var sourceAnswer = MessageSource(listOf("from" to "Bob <bob@example.org>", "subject" to "Dinner on Friday?"), "Hi, are we still on for Friday at eight?")
+    val sourceCalls = mutableListOf<String>()
+    override suspend fun messageSource(mailbox: String, messageId: String): MessageSource { check(); sourceCalls += messageId; return sourceAnswer }
+
+    /** Bytes a preview returns per attachment id; null = no preview. */
+    val previews = mutableMapOf<String, ByteArray>()
+    val previewCalls = mutableListOf<String>()
+    override suspend fun attachmentPreview(mailbox: String, messageId: String, attachmentId: String): ByteArray? { check(); previewCalls += attachmentId; return previews[attachmentId] }
 
     /** The signals each message has (tests put them here); [signalCalls] counts the questions. */
     val signalList = mutableMapOf<String, List<MessageSignal>>()

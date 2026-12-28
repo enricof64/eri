@@ -278,6 +278,37 @@ class MailController(private val repo: MailRepository, private val scope: Corout
 
     // ── actions ─────────────────────────────────────────────────────────────────
 
+    private var messageOps = 0
+
+    /**
+     * Star / un-star / mark unread on single messages of the open conversation (the per-message menu). Online only: it goes straight to the server
+     * and the messages on screen change when the server accepted it; [done] gets null on success or the error. Not allowed without the write switch.
+     */
+    fun actOnMessages(op: MailOp, messageIds: List<String>, done: (MailError?) -> Unit = {}) {
+        val t = _thread.value ?: return
+        val mailbox = t.item.mailbox.id
+        if (messageIds.isEmpty()) return
+        if (!repo.canWrite(mailbox)) { _notice.value = MailNotice.NoWrite; done(MailError(MailErrorKind.REFUSED, "mail.write_off")); return }
+        scope.launch {
+            gate.withLock {
+                val err = try {
+                    val r = repo.backend.actions(mailbox, listOf(OutOp(op, messageIds)), "m-" + op.wire + "-" + (++messageOps) + "-" + messageIds.joinToString(",").hashCode().toUInt())
+                    val ok = messageIds.filter { id -> r.failed.none { it.id == id } }
+                    _thread.update { cur -> cur?.takeIf { it.item.key == t.item.key }?.copy(messages = cur.messages.map { m -> if (m.id in ok) m.copy(flags = flagsAfter(m.flags, op)) else m }) ?: cur }
+                    if (r.failed.isNotEmpty() && ok.isEmpty()) MailError(MailErrorKind.REFUSED, r.failed.first().code.ifBlank { "mail.provider" }) else null
+                } catch (e: MailError) { e }
+                if (err == null) refresh(force = false)
+                done(err)
+            }
+        }
+    }
+
+    private fun flagsAfter(flags: List<String>, op: MailOp): List<String> = when (op) {
+        MailOp.STAR -> (flags + "flagged").distinct(); MailOp.UNSTAR -> flags - "flagged"
+        MailOp.READ -> (flags + "seen").distinct(); MailOp.UNREAD -> flags - "seen"
+        else -> flags
+    }
+
     /** Archive, star, read. Applied at once; the notice carries the undo. */
     fun act(item: ConversationItem, op: MailOp) {
         scope.launch {
