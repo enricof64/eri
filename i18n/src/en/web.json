@@ -11869,5 +11869,21 @@
   "tab.sistema.approvals.cat.sandbox-local": "local commands in the sandbox",
   "tab.sistema.approvals.cat.net-read": "read from the network",
   "tab.sistema.approvals.cat.forge-read": "read from the code host",
-  "tab.sistema.approvals.cat.host-own": "read the working folder"
+  "tab.sistema.approvals.cat.host-own": "read the working folder",
+  "tab.memorie.beliefs.region": "Guesses about you",
+  "tab.memorie.beliefs.title": "Guesses about you",
+  "tab.memorie.beliefs.loading": "checking…",
+  "tab.memorie.beliefs.error": "Could not load: {message}",
+  "tab.memorie.beliefs.summary": "{count} guesses to check",
+  "tab.memorie.beliefs.clean": "no guesses to check",
+  "tab.memorie.beliefs.intro": "These are guesses made from your memories. They are not facts. Say yes to keep one as a fact; say no and it is not proposed again.",
+  "tab.memorie.beliefs.inference": "Guess",
+  "tab.memorie.beliefs.level.low": "not very sure",
+  "tab.memorie.beliefs.level.mid": "fairly sure",
+  "tab.memorie.beliefs.level.high": "quite sure",
+  "tab.memorie.beliefs.evidence": "{n} memories behind it",
+  "tab.memorie.beliefs.yes": "It is true",
+  "tab.memorie.beliefs.no": "Not true",
+  "tab.memorie.beliefs.confirmed": "Kept as a fact.",
+  "tab.memorie.beliefs.rejected": "Dropped. It will not come back."
 }
