@@ -8,7 +8,9 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, Depends
+from urllib.parse import unquote
+
+from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 
 from . import attachment_files as af
@@ -24,6 +26,7 @@ _ID = r"^mc_[0-9a-f]{32}$"
 class Fields(BaseModel):
     to: list = Field(default_factory=list, max_length=60)
     cc: list = Field(default_factory=list, max_length=60)
+    bcc: list = Field(default_factory=list, max_length=60)      # hidden recipients: never written into a header the others receive
     subject: str = Field("", max_length=2000)
     body: str = Field("", max_length=60000)
     # SPEC §865: the positions of the attachments that stay ticked; absent = unchanged
@@ -60,6 +63,7 @@ class RewriteIn(BaseModel):
 class CheckIn(BaseModel):
     to: list = Field(default_factory=list, max_length=60)
     cc: list = Field(default_factory=list, max_length=60)
+    bcc: list = Field(default_factory=list, max_length=60)
     account: str = Field("", max_length=64)
 
 
@@ -69,7 +73,7 @@ class PolicyIn(BaseModel):
 
 
 def _fields(f: Fields) -> Dict[str, Any]:
-    d = {"to": f.to, "cc": f.cc, "subject": f.subject, "body": f.body, "attachments": f.attachments, "rev": f.rev}
+    d = {"to": f.to, "cc": f.cc, "bcc": f.bcc, "subject": f.subject, "body": f.body, "attachments": f.attachments, "rev": f.rev}
     if f.from_ is not None:                  # a client that does not name one leaves the identity the compose pre-filled
         d["from"] = f.from_
     return d
@@ -97,6 +101,43 @@ async def attachment_preview(card_id: str, index: int, variant: str, p: Principa
     return share_card.preview_response(*await share_card.render(d, index, variant))
 
 
+@router.post("/cards/{card_id}/attachments")
+async def add_attachment(card_id: str, request: Request, p: Principal = Depends(require_principal)):
+    """Attach one file from the person's device to their own editable card: the raw bytes as the body (`application/octet-stream`), the
+    name percent-encoded in `X-Filename`. The size is capped while it streams (the mailbox limits, `MAIL_ATTACH_MAX_MB`), the file is
+    scanned by the attachment gate before it is accepted, and the answer is the card, as `GET` returns it."""
+    uid = mail_card.require_person(p)
+    _check_id(card_id)
+    mail_card._get_row(card_id, uid)                         # the person's own card, before a single byte is read
+    if not af.rate_ok("mailup:" + uid, 30):
+        raise ApiError(429, "mail.rate", "too many files at once, slow down")
+    name = unquote(request.headers.get("x-filename", ""))[:200].strip()
+    if not name:
+        raise ApiError(422, "mail.attach_name", "the file needs a name (X-Filename)")
+    cap = mail_attachments.max_total_bytes()
+    try:
+        declared = int(request.headers.get("content-length") or 0)
+    except ValueError:
+        declared = 0
+    if declared > cap:
+        raise ApiError(413, "mail.attach_size", "the file is over the attachment limit")
+    buf, n = [], 0
+    async for chunk in request.stream():
+        n += len(chunk)
+        if n > cap:
+            raise ApiError(413, "mail.attach_size", "the file is over the attachment limit")
+        buf.append(chunk)
+    return {"card": await mail_card.add_upload(uid, card_id, name, b"".join(buf))}
+
+
+@router.delete("/cards/{card_id}/attachments/{index}")
+async def remove_attachment(card_id: str, index: int, p: Principal = Depends(require_principal)):
+    """Take away a file the person added to their card."""
+    uid = mail_card.require_person(p)
+    _check_id(card_id)
+    return {"card": await mail_card.remove_attachment(uid, card_id, index)}
+
+
 @router.post("/cards/{card_id}/check")
 async def check(card_id: str, req: CheckIn, p: Principal = Depends(require_principal)):
     uid = mail_card.require_person(p)
@@ -104,7 +145,7 @@ async def check(card_id: str, req: CheckIn, p: Principal = Depends(require_princ
     r = mail_card._get_row(card_id, uid)
     boxes = await mail_card.person_boxes(uid)
     acc = next((a for a in boxes if a.name == (req.account or r["account"])), None)
-    addrs = mail_card._addresses(req.to, "To") + mail_card._addresses(req.cc, "Cc")
+    addrs = mail_card._addresses(req.to, "To") + mail_card._addresses(req.cc, "Cc") + mail_card._addresses(req.bcc, "Bcc")
     return {"warnings": await mail_card.warnings(uid, acc, addrs[:mail_card.MAX_RECIPIENTS])}
 
 

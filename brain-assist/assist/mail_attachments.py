@@ -26,6 +26,8 @@ import json
 import logging
 import os
 import re
+import secrets
+import shutil
 import time
 from types import SimpleNamespace
 from typing import Any, Dict, List, Optional, Tuple
@@ -35,7 +37,7 @@ from .errors import ApiError
 
 log = logging.getLogger("brain-assist.mail_attachments")
 
-SOURCES = ("nextcloud", "attachment", "paperless", "artifact")
+SOURCES = ("nextcloud", "attachment", "paperless", "artifact", "upload")
 REF = re.compile(r"^(nextcloud|file|chat|attachment|paperless|artifact):(.+)$", re.I | re.S)
 PROBLEMS = ("gone", "changed", "blocked", "nobrain", "unreadable", "too_large")
 
@@ -65,6 +67,101 @@ def limits() -> Dict[str, int]:
 
 def _lab(s: Any, n: int = 60) -> str:
     return re.sub(r"[\r\n\x00-\x1f]+", " ", str(s or ""))[:n]
+
+
+# ── files the person adds from the device (`src: upload`) ───────────────────
+#
+# The composer sends the bytes to `POST /v1/mail/cards/{id}/attachments`; they are scanned by the attachment gate AT THAT MOMENT
+# (the person sees a refusal while composing, not after pressing Send) and again at dispatch like every other source. The bytes live
+# in `MAIL_UPLOAD_DIR/<card id>/<ref>` next to the card store, owned by the card: the card's row is the only thing that names them,
+# the ref is 32 hex characters we generated (never a client path), and a card that is discarded, sent or expired takes them along.
+
+_UPREF = re.compile(r"^[0-9a-f]{32}$")
+_CARD = re.compile(r"^mc_[0-9a-f]{32}$")
+UPLOAD_TTL_S = 8 * 86400.0           # a little longer than the card's own 7 days: the sweep never beats the card
+
+
+def upload_root() -> str:
+    d = os.getenv("MAIL_UPLOAD_DIR", "").strip()
+    if d:
+        return d
+    from . import mail_card
+    return os.path.join(os.path.dirname(mail_card._store()) or ".", "mail_uploads")
+
+
+def _upload_path(card_id: str, ref: str) -> str:
+    if not _CARD.match(card_id or "") or not _UPREF.match(ref or ""):
+        raise AttachError("unknown file")
+    return os.path.join(upload_root(), card_id, ref)
+
+
+def upload_bytes(card_id: str, ref: str) -> Optional[bytes]:
+    try:
+        with open(_upload_path(card_id, ref), "rb") as fh:
+            return fh.read()
+    except (OSError, AttachError):
+        return None
+
+
+def remove_upload(card_id: str, ref: str) -> None:
+    try:
+        os.unlink(_upload_path(card_id, ref))
+    except (OSError, AttachError):
+        pass
+
+
+def purge_card(card_id: str) -> None:
+    """Every uploaded file of one card (discarded, sent)."""
+    if _CARD.match(card_id or ""):
+        shutil.rmtree(os.path.join(upload_root(), card_id), ignore_errors=True)
+
+
+def sweep(live_ids: "set[str]", now: Optional[float] = None) -> None:
+    """Remove the folders of cards that no longer exist and the ones older than the TTL. Cheap: a listing of one directory."""
+    now = now or time.time()
+    root = upload_root()
+    try:
+        names = os.listdir(root)
+    except OSError:
+        return
+    for n in names:
+        p = os.path.join(root, n)
+        try:
+            if n not in live_ids or now - os.path.getmtime(p) > UPLOAD_TTL_S:
+                shutil.rmtree(p, ignore_errors=True)
+        except OSError:
+            continue
+
+
+def add_upload(person: str, card_id: str, items: List[Dict[str, Any]], name: str, data: bytes) -> Dict[str, Any]:
+    """Check, scan and store ONE file the person picked; returns the new item (the caller appends it to the card). Raises
+    ApiError 413/422 with a message for the person. Blocking (the gate call): run it in a thread."""
+    if not attachment_gate.enabled():
+        raise ApiError(422, "mail.attach_gate", "attachments cannot be added: the attachment gate is not configured "
+                                                "(a file is never sent unscanned)")
+    lim = limits()
+    nm = attachments.safe_filename(name, "file")
+    if not data:
+        raise ApiError(422, "mail.attach_empty", f"«{_lab(nm)}» is empty")
+    if len(included(items)) >= lim["files"]:
+        raise ApiError(422, "mail.attach_count", f"at most {lim['files']} attachments")
+    total = sum(int(i["size"]) for i in included(items))
+    if total + len(data) > lim["total_bytes"]:
+        raise ApiError(413, "mail.attach_size", f"{attachments.human_size(total + len(data))} of attachments; the limit is "
+                                                f"{attachments.human_size(lim['total_bytes'])} in all")
+    v = attachment_gate.scan(person, nm, data, sender="", channel="share")
+    if v.verdict != "delivered":
+        if v.reason == "gate_unavailable":
+            raise ApiError(503, "mail.attach_gate", "the file check is not available right now: try again in a moment")
+        raise ApiError(422, "mail.attach_blocked", f"«{_lab(nm)}» was stopped by the file check and cannot be attached")
+    ref = secrets.token_hex(16)
+    path = _upload_path(card_id, ref)
+    os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+    tmp = path + ".part"
+    with open(tmp, "wb") as fh:
+        fh.write(data)
+    os.replace(tmp, path)
+    return {"src": "upload", "ref": ref, "name": nm, "size": len(data), "card": card_id}
 
 
 # ── the stored list ─────────────────────────────────────────────────────────
@@ -278,6 +375,11 @@ async def _fetch(person: str, session_id: str, it: Dict[str, Any]) -> Tuple[Opti
                 return None, "nobrain"
         except docstores.StoreError:
             return None, "unreadable"
+    if it["src"] == "upload":
+        data = await asyncio.to_thread(upload_bytes, str(it.get("card") or ""), it["ref"])
+        if data is None:
+            return None, "gone"
+        return (data, "") if len(data) == int(it["size"]) else (None, "changed")
     data = await share_card._original(shim("", person, session_id, [it]), it)
     if data is None:
         return None, "gone"

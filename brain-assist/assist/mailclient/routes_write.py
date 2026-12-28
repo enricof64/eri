@@ -9,6 +9,7 @@ body within 24 hours returns the first answer, the same key with another body is
 from __future__ import annotations
 
 import asyncio
+import re
 import hashlib
 import json
 import time
@@ -163,6 +164,26 @@ async def compose(mailbox: str, req: ComposeIn, p: Principal = Depends(require_p
         raise ApiError(409, "mail.file_readonly", "an archive from a file has no address to write from")
     try:
         return await _guard(C.build(uid, box, req.mode, req.message_id, prefill_body=req.body, prefill_subject=req.subject))
+    except C.ComposeError as e:
+        raise ApiError(e.status, e.code, str(e)) from None
+
+
+class CarryIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    message_id: str = Field(..., max_length=300)           # the message being forwarded
+
+
+@router.post("/mailboxes/{mailbox}/cards/{card_id}/carry-attachments")
+async def carry_attachments(mailbox: str, card_id: str, req: CarryIn, p: Principal = Depends(require_principal)):
+    """The person tapped «add the original's files» on a forward: each file of the message is fetched, scanned and added to the card
+    like a file they picked. Answer: `{card, attachments_skipped: [{name, why}]}` (what did not fit or was refused is named, the rest is there)."""
+    uid = _person(p)
+    _rate(uid, "compose", 30)
+    box = await _box(uid, mailbox)
+    if not re.match(r"^mc_[0-9a-f]{32}$", card_id):
+        raise ApiError(404, "mail.card_missing", "unknown or expired card")
+    try:
+        return await _guard(C.carry_attachments(uid, box, card_id, _check_ref(req.message_id)))
     except C.ComposeError as e:
         raise ApiError(e.status, e.code, str(e)) from None
 
