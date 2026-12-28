@@ -7,6 +7,7 @@ from portfolio_store_support import make_backend
 from portfolio_switch_support import ACC, CAROL, TODAY, on, run, seed
 
 from finance_agent.native.portfolio import switch as SW
+from finance_agent.native.portfolio.store_source import StorePortfolioSource
 
 P = "/app/view/v1/native/portfolio/screen"
 H_DAVE = {"X-Brain-User": "dave", "X-Brain-Connectors": ""}
@@ -29,10 +30,11 @@ def w(request, client, monkeypatch):
     appmod.app.state.native_store = be.native if be.native is not None else __import__("finance_agent.native.store", fromlist=["x"]).MemoryStore()
     appmod.app.state.portfolio_store = be.store
     appmod.app.state.portfolio_switch = ss
+    appmod.app.state.portfolio_source = StorePortfolioSource(be.store)
     appmod.app.state.portfolio_schema_ready = False
     scopes.bind({})
     yield client, be, ss
-    for k in ("native_store", "portfolio_store", "portfolio_switch", "portfolio_schema_ready"):
+    for k in ("native_store", "portfolio_store", "portfolio_switch", "portfolio_source", "portfolio_schema_ready"):
         setattr(appmod.app.state, k, None)
     scopes.bind({})
 
@@ -209,3 +211,13 @@ def test_a_holding_is_named_by_its_symbol_and_resolves_only_among_the_callers_ow
     run(be.store.save_instrument(__import__("finance_agent.native.portfolio.store", fromlist=["x"]).Instrument(
         id="ins-dave", person="dave", currency="EUR", kind="etf", name="Dave Only", ticker="DAVEONLY")))
     assert wr(c, "activity_create", {**BUY, "instrument": "daveonly", "rank": 4}).status_code == 404     # somebody else's instrument is unknown
+
+
+def test_a_native_person_cannot_write_while_the_read_path_is_not_wired(w):
+    """The screens would keep showing the wrapper: the write is refused (409 read_path_off), nothing is recorded."""
+    from finance_agent import app as appmod
+    c, be, ss = w
+    before = len(acts(be))
+    appmod.app.state.portfolio_source = None
+    r = wr(c, "activity_create", BUY)
+    assert r.status_code == 409 and "read_path_off" in r.text and len(acts(be)) == before

@@ -37,6 +37,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -338,10 +341,13 @@ fun BrainNavBar(
             }
             Spacer(Modifier.height(bottomInset))
         }
-        Text(
-            centerLabel, style = BrainType.navLabel, color = if (centerSelected) c.t1 else c.t3,
-            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = bottomInset + 6.dp),
-        )
+        val d = LocalDensity.current
+        CompositionLocalProvider(LocalDensity provides Density(d.density, navLabelFontScale(d.fontScale))) {
+            Text(
+                centerLabel, style = BrainType.navLabel, color = if (centerSelected) c.t1 else c.t3,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = bottomInset + 6.dp),
+            )
+        }
         Box(Modifier.align(Alignment.TopCenter)) { center() }
     }
 }
@@ -360,9 +366,18 @@ private fun NavItem(s: NavSlot, selected: Boolean, modifier: Modifier, onClick: 
             Icon(if (selected) s.selectedIcon else s.icon, null, tint = fg, modifier = Modifier.size(23.dp))
             if (s.badge > 0) BrainBadge(s.badge, Modifier.align(Alignment.TopEnd).offset(x = 10.dp, y = (-6).dp), height = 16.dp)
         }
-        Text(s.label, style = BrainType.navLabel, color = fg, maxLines = 1)
+        // Large accessibility text sizes: the label scale is capped so a word is never cut («Memori»); the icon and the 48 dp+ target stay.
+        val d = LocalDensity.current
+        CompositionLocalProvider(LocalDensity provides Density(d.density, navLabelFontScale(d.fontScale))) {
+            Text(s.label, style = BrainType.navLabel, color = fg, maxLines = 1, softWrap = false)
+        }
     }
 }
+
+/** The font scale the bottom-bar labels are allowed (a 4-5 slot bar has ~70 dp per slot; beyond this a word would not fit). */
+const val NAV_LABEL_MAX_FONT_SCALE = 1.3f
+
+fun navLabelFontScale(systemScale: Float): Float = systemScale.coerceAtMost(NAV_LABEL_MAX_FONT_SCALE)
 
 /** Outline icon button (38 dp, line2) — Agenda prev/next and the like. */
 @Composable

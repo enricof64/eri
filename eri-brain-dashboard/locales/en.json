@@ -3435,7 +3435,77 @@
       "save_error": "Error: {message}",
       "load_error": "Could not load the notes: {message}",
       "not_linked": "Notes are not linked: connect Nextcloud in Settings → Linked modules.",
-      "shared_account": "Notes are not available on a shared account."
+      "shared_account": "Notes are not available on a shared account.",
+      "extras": {
+        "open": "Trash, shared, export",
+        "aria": "More about notes",
+        "tab": {
+          "trash": "Trash",
+          "shared": "Shared with me",
+          "vault": "Export and import"
+        },
+        "error": "It did not work: {message}",
+        "trash": {
+          "intro": "Deleted notes stay here for {days} days, then they are removed for good.",
+          "unavailable": "This store keeps no trash: a deleted note is gone.",
+          "empty": "The trash is empty.",
+          "left": "{n} days left",
+          "restore": "Restore",
+          "purge": "Delete for good",
+          "empty_all": "Empty the trash",
+          "restored": "Restored.",
+          "purged": "Deleted for good.",
+          "purge_confirm": "Delete this note for good? It cannot be undone.",
+          "empty_confirm": "Delete {n} notes for good? It cannot be undone."
+        },
+        "shared": {
+          "intro": "Notes other people shared with you. You can read them, not change them.",
+          "empty": "Nothing is shared with you.",
+          "from": "from {owner}"
+        },
+        "vault": {
+          "not_here": "Export and import work on notes kept in this server's own store. Yours are kept elsewhere, as files you already have.",
+          "export": "Export",
+          "export_intro": "One .zip with a Markdown file per note, folders and pictures. Other note apps can open it.",
+          "export_go": "Download the .zip",
+          "import": "Import",
+          "import_intro": "Pick a .zip exported from here or a folder of Markdown notes. First you see what would happen; nothing is written until you confirm.",
+          "file": "The .zip to import",
+          "preview": "See what would happen",
+          "apply": "Import now",
+          "working": "Working…",
+          "done": "Done. The notes are in your list.",
+          "bad": {
+            "not_zip": "This is not a .zip file.",
+            "empty": "The file is empty.",
+            "too_big": "The file is over 60 MB."
+          },
+          "r_notes": "{n} notes found",
+          "r_new": "{n} new",
+          "r_there": "{n} already here",
+          "r_files": "{n} pictures and files",
+          "r_skipped": "{n} skipped",
+          "r_errors": "{n} with errors"
+        },
+        "share": {
+          "open": "Share",
+          "title": "Shared with",
+          "none": "Not shared with anyone.",
+          "who": "Person or group",
+          "who_ph": "a person or family",
+          "role": {
+            "label": "What they can do",
+            "read": "Read",
+            "write": "Edit"
+          },
+          "add": "Share",
+          "stop": "Stop",
+          "inherited": "through its folder",
+          "bad": "Write a person or group: letters, digits, dot, dash.",
+          "done": "Shared.",
+          "stopped": "Sharing stopped."
+        }
+      }
     },
     "task": {
       "region": "Open tasks",
@@ -13164,6 +13234,37 @@
         "dismissed": "The suggestion is dismissed.",
         "kept": "The category is confirmed.",
         "undone": "The category is taken back."
+      }
+    },
+    "src": {
+      "title": "Where your investments are read from",
+      "now": {
+        "wrapper": "Your investment screens read your portfolio app.",
+        "native": "Your investment screens read the built-in portfolio.",
+        "native_override": "Your investment screens read the built-in portfolio. You switched before the comparison was finished, with a written reason that was recorded."
+      },
+      "ready": "The comparison with your portfolio app passed, so you can switch.",
+      "go": "Use the built-in portfolio",
+      "back": "Go back to my portfolio app",
+      "progress": "The comparison is not finished: {streak} of {required} clean days.",
+      "reason": {
+        "label": "Switch now anyway: why is it good enough?",
+        "hint": "Write at least {min} characters. A card then asks you to approve on your phone, and the reason is recorded."
+      },
+      "override": "Switch anyway",
+      "na": "The native portfolio cannot be switched on for you yet.",
+      "note": "Nothing is copied, moved or deleted: both sides keep their data and you can switch back here at any time. The change happens only when you approve the card on your phone.",
+      "msg": {
+        "pending": "Done: approve the card on your phone to finish.",
+        "nochange": "Nothing to change: it is already the source.",
+        "reason": "Not sent: write a reason of at least ten characters.",
+        "fail": {
+          "notready": "Not done: the comparison is not finished.",
+          "invalid": "Not done: the request is not valid.",
+          "cards": "Not done: this needs your own session.",
+          "off": "Not done: the native portfolio is not turned on.",
+          "error": "Not done: something went wrong. Nothing was changed."
+        }
       }
     }
   },

@@ -151,7 +151,7 @@ function expand(lit) {
 // be added here, on purpose (side 'assist' or 'mem0'; 'skip' = documentation).
 const INDIRECT = {
   'js/settings/search-gateway.js': [['/v1/app/search/gateway', 'assist']],   // ERI Search settings: administrator, proxied by brain-assist
-  'js/finance/client.js': [['/v1/app/approvals/', 'assist']],      // SPEC §919: the approval the Data tab waits for
+  'js/finance/client.js': [['/v1/app/approvals/', 'assist'], ['/v1/finance/portfolio/source', 'assist']],      // SPEC §919: the approval the Data tab waits for
   'js/wiki/host.js': [['/v1/wiki/', 'assist']],        // SPEC §806: the native wiki, proxied by brain-assist
   'js/tabs/mail-connect.js': [['/v1/users/', 'mem0']],
   'js/calendar/source.js': [['/v1/pim', 'mem0'], ['/v1/tasks/', 'mem0'], ['/v1/crm/', 'mem0']],   // the invitation inbox, the tasks pane, the people to link

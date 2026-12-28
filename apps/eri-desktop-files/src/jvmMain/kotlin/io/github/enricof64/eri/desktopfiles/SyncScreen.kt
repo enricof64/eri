@@ -234,6 +234,8 @@ private fun PresetDialog(p: Preset, setup: QuickSetup, config: MacConfig, texts:
                     } else {
                         Text("${t.where}: ${pv.space} / ${pv.remotePath}", style = MaterialTheme.typography.bodyMedium)
                         Text("${t.existing}: ${pv.existingFiles}", style = MaterialTheme.typography.bodySmall)
+                        if (pv.examples.isNotEmpty()) Text("${t.examples}: ${pv.examples.joinToString(", ")}${if (pv.existingFiles - pv.ignored > pv.examples.size) ", ..." else ""}", style = MaterialTheme.typography.bodySmall)
+                        if (pv.ignored > 0) Text("${t.ignoredCount}: ${pv.ignored}", style = MaterialTheme.typography.bodySmall)
                         if (pv.existingFiles > 0) Text(t.adoptNote, style = MaterialTheme.typography.labelSmall)
                     }
                 }

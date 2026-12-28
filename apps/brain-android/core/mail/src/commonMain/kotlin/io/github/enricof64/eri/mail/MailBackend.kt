@@ -82,4 +82,11 @@ interface MailBackend {
     suspend fun invite(mailbox: String, messageId: String): InviteInfo? = null
     /** `POST .../invite/answer` (only when `features().inviteAnswers`): a DRAFT card that answers the invitation; it sends nothing. */
     suspend fun inviteAnswer(mailbox: String, messageId: String, response: InviteResponse, organizerConfirmed: Boolean = false): ComposeAnswer? = null
+
+    /** `GET /v1/mail/ai/features`. */
+    suspend fun aiFeatures(): AiFeatures = AiFeatures()
+    /** `GET` (run = false: the stored summary, no model) or `POST` (run = true, `mode: on_demand`) of `.../threads/{tid}/ai/summary`. */
+    suspend fun threadSummary(mailbox: String, threadId: String, run: Boolean, force: Boolean = false): SummaryAnswer? = null
+    /** `POST .../threads/{tid}/ai/smart-replies` (only when `aiFeatures().replies`). */
+    suspend fun smartReplies(mailbox: String, threadId: String): SmartRepliesAnswer? = null
 }

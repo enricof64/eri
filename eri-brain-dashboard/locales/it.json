@@ -3459,7 +3459,77 @@
       "save_error": "Errore: {message}",
       "load_error": "Non riesco a caricare le note: {message}",
       "not_linked": "Le note non sono collegate: collega Nextcloud in Impostazioni → Moduli collegati.",
-      "shared_account": "Le note non sono disponibili su un account condiviso."
+      "shared_account": "Le note non sono disponibili su un account condiviso.",
+      "extras": {
+        "open": "Cestino, condivise, esporta",
+        "aria": "Altro sulle note",
+        "tab": {
+          "trash": "Cestino",
+          "shared": "Condivise con me",
+          "vault": "Esporta e importa"
+        },
+        "error": "Non ha funzionato: {message}",
+        "trash": {
+          "intro": "Le note eliminate restano qui {days} giorni, poi sono rimosse per sempre.",
+          "unavailable": "Questo archivio non ha cestino: una nota eliminata sparisce.",
+          "empty": "Il cestino è vuoto.",
+          "left": "restano {n} giorni",
+          "restore": "Ripristina",
+          "purge": "Elimina per sempre",
+          "empty_all": "Svuota il cestino",
+          "restored": "Ripristinata.",
+          "purged": "Eliminata per sempre.",
+          "purge_confirm": "Eliminare questa nota per sempre? Non si può annullare.",
+          "empty_confirm": "Eliminare {n} note per sempre? Non si può annullare."
+        },
+        "shared": {
+          "intro": "Note che altre persone hanno condiviso con te. Puoi leggerle, non modificarle.",
+          "empty": "Nessuna nota condivisa con te.",
+          "from": "da {owner}"
+        },
+        "vault": {
+          "not_here": "Esporta e importa funzionano sulle note nell'archivio di questo server. Le tue stanno altrove, come file che hai già.",
+          "export": "Esporta",
+          "export_intro": "Un .zip con un file Markdown per nota, le cartelle e le immagini. Altre app di note lo aprono.",
+          "export_go": "Scarica il .zip",
+          "import": "Importa",
+          "import_intro": "Scegli un .zip esportato da qui o una cartella di note Markdown. Prima vedi cosa succederebbe; non si scrive nulla finché non confermi.",
+          "file": "Il .zip da importare",
+          "preview": "Vedi cosa succederebbe",
+          "apply": "Importa ora",
+          "working": "Sto lavorando…",
+          "done": "Fatto. Le note sono nel tuo elenco.",
+          "bad": {
+            "not_zip": "Questo non è un file .zip.",
+            "empty": "Il file è vuoto.",
+            "too_big": "Il file supera 60 MB."
+          },
+          "r_notes": "{n} note trovate",
+          "r_new": "{n} nuove",
+          "r_there": "{n} già presenti",
+          "r_files": "{n} immagini e file",
+          "r_skipped": "{n} saltate",
+          "r_errors": "{n} con errori"
+        },
+        "share": {
+          "open": "Condividi",
+          "title": "Condivisa con",
+          "none": "Non condivisa con nessuno.",
+          "who": "Persona o gruppo",
+          "who_ph": "una persona o family",
+          "role": {
+            "label": "Cosa può fare",
+            "read": "Legge",
+            "write": "Modifica"
+          },
+          "add": "Condividi",
+          "stop": "Smetti",
+          "inherited": "dalla cartella",
+          "bad": "Scrivi una persona o un gruppo: lettere, numeri, punto, trattino.",
+          "done": "Condivisa.",
+          "stopped": "Condivisione interrotta."
+        }
+      }
     },
     "task": {
       "region": "Task aperti",
@@ -13307,6 +13377,37 @@
         "dismissed": "La proposta è scartata.",
         "kept": "La categoria è confermata.",
         "undone": "La categoria è stata ritirata."
+      }
+    },
+    "src": {
+      "title": "Da dove si leggono i tuoi investimenti",
+      "now": {
+        "wrapper": "Le schermate degli investimenti leggono la tua app del portafoglio.",
+        "native": "Le schermate degli investimenti leggono il portafoglio integrato.",
+        "native_override": "Le schermate degli investimenti leggono il portafoglio integrato. Hai cambiato prima che il confronto fosse finito, con un motivo scritto che è stato registrato."
+      },
+      "ready": "Il confronto con la tua app del portafoglio è riuscito, quindi puoi passare.",
+      "go": "Usa il portafoglio integrato",
+      "back": "Torna alla mia app del portafoglio",
+      "progress": "Il confronto non è finito: {streak} giorni puliti su {required}.",
+      "reason": {
+        "label": "Passa subito comunque: perché va bene così?",
+        "hint": "Scrivi almeno {min} caratteri. Poi una scheda ti chiede di approvare dal telefono, e il motivo viene registrato."
+      },
+      "override": "Passa comunque",
+      "na": "Il portafoglio nativo non può ancora essere attivato per te.",
+      "note": "Niente viene copiato, spostato o cancellato: entrambe le parti tengono i loro dati e qui puoi tornare indietro quando vuoi. Il cambio avviene solo quando approvi la scheda dal telefono.",
+      "msg": {
+        "pending": "Fatto: approva la scheda sul telefono per finire.",
+        "nochange": "Niente da cambiare: è già la fonte.",
+        "reason": "Non inviato: scrivi un motivo di almeno dieci caratteri.",
+        "fail": {
+          "notready": "Non fatto: il confronto non è finito.",
+          "invalid": "Non fatto: la richiesta non è valida.",
+          "cards": "Non fatto: serve la tua sessione personale.",
+          "off": "Non fatto: il portafoglio nativo non è attivo.",
+          "error": "Non fatto: qualcosa è andato storto. Non è stato cambiato nulla."
+        }
       }
     }
   },

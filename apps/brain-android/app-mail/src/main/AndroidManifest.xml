@@ -4,6 +4,8 @@
     <!-- the «new mail» alert: asked only when the person switches it on in Settings (Android 13+) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- asked only when the person taps «Suggest from phone contacts» in the composer; read only, matched on the phone -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
     <!-- the outbox goes out when the network comes back (normal permission, no prompt) -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 

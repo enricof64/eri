@@ -8,7 +8,9 @@ session, an idempotency key, a confirmation token for the risky ones, rate limit
 
 - acts ONLY for the signed caller; another person's account or activity is `unknown` (404), never a 403 that tells it exists;
 - off unless `FINANCE_PORTFOLIO_SCREEN_WRITES` AND the native portfolio is on AND the caller's own source is `native`
-  (a wrapper person edits through the chat card, in the wrapped portfolio, and gets 409 `not_native` here);
+  (a wrapper person edits through the chat card, in the wrapped portfolio, and gets 409 `not_native` here) AND the read path is wired
+  (`app.state.portfolio_source` installed, see `native/portfolio/store_source.install_from_env`): otherwise 409 `read_path_off`, so a person
+  never records into a ledger whose figures the screens do not show;
 - the id of an activity is its content fingerprint, so it IS the version: correcting a row that was corrected, voided or restored
   since the screen read it answers 409 `stale`; recording the same trade twice answers 409 `already_recorded`;
 - the body names nobody (`extra=forbid`), every number is a string (a float is refused), errors never carry a value;
@@ -28,6 +30,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from ..identity import Caller
 from ..native.portfolio import entry
+from ..native.portfolio.source import enabled as source_enabled
 from ..native.portfolio.store import PortfolioError
 from ..native.portfolio.types import ActivityType
 from . import portfolio_routes as PR
@@ -188,6 +191,9 @@ async def _gate(request: Request, who: Caller):
     ps, _ss = await PR._stores(request)
     if not await person_is_native(request, who.user.lower()):
         raise HTTPException(409, "not_native")
+    if getattr(request.app.state, "portfolio_source", None) is None or not source_enabled():
+        # a switched person whose screens still read the wrapper would write figures they cannot see: refuse until the read path is wired
+        raise HTTPException(409, "read_path_off")
     return ps
 
 

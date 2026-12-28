@@ -290,6 +290,7 @@
     <string name="alerts_preview">Show a preview in the notification</string>
     <string name="alerts_preview_hint">Sender, subject and first line, read by this phone (the server only sends a number). The lock screen shows a generic line unless you allow more in Android. Off: a count only.</string>
     <string name="alerts_per_mailbox">Notification settings per mailbox</string>
+    <string name="compose_phone_contacts">Suggest from phone contacts</string>
     <string name="unsub_open">Unsubscribe…</string>
     <string name="unsub_working">Working…</string>
     <string name="unsub_one_click">Unsubscribe through %1$s</string>
@@ -348,4 +349,21 @@
     <string name="invite_err_send_off">Sending is switched off for this mailbox.</string>
     <string name="invite_err_rate">Too many tries. Wait a moment.</string>
     <string name="invite_err_generic">Could not answer (%1$s).</string>
+    <string name="summary_saved">Saved summary of this conversation.</string>
+    <string name="summary_questions">Open questions</string>
+    <string name="summary_actions">To do</string>
+    <string name="summary_owner_me">you</string>
+    <string name="summary_owner_them">them</string>
+    <string name="summary_due">by %1$s</string>
+    <string name="summary_skipped_off">Summaries are switched off for this mailbox.</string>
+    <string name="summary_skipped_short">This conversation is short: just read it.</string>
+    <string name="summary_skipped_budget">The summaries for this hour are used up. Try later.</string>
+    <string name="summary_skipped_empty">There is nothing to summarise yet.</string>
+    <string name="summary_cloud_off">This mailbox does not allow a cloud model, so it cannot be summarised.</string>
+    <string name="replies_suggest">Suggest quick replies</string>
+    <string name="replies_title">Quick replies</string>
+    <string name="replies_note">Tap one to open a reply with it. Nothing is sent.</string>
+    <string name="replies_none">No safe suggestion for this message.</string>
+    <string name="replies_last_mine">The last message is yours.</string>
+    <string name="replies_failed">Could not get suggestions (%1$s).</string>
 </resources>

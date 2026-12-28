@@ -9,6 +9,8 @@
     <string name="cl_refresh">Aggiorna</string>
     <string name="cl_none">Nessuna chiamata importata</string>
     <string name="cl_pick">Scegli una chiamata</string>
+    <string name="cl_not_found_title">Chiamata non trovata</string>
+    <string name="cl_not_found">Questa chiamata non esiste più o è stata eliminata.</string>
     <string name="cl_st_queued">In coda</string>
     <string name="cl_st_processing">Trascrivo…</string>
     <string name="cl_st_done">Salvata</string>

@@ -280,6 +280,7 @@
     <string name="alerts_preview">Mostra l'anteprima nella notifica</string>
     <string name="alerts_preview_hint">Mittente, oggetto e prima riga, letti dal telefono (il server invia solo un numero). Sulla schermata di blocco c'è una riga generica, a meno che tu non permetta di più in Android. Spento: solo il numero.</string>
     <string name="alerts_per_mailbox">Impostazioni di notifica per casella</string>
+    <string name="compose_phone_contacts">Suggerisci dai contatti del telefono</string>
     <string name="unsub_open">Annulla iscrizione…</string>
     <string name="unsub_working">Un momento…</string>
     <string name="unsub_one_click">Annulla l’iscrizione tramite %1$s</string>
@@ -338,4 +339,21 @@
     <string name="invite_err_send_off">L’invio è disattivato per questa casella.</string>
     <string name="invite_err_rate">Troppi tentativi. Aspetta un momento.</string>
     <string name="invite_err_generic">Non sono riuscito a rispondere (%1$s).</string>
+    <string name="summary_saved">Riassunto salvato di questa conversazione.</string>
+    <string name="summary_questions">Domande aperte</string>
+    <string name="summary_actions">Da fare</string>
+    <string name="summary_owner_me">tu</string>
+    <string name="summary_owner_them">loro</string>
+    <string name="summary_due">entro %1$s</string>
+    <string name="summary_skipped_off">I riassunti sono disattivati per questa casella.</string>
+    <string name="summary_skipped_short">La conversazione è breve: leggila.</string>
+    <string name="summary_skipped_budget">I riassunti di quest’ora sono finiti. Riprova più tardi.</string>
+    <string name="summary_skipped_empty">Non c’è ancora niente da riassumere.</string>
+    <string name="summary_cloud_off">Questa casella non permette un modello in cloud, quindi non si può riassumere.</string>
+    <string name="replies_suggest">Suggerisci risposte rapide</string>
+    <string name="replies_title">Risposte rapide</string>
+    <string name="replies_note">Tocca una per aprire una risposta con quel testo. Non parte niente.</string>
+    <string name="replies_none">Nessun suggerimento sicuro per questo messaggio.</string>
+    <string name="replies_last_mine">L’ultimo messaggio è tuo.</string>
+    <string name="replies_failed">Non sono riuscito a avere suggerimenti (%1$s).</string>
 </resources>
