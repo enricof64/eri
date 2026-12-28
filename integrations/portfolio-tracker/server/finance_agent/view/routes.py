@@ -87,8 +87,19 @@ def _provider(request: Request, who: Caller, w: Optional[Wealthfolio]) -> ViewAd
     if _is_native(request, who, w):
         return NativeAdapter(native.get_store(request), who.user, os.environ.get("FINANCE_BASE_CURRENCY") or "EUR",
                              portfolio=portfolio_source(request),      # None unless FINANCE_PORTFOLIO_ENABLED (SPEC 942)
-                             assets=_assets_nw(request))              # None unless FINANCE_ASSETS_ENABLED (SPEC 922)
+                             assets=_assets_nw(request),              # None unless FINANCE_ASSETS_ENABLED (SPEC 922)
+                             wrapper=w,                               # the person's Wealthfolio: its investments until the portfolio is native
+                             aliases=_alias_source())
     return _adapter(w)
+
+
+def _alias_source():
+    """The reader of `finance.account_alias` (wrapper account id -> native id); it fails closed to «no aliases»."""
+    try:
+        from ..native.feedstore import alias_source_from_env
+        return alias_source_from_env()
+    except Exception:  # noqa: BLE001 - no DSN configured: no aliases
+        return None
 
 
 def _period(code: str) -> str:
