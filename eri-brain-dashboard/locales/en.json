@@ -1852,6 +1852,43 @@
         },
         "done": "Done"
       },
+      "notify": {
+        "title": "How ERI notifies you",
+        "intro": "For each kind of notice, choose where it arrives: a push on your devices, WhatsApp, or both.",
+        "devices": "Devices that can receive a push: phones {phones}, browsers {browsers}, iPhones {iphones}.",
+        "stale": "Not reachable any more: {n}.",
+        "wa_on": "WhatsApp is connected.",
+        "wa_off": "WhatsApp is not connected.",
+        "channel": {
+          "push": "Push",
+          "whatsapp": "WhatsApp",
+          "both": "Push and WhatsApp"
+        },
+        "cat": {
+          "briefing": "Morning briefing",
+          "reminder": "Reminders",
+          "alert": "Alerts",
+          "message": "Messages",
+          "job": "Finished jobs",
+          "approval": "Approvals"
+        },
+        "cat_hint": {
+          "briefing": "The daily summary.",
+          "reminder": "Things you asked ERI to remind you of.",
+          "alert": "Something needs attention. Both channels is the safe choice.",
+          "message": "A reply or a note from ERI.",
+          "job": "A long task that ended.",
+          "approval": "ERI is waiting for your yes or no."
+        },
+        "problem_push": "No device is registered for push right now.",
+        "problem_whatsapp": "WhatsApp is not connected, so this will not arrive.",
+        "briefing": "Send the morning briefing",
+        "briefing_time": "Briefing time",
+        "bad_time": "Choose a time like 07:30.",
+        "note": "These are the same choices the apps show.",
+        "saved": "Saved.",
+        "error": "Cannot read the notification settings: {message}"
+      },
       "context": {
         "title": "Places and times",
         "intro": "{assistantName} knows where you have to go and what is next: it tells you when to leave for appointments with a place and, if you turn it on, reminds you of the shopping list when you enter a shop and of what is waiting when you get home. All with rules and the local router, without the model. Your position stays on the phone: the server only gets «entered/left» a place, never coordinates, and no history is kept.",

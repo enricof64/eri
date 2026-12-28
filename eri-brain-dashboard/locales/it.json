@@ -1867,6 +1867,43 @@
         },
         "done": "Fatto"
       },
+      "notify": {
+        "title": "Come ti avvisa ERI",
+        "intro": "Per ogni tipo di avviso scegli dove arriva: una notifica sui tuoi dispositivi, WhatsApp, o entrambi.",
+        "devices": "Dispositivi che possono ricevere una notifica: telefoni {phones}, browser {browsers}, iPhone {iphones}.",
+        "stale": "Non più raggiungibili: {n}.",
+        "wa_on": "WhatsApp è collegato.",
+        "wa_off": "WhatsApp non è collegato.",
+        "channel": {
+          "push": "Notifica",
+          "whatsapp": "WhatsApp",
+          "both": "Notifica e WhatsApp"
+        },
+        "cat": {
+          "briefing": "Riepilogo del mattino",
+          "reminder": "Promemoria",
+          "alert": "Avvisi",
+          "message": "Messaggi",
+          "job": "Lavori finiti",
+          "approval": "Approvazioni"
+        },
+        "cat_hint": {
+          "briefing": "Il riassunto del giorno.",
+          "reminder": "Le cose che hai chiesto a ERI di ricordarti.",
+          "alert": "Qualcosa richiede attenzione. Entrambi è la scelta sicura.",
+          "message": "Una risposta o una nota di ERI.",
+          "job": "Un lavoro lungo che è terminato.",
+          "approval": "ERI aspetta il tuo sì o il tuo no."
+        },
+        "problem_push": "Per ora nessun dispositivo è registrato per le notifiche.",
+        "problem_whatsapp": "WhatsApp non è collegato, quindi questo avviso non arriverà.",
+        "briefing": "Invia il riepilogo del mattino",
+        "briefing_time": "Ora del riepilogo",
+        "bad_time": "Scegli un'ora tipo 07:30.",
+        "note": "Sono le stesse scelte che mostrano le app.",
+        "saved": "Salvato.",
+        "error": "Non riesco a leggere le impostazioni delle notifiche: {message}"
+      },
       "context": {
         "title": "Luoghi e tempi",
         "intro": "{assistantName} sa dove devi andare e cosa ti aspetta: ti dice quando partire per gli appuntamenti con un luogo e, se lo accendi, ti ricorda la spesa quando entri in un negozio e cosa c'è quando arrivi a casa. Tutto con regole e il navigatore locale, senza il modello. La tua posizione resta sul telefono: al server arriva solo «entrato/uscito» da un luogo, mai le coordinate, e non si tiene uno storico.",

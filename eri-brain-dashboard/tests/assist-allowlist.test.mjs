@@ -329,7 +329,7 @@ test('SPEC §761: the desktop apps read and mark the notification archive; delet
   const re = allowRegex();
   for (const ok of ['app/notifications', 'app/notifications/read-all', 'app/notifications/n_0123abcd/read']) assert.ok(re.test('/assist/v1/' + ok), ok);
   for (const no of ['app/notifications/', 'app/notifications/unread-count/x', 'app/notifications/n_1', 'app/notifications/n_1/read/x',
-    'app/notifications/../internal/x', 'app/notifications/a b/read', 'app/notify/prefs', 'app/notificationsx']) {
+    'app/notifications/../internal/x', 'app/notifications/a b/read', 'app/notify/send', 'app/notificationsx']) {
     assert.equal(re.test('/assist/v1/' + no), false, no);
   }
 });
