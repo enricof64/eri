@@ -1997,6 +1997,24 @@
           "note": "The size applies to the notes' text, not to the rest of the app."
         }
       },
+      "locshare": {
+        "title": "My location",
+        "intro": "Off by default. Choose whether people in your household may ask ERI where you are. Only people in a group you share with can ask.",
+        "share": "Share my current location with the family",
+        "history": "Also share where I was in past days",
+        "history_note": "Past days are a separate choice and need the current location to be shared too.",
+        "notify": "Tell me when ERI shows my location to someone",
+        "no_source": "Your location history is not connected, so ERI has nothing to show yet.",
+        "recent": "Last times someone asked",
+        "no_lookups": "Nobody has asked.",
+        "lookup": "{who}, {when}: {result}",
+        "someone": "Someone",
+        "result_shown": "location shown",
+        "result_denied": "refused, you do not share",
+        "result_gap": "nothing to show",
+        "saved": "Saved.",
+        "error": "Cannot read the location settings: {message}"
+      },
       "importai": {
         "title": "Import from another assistant",
         "intro": "Move what ChatGPT, Claude, Gemini or another assistant already knows about you. You copy a prompt, paste the answer here, and mark each fact. Nothing leaves this server and no model is used to read the paste; nothing is saved until you press «Save».",
