@@ -69,6 +69,9 @@ interface MailBackend {
     /** `PATCH /v1/mail/mailboxes/{m}` with only the signature: the text the server puts above the quote of every new message. */
     suspend fun setSignature(mailbox: String, signature: String)
 
+    /** `PATCH /v1/mail/mailboxes/{m}` with only [flag]: the person's own switch. Only [MailboxFlags] calls this, after the person confirmed. */
+    suspend fun setMailboxFlag(mailbox: String, flag: MailboxFlag, on: Boolean)
+
     /** `POST /v1/mail/filter/feedback {account_id, message_id, action}`; only when `features().mailFilter`. */
     suspend fun filterFeedback(accountId: String, messageId: String, action: FilterAction)
     suspend fun filterPolicy(accountId: String): FilterPolicy
@@ -96,6 +99,38 @@ interface MailBackend {
     /** `POST .../threads/{tid}/ai/smart-replies` (only when `aiFeatures().replies`). */
     suspend fun smartReplies(mailbox: String, threadId: String): SmartRepliesAnswer? = null
 
+    /** `POST .../threads/{tid}/ai/reply`: 2-3 drafts written from the WHOLE conversation. Null = this backend has none. */
+    suspend fun threadReply(mailbox: String, threadId: String, instruction: String, tone: String, length: String): ThreadReplyAnswer? = null
+
+    /** `POST .../threads/{tid}/ai/ask` (only when `aiFeatures().ask`): a question about the conversation; read-only. [messageId] focuses one message. */
+    suspend fun askThread(mailbox: String, threadId: String, question: String, history: List<AskTurn> = emptyList(), messageId: String? = null): AskAnswer? = null
+
     /** `GET /v1/mail/mailboxes/{m}/messages/{id}/signals` (only when `features().signals`): facts about the message, never a verdict. */
     suspend fun signals(mailbox: String, messageId: String): List<MessageSignal> = emptyList()
+
+    // ── saved searches, reply templates, labels (the inbox and search extras; every default is «this backend has none») ──
+
+    /** `GET /v1/mail/saved-searches` (only when `features().savedSearches`). */
+    suspend fun savedSearches(): List<SavedSearch> = emptyList()
+    suspend fun saveSearch(name: String, text: String): SavedSearch? = null
+    /** `PUT /v1/mail/saved-searches/{id}`: a new name (the text is sent again, unchanged). */
+    suspend fun renameSavedSearch(id: String, name: String, text: String): SavedSearch? = null
+    suspend fun deleteSavedSearch(id: String) {}
+
+    /** `GET /v1/mail/templates` (only when `features().templates`). */
+    suspend fun templates(): List<MailTemplate> = emptyList()
+    /** Creates a template ([id] null) or replaces one. */
+    suspend fun saveTemplate(id: String?, name: String, subject: String, body: String): MailTemplate? = null
+    suspend fun deleteTemplate(id: String) {}
+    /** `POST /v1/mail/templates/{id}/fill`: the text with the server's variables filled in; nothing is sent. */
+    suspend fun fillTemplate(id: String, recipientName: String, myName: String): FilledTemplate? = null
+
+    /**
+     * Puts [label] (a label id from `folders()` of kind `label`) on, or takes it off, the messages [ids] of [mailbox]: the server's
+     * `label_add` / `label_remove` through the same organise route (and the same three conditions) as every other change; the answer carries the undo id.
+     */
+    suspend fun labelAction(mailbox: String, ids: List<String>, label: String, add: Boolean, idempotencyKey: String): ActionsResult =
+        throw MailError(MailErrorKind.REFUSED, "mail.write_unsupported")
+    /** `POST /mailboxes/{m}/actions/{undo_id}/undo`. */
+    suspend fun undoActions(mailbox: String, undoId: String) { throw MailError(MailErrorKind.REFUSED, "mail.write_unsupported") }
 }

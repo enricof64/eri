@@ -110,14 +110,20 @@ data class Conversation(val cid: String = "", val mailbox: AccountChip = Account
 
 /** What the server says about writing to a mailbox (`write.available`: released by the operator and supported; `write_enabled`: the person's own switch). */
 @Serializable
-data class WriteInfo(val available: Boolean = false, val enabled: Boolean = false)
+data class WriteInfo(val available: Boolean = false, val enabled: Boolean = false, val operator: Boolean = true, val supported: Boolean = true) {
+    /** The person's own switch would change something: the server operator released writing and the mailbox supports it. */
+    val canBeTurnedOn: Boolean get() = operator && supported && !enabled
+}
 
 /** What the server says about SENDING from a mailbox (`send.available`: the provider and the operator allow it; `enabled`: the person's own switch). */
 @Serializable
 data class SendInfo(
     val available: Boolean = false, val enabled: Boolean = false, val signature: String = "", val aliases: List<String> = emptyList(),
-    @SerialName("undo_s") val undoS: Int = 10,
-)
+    @SerialName("undo_s") val undoS: Int = 10, val operator: Boolean = true,
+) {
+    /** The person's own switch would change something (the operator released sending). */
+    val canBeTurnedOn: Boolean get() = operator && !enabled
+}
 
 @Serializable
 data class MailboxInfo(
@@ -168,7 +174,9 @@ enum class MailOp(val wire: String) {
 
 /** One folder of a mailbox (`GET /mailboxes/{m}/folders`). [role] is `inbox`, `sent`, `drafts`, `archive`, `trash`, `spam` or `none`. */
 @Serializable
-data class FolderInfo(val id: String = "", val name: String = "", val role: String = "none", val unread: Int = 0, val total: Int = 0)
+data class FolderInfo(val id: String = "", val name: String = "", val role: String = "none", val unread: Int = 0, val total: Int = 0,
+    /** `folder` (a message is in one) or `label` (in many, as at Gmail): only labels can be added to and taken off a conversation. */
+    val kind: String = "folder")
 
 @Serializable
 data class FoldersAnswer(val containers: List<FolderInfo> = emptyList())
@@ -181,6 +189,8 @@ data class MailFeatures(
     val signals: Boolean = false,
     /** Smart replies are on (`/v1/mail/ai/features`, not `/features`: [MailRepository.features] fills it in). */
     @SerialName("ai_replies") val aiReplies: Boolean = false,
+    /** Questions about a conversation (`/threads/{tid}/ai/ask`) are on; filled in from `/v1/mail/ai/features` like [aiReplies]. */
+    @SerialName("ai_ask") val aiAsk: Boolean = false,
     /** Calendar invitations are read (`/messages/{id}/invite`). */
     val invites: Boolean = false,
     /** They can be answered (`/messages/{id}/invite/answer`): the server also needs [invites]. */
@@ -191,6 +201,10 @@ data class MailFeatures(
     @SerialName("mail_assist") val assistDraft: Boolean = false,
     /** The server's mail filter (labels, notification policy, feedback). Off = no chip, no feedback action, no policy screen. */
     @SerialName("mail_filter") val mailFilter: Boolean = false,
+    /** Reply templates (`/templates`). */
+    val templates: Boolean = false,
+    /** Saved searches (`/saved-searches`). */
+    @SerialName("saved_searches") val savedSearches: Boolean = false,
 )
 
 @Serializable

@@ -49,6 +49,8 @@ data class ComposeState(
     val originalFiles: List<OriginalFile> = emptyList(),
     /** Files of the original the server did not bring (too big, refused by the file check, unreadable). */
     val skippedFiles: List<SkippedFile> = emptyList(),
+    /** The thread being answered: the AI draft reads the whole of it. Blank when unknown (the assist then reads the one message). */
+    val threadId: String = "",
 ) {
     val files: List<CardFile> get() = attachments?.files.orEmpty()
     /** The part of the body the person writes: above the signature and the quoted message. */
@@ -117,9 +119,9 @@ class ComposeController(
     /** The fields of the message inside its undo window, to come back to when it is undone. */
     private var sentState: ComposeState? = null
 
-    fun start(mailbox: String, mode: ComposeMode, messageId: String? = null, body: String = "", subject: String = "") {
+    fun start(mailbox: String, mode: ComposeMode, messageId: String? = null, body: String = "", subject: String = "", threadId: String = "") {
         autosave?.cancel()
-        _state.value = ComposeState(mailbox, mode, messageId, phase = ComposePhase.LOADING)
+        _state.value = ComposeState(mailbox, mode, messageId, phase = ComposePhase.LOADING, threadId = threadId)
         scope.launch {
             _state.value = try {
                 val a = backend.compose(mailbox, mode, messageId, body, subject)
@@ -129,7 +131,7 @@ class ComposeController(
                 ComposeState(
                     mailbox, mode, messageId, a.cardId, c.to, c.cc, c.subject, c.body, c.from, c.fromOptions, c.account.ifBlank { mailbox }, ComposePhase.EDITING,
                     bcc = c.bcc, attachments = c.attachments, originalFiles = if (mode == ComposeMode.FORWARD) a.originalAttachments else emptyList(),
-                )
+                ).copy(threadId = threadId)
             } catch (e: MailError) {
                 ComposeState(mailbox, mode, messageId, phase = ComposePhase.FAILED_TO_START, error = e)
             }

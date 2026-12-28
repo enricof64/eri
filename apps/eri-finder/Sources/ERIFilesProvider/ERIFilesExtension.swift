@@ -5,19 +5,6 @@ import FileProvider
 import UniformTypeIdentifiers
 import ERIFilesCore
 
-/// Where the extension finds its server settings. A signed build reads them from the shared keychain (not built yet); a TEST build reads a
-/// JSON file whose path (relative to the real home folder) its Info.plist names under `ERIFinderTestConfigPath`. The token never leaves the
-/// object that sends requests: it is not logged and not part of any error.
-enum ConfigLoader {
-    static func load() -> ServerConfig? {
-        guard let rel = Bundle.main.object(forInfoDictionaryKey: "ERIFinderTestConfigPath") as? String, !rel.isEmpty,
-              let pw = getpwuid(getuid()), let home = pw.pointee.pw_dir else { return nil }
-        let url = URL(fileURLWithPath: String(cString: home)).appendingPathComponent(rel)
-        guard let data = try? Data(contentsOf: url) else { return nil }
-        return try? ServerConfig.parse(data)
-    }
-}
-
 /// The working set only reports changes; it lists nothing itself.
 final class WorkingSetEnumerator: NSObject, NSFileProviderEnumerator {
     private let inner: ERIEnumerator
@@ -33,72 +20,74 @@ public final class ERIFilesExtension: NSObject, NSFileProviderReplicatedExtensio
     private let domain: NSFileProviderDomain
     private let manager: NSFileProviderManager?
     private let backend: HTTPBackend?
+    private let state: StateDir?
     private let queue = DispatchQueue(label: "eri.files.extension", attributes: .concurrent)
     private let stateLock = NSLock()
     private var role: Role = .editor            // until the server says otherwise; the server enforces anyway
-    private var lastHead: Int64 = -1
-    private var unreachable = false
-    private var poller: DispatchSourceTimer?
-    private static let pollSeconds = 5
+    private var roleAt = Date.distantPast, roleKnown = false
+    private let deleteGuard: DeleteGuard
+    private var roleFile: String { "role-\(domain.identifier.rawValue).json" }
 
     public required init(domain: NSFileProviderDomain) {
         self.domain = domain
         self.manager = NSFileProviderManager(for: domain)
-        if let cfg = ConfigLoader.load() { self.backend = try? HTTPBackend(cfg) } else { self.backend = nil }
+        let loaded = Connection.load(domain: domain.identifier.rawValue)
+        self.state = loaded?.state
+        var limit = 25
+        if let l = loaded, let s = l.state?.read("settings.json", as: SharedSettings.self) { limit = s.guardLimit }
+        self.deleteGuard = DeleteGuard(policy: .init(window: 60, limit: limit))
+        if let l = loaded {
+            let support = (try? FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true))?
+                .appendingPathComponent("eri-files-" + domain.identifier.rawValue, isDirectory: true)
+            self.backend = try? HTTPBackend(l.config, stateDir: support)
+            self.backend?.pruneUploadSessions()
+        } else { self.backend = nil }
         super.init()
-        startPolling()
+        if let r = state?.read(roleFile, as: RoleNote.self), let known = Role(rawValue: r.role) { role = known; roleKnown = true }   // no network needed for the first answer
+        if let t = state?.read("guard-trip.json", as: GuardTrip.self), t.space == domain.identifier.rawValue {
+            deleteGuard.restoreTrip(since: Date(timeIntervalSince1970: t.since), refused: t.refused)   // a stopped and restarted extension stays stopped
+        }
     }
 
-    public func invalidate() { poller?.cancel(); poller = nil }
+    public func invalidate() {}
 
     // MARK: helpers
 
-    private var caps: Capabilities { stateLock.lock(); defer { stateLock.unlock() }; return capabilities(role: role, slice: .two) }
+    /// What Finder may do with an item. The role is known before the first item is described (the root is asked for before any listing), and
+    /// kept fresh without ever blocking a described item once it is known.
+    private var caps: Capabilities {
+        stateLock.lock(); let known = roleKnown; stateLock.unlock()
+        if !known { refreshRole() } else { queue.async { [self] in refreshRole() } }
+        stateLock.lock(); defer { stateLock.unlock() }
+        return capabilities(role: role, slice: .two)
+    }
     private func wrap(_ i: Item) -> ERIFileProviderItem { ERIFileProviderItem(i, capabilities: caps, keepDownloaded: keeps(i)) }
     private func keeps(_ i: Item) -> Bool { i.id != Item.rootId && (backend?.config.keepDownloaded.contains(i.name) ?? false) }
     private func id(_ i: NSFileProviderItemIdentifier) -> String { i == .rootContainer ? Item.rootId : i.rawValue }
     private func need() throws -> HTTPBackend {
-        guard let backend else { throw BackendErrorCode.forbidden }   // no settings: the person signs in (notAuthenticated), nothing is touched
+        guard let backend else { throw BackendErrorCode.unauthorized }   // no settings: the person signs in (notAuthenticated), nothing is touched
         return backend
     }
     private func device() -> String { backend?.config.deviceName ?? "Mac" }
 
-    /// A name taken on the server is answered with the system's own collision error carrying the item that is there: the system then renames
-    /// the local one ("Notes 2.txt") and tries again, instead of the person seeing a stuck sync.
-    private func refusal(_ error: Error, parent: String, name: String) -> Error {
-        guard (error as? BackendErrorCode) == .nameExists, let be = backend,
-              let same = try? be.children(parent, offset: 0, limit: Int.max).items.first(where: { $0.name == name }) else { return mapError(error) }
-        return NSError.fileProviderErrorForCollision(with: wrap(same))
-    }
-
     private func run(_ work: @escaping () -> Void) { queue.async(execute: work) }
-
-    /// A poll of the server's head, because nothing pushes to this Mac yet: when it moved, the working set is signalled; when the network
-    /// comes back after an outage, the "server unreachable" errors are declared resolved so the system retries now and not later.
-    private func startPolling() {
-        guard backend != nil else { return }
-        let t = DispatchSource.makeTimerSource(queue: queue)
-        t.schedule(deadline: .now() + 1, repeating: .seconds(Self.pollSeconds))
-        t.setEventHandler { [weak self] in self?.pollOnce() }
-        t.resume()
-        poller = t
+    private func note(_ op: String, _ error: Error) {
+        let code = (error as? BackendErrorCode)?.rawValue ?? "system"
+        state?.write("ext-last-error.json", ExtensionNote(op: op, code: code))
     }
 
-    private func pollOnce() {
-        guard let backend else { return }
-        do {
-            let s = try backend.spaceState()
-            stateLock.lock()
-            role = s.role
-            let moved = s.anchor != lastHead && lastHead != -1
-            lastHead = s.anchor
-            let wasDown = unreachable; unreachable = false
-            stateLock.unlock()
-            if wasDown { manager?.signalErrorResolved(NSFileProviderError(.serverUnreachable)) { _ in } }
-            if moved || wasDown { manager?.signalEnumerator(for: .workingSet) { _ in } }
-        } catch let e as BackendErrorCode where failure(for: e) == .serverUnreachable {
-            stateLock.lock(); unreachable = true; stateLock.unlock()
-        } catch {}
+    /// The role of the person in this space decides what Finder offers (a viewer gets read-only items). It is asked of the server before the
+    /// first listing and again when older than 30 s; offline it stays what it was (the server enforces the real answer on every write).
+    /// Nothing polls here any more: the host app's long-lived poller signals this domain when the server moved (`Poller`).
+    private func refreshRole(force: Bool = false) {
+        stateLock.lock(); let fresh = Date().timeIntervalSince(roleAt) < 30 && !force; stateLock.unlock()
+        guard !fresh, let backend else { return }
+        let s = try? backend.spaceState()
+        stateLock.lock()
+        roleAt = Date()      // also after a failure: offline, the next try is in 30 s, not at every item
+        if let s { role = s.role; roleKnown = true }
+        stateLock.unlock()
+        if let s { state?.write(roleFile, RoleNote(role: s.role.rawValue)) }
     }
 
     // MARK: reading
@@ -124,13 +113,14 @@ public final class ERIFilesExtension: NSObject, NSFileProviderReplicatedExtensio
                 if !r.etag.isEmpty { it = it.atContentVersion(r.etag) }   // the bytes we hand over are THIS version, whatever the server holds now
                 p.completedUnitCount = 100
                 completionHandler(dest, wrap(it), nil)
-            } catch { completionHandler(nil, nil, mapError(error)) }
+            } catch { note("fetch", error); completionHandler(nil, nil, mapError(error)) }
         }
         return p
     }
 
     public func enumerator(for c: NSFileProviderItemIdentifier, request: NSFileProviderRequest) throws -> NSFileProviderEnumerator {
         let be = try need()
+        _ = caps          // the role: from the last answer on disk, asked again in the background; the first ever answer is waited for
         let names = Set(be.config.keepDownloaded)
         let keep: @Sendable (Item) -> Bool = { $0.id != Item.rootId && names.contains($0.name) }
         switch c {
@@ -147,14 +137,13 @@ public final class ERIFilesExtension: NSObject, NSFileProviderReplicatedExtensio
         run { [self] in
             do {
                 let be = try need()
+                _ = caps
                 let parent = id(t.parentItemIdentifier)
                 let created: Item
                 if t.contentType == .folder {
-                    do { created = try be.createFolder(parent: parent, name: t.filename) }
-                    catch BackendErrorCode.nameExists where options.contains(.mayAlreadyExist) {
-                        guard let same = try be.children(parent, offset: 0, limit: Int.max).items.first(where: { $0.name == t.filename && $0.isDir }) else { throw BackendErrorCode.nameExists }
-                        created = same
-                    }
+                    // a folder that already has the name is adopted; a FILE holding it keeps it and ours becomes a conflict-named folder. Never the
+                    // system's collision error: the system would then rename the item that is on the server (section 12.4).
+                    created = try createFolderTolerant(be, parent: parent, name: t.filename, device: device())
                 } else {
                     var file = url
                     if file == nil {   // an empty file arrives without a URL
@@ -165,7 +154,7 @@ public final class ERIFilesExtension: NSObject, NSFileProviderReplicatedExtensio
                     created = try createFileTolerant(be, parent: parent, name: t.filename, file: file!, mayAlreadyExist: options.contains(.mayAlreadyExist), device: device())
                 }
                 completionHandler(wrap(created), [], false, nil)
-            } catch { completionHandler(nil, [], false, refusal(error, parent: id(t.parentItemIdentifier), name: t.filename)) }
+            } catch { note("create", error); completionHandler(nil, [], false, mapError(error)) }
             p.completedUnitCount = 1
         }
         return p
@@ -176,6 +165,7 @@ public final class ERIFilesExtension: NSObject, NSFileProviderReplicatedExtensio
         run { [self] in
             do {
                 let be = try need()
+                _ = caps
                 let itemId = id(item.itemIdentifier)
                 var current = try be.item(itemId)
                 if changedFields.contains(.contents), let file = newContents, !current.isDir {
@@ -195,11 +185,11 @@ public final class ERIFilesExtension: NSObject, NSFileProviderReplicatedExtensio
                 if changedFields.contains(.filename) || changedFields.contains(.parentItemIdentifier) {
                     let parent = changedFields.contains(.parentItemIdentifier) ? id(item.parentItemIdentifier) : (current.parent ?? Item.rootId)
                     let name = changedFields.contains(.filename) ? item.filename : current.name
-                    do { current = try be.move(itemId, toParent: parent, name: name) }
-                    catch { completionHandler(nil, [], false, refusal(error, parent: parent, name: name)); p.completedUnitCount = 1; return }
+                    // a name taken on the server stays the server's; ours lands next to it under a conflict name (moveTolerant)
+                    current = try moveTolerant(be, id: itemId, toParent: parent, name: name, isDir: current.isDir, device: device())
                 }
                 completionHandler(wrap(current), [], false, nil)
-            } catch { completionHandler(nil, [], false, mapError(error)) }
+            } catch { note("modify", error); completionHandler(nil, [], false, mapError(error)) }
             p.completedUnitCount = 1
         }
         return p
@@ -210,12 +200,32 @@ public final class ERIFilesExtension: NSObject, NSFileProviderReplicatedExtensio
         run { [self] in
             do {
                 let be = try need()
-                do { try be.delete(id(identifier), baseEtag: String(data: version.contentVersion, encoding: .utf8)) }
+                let target = id(identifier)
+                // the mass-delete guard: what this call removes (a folder takes everything below it) against the recent deletions
+                // FAIL CLOSED: a lookup or a listing that does not answer is an error the system retries, never "weight 1"
+                let weight: Int
+                do {
+                    let it = try be.item(target)
+                    weight = it.isDir ? max(1, try countBelow(be, folder: target, cap: deleteGuard.policy.limit)) : 1
+                } catch BackendErrorCode.notFound {
+                    completionHandler(nil); p.completedUnitCount = 1; return   // already gone: that is what was asked
+                }
+                let allowed = state?.read("guard-allow.json", as: GuardAllow.self).map { Date(timeIntervalSince1970: $0.until) }
+                if case .block = deleteGuard.admit(weight: weight, allowedUntil: allowed) {
+                    state?.write("guard-trip.json", GuardTrip(since: (deleteGuard.trippedSince ?? Date()).timeIntervalSince1970, refused: deleteGuard.refusedCount, space: domain.identifier.rawValue))
+                    manager?.signalEnumerator(for: .workingSet) { _ in }
+                    completionHandler(NSFileProviderError(.cannotSynchronize))   // the item stays on the server; nothing is sent
+                    p.completedUnitCount = 1
+                    return
+                }
+                if allowed != nil { state?.remove("guard-trip.json") }
+                do { try be.delete(target, baseEtag: String(data: version.contentVersion, encoding: .utf8)) }
                 catch BackendErrorCode.notFound {}   // already gone: that is what was asked
                 completionHandler(nil)
             } catch {
                 // a file that changed on the server since is NOT deleted (edit beats delete): the item comes back with the next change round
                 if (error as? BackendErrorCode) == .stale { manager?.signalEnumerator(for: .workingSet) { _ in } }
+                note("delete", error)
                 completionHandler(mapError(error))
             }
             p.completedUnitCount = 1

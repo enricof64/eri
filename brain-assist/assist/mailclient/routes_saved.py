@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MPL-2.0
-"""`/v1/mail/saved-searches` (ERI Mail M9 slice 5): a person's saved search texts. Person-only like every mail route, rate limited,
+"""`/v1/mail/saved-searches` (ERI Mail M9 slice 5): a person's saved search texts (list, save, rename, delete). Person-only like every mail route, rate limited,
 off (404 `mail.saved_searches_disabled`) unless `MAIL_SAVED_SEARCHES_ENABLED`. It reads no mail and sends nothing."""
 from __future__ import annotations
 
@@ -50,6 +50,16 @@ async def create_saved(req: SavedIn, p: Principal = Depends(require_principal)):
     _on()
     _rate(uid, "saved_searches_w", 30)
     return await _run(S.create, uid, req.name, req.text)
+
+
+@router.put("/saved-searches/{sid}")
+async def update_saved(sid: str, req: SavedIn, p: Principal = Depends(require_principal)):
+    uid = _person(p)
+    _on()
+    _rate(uid, "saved_searches_w", 30)
+    if not _ID.match(sid):
+        raise ApiError(404, "mail.saved_search_not_found", "no such saved search")
+    return await _run(S.update, uid, sid, req.name, req.text)
 
 
 @router.delete("/saved-searches/{sid}")

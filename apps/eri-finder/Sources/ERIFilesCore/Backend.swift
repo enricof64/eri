@@ -4,7 +4,11 @@ import Foundation
 /// The stable error codes of the C ABI (`rust/crates/eri-files-sync-ffi/include/eri_files_sync.h`).
 public enum BackendErrorCode: String, Error, Sendable {
     case badArgument = "bad_argument", badConfig = "bad_config", badHandle = "bad_handle", notFound = "not_found",
-         notAFile = "not_a_file", forbidden, changed, offline, transport, io, `internal`,
+         notAFile = "not_a_file",
+         forbidden,      // 403: this one operation is not allowed (a viewer writing): fails that item only
+         unauthorized,   // 401, or the space is gone for this device: the token is revoked. The domain is disconnected, nothing is deleted
+         integrity,      // a download whose bytes do not hash to what the server says: never installed
+         changed, offline, transport, io, `internal`,
          stale,        // a conditional write found the item changed on the server (HTTP 412)
          nameExists,   // the name is taken in that folder (409 name_exists)
          invalidName, noSpace

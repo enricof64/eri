@@ -124,8 +124,10 @@ class ApiHistorySourceHostTest {
         // the cross-space list is asked for while the person's own space is the active one
         assertTrue(srv.requests.any { it.startsWith("GET /v1/history/spaces/conversations") }, "a work space exists: the list of every space: ${srv.requests}")
         val cv = c.state.value.list.items.first { it.id == "w1" }
-        c.archive(cv); settle { srv.requests.any { it.startsWith("PATCH") } }
-        advanceUntilIdle()
+        // The PATCH is recorded when it ARRIVES; the space is put back only after its response is read (inSpaceOf's finally), on the
+        // engine's threads. Waiting for the request alone raced that: wait for the outcome. The space was entered before the request
+        // went out, so "PATCH seen and own space active" can only be true after the restore.
+        c.archive(cv); settle { srv.requests.any { it.startsWith("PATCH") } && r.spaces?.activeWork("p1") == null }
         val patch = srv.requests.firstOrNull { it.startsWith("PATCH") } ?: error("no PATCH: ${srv.requests} err=${c.state.value.list.actionError}")
         assertEquals(work, srv.spaceAt(patch), "the edit of a work chat goes out in that chat's space")
         assertEquals(null, r.spaces?.activeWork("p1")?.id, "the person's own space again afterwards")

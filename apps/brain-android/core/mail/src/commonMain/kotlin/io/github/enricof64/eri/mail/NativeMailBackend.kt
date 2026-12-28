@@ -188,6 +188,14 @@ class NativeMailBackend(serverUrl: String, private val token: String, private va
         } })
     }
 
+    override suspend fun setMailboxFlag(mailbox: String, flag: MailboxFlag, on: Boolean) {
+        checkSegment(mailbox)
+        call(DiscardAnswer.serializer(), { http.patch(base) {
+            bearer(); url { appendPathSegments("v1", "mail", "mailboxes", mailbox) }
+            contentType(ContentType.Application.Json); setBody(buildJsonObject { put(flag.wire, on) }.toString())
+        } })
+    }
+
     override suspend fun filterFeedback(accountId: String, messageId: String, action: FilterAction) {
         checkSegment(accountId); checkSegment(messageId)
         postJson(DiscardAnswer.serializer(), buildJsonObject { put("account_id", accountId); put("message_id", messageId); put("action", action.wire) }, "filter", "feedback")
@@ -241,8 +249,63 @@ class NativeMailBackend(serverUrl: String, private val token: String, private va
     override suspend fun smartReplies(mailbox: String, threadId: String): SmartRepliesAnswer =
         postJson(SmartRepliesAnswer.serializer(), buildJsonObject { }, "mailboxes", mailbox, "threads", threadId, "ai", "smart-replies")
 
+    override suspend fun threadReply(mailbox: String, threadId: String, instruction: String, tone: String, length: String): ThreadReplyAnswer =
+        postJson(ThreadReplyAnswer.serializer(), buildJsonObject { put("instruction", instruction.take(500)); put("tone", tone); put("length", length); put("variants", 2) }, "mailboxes", mailbox, "threads", threadId, "ai", "reply")
+
+    override suspend fun askThread(mailbox: String, threadId: String, question: String, history: List<AskTurn>, messageId: String?): AskAnswer =
+        postJson(AskAnswer.serializer(), buildJsonObject {
+            put("question", question)
+            if (history.isNotEmpty()) put("history", buildJsonArray { history.takeLast(6).forEach { t -> add(buildJsonObject { put("role", t.role); put("text", t.text) }) } })
+            if (!messageId.isNullOrEmpty()) put("message_id", messageId)
+        }, "mailboxes", mailbox, "threads", threadId, "ai", "ask")
+
     override suspend fun signals(mailbox: String, messageId: String): List<MessageSignal> =
         get(SignalsAnswer.serializer(), "mailboxes", mailbox, "messages", messageId, "signals").signals
+
+    override suspend fun savedSearches(): List<SavedSearch> = get(SavedAnswer.serializer(), "saved-searches").saved
+
+    override suspend fun saveSearch(name: String, text: String): SavedSearch =
+        postJson(SavedSearch.serializer(), buildJsonObject { put("name", name.take(80)); put("text", text.take(500)) }, "saved-searches")
+
+    override suspend fun renameSavedSearch(id: String, name: String, text: String): SavedSearch = send(SavedSearch.serializer(), true, buildJsonObject { put("name", name.take(80)); put("text", text.take(500)) }, "saved-searches", id)
+
+    override suspend fun deleteSavedSearch(id: String) { send(DiscardAnswer.serializer(), false, null, "saved-searches", id) }
+
+    override suspend fun templates(): List<MailTemplate> = get(TemplatesAnswer.serializer(), "templates").templates
+
+    override suspend fun saveTemplate(id: String?, name: String, subject: String, body: String): MailTemplate {
+        val b = buildJsonObject { put("name", name.take(160)); put("subject", subject.take(400)); put("body", body.take(16000)) }
+        return if (id == null) postJson(MailTemplate.serializer(), b, "templates") else send(MailTemplate.serializer(), true, b, "templates", id)
+    }
+
+    override suspend fun deleteTemplate(id: String) { send(DiscardAnswer.serializer(), false, null, "templates", id) }
+
+    override suspend fun fillTemplate(id: String, recipientName: String, myName: String): FilledTemplate =
+        postJson(FilledTemplate.serializer(), buildJsonObject { put("name", recipientName.take(200)); put("me", myName.take(200)) }, "templates", id, "fill")
+
+    override suspend fun labelAction(mailbox: String, ids: List<String>, label: String, add: Boolean, idempotencyKey: String): ActionsResult {
+        checkSegment(mailbox)
+        if (ids.isEmpty() || ids.size > 200 || ids.any { !ID.matches(it) } || label.length > 300 || !ID.matches(label)) throw MailError(MailErrorKind.REFUSED, "mail.bad_ids")
+        return call(ActionsResult.serializer(), { http.post(base) {
+            bearer(); url { appendPathSegments("v1", "mail", "mailboxes", mailbox, "actions") }
+            header("Idempotency-Key", idempotencyKey.take(80))
+            contentType(ContentType.Application.Json)
+            setBody(labelBody(ids, label, add).toString())
+        } })
+    }
+
+    override suspend fun undoActions(mailbox: String, undoId: String) {
+        postJson(ActionsResult.serializer(), buildJsonObject { }, "mailboxes", mailbox, "actions", undoId, "undo")
+    }
+
+    /** PUT (with a body) or DELETE on a path of the contract. */
+    private suspend fun <T> send(s: KSerializer<T>, put: Boolean, body: JsonObject?, vararg segments: String): T {
+        segments.forEach(::checkSegment)
+        return call(s, { if (put) http.put(base) {
+            bearer(); url { appendPathSegments("v1", "mail", *segments) }
+            contentType(ContentType.Application.Json); setBody((body ?: buildJsonObject { }).toString())
+        } else http.delete(base) { bearer(); url { appendPathSegments("v1", "mail", *segments) } } })
+    }
 
     private suspend fun <T> postJson(s: KSerializer<T>, body: JsonObject, vararg segments: String): T {
         segments.forEach(::checkSegment)
@@ -305,6 +368,11 @@ class NativeMailBackend(serverUrl: String, private val token: String, private va
             if (r.instruction.isNotBlank()) put("instruction", r.instruction.take(1000))
             r.tone?.let { put("tone", it.wire) }
             if (r.currentText.isNotBlank()) put("current_text", r.currentText.take(8000))
+        }
+
+        /** `label_add` / `label_remove` of one label on several messages: one operation with a `target`. */
+        fun labelBody(ids: List<String>, label: String, adding: Boolean): JsonObject = buildJsonObject {
+            put("ops", buildJsonArray { add(buildJsonObject { put("op", if (adding) "label_add" else "label_remove"); put("message_ids", JsonArray(ids.map(::JsonPrimitive))); put("target", label) }) })
         }
 
         /** The body of `POST /mailboxes/{m}/actions`: `{"ops":[{"op","message_ids"}]}`, nothing else. */

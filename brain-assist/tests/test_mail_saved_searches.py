@@ -50,6 +50,14 @@ def test_the_routes_are_off_by_default_and_person_only(client, env, monkeypatch)
     for tok in ("sbmcp_all", "sbmcp_lan", "sbmcp_x_pi", "sbmcp_bot"):
         assert get(client, "/saved-searches", tok).status_code == 403
         assert post(client, "/saved-searches", {"text": "q"}, tok).status_code == 403
+    h = {"Authorization": "Bearer sbmcp_erin"}
+    u = client.put(f"/v1/mail/saved-searches/{sid}", json={"name": "Bills", "text": "has:attachment invoice"}, headers=h)
+    assert u.status_code == 200 and u.json() == {"id": sid, "name": "Bills", "text": "has:attachment invoice"}
+    assert get(client, "/saved-searches").json()["saved"][0]["name"] == "Bills"
+    assert client.put(f"/v1/mail/saved-searches/{sid}", json={"text": ""}, headers=h).status_code == 422
+    assert client.put("/v1/mail/saved-searches/nope", json={"text": "q"}, headers=h).status_code == 404
+    assert client.put(f"/v1/mail/saved-searches/{sid}", json={"text": "q"}, headers={"Authorization": "Bearer sbmcp_frank"}).status_code == 404
+    assert client.put(f"/v1/mail/saved-searches/{sid}", json={"text": "q"}, headers={"Authorization": "Bearer sbmcp_all"}).status_code == 403
     d = client.delete(f"/v1/mail/saved-searches/{sid}", headers={"Authorization": "Bearer sbmcp_erin"})
     assert d.status_code == 200 and get(client, "/saved-searches").json()["saved"] == []
     assert client.get("/v1/mail/saved-searches", headers={"Authorization": "Bearer sbmcp_frank"}).json()["saved"] == []

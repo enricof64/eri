@@ -19,6 +19,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Archive
+import androidx.compose.material.icons.automirrored.rounded.Label
+import androidx.compose.material.icons.rounded.BookmarkBorder
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Drafts
 import androidx.compose.material.icons.rounded.ExpandLess
@@ -52,7 +55,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.enricof64.eri.mail.ConversationItem
+import io.github.enricof64.eri.mail.ExtrasState
 import io.github.enricof64.eri.mail.FolderInfo
+import io.github.enricof64.eri.mail.MailLabels
+import io.github.enricof64.eri.mail.SavedSearch
 import io.github.enricof64.eri.mail.FolderTree
 import io.github.enricof64.eri.mail.InboxState
 import io.github.enricof64.eri.mail.MailSelection
@@ -68,7 +74,10 @@ import org.jetbrains.compose.resources.stringResource
  * mailboxes of their AI agents (read only). Used as the modal drawer on a phone and as the permanent side panel when there is room.
  */
 @Composable
-internal fun MailDrawer(state: InboxState, onSelect: (MailSelection) -> Unit, onSettings: () -> Unit, modifier: Modifier = Modifier) {
+internal fun MailDrawer(
+    state: InboxState, onSelect: (MailSelection) -> Unit, onSettings: () -> Unit, modifier: Modifier = Modifier,
+    extras: ExtrasState = ExtrasState(), onSavedSearch: (SavedSearch) -> Unit = {}, onManageSaved: (SavedSearch) -> Unit = {},
+) {
     val colors = BrainTheme.colors
     Column(modifier.fillMaxHeight().background(colors.bg).verticalScroll(rememberScrollState()).padding(vertical = Space.md)) {
         Row(Modifier.fillMaxWidth().padding(start = Space.margin, end = Space.xs), verticalAlignment = Alignment.CenterVertically) {
@@ -76,7 +85,10 @@ internal fun MailDrawer(state: InboxState, onSelect: (MailSelection) -> Unit, on
             IconButton(onClick = onSettings) { Icon(Icons.Rounded.Settings, stringResource(Res.string.action_settings), tint = colors.t1) }
         }
         val sel = state.selection
-        DrawerRow(Icons.Rounded.AllInbox, stringResource(Res.string.drawer_all_accounts), sel == MailSelection.AllAccounts, null) { onSelect(MailSelection.AllAccounts) }
+        // the unread badge of an account is its Inbox's count, known once its folders were read (the screen reads them for every account)
+        val inboxUnread = { id: String -> state.folders[id]?.firstOrNull { it.role == "inbox" }?.unread }
+        val allUnread = state.persons.mapNotNull { inboxUnread(it.id) }.sum()
+        DrawerRow(Icons.Rounded.AllInbox, stringResource(Res.string.drawer_all_accounts), sel == MailSelection.AllAccounts, allUnread) { onSelect(MailSelection.AllAccounts) }
 
         SectionLabel(stringResource(Res.string.drawer_views))
         for ((view, icon, label) in listOf(
@@ -85,8 +97,18 @@ internal fun MailDrawer(state: InboxState, onSelect: (MailSelection) -> Unit, on
             Triple(MailSelection.Smart.TO_REPLY, Icons.Rounded.Reply, Res.string.filter_needs_reply),
         )) DrawerRow(icon, stringResource(label), sel == MailSelection.SmartView(view), null) { onSelect(MailSelection.SmartView(view)) }
 
+        if (extras.savedOn && extras.saved.isNotEmpty()) {
+            SectionLabel(stringResource(Res.string.ss_section))
+            extras.saved.forEach { s ->
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) { DrawerRow(Icons.Rounded.BookmarkBorder, s.name, false, null) { onSavedSearch(s) } }
+                    IconButton(onClick = { onManageSaved(s) }) { Icon(Icons.Rounded.MoreVert, stringResource(Res.string.ss_manage), tint = BrainTheme.colors.t2) }
+                }
+            }
+        }
+
         SectionLabel(stringResource(Res.string.drawer_accounts))
-        state.persons.forEach { box -> AccountBlock(box, state, onSelect) }
+        state.persons.forEach { box -> AccountBlock(box, state, onSelect, inboxUnread(box.id)) }
 
         if (state.agents.isNotEmpty()) {
             Box(Modifier.padding(horizontal = Space.margin, vertical = Space.md).fillMaxWidth().defaultMinSize(minHeight = 1.dp).background(colors.line))
@@ -101,22 +123,30 @@ internal fun MailDrawer(state: InboxState, onSelect: (MailSelection) -> Unit, on
 }
 
 @Composable
-private fun AccountBlock(box: MailboxInfo, state: InboxState, onSelect: (MailSelection) -> Unit) {
+private fun AccountBlock(box: MailboxInfo, state: InboxState, onSelect: (MailSelection) -> Unit, unread: Int?) {
     val sel = state.selection
     val mine = sel is MailSelection.Folder && sel.mailbox == box.id
     val folders = state.folders[box.id].orEmpty()
     var collapsed by rememberSaveable(box.id) { mutableStateOf(setOf<String>()) }
-    DrawerRow(null, box.label.ifBlank { box.address }, mine && (sel as MailSelection.Folder).folder == ConversationItem.INBOX && folders.isEmpty(), null, avatar = box.label.ifBlank { box.address }, sub = box.address) {
+    DrawerRow(null, box.label.ifBlank { box.address }, mine && (sel as MailSelection.Folder).folder == ConversationItem.INBOX && folders.isEmpty(), if (mine) null else unread, avatar = box.label.ifBlank { box.address }, sub = box.address) {
         onSelect(MailSelection.Folder(box.id))
     }
     if (mine) {
         if (folders.isEmpty()) Text(stringResource(Res.string.folders_offline), style = BrainType.meta, color = BrainTheme.colors.t3, modifier = Modifier.padding(start = 64.dp, bottom = Space.xs))
-        FolderTree.build(folders, collapsed).forEach { n ->
+        val labels = MailLabels.userLabels(folders)
+        FolderTree.build(folders.filter { !MailLabels.isUserLabel(it) }, collapsed).forEach { n ->
             val on = (sel as MailSelection.Folder).folder == n.folder.id
             // the Inbox is the offline list, whatever id the provider gives it
             val target = if (n.folder.role == "inbox") ConversationItem.INBOX else n.folder.id
             FolderRow(n.folder, n.label, n.depth, on || n.folder.role == "inbox" && (sel as MailSelection.Folder).folder == ConversationItem.INBOX, n.hasChildren, n.path in collapsed,
                 onToggle = { collapsed = if (n.path in collapsed) collapsed - n.path else collapsed + n.path }) { onSelect(MailSelection.Folder(box.id, target)) }
+        }
+        // the person's own labels (Gmail): a second list, each one opens the conversations that carry it
+        if (labels.isNotEmpty()) {
+            Text(stringResource(Res.string.lbl_section), style = BrainType.label, color = BrainTheme.colors.t3, modifier = Modifier.padding(start = 64.dp, top = Space.xs, bottom = 2.dp))
+            labels.forEach { l ->
+                FolderRow(l, l.name.ifBlank { l.id }, 0, (sel as MailSelection.Folder).folder == l.id, false, false, onToggle = {}, icon = Icons.AutoMirrored.Rounded.Label) { onSelect(MailSelection.Folder(box.id, l.id)) }
+            }
         }
     }
 }
@@ -147,9 +177,9 @@ private fun DrawerRow(icon: ImageVector?, label: String, selected: Boolean, coun
 }
 
 @Composable
-private fun FolderRow(f: FolderInfo, label: String, depth: Int, selected: Boolean, hasChildren: Boolean, collapsed: Boolean, onToggle: () -> Unit, onClick: () -> Unit) {
+private fun FolderRow(f: FolderInfo, label: String, depth: Int, selected: Boolean, hasChildren: Boolean, collapsed: Boolean, onToggle: () -> Unit, icon: ImageVector? = null, onClick: () -> Unit) {
     val colors = BrainTheme.colors
-    val icon = when (f.role) {
+    val icon = icon ?: when (f.role) {
         "inbox" -> Icons.Rounded.Inbox; "drafts" -> Icons.Rounded.Drafts; "sent" -> Icons.AutoMirrored.Rounded.Send
         "archive" -> Icons.Rounded.Archive; "spam" -> Icons.Rounded.Report; "trash" -> Icons.Rounded.Delete; else -> Icons.Rounded.Folder
     }

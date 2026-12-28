@@ -65,6 +65,12 @@ resolved at send time** (all the messages of the conversation, at most 200 ids a
 - 401 stops the flush and keeps everything queued.
 - The server writes are **off by default** (`MAIL_CLIENT_WRITES` and, per mailbox, `write_enabled`). Where they are off the screens do not offer archive or star (the outbox would only
   collect refusals) and say how to turn them on in ERI Brain. The same switches gate Delete (move to Trash) and Spam. Sending is a separate switch (`send.available`): the buttons Reply / Forward / Write are drawn only where it is on.
+- **The two switches are the person's, and turning one on takes two taps.** The banner on a conversation (and Settings, «What this app may do in each mailbox») shows «Turn on» only
+  where the operator released the feature. The tap opens an explanation (for Gmail it also says Google asks its own permission for changing and sending mail); only the dialog's
+  «Turn on» sends `PATCH /v1/mail/mailboxes/{m} {write_enabled|send_enabled: true}` (`MailboxFlags.request` sends nothing, `confirm` is the only call; a test pins it). Turning off is one tap.
+- **Mark read on open** is a setting (default on): after ~1.5 s, only where writes are on, never when the person left first, with the usual Undo snackbar.
+- **AI draft from a conversation** uses `POST .../threads/{tid}/ai/reply` (whole thread, 2-3 variants, follow-ups «shorter / more formal»); choosing one opens the reply with the text in
+  the body, editable; the composer's orb («Help me write») on a reply opens the same sheet (the one-message `/assist/draft` is only the fallback, and for new messages). «Ask ERI» (the orb in the conversation's top bar) uses the read-only `ai/ask` route (follow-ups carry the earlier turns) when the server has it on, else the writing assistant's summarise mode. Neither sends or stores anything.
 
 ## Snooze is on the phone only
 
@@ -175,3 +181,20 @@ permission is refused, Settings says so in one line and offers a button that ope
 3. Attaching files and Bcc in the composer (the card has no upload route and no Bcc field), loading remote images for one message (the sanitised HTML has no such mode), the section inside ERI Brain,
    a final launcher icon.
 4. Server-side snooze and the `snoozed=only` list, when M5 lands.
+
+## Saved searches, reply templates and labels
+
+Each piece is on only when `GET /v1/mail/features` says so (`saved_searches`, `templates`); an older server shows nothing. They live in `MailExtrasController`
+(`core/mail/MailExtras.kt`), apart from `MailController`, and the screens are in `core/mailui/MailInboxExtras.kt`.
+
+- **Saved searches** (`/v1/mail/saved-searches`: list, save, rename with `PUT`, delete): «Save this search» on the search page, the list in the drawer and on the empty
+  search page, rename and delete from the row's menu. Opening one runs it in all accounts.
+- **Reply templates** (`/v1/mail/templates`, `/templates/{id}/fill`): created, edited and deleted in Settings; the composer has a «Templates» button that puts the
+  filled text above the signature (and the subject, when empty). The server fills `{{name}}` (the sender of the message being answered, first name only), `{{me}}` and `{{date}}`;
+  `{{me}}` stays empty because the app does not know the person's own name. The text is only placed in the draft: nothing is sent.
+- **Labels**: the folder list marks each entry `kind: folder|label`. The person's own labels (kind `label`, no standard role) have their own list in the drawer and show as
+  chips on a row. Applying or removing is `label_add` / `label_remove` (with `target`) on the same `/actions` route, so it needs the same three conditions as any change
+  (operator flag, the person's switch for that mailbox, the provider's scope) and returns an undo id; the app keeps an Undo snackbar for it. Only conversations of one
+  account can be labelled together (long-press to select, then the label button). There is no route to create or rename a label: that stays at the provider.
+- The drawer reads every account's folders once, so the account rows and «All accounts» carry an unread badge (the Inbox's count).
+

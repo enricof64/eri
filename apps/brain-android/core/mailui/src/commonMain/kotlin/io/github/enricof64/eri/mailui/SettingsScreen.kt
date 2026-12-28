@@ -55,6 +55,7 @@ internal fun SettingsScreen(env: MailAppEnv, session: MailSession, inbox: InboxS
                 }
             }
             MailClientSettings(inbox, c)
+            TemplatesSettings(session, inbox.features.templates)
             Section(stringResource(Res.string.settings_cache))
             val sizes = listOf(CacheSize.RECENT to Res.string.cache_recent, CacheSize.MONTHS_3 to Res.string.cache_3m, CacheSize.MONTHS_12 to Res.string.cache_12m, CacheSize.EVERYTHING to Res.string.cache_all)
             sizes.forEach { (size, label) ->
