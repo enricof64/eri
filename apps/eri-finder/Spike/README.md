@@ -9,3 +9,8 @@ A host app plus a File Provider extension over the in-memory `FakeBackend`, asse
 
 The host commands must run in the login session (`open`), not as a plain child of a remote shell. `run-matrix.sh` removes the domain when it
 ends; remove the built app and the output directory yourself.
+
+**Real backend (section 11 of the document).** `BACKEND=http` (the default) builds the real extension over the server API instead of the in-memory
+one; `APPID` sets a fresh bundle id (a removed domain's id can stay refused); `TEST_CONFIG_REL` names the settings file the extension may read.
+Host commands added: `watch <settings>` (polls the server and signals the working set; keep it running), `id <path>`, `evict <id>`, `download <id>`.
+`run-live.sh` is the online half of the matrix and needs a TEST server; never point it at a real one.
