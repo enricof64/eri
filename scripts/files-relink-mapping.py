@@ -62,8 +62,8 @@ def load_tree(db: sqlite3.Connection):
     """(items, spaces): live items by id and the spaces by id. A path is built from the parent chain, root excluded."""
     spaces = {r[0]: {"name": r[1], "scope": r[2]} for r in db.execute("SELECT id,name,scope FROM space")}
     items = {r[0]: {"parent": r[1], "name": r[2], "dir": bool(r[3]), "space": r[4], "hash": r[5], "uid": r[6],
-                    "policy": r[7]}
-             for r in db.execute("SELECT id,parent,name,is_dir,space,hash,uid,index_policy FROM item WHERE deleted=0")}
+                    "policy": r[7], "rev": r[8], "mtime": r[9]}
+             for r in db.execute("SELECT id,parent,name,is_dir,space,hash,uid,index_policy,content_rev,mtime_ns FROM item WHERE deleted=0")}
     return items, spaces
 
 
@@ -77,6 +77,11 @@ def comps_of(items, iid):
         cur = it["parent"]
         guard += 1
     return list(reversed(out))
+
+
+def etag_of(it) -> str:
+    """The WebDAV etag the server serves (Meta::etag): `<content_rev>-<first 8 bytes of the hash, hex>`."""
+    return f"{it['rev']}-{it['hash'][:8].hex()}" if it["hash"] else f"{it['rev']}-m{it['mtime']:x}"
 
 
 def uid_str(b: bytes) -> str:
@@ -178,8 +183,8 @@ def main(argv=None) -> int:
                         stats["no_account_for_space"] += 1
                         continue
                     for acc, p in views:
-                        rec = {"file_id": uid_str(it["uid"]), "source": source, "scope": sp["scope"],
-                               "path": "/".join(p), "accounts": [acc],
+                        rec = {"file_id": uid_str(it["uid"]), "space": sp["name"], "new_etag": etag_of(it), "source": source,
+                               "scope": sp["scope"], "path": "/".join(p), "accounts": [acc],
                                "old_hrefs": [h for h in hrefs if owner_of_href(h) == acc],
                                "new_source": "nextcloud",
                                "new_doc_id": NC_PREFIX + acc + "/" + encode_path("/".join(p))}
@@ -192,7 +197,8 @@ def main(argv=None) -> int:
                     if not it["hash"]:
                         stats["no_hash"] += 1
                         continue
-                    rec = {"file_id": uid_str(it["uid"]), "source": source, "scope": sp["scope"], "path": "/".join(comps),
+                    rec = {"file_id": uid_str(it["uid"]), "space": sp["name"], "new_etag": etag_of(it), "source": source,
+                           "scope": sp["scope"], "path": "/".join(comps),
                            "old_hrefs": hrefs, "new_source": "files",
                            "new_doc_id": f"{a.doc_id_prefix}/{sp['scope']}/{encode_path('/'.join(comps))}",
                            "new_content_hash": it["hash"].hex(), "new_pipeline_version": "files-v1"}

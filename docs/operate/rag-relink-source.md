@@ -91,7 +91,7 @@ chunk (`CONTEXTUAL_EMBED`), and with the old text. Search quality is unchanged i
 The indexer does not consult identities itself yet, and it needs the text of ERI Files' own extraction stages (not the index) plus a
 ledger row per document, written only after its own upsert: a document relinked here has no ledger row, so a later delete or a `.nobrain`
 in ERI Files does not remove it from the index, and a move would index it again under a new id. For `stage6` the ledger and the text cache
-must be seeded too before it is switched on.
+must be seeded too before it is switched on (see "Seeding what decides whether a file is read again").
 
 ## The ingest switch (nothing changes by default)
 
@@ -107,13 +107,51 @@ No ingest code or default was changed. After the relink, exactly ONE writer must
 
 Rollback: `--revert <backup_file>`, then put the flags back (the old source is only switched off, never purged, during the watch period).
 
-## What is NOT covered (outside the index)
+## Seeding what decides whether a file is read again
 
-- The **Markdown mirror** (`markdown/<source>/`): file names are a digest of the `doc_id`. The ingest skips extraction only when the
-  document is known with the same hash **and** the mirror file for the new `doc_id` exists; otherwise it extracts (OCR for scans) again,
-  writes the mirror, and only then the index answers "unchanged". Rename the mirror files to the new names.
-- The **ingest state file** (`nc:<href>` keys with the etags): with changed hrefs the keys miss and the file is downloaded again. Seed the
-  state with the new hrefs and etags, on a copy first.
+After the relink, make the ingest and the native indexer recognise the moved documents, so nothing is downloaded or OCRed again.
+Each step is a dry run until confirmed, writes a private list (mode 0600) of what it added, and can be undone.
+
+1. **Look first (read-only, counts only).** Inside the ingest container:
+
+   ```
+   docker exec eri-brain-ingest python relink_seed.py preflight --mapping /data/markdown/.relink/map.jsonl
+   ```
+
+   It reads the mapping, the state file and the NAMES of the mirror folders, and prints how many files the first pass would still
+   read, `without_seed_*` (download, extract, OCR) and `with_seed_*`. `entries_never_processed` are files the ingest never kept a
+   record of: they are not a relink cost.
+2. **Seed the ingest (writer `ingest`).** With the ingest stopped (the state file is rewritten whole):
+
+   ```
+   python relink_seed.py seed --backup <relink backup file> --mapping map.jsonl                       # dry run
+   python relink_seed.py seed --backup ... --mapping ... --apply --confirm seed --ingest-stopped
+   ```
+
+   For each moved document it adds the state record under the new key, with the NEW etag from the mapping (`new_etag`, built from the
+   snapshot copy: rebuild the mapping after the last delta, a changed file gets a new etag and is read again, which is right), and
+   copies the Markdown mirror file to its new name with the front matter updated. The old state keys and the old mirror files are
+   **kept**. `revert <list file> --apply` removes what was added; `prune-old <list file> --apply` deletes the old mirror files after the
+   watch period, and only where the new copy exists.
+3. **Seed the native indexer (writer `stage6`).** `seed ... --stage6-out FILE` also writes, for each document moved to source `files`,
+   one line `{space, id, doc_id, text_file}` (0600; `text_file` is the new mirror file, relative to the mirror folder). On the host:
+
+   ```
+   eri-files relink-seed --file FILE --mirror-dir <the markdown folder>            # dry run
+   eri-files relink-seed --file FILE --mirror-dir <the markdown folder> --apply
+   ```
+
+   It puts the mirror text in the indexer's text cache (so its `extract` stage finds the text and never reads the file or runs OCR;
+   it then classifies and writes the same tuple, which the index answers "unchanged") and writes the ledger row the delete, `.nobrain`
+   and move handling reads. A line is applied only for an item that exists, is a file and has a hash.
+
+Order: relink, then seed, then switch the writer on. Do not run `--writer ingest` seeding for a document moved to `files`.
+
+## What is NOT covered
+
+Outside the index, and covered only by the seeding above: the ingest state file and the Markdown mirror (an ingest skips extraction only
+when the document is known with the same hash **and** the mirror file for the new `doc_id` exists). Not covered at all:
+
 - The **autotag queue** and the queued **ingest jobs** (refused above).
 - Backups and offsite snapshots.
 - The old rows of the old source are not purged here: wait for a watch period, then use [`rag-purge-source`](rag-purge-source.md).
@@ -126,6 +164,6 @@ page reads `eri_rag` with); it needs write rights on `eri_rag`, `ingest_tombston
 
 ## Tests
 
-`eri-brain-api/tests/test_rag_relink.py` (planner and mapping builder, no database) and `tests-realdb/test_rag_relink_real.py` (real
+`eri-brain-ingest/test_relink_seed.py` and the `seed` module tests of `eri-files-core` (the seeding), `eri-brain-api/tests/test_rag_relink.py` (planner and mapping builder, no database) and `tests-realdb/test_rag_relink_real.py` (real
 Postgres: dry run changes nothing, vectors and text identical after the move, the next writer's request answers `unchanged` and
 stores nothing, idempotence, a failing batch rolls back whole, revert, the refusal while jobs are queued).
