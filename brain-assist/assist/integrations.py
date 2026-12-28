@@ -219,6 +219,7 @@ def _google(data: Dict[str, Any]) -> List[Dict[str, Any]]:
 
 
 # ── B3. bank feeds of ERI Finance (read-only; the detailed card stays in the Finance page) ──
+# The sentences below are English fallbacks: clients translate `reason_code` from their catalogues.
 def _bank_item(c: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     ref = str(c.get("ref") or "")
     if not ref:
@@ -228,16 +229,16 @@ def _bank_item(c: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     err_code = str(err.get("code") or "")[:40]
     args: Dict[str, Any] = {}
     if consent.get("state") == "expired" or err_code == "consent_expired":
-        st = ("needs_action", "consent_expired", "Consenso della banca scaduto: ricollega la banca")
+        st = ("needs_action", "consent_expired", "The bank's consent has ended: link the bank again")
     elif consent.get("state") == "expiring":
-        st = ("needs_action", "consent_expiring", "Il consenso della banca sta per scadere")
+        st = ("needs_action", "consent_expiring", "The bank's consent ends soon")
         args = {"days": max(0, int(consent.get("days_left") or 0))}
     elif err_code:
-        st = ("needs_action", "bank_error", "Ultima sincronizzazione non riuscita")
+        st = ("needs_action", "bank_error", "The last sync failed")
     elif c.get("stale"):
-        st = ("needs_action", "bank_stale", "Nessun dato nuovo da alcuni giorni")
+        st = ("needs_action", "bank_stale", "No new data for several days")
     elif c.get("paused"):
-        st = ("connected", "bank_paused", "Sincronizzazione in pausa")
+        st = ("connected", "bank_paused", "Sync paused")
     else:
         st = ("connected", "registry", "Collegato")
     # the same Finance page the apps already open; `finance` is the dashboard section id
