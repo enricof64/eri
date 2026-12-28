@@ -67,3 +67,9 @@ public struct GuardAllow: Codable, Equatable, Sendable {
     public var until: Double
     public init(until: Double) { self.until = until }
 }
+
+/// The last thing that went wrong in the extension, for the host's menu and for support: an operation and a code, never a name or a token.
+public struct ExtensionNote: Codable, Equatable, Sendable {
+    public var op: String, code: String, at: Double
+    public init(op: String, code: String, at: Double = Date().timeIntervalSince1970) { self.op = op; self.code = code; self.at = at }
+}

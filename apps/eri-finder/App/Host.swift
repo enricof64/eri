@@ -180,6 +180,13 @@ func removeAllDomains() {
 func allowPending() {
     guard let dir = Connection.stateDir() else { return }
     dir.write("guard-allow.json", GuardAllow(until: Date().addingTimeInterval(600).timeIntervalSince1970))
+    // the stopped deletions are retried by the system on its own schedule (minutes); say the error is resolved so that it retries now
+    wait { done in
+        NSFileProviderManager.getDomainsWithCompletionHandler { ds, _ in
+            for d in ds { NSFileProviderManager(for: d)?.signalErrorResolved(NSFileProviderError(.cannotSynchronize)) { _ in } }
+            done()
+        }
+    }
 }
 
 func toggleLoginItem() {

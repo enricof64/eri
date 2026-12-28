@@ -51,7 +51,14 @@ public final class ERIFilesExtension: NSObject, NSFileProviderReplicatedExtensio
 
     // MARK: helpers
 
-    private var caps: Capabilities { stateLock.lock(); defer { stateLock.unlock() }; return capabilities(role: role, slice: .two) }
+    /// What Finder may do with an item. The role is known before the first item is described (the root is asked for before any listing), and
+    /// kept fresh without ever blocking a described item once it is known.
+    private var caps: Capabilities {
+        stateLock.lock(); let known = roleKnown; stateLock.unlock()
+        if !known { refreshRole() } else { queue.async { [self] in refreshRole() } }
+        stateLock.lock(); defer { stateLock.unlock() }
+        return capabilities(role: role, slice: .two)
+    }
     private func wrap(_ i: Item) -> ERIFileProviderItem { ERIFileProviderItem(i, capabilities: caps, keepDownloaded: keeps(i)) }
     private func keeps(_ i: Item) -> Bool { i.id != Item.rootId && (backend?.config.keepDownloaded.contains(i.name) ?? false) }
     private func id(_ i: NSFileProviderItemIdentifier) -> String { i == .rootContainer ? Item.rootId : i.rawValue }
@@ -70,14 +77,22 @@ public final class ERIFilesExtension: NSObject, NSFileProviderReplicatedExtensio
     }
 
     private func run(_ work: @escaping () -> Void) { queue.async(execute: work) }
+    private func note(_ op: String, _ error: Error) {
+        let code = (error as? BackendErrorCode)?.rawValue ?? "system"
+        state?.write("ext-last-error.json", ExtensionNote(op: op, code: code))
+    }
 
     /// The role of the person in this space decides what Finder offers (a viewer gets read-only items). It is asked of the server before the
     /// first listing and again when older than 30 s; offline it stays what it was (the server enforces the real answer on every write).
     /// Nothing polls here any more: the host app's long-lived poller signals this domain when the server moved (`Poller`).
     private func refreshRole(force: Bool = false) {
-        stateLock.lock(); let fresh = roleKnown && Date().timeIntervalSince(roleAt) < 30 && !force; stateLock.unlock()
-        guard !fresh, let backend, let s = try? backend.spaceState() else { return }
-        stateLock.lock(); role = s.role; roleKnown = true; roleAt = Date(); stateLock.unlock()
+        stateLock.lock(); let fresh = Date().timeIntervalSince(roleAt) < 30 && !force; stateLock.unlock()
+        guard !fresh, let backend else { return }
+        let s = try? backend.spaceState()
+        stateLock.lock()
+        roleAt = Date()      // also after a failure: offline, the next try is in 30 s, not at every item
+        if let s { role = s.role; roleKnown = true }
+        stateLock.unlock()
     }
 
     // MARK: reading
@@ -103,7 +118,7 @@ public final class ERIFilesExtension: NSObject, NSFileProviderReplicatedExtensio
                 if !r.etag.isEmpty { it = it.atContentVersion(r.etag) }   // the bytes we hand over are THIS version, whatever the server holds now
                 p.completedUnitCount = 100
                 completionHandler(dest, wrap(it), nil)
-            } catch { completionHandler(nil, nil, mapError(error)) }
+            } catch { note("fetch", error); completionHandler(nil, nil, mapError(error)) }
         }
         return p
     }
@@ -146,7 +161,7 @@ public final class ERIFilesExtension: NSObject, NSFileProviderReplicatedExtensio
                     created = try createFileTolerant(be, parent: parent, name: t.filename, file: file!, mayAlreadyExist: options.contains(.mayAlreadyExist), device: device())
                 }
                 completionHandler(wrap(created), [], false, nil)
-            } catch { completionHandler(nil, [], false, refusal(error, parent: id(t.parentItemIdentifier), name: t.filename)) }
+            } catch { note("create", error); completionHandler(nil, [], false, refusal(error, parent: id(t.parentItemIdentifier), name: t.filename)) }
             p.completedUnitCount = 1
         }
         return p
@@ -181,7 +196,7 @@ public final class ERIFilesExtension: NSObject, NSFileProviderReplicatedExtensio
                     catch { completionHandler(nil, [], false, refusal(error, parent: parent, name: name)); p.completedUnitCount = 1; return }
                 }
                 completionHandler(wrap(current), [], false, nil)
-            } catch { completionHandler(nil, [], false, mapError(error)) }
+            } catch { note("modify", error); completionHandler(nil, [], false, mapError(error)) }
             p.completedUnitCount = 1
         }
         return p
@@ -211,6 +226,7 @@ public final class ERIFilesExtension: NSObject, NSFileProviderReplicatedExtensio
             } catch {
                 // a file that changed on the server since is NOT deleted (edit beats delete): the item comes back with the next change round
                 if (error as? BackendErrorCode) == .stale { manager?.signalEnumerator(for: .workingSet) { _ in } }
+                note("delete", error)
                 completionHandler(mapError(error))
             }
             p.completedUnitCount = 1

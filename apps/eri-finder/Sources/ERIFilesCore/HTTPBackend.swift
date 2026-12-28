@@ -478,7 +478,11 @@ public final class HTTPBackend: WritableBackend, @unchecked Sendable {
     }
 
     public func createFile(parent: String, name: String, from file: URL) throws -> Item {
-        try put(path: (try pathOf(parent) + [name]).joined(separator: "/"), file: file, conditional: ["If-None-Match": "*"])
+        do { return try put(path: (try pathOf(parent) + [name]).joined(separator: "/"), file: file, conditional: ["If-None-Match": "*"]) }
+        // `If-None-Match: *` on a name that exists answers 412 (`stale_revision`, with the item that is there), not 409: for a CREATE that
+        // means "the name is taken", and only that code makes the extension answer the system's collision error (so the local file is renamed
+        // "Name 2.txt" and uploaded) instead of leaving a sync that is stuck and retried for ever.
+        catch BackendErrorCode.stale { throw BackendErrorCode.nameExists }
     }
 
     public func replaceContent(_ id: String, from file: URL, baseEtag: String) throws -> Item {

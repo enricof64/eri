@@ -166,6 +166,17 @@ final class TransferTests: XCTestCase {
     }
     func query(_ r: URLRequest, _ n: String) -> String? { URLComponents(url: r.url!, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == n }?.value }
 
+    func testACreateOnATakenNameIsNameExistsNotStale() throws {
+        StubProtocol.handler = { r in
+            let p = r.url!.path
+            if p.hasSuffix("/spaces") { return (200, [:], self.spaces()) }
+            if p.contains("/items/") { return (200, [:], self.json(["id": "d1", "parent": self.root, "name": "Docs", "is_dir": true, "etag": "d1", "place_rev": 1])) }
+            XCTAssertEqual(r.value(forHTTPHeaderField: "If-None-Match"), "*")
+            return (412, [:], self.json(["error": ["code": "stale_revision"]]))
+        }
+        XCTAssertThrowsError(try backend().createFile(parent: "root", name: "Notes.txt", from: tmp(Data("x".utf8)))) { XCTAssertEqual($0 as? BackendErrorCode, .nameExists) }
+    }
+
     // MARK: pagination
 
     func testABigFolderIsReadAPageAtATimeAndNeverWhole() throws {

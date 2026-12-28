@@ -24,7 +24,8 @@ on run argv
 			delay 3
 			set inSheet to false
 			set res to "no switch"
-			repeat with e in (entire contents of window 1)
+			set els2 to entire contents of window 1
+			repeat with e in els2
 				try
 					if role of e is "AXSheet" then set inSheet to true
 					if inSheet and role of e is "AXCheckBox" then
