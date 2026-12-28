@@ -15,7 +15,7 @@ import io.github.enricof64.eri.phone.domain.AssistantCarContact
 class AssistantRedirectionService : CallRedirectionService() {
     override fun onPlaceCall(handle: Uri, initialPhoneAccount: PhoneAccountHandle, allowInteractiveResponse: Boolean) {
         val number = handle.schemeSpecificPart
-        when (AssistantCarContact.redirect(number)) {
+        when (AssistantCarContact.redirect(number, AssistantCarSync.cardNumbers(applicationContext))) {
             AssistantCarContact.Redirect.PASS -> placeCallUnmodified()
             AssistantCarContact.Redirect.HANDLE_AS_ASSISTANT -> {
                 // never let the reserved number out: cancel first, whatever happens next

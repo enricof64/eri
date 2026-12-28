@@ -9,6 +9,8 @@
     <string name="cl_refresh">Refresh</string>
     <string name="cl_none">No calls imported</string>
     <string name="cl_pick">Pick a call</string>
+    <string name="cl_not_found_title">Call not found</string>
+    <string name="cl_not_found">This call no longer exists or was deleted.</string>
     <string name="cl_st_queued">Queued</string>
     <string name="cl_st_processing">Transcribing…</string>
     <string name="cl_st_done">Saved</string>

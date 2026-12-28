@@ -108,6 +108,15 @@ class BrainRepository(
         return SectionsApi(p.serverUrl, token, http, space)
     }
 
+    /** The person page's door (`/v1/app/people/...`) of the active profile. */
+    suspend fun people(): io.github.enricof64.eri.shared.net.PeopleApi {
+        val p = profiles.state.value.active
+            ?: throw BrainApiException(0, "no_profile", "Nessun profilo configurato")
+        val token = profiles.token(p.id)
+            ?: throw BrainApiException(401, "no_token", "The profile «${p.name}» has no token")
+        return io.github.enricof64.eri.shared.net.PeopleApi(p.serverUrl, token, http)
+    }
+
     /** Conversation history (SPEC §16) of the active profile. */
     suspend fun history(): HistoryApi {
         val p = profiles.state.value.active

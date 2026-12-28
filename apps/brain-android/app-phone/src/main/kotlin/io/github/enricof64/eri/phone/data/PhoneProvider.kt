@@ -38,6 +38,7 @@ class PhoneProvider(context: Context) {
         if (!has(Manifest.permission.READ_CONTACTS)) return emptyList()
         class Acc(val name: String, val starred: Boolean, val photo: String?, val entries: ArrayList<NumberEntry> = ArrayList())
         val byId = LinkedHashMap<Long, Acc>()
+        val assistantCard = io.github.enricof64.eri.phone.carcall.AssistantCarSync.cardContactId(app)
         resolver.query(
             Phone.CONTENT_URI,
             arrayOf(Phone.CONTACT_ID, Phone.DISPLAY_NAME_PRIMARY, Phone.NUMBER, Phone.STARRED, Phone.PHOTO_THUMBNAIL_URI, Phone.TYPE, Phone.IS_SUPER_PRIMARY),
@@ -45,6 +46,7 @@ class PhoneProvider(context: Context) {
         )?.use { c ->
             while (c.moveToNext()) {
                 val id = c.getLong(0)
+                if (id == assistantCard) continue
                 val number = c.getString(2)?.trim().orEmpty()
                 if (number.isEmpty()) continue
                 // the assistant's car contact is not a person: the Favourites tile already is the assistant

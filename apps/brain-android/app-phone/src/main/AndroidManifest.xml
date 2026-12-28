@@ -106,6 +106,26 @@
             android:taskAffinity="io.github.enricof64.eri.phone.assistantcall"
             android:theme="@style/Theme.Phone" />
 
+        <!-- the assistant's ringing call (SPEC 1006): over the lock screen, the call notification's full-screen intent and Answer/Decline target -->
+        <activity
+            android:name=".carcall.AssistantRingActivity"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:excludeFromRecents="true"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:taskAffinity="io.github.enricof64.eri.phone.assistantring"
+            android:theme="@style/Theme.Phone" />
+
+        <!-- UnifiedPush: endpoints and messages of THIS app (instance = profile id, app = phone): only the assistant's incoming calls -->
+        <service
+            android:name=".push.PhonePushService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="org.unifiedpush.android.connector.PUSH_EVENT" />
+            </intent-filter>
+        </service>
+
         <!-- P2: the in-call screen (over the lock screen, its own task) -->
         <activity
             android:name=".incall.InCallActivity"

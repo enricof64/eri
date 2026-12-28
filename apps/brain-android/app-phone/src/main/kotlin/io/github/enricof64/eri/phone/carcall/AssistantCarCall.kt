@@ -75,6 +75,34 @@ object AssistantCarCall {
         c?.let { it.setDisconnected(DisconnectCause(cause)); it.destroy() }
     }
 
+    /** Tells Telecom the assistant is calling (SPEC 1006); false when it cannot, and the ring then shows as a plain notification. */
+    internal fun addIncoming(context: Context, callId: String): Boolean {
+        if (!register(context)) return false
+        return runCatching {
+            val extras = Bundle().apply {
+                putParcelable(TelecomManager.EXTRA_INCOMING_CALL_ADDRESS, ADDRESS)
+                putString(EXTRA_CALL_ID, callId)
+            }
+            context.getSystemService(TelecomManager::class.java).addNewIncomingCall(handle(context), extras)
+            true
+        }.onFailure { Log.w(TAG, "incoming call refused by Telecom: ${it.javaClass.simpleName}") }.getOrDefault(false)
+    }
+
+    /** An answered incoming call: its connection becomes THE call, and the voice session opens with `hello.call_id`. */
+    internal fun onAnswered(context: Context, c: AssistantConnection, callId: String) {
+        connection = c
+        runCatching { ContextCompat.startForegroundService(context, AssistantCarCallService.startIntent(context, callId)) }
+            .onFailure { Log.w(TAG, "call service not started: ${it.javaClass.simpleName}"); hangUp(context, DisconnectCause.ERROR) }
+    }
+
+    /** The platform gave no connection for the answered ring: the voice session still opens, without Telecom (no car or Bluetooth call UI). */
+    internal fun onAnsweredWithoutTelecom(context: Context, callId: String) {
+        runCatching { ContextCompat.startForegroundService(context, AssistantCarCallService.startIntent(context, callId)) }
+            .onFailure { Log.w(TAG, "call service not started: ${it.javaClass.simpleName}") }
+    }
+
+    const val EXTRA_CALL_ID = "io.github.enricof64.eri.phone.extra.ASSISTANT_CALL_ID"
+
     internal fun onConnection(context: Context, c: AssistantConnection) {
         connection = c
         runCatching { ContextCompat.startForegroundService(context, AssistantCarCallService.startIntent(context)) }
@@ -93,13 +121,25 @@ class AssistantConnectionService : ConnectionService() {
         return c
     }
 
+    override fun onCreateIncomingConnection(connectionManagerPhoneAccount: PhoneAccountHandle?, request: ConnectionRequest?): Connection {
+        val extras = request?.extras?.getBundle(TelecomManager.EXTRA_INCOMING_CALL_EXTRAS) ?: request?.extras ?: Bundle()
+        val callId = extras.getString(AssistantCarCall.EXTRA_CALL_ID).orEmpty()
+        return AssistantIncoming.createConnection(applicationContext, callId)
+            ?: Connection.createFailedConnection(DisconnectCause(DisconnectCause.ERROR)).also { Log.w("EriCarCall", "Telecom asked for a connection nobody is ringing for") }
+    }
+
+    override fun onCreateIncomingConnectionFailed(connectionManagerPhoneAccount: PhoneAccountHandle?, request: ConnectionRequest?) {
+        val extras = request?.extras?.getBundle(TelecomManager.EXTRA_INCOMING_CALL_EXTRAS) ?: request?.extras ?: Bundle()
+        AssistantIncoming.onTelecomRefused(applicationContext, extras.getString(AssistantCarCall.EXTRA_CALL_ID).orEmpty())
+    }
+
     override fun onCreateOutgoingConnectionFailed(connectionManagerPhoneAccount: PhoneAccountHandle?, request: ConnectionRequest?) {
         Log.w("EriCarCall", "Telecom refused the call")
         AssistantCarNotifications.needsSetup(applicationContext, AssistantFavourite.displayName(applicationContext.phoneContainerOrNull?.profiles?.assistantName()))
     }
 }
 
-internal class AssistantConnection(private val context: Context) : Connection() {
+internal class AssistantConnection(private val context: Context, val incomingCallId: String? = null) : Connection() {
     init {
         connectionProperties = PROPERTY_SELF_MANAGED
         connectionCapabilities = CAPABILITY_MUTE
@@ -108,8 +148,17 @@ internal class AssistantConnection(private val context: Context) : Connection() 
         setCallerDisplayName(AssistantFavourite.displayName(context.phoneContainerOrNull?.profiles?.assistantName()), TelecomManager.PRESENTATION_ALLOWED)
     }
 
-    override fun onDisconnect() { Log.i("EriCarCall", "hang-up from the system (car, headset or notification)"); AssistantCarCall.hangUp(context) }
-    override fun onAbort() { AssistantCarCall.hangUp(context) }
+    override fun onShowIncomingCallUi() { incomingCallId?.let { AssistantIncoming.showIncomingUi(context, it) } }
+    override fun onAnswer() { incomingCallId?.let { AssistantIncoming.answerFromSystem(context, it) } }
+    override fun onAnswer(videoState: Int) { onAnswer() }
+    override fun onReject() { incomingCallId?.let { AssistantIncoming.declineFromSystem(context, it) } }
+
+    override fun onDisconnect() {
+        Log.i("EriCarCall", "hang-up from the system (car, headset or notification)")
+        if (incomingCallId != null && AssistantIncoming.isRinging(incomingCallId)) AssistantIncoming.declineFromSystem(context, incomingCallId)
+        else AssistantCarCall.hangUp(context)
+    }
+    override fun onAbort() { if (incomingCallId != null && AssistantIncoming.isRinging(incomingCallId)) AssistantIncoming.declineFromSystem(context, incomingCallId) else AssistantCarCall.hangUp(context) }
 
     @Suppress("OVERRIDE_DEPRECATION", "DEPRECATION")
     override fun onCallAudioStateChanged(state: android.telecom.CallAudioState?) {

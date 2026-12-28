@@ -14,7 +14,7 @@ feature flag is off ("nothing to do") and is safe to run twice. None of them sen
 | 2 | History import (once, per account, before the boundary date) | `finance_agent.native.history {check,accounts,alias,preview,commit,parity}` | `FINANCE_NATIVE_ENABLED`, a read-only DSN file for the legacy table | no (reads the legacy table) |
 | 3 | Native to wrapper feed | `finance_agent.native.legacy_feed run [--dry-run] [--person P]`, `grant` / `revoke` / `export --out FILE` | `FINANCE_LEGACY_FEED`; the Wealthfolio push also `FINANCE_LEGACY_FEED_WF_PUSH` and a stored per-person grant | the person's Wealthfolio, only with the push flag and the grant |
 | 4 | Portfolio prices and FX | `finance_agent.native.portfolio.cli sync --person P [--dry-run] [--max-requests N]` | `FINANCE_PORTFOLIO_ENABLED` | the opt-in price providers, within their daily caps |
-| 5 | Portfolio parity against Wealthfolio | `finance_agent.native.portfolio.parity` | `FINANCE_PORTFOLIO_ENABLED` | the person's Wealthfolio (read only) |
+| 5 | Portfolio parity against Wealthfolio (daily, `--record`; ready-made host script `scripts/finance-portfolio-parity.sh`, see `finance-portfolio.md`) | `finance_agent.native.portfolio.parity` | `FINANCE_PORTFOLIO_ENABLED` | the person's Wealthfolio (read only) |
 | 6 | Session adoption (one-off) | `finance_agent.native.adopt --person P --session-id S [--one-fetch-per-day] [--one-session-per-user]` | the provider's credential files | one counted `GET /sessions/{id}` |
 | 6b | Call policy of a connection | `finance_agent.native.policy list\|set\|reset --person P [--connection ID] [--apply]` | the local store | none (dry run unless `--apply`) |
 

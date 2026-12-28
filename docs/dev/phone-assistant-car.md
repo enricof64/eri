@@ -66,3 +66,51 @@ microphone service may start from the redirection callback on the owner's Androi
 5. `adb logcat -s EriCarCall EriCarContact AssistantCall`: `contact created|updated|removed`, `assistant contact called`,
    `hang-up from the system`. Failures log `placeCall refused`, `foreground refused`, `call service not started`.
 6. Revoke the role while the switch is on and reopen the app: the contact is removed.
+
+## The assistant calls the person (SPEC 1006)
+
+Setting **Let <name> call me** (`assistant_calls_enabled`, server per-person, off by default). Turning it on asks for the microphone and
+notifications and registers ERI Phone's OWN UnifiedPush endpoint with `app = "phone"` and encryption keys (`core:push`, same registrar as
+ERI Chat): the server rings only those registrations.
+
+* Push `type: "incoming_assistant_call"` with `{call_id (ac_<24 hex>), expires_s, reason?}`, or `{call_id, cancel: true}`. It is let in only
+  if it arrived decrypted, the switch is on here, `expires_s` is sane (expiry counts from receipt: the payload has no clock), and the id was
+  never seen (kept on disk, one day). `AssistantCalls.evaluate` decides; the state machine is the urgent call's (`UrgentCallMachine`).
+* Ring: `TelecomManager.addNewIncomingCall` on the same self-managed account as the car call, then a call-style notification with a
+  full-screen intent (`AssistantRingActivity`: name, reason, Answer, Decline). Not shown if a call is already running or the microphone
+  permission is missing (then the server is told `declined` / `missed`). The channel does not bypass Do Not Disturb.
+* Answer: the foreground call service opens the normal voice socket with `hello.call_id`; nothing is posted. Decline / expiry:
+  `POST /v1/app/assistant-call/{id}/result {outcome: declined|missed}` (once). A cancel push reports nothing. A missed ring leaves a
+  missed-call notification whose tap calls the assistant back (the in-app call screen).
+* Relation to ERI Chat's urgent call: separate (`type: urgent_call`, `app: chat`), untouched. The phone app shares only the pure state machine.
+
+## Low-data audio (SPEC 1004)
+
+Setting **Save data on calls** (this phone only): Auto (default), On, Off. `hello.profile: "low"` is sent on cellular, metered or roaming
+links (Auto), always (On) or never (Off), and only when this phone's Opus codecs work; `audio_format` stays `pcm16_16k`. Wi-Fi: standard.
+
+* Switch only after `ready.audio.profile == "low"` with Opus on both legs; an older server (no `ready.audio`) or `standard` leaves PCM as is.
+* `LowDataTransport` wraps the socket, so the voice session above still sees PCM. Up: 16 kHz, 16 kbit/s, packed into 60 ms packets (the
+  platform encoder makes 20 ms packets, repacked as a standard code-3 Opus packet), one packet per WebSocket message, silent chunks dropped
+  except a 200 ms hang-over (client DTX). Down: `audio_start.codec == "opus"` -> 24 kHz, 40 ms packets decoded; the decoder tail is emitted before
+  `audio_end`.
+* Codec: Android's own MediaCodec Opus encoder/decoder (Android 10+), no native library and no new licence row. The decoder outputs 48 kHz, halved
+  to 24 kHz by averaging. If the codec probe fails the phone never asks for `low`.
+* Not verified: the real MediaCodec behaviour on the owner's phone (encoder packet size and priming, decoder latency), perceived quality, the
+  saving on a real link. Logcat tag `EriLowData` and the `hello: profile=...` line of tag `AssistantCall`.
+
+## The server's contact card (SPEC 1005) and the local contact: precedence
+
+Setting **Contact card** (`assistant_contact_enabled`, off by default) makes the server write a vCard with `X-ERI-ASSISTANT:1` and
+`X-ERI-FAVORITE:1` into the person's contacts, which the contacts sync delivers. The phone does two things with it:
+
+1. **Stars it** (vCard has no starred field): the card is found by its marker in the address book (DAVx5 keeps unknown vCard properties in a
+   `x.davdroid/unknown-properties` row; another sync app that stores them elsewhere is not recognised) and `Contacts.STARRED` is set. Needs
+   WRITE_CONTACTS, asked when this switch goes on; without it the card just stays unstarred.
+2. **Precedence: the server's card wins.** While it exists, the local car contact is NOT created (it would be a duplicate in the car) and an
+   existing one is removed. The card owns the name, picture, star and number. The car path then works on the card's own number: while
+   "Show <name> as a contact (for the car)" is on, the role is held and a profile is signed in, calls to the card's number are redirected to the
+   assistant call (the number list is kept on the phone only). Without the card the local contact is the fallback.
+
+Both are hidden from the app's own lists (the Favourites tile is the assistant). Not verified: that the sync delivers the markers in the form
+expected, and the car showing the card as a favourite.

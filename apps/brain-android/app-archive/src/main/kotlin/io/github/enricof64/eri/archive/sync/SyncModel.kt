@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.archive.sync
 
+import io.github.enricof64.eri.files.DeviceLabel
+import io.github.enricof64.eri.files.DownloadsArea
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -22,12 +24,12 @@ data class SyncFolder(
     val device: String,
     val profileId: String = "",
     /** The badge of this device and the name of its subfolder under the Downloads area of the space (see [DeviceLabel]). */
-    val label: String = DeviceLabel.DEFAULT,
+    val label: String = DeviceLabel.ANDROID,
     /** Where the engine keeps its own files, in the app's private storage: nothing of ours among the person's downloads. */
     val stateDir: String = "",
 ) {
     /** The folder of the space this phone sends its downloads to. */
-    val remoteFolder: String get() = DownloadsArea.folderFor(label)
+    val remoteFolder: String get() = DownloadsArea.folderFor(label, DeviceLabel.ANDROID)
 }
 
 /** What the person chose for the sync folder (spec 1000.2, screen 9). Wi-Fi only is the default; nothing else is on by default. */
@@ -48,9 +50,9 @@ object SyncRules {
 
     /** The config text for one pass (docs of `eri_sync.h`). [adopt]: the folder already holds files and they are the person's. */
     fun passConfig(f: SyncFolder, url: String, token: String, adopt: Boolean, caFile: String? = null): String = buildJsonObject {
-        // Owner decision 25/12: this phone only SENDS its downloads (`upload-only`) into `Downloads/<label>`; other devices' downloads
+        // Owner decision 25/12: this phone only SENDS its downloads (`upload-keep`: a file deleted here is never deleted on the server) into `Da sistemare/Downloads/<label>`; other devices' downloads
         // are listed from the server and fetched on tap. Needs the engine of E1 and E6 (a library built before them syncs two-way).
-        put("direction", "upload-only")
+        put("direction", "upload-keep")
         put("folder", f.remoteFolder)
         if (f.stateDir.isNotEmpty()) put("state_dir", f.stateDir)
         put("dir", f.dir)

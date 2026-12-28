@@ -75,6 +75,7 @@ PERIODS = ("1M", "3M", "YTD", "1Y", "ALL")
 PROBATION_DAYS = 30
 FRESH_DAYS = 7
 ENV_STATE = "FINANCE_PORTFOLIO_PARITY_STATE_FILE"
+DEFAULT_STATE_NAME = "portfolio-parity-state.json"
 TAXONOMY = ("type", "class", "region", "sector")
 # Said in every report, whatever the outcome: what a pass does NOT cover (942.9: «pass is never confused with equal»)
 CAVEATS: Dict[str, List[str]] = {
@@ -851,8 +852,15 @@ class ParityRefusal(Exception):
 # ── probation (what the switch slice reads) ──────────────────────────────────
 
 def _state_path(env: Optional[Mapping[str, str]] = None) -> str:
+    """`FINANCE_PORTFOLIO_PARITY_STATE_FILE`, else `portfolio-parity-state.json` NEXT TO the boundaries file (`FINANCE_PORTFOLIO_BOUNDARIES_FILE`):
+    one folder to mount read-write, and the cron job and the app (same container, same env) always agree on the path. With neither
+    variable set the answer is "" (nothing recorded, nobody eligible): never a guessed location."""
     e = os.environ if env is None else env
-    return (e.get("FINANCE_PORTFOLIO_PARITY_STATE_FILE") or "").strip()
+    explicit = (e.get("FINANCE_PORTFOLIO_PARITY_STATE_FILE") or "").strip()
+    if explicit:
+        return explicit
+    bounds = (e.get("FINANCE_PORTFOLIO_BOUNDARIES_FILE") or "").strip()
+    return os.path.join(os.path.dirname(bounds) or ".", DEFAULT_STATE_NAME) if bounds else ""
 
 
 def read_state(env: Optional[Mapping[str, str]] = None) -> Dict[str, Any]:
@@ -943,7 +951,7 @@ def probation_status(person_state: Optional[Mapping[str, Any]], today: date, req
 def record_run(person: str, rep: Report, day: date, env: Optional[Mapping[str, str]] = None) -> Dict[str, Any]:
     path = _state_path(env)
     if not path:
-        raise ParityRefusal(f"{ENV_STATE} is not set: the probation cannot be recorded")
+        raise ParityRefusal(f"{ENV_STATE} (or FINANCE_PORTFOLIO_BOUNDARIES_FILE, whose folder is then used) is not set: the probation cannot be recorded")
     state = read_state(env)
     people = dict(state.get("people") or {})
     people[person] = advance(people.get(person), day, rep.passed, rep.covered, rep.open_blocking)
