@@ -42,6 +42,18 @@ final class Blake3Tests: XCTestCase {
         while i < data.count { let e = min(data.count, i + step); h.update(data.subdata(in: i..<e)); i = e; step = (step * 7 + 3) % 3000 + 1 }
         XCTAssertEqual(h.hexDigest(), "bc3e3d41a1146b069abffad3c0d44860cf664390afce4d9661f7902e7943e085")
     }
+    func testPiecesThatSplitBlocksAndChunksAtEveryBoundaryGiveTheSameDigest() {
+        // the fast paths (a whole chunk, a whole block, straight from the caller's bytes) and the buffered tail must agree at every split
+        let data = input(5121)
+        let want = Blake3.hex(of: data)
+        for cut in [1, 63, 64, 65, 1023, 1024, 1025, 2048, 2049, 4096, 5120] {
+            var h = Blake3()
+            h.update(data.subdata(in: 0..<cut)); h.update(data.subdata(in: cut..<data.count))
+            XCTAssertEqual(h.hexDigest(), want, "split at \(cut)")
+        }
+        var h = Blake3(); for b in data { h.update(Data([b])) }
+        XCTAssertEqual(h.hexDigest(), want, "one byte at a time")
+    }
     func testAFileIsHashedWithoutReadingItWhole() throws {
         let u = FileManager.default.temporaryDirectory.appendingPathComponent("eri-b3-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: u) }
