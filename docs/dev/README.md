@@ -53,6 +53,7 @@ pages assume you have read it.
 | [eri-files-wopi.md](eri-files-wopi.md) | the WOPI host of ERI Files: edit sessions, tokens, proof, locks, saves as versions, blank documents; off by default |
 | [eri-files-web.md](eri-files-web.md) | ERI Files in the web dashboard: the menu entry and the screens of `files.html`, which route each one uses |
 | [eri-files-folder-sharing.md](eri-files-folder-sharing.md) | plan (not built): sharing one folder with a person, on the server; before S5 of the Files app |
+| [eri-files-web-sharing.md](eri-files-web-sharing.md) | the web page of ERI Files: the Shared section (offers, shared with me and by me, devices) and the Share with people dialog |
 | [rag-api-freeze.md](rag-api-freeze.md) | change the Python `eri-rag-api` while the Rust data plane (D3, D4) is ported: what is frozen, the exceptions, the dates |
 | [eri-files.md](eri-files.md) | run or change ERI Files (F1): volumes, the commit path, the WebDAV roots, auth, the pipeline, the href test, the commands |
 | [eri-files-web-admin.md](eri-files-web-admin.md) | the web page of ERI Files: the Admin section (counters, anomalies, public-link settings) and Read again |

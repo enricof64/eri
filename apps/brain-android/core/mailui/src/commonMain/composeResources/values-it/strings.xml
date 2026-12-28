@@ -277,4 +277,7 @@
     <string name="policy_sort">Sposta la posta indesiderata in cartelle</string>
     <string name="policy_sort_hint">Solo se hai scelto le cartelle in ERI Brain e il server lo permette; altrimenti la posta viene solo etichettata.</string>
     <string name="policy_trial_hint">Il server prima osserva senza agire: quello che imposti qui vale per la posta in arrivo quando attivi il filtro in ERI Brain.</string>
+    <string name="sender_unknown">Non è nei tuoi contatti</string>
+    <string name="sender_last">Ultimo contatto: %1$s</string>
+    <string name="sender_notes">Note: %1$d</string>
 </resources>
