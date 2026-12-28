@@ -216,14 +216,13 @@ uploads against the real server belong to Slice 2 and need the real backend (Rus
 
 ## 8. What the owner must provide
 
-* **Apple Developer Program** account and its **Team ID** (10 characters). Given to the generator as `ERI_APPLE_TEAM`; never committed.
-* In the portal: explicit **App IDs** for the host app, the extension (and the iOS pair); capabilities **App Groups** (one group) and **Keychain
-  Sharing**; for development, the **File Provider Testing Mode** capability (development only).
-* **Provisioning profiles** (restricted entitlements only work with a profile embedded in the bundle): macOS development profiles, and **Developer ID**
-  profiles for the same IDs for notarised distribution. The `release` environment already holds the Developer ID Application certificate and the
-  notarisation API key used by `files-mac-release.yml` *(repo)*; the profiles must be added as secrets by him.
-* The owner's Mac currently has only Apple Development identities *(eri-files-mac.md section 6)*: enough for ad-hoc and development builds, **not for
-  distribution**. TestFlight (internal) is the simplest route to a second Mac, the notarised download the route for the rest.
+* **Done on 2026-12-28, nothing to provide:** the Apple team, the App IDs (`io.github.enricof64.eri.files.mac` for the host app and `.files.mac.provider` for the
+  extension; iOS: `.files.ios` and `.files.ios.provider`), the Developer ID and development profiles and the Mac device registration exist. The signing material
+  (API key, certificates) is in the `release` environment and on the owner's Mac: see [`apple-ids-needed.md`](apple-ids-needed.md) for where each piece lives.
+* **One manual portal step remains:** assign the existing App Group to those four App IDs (no API for it). Until then the profiles carry no group and the
+  App Group / keychain-group entitlements stay unsigned. Then regenerate the profiles with `apps/brain-ios/scripts/asc-ids.rb`.
+* The owner's Mac has only Apple Development identities in the login keychain *(eri-files-mac.md section 6)*, locked over SSH: the distribution certificates are
+  in GitHub secrets, so signed builds run in CI (`release` environment) or with the temporary-keychain script, not from a remote Xcode session.
 * One approval at the first run: the extension in System Settings if asked, and consent for the Desktop folder when a shortcut is created.
 
 ## 9. How to try it on the owner's Mac (Slice 1, once it exists; nothing registers anything today)
