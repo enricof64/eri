@@ -175,7 +175,7 @@ async function load() {
     // "Share with link" needs the server's switch and `manage` on the space (an editor would get 403, so it is not offered)
     const sp = S.spaces.find(x => x.name === S.space);
     const start = S.start; S.start = null;   // a shared place opens once; the next visit starts at the root
-    S.browse = mountBrowse(body, S.space, { start, people: sp?.manage === true, ownScope: sp?.scope || '', share: S.shareOn && sp?.manage === true, officeFor: (space, name) => M.editOffer(S.editOffice, S.spaces.find(x => x.name === space), name) });
+    S.browse = mountBrowse(body, S.space, { start, canRestore: sp?.writable === true, people: sp?.manage === true, ownScope: sp?.scope || '', share: S.shareOn && sp?.manage === true, officeFor: (space, name) => M.editOffer(S.editOffice, S.spaces.find(x => x.name === space), name) });
     return;
   }
   body.innerHTML = `<div class="ef-empty">${escHtml(t('tab.files.loading'))}</div>`;
