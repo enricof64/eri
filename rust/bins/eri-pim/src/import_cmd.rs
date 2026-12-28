@@ -3,7 +3,7 @@
 //!
 //! ```text
 //! eri-pim import run      --mapping M.json --bundle B.json [--bundle B2.json] [--apply] [--mode shadow|final] [--prune] [--report OUT.json]
-//!                         [--window-days N|none] [--archive-dir DIR]
+//!                         [--window-days N|none] [--archive-dir DIR] [--create-missing]
 //! eri-pim import verify   --mapping M.json --bundle B.json [--bundle B2.json]
 //! eri-pim import rollback --source ID --run N
 //! eri-pim import cutover  --source ID --area contacts|calendar [--reopen]
@@ -11,6 +11,9 @@
 //! ```
 //!
 //! * **Dry run by default**: `run` without `--apply` reads the target in one `READ ONLY` transaction and prints the report.
+//! * **No new calendar by accident**: when the plan would create a calendar collection that does not exist yet (a typo in a
+//!   mapped slug, an unmapped source calendar slugified by `owners`), `run` refuses, dry run included (exit 5, nothing written),
+//!   unless `--create-missing` is given. Address books are not affected.
 //! * **This command has no network.** It reads bundle FILES that `eri-import-fetch` wrote; nothing here can reach a source, and
 //!   nothing can reach anybody else.
 //! * Writing takes the single-writer lock, so it cannot run beside `eri-pim serve` (stop it, apply, start it again).
@@ -20,7 +23,7 @@ use crate::admin;
 use eri_pim_import::bundle::{Bundle, FORMAT, Mapping};
 use eri_pim_import::plan::{Options, Plan, build_plan, verify};
 use eri_pim_store::Store;
-use eri_pim_store::import::{AREAS, Mode, Snapshot};
+use eri_pim_store::import::{AREAS, Mode, Op, Snapshot};
 
 pub struct Output {
     pub lines: Vec<String>,
@@ -84,6 +87,20 @@ async fn plan_now(
         .await
         .map_err(|e| e.to_string())?;
     Ok((build_plan(bundles, map, &snap, opt), snap))
+}
+
+/// How many calendar collections the plan would create (address books do not count).
+fn new_calendars(p: &Plan) -> usize {
+    p.ops
+        .iter()
+        .filter(|o| matches!(o, Op::EnsureCollection { c, .. } if !c.book))
+        .count()
+}
+
+fn refuse_line(n: usize) -> String {
+    format!(
+        "REFUSED: the plan would create {n} new calendar collection(s); map them to an existing one or pass --create-missing"
+    )
 }
 
 fn summary(p: &Plan) -> Vec<String> {
@@ -170,10 +187,16 @@ pub async fn run(dsn: &str, args: &[String]) -> Result<Output, String> {
                 now: now_rfc3339(),
             };
             let archive_dir = args_of(rest, "--archive-dir").pop();
+            let create_missing = flag(rest, "--create-missing");
             if !apply {
                 let (p, _) = plan_now(&store, &bundles, &map, &opt).await?;
                 out.lines
                     .push("DRY RUN: nothing was written. Add --apply to write.".into());
+                let n = new_calendars(&p);
+                if n > 0 && !create_missing {
+                    out.lines.push(refuse_line(n));
+                    out.code = 5;
+                }
                 out.lines.extend(summary(&p));
                 if let Some(path) = args_of(rest, "--report").pop() {
                     write_report(&path, &p)?;
@@ -183,6 +206,10 @@ pub async fn run(dsn: &str, args: &[String]) -> Result<Output, String> {
             // writing: the single-writer lock first (a running service holds it), then the plan again under the lock
             let _lock = admin::take_writer_lock(dsn).await?;
             let (p, _) = plan_now(&store, &bundles, &map, &opt).await?;
+            let n = new_calendars(&p);
+            if n > 0 && !create_missing {
+                return Err(refuse_line(n));
+            }
             if !p.archive.is_empty() {
                 let dir = archive_dir.as_deref().ok_or("events outside the window need --archive-dir DIR (they are exported there as read-only files, never into the live calendar)")?;
                 let n = write_archive(dir, &map.source_id, &p)?;
