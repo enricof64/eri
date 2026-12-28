@@ -33,6 +33,7 @@ data moved, and replaying the same call changes nothing.
 - `classify_run`, `suggestion_accept` and `suggestion_reject` need the plan's categorisation on for the person (`FINANCE_PLAN_ENABLED`, `FINANCE_PLAN_RULES` and their switch), else `409`; the model also needs `FINANCE_PLAN_LLM`. A run asks the model once, for at most 20 merchants, and says how many are left.
 - A run **changes no category**. It records which rule decided which movement, queues the suggestions of rules marked «ask» and, with `use_model`, of the local model; the person accepts (`suggestion_accept` is the plan's own `category_set`) or dismisses. A decided suggestion is never reopened.
 - The model sees merchant keys, a direction, an amount band and the closed category list: no description, no exact amount, no account, no date. Its answer is validated field by field; anything outside the contract is discarded and the 0.6 confidence threshold of SPEC 943.6.3 applies.
+- Learning from the person's own categories (suggest, optionally apply, undo; off by default): `docs/operate/finance-learn.md`.
 - Schema `schema_books_b.sql` (971), rollback `schema_books_b_rollback.sql` (drops the tree and the audit of runs only).
 - The JSON of the Rust engine is a draft in `books/engine.py`, to be aligned with `docs/dev/eri-finance-match.md` when it is published; `tests/test_books_b_engine_parity.py` runs when `FINANCE_MATCH_URL` is set.
 
