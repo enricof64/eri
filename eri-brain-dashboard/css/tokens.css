@@ -181,7 +181,6 @@ html[data-theme="light"] {
   --card-border: var(--border-subtle);
   --card-radius: var(--r-input);
   --card-pad: var(--s-3) var(--s-4);
-  --card-shadow: var(--elev-0);
 
   /* component tokens: Button */
   --btn-radius: var(--r-tag);

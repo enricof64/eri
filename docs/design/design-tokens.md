@@ -73,10 +73,26 @@ Button (`.btn` + modifier): `--primary`, `--secondary` (filled muted), `--ghost`
 tokens (`bg`, `s1`..`s3`, `line`, `line2`, `t1`..`t3`). The Compose layer adds,
 with the web names:
 
-- `Elevation` (`e0..e3`), `Dur` (`fast`, `base`, `slow`), `TouchTarget.min = 48.dp`;
+- `Elevation` (`e0..e3`), `Dur` (`FAST`, `BASE`, `SLOW`, in ms), `TouchTarget.min = 48.dp`;
 - `BrainCard(tone = CardTone.Default | Subtle | Panel | Raised)`;
-- `BrainButton(kind = ButtonKind.Primary | Secondary | Ghost | Danger)`; the older
-  `filled` parameter keeps working.
+- `BrainButton(kind = ButtonKind.Primary | Secondary | Outline | Ghost | Danger)`;
+  `Outline` is the bare web `.btn`, and the older `filled` flag keeps working
+  (true = Primary, false = Outline).
+
+### Census (Compose, at the time of writing)
+
+| Family | State |
+|---|---|
+| Colour | `BrainPalette` carries the semantic set for both themes. Literals remain in `toColorScheme()` (for example `0xFF303137`, equal to `BrainColors.Surface4`; `0xFFDADAD5`) and in container colours. |
+| Radius | `Radii` and `BrainShapes`; components still hard-code `RoundedCornerShape(7.dp)`, `(10.dp)`, `(12.dp)`. |
+| Spacing | `Space` scale (4 to 32 dp) plus `gutter`, `margin`, `cardGap`; many call sites use bare `dp` literals. |
+| Typography | `BrainType` by role, mapped onto Material's scale in `BrainTypography`. |
+| Motion | `Motion` curves; literal `tween(200)` in the switch, `tween(1300)` in the shimmer. `Dur` now names the three durations; call sites migrate only when the value is exactly equal. |
+| Alpha | Ad hoc tints (`0.12f`, `0.16f`, `0.5f` for disabled) repeated across components. |
+| Shadow | Previously none; `Elevation` introduces the scale, used only by the raised card. |
+
+Reduced motion: `Modifier.shimmer()` is an endless transition; screens that
+show it should fall back to a static fill when the system removes animations.
 
 ## Accessibility baseline
 
