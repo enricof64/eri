@@ -287,4 +287,5 @@
     <string name="policy_sort">Sort junk into folders</string>
     <string name="policy_sort_hint">Only when you chose the folders in ERI Brain and the server allows it; otherwise mail is only labelled.</string>
     <string name="policy_trial_hint">The server first watches without acting; what you set here applies to live mail once you switch the filter live in ERI Brain.</string>
+    <string name="compose_phone_contacts">Suggest from phone contacts</string>
 </resources>
