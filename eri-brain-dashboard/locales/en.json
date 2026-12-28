@@ -94,6 +94,7 @@
       "calendario": "Agenda",
       "grafo": "Graph",
       "rag": "Documents",
+      "files": "Files",
       "sessioni": "Sessions",
       "wiki": "Wiki",
       "task": "Tasks",
@@ -9464,6 +9465,16 @@
       "link_err_not_found": "This space or link is not available to you.",
       "link_err_no_space": "The server is out of disk space. Try again later.",
       "link_err_unknown": "Something went wrong with this link. Try again, and report it if it keeps happening."
+    },
+    "filesentry": {
+      "title": "ERI Files",
+      "lead": "The archive of your documents: browse, search, share.",
+      "loading": "Loading…",
+      "spaces": "Spaces: {names}",
+      "no_space": "You have no space in ERI Files yet.",
+      "open": "Open ERI Files",
+      "denied": "You are not allowed to see ERI Files.",
+      "unavailable": "ERI Files is not available on this installation."
     }
   },
   "connector": {

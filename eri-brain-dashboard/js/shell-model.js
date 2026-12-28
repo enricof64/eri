@@ -31,6 +31,8 @@ export const NAV = [
     { id: 'cerca',      icon: 'search', space: true },
     { id: 'memorie',    icon: 'neurology', space: true },
     { id: 'rag',        icon: 'description', space: true },
+    // The door to ERI Files, the archive of documents (its own page: files.html).
+    { id: 'files',      icon: 'folder_open' },
     { id: 'wiki',       icon: 'article', needs: ['wiki'] },
     { id: 'grafo',      icon: 'hub' },
     { id: 'sessioni',   icon: 'terminal', space: true },
