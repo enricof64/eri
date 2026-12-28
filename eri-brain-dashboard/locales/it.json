@@ -14110,5 +14110,38 @@
     "back_to_room": "Torna alla conversazione",
     "back_to_list": "Tutte le conversazioni",
     "keys_on": "Scorciatoie a tasto singolo (j / k)"
+  },
+  "health": {
+    "ms": "{ms} ms",
+    "code": "codice",
+    "last_ok": "ultimo ok",
+    "checked": "controllato",
+    "just_now": "adesso",
+    "min_ago": "{value} min fa",
+    "hours_ago": "{value} h fa",
+    "no_detail": "Nessun altro dettaglio.",
+    "sum": {
+      "ok": "{ok}/{value} attivi",
+      "degraded": "{value} degradati",
+      "down": "{value} giù",
+      "off": "{value} spenti"
+    },
+    "st": {
+      "up": "attivo",
+      "degraded": "degradato",
+      "down": "giù",
+      "unknown": "senza indirizzo",
+      "off": "spento"
+    },
+    "group": {
+      "core": "Nucleo",
+      "data": "Dati",
+      "assistant": "Assistente",
+      "communication": "Comunicazione",
+      "files": "File",
+      "finance": "Finanza",
+      "integrations": "Integrazioni",
+      "infrastructure": "Infrastruttura"
+    }
   }
 }

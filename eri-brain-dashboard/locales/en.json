@@ -13963,5 +13963,38 @@
     "back_to_room": "Back to the conversation",
     "back_to_list": "All conversations",
     "keys_on": "Single-key shortcuts (j / k)"
+  },
+  "health": {
+    "ms": "{ms} ms",
+    "code": "code",
+    "last_ok": "last ok",
+    "checked": "checked",
+    "just_now": "just now",
+    "min_ago": "{value} min ago",
+    "hours_ago": "{value} h ago",
+    "no_detail": "No further detail.",
+    "sum": {
+      "ok": "{ok}/{value} up",
+      "degraded": "{value} degraded",
+      "down": "{value} down",
+      "off": "{value} off"
+    },
+    "st": {
+      "up": "up",
+      "degraded": "degraded",
+      "down": "down",
+      "unknown": "no address",
+      "off": "off"
+    },
+    "group": {
+      "core": "Core",
+      "data": "Data",
+      "assistant": "Assistant",
+      "communication": "Communication",
+      "files": "Files",
+      "finance": "Finance",
+      "integrations": "Integrations",
+      "infrastructure": "Infrastructure"
+    }
   }
 }

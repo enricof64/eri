@@ -43,6 +43,7 @@
 import { api, errMessage } from '../api.js';
 import { escHtml, toast, spinner, empty, modal, agoText, orb, icon } from '../ui.js';
 import { t, n, d } from '../i18n.js';
+import { renderHealthList } from '../health-ui.js';
 import { state, showTab, brainStats, brainHealth, brainToday } from '../app.js';
 import { mountWelcome } from '../welcome.js';
 import * as LiveMini from './live-mini.js';
@@ -576,20 +577,12 @@ function renderPeople(birthdays, reminders) {
 }
 
 // ── Salute sistema ───────────────────────────────────────────────────────────
-/** Status dot. Short name: ui-lint knows it as a markup helper. */
-function dot(ok) { return `<span class="sv-dot" data-ok="${escHtml(String(!!ok))}" aria-hidden="true"></span>`; }
-
 function renderHealth(h) {
   const el = body('health');
-  const svc = Array.isArray(h.services) ? h.services : [];
-  const total = h.total ?? svc.length;
-  setMeta('health', t('tab.oggi.health_ok', { ok: n(h.ok_count ?? 0), count: total, value: n(total) }));
-  if (!svc.length) { el.innerHTML = empty(t('tab.oggi.unavailable')); return; }
-  el.innerHTML = `<div class="sv-grid">${svc.map(s => `<div class="sv">
-      ${dot(s.ok)}
-      <span class="sv-n" title="${escHtml(s.name)}">${escHtml(s.name)}</span>
-      <span class="sv-v">${escHtml(s.ok ? t('tab.oggi.health_ms', { ms: n(s.ms ?? 0) }) : t('tab.oggi.health_down'))}</span>
-    </div>`).join('')}</div>`;
+  if (!Array.isArray(h.services) || !h.services.length) { el.innerHTML = empty(t('tab.oggi.unavailable')); return; }
+  const r = renderHealthList(h, { compact: true });
+  setMeta('health', r.text);
+  el.innerHTML = r.html;
 }
 
 // ── Ingest recente ───────────────────────────────────────────────────────────

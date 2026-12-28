@@ -11,7 +11,7 @@ from brain_core.auth.deps import require_actor as any_actor, require_scope as re
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException
 from typing import Any, Dict, Optional
-from .config import MONICA_URL, RAG_API, SIYUAN_URL, conn_catalog
+from .config import RAG_API, SIYUAN_URL, conn_catalog
 from .store import get_pg_conn
 from .identity import clamp_in_request, merge_scopes, require_known_user, require_owner
 from .tasks import ASSIST_URL, _assist_internal_token, _own_tasks, _task_overdue
@@ -101,7 +101,10 @@ def ingest_overview():
     src_of = conn_catalog.by_source()          # nome sorgente → chiave catalogo
     known = set(src_of) | conn_catalog.DERIVED_SOURCES
     out = []
+    from .service_health import RETIRED
     for src, key in sorted(src_of.items()):
+        if key in RETIRED or src in RETIRED:     # decommissioned: not a «never ran» alert
+            continue
         e = by_source.get(src, {})
         st = status_rows.get(src, {})
         d = st.get("details") or {}
@@ -120,7 +123,7 @@ def ingest_overview():
     # Anything the ingest produced that CONNECTORS does not describe: surface it
     # rather than hide it, otherwise the page quietly under-reports.
     for src, e in sorted(by_source.items()):
-        if src in known:
+        if src in known or src.startswith("monica"):
             continue
         st = status_rows.get(src, {})
         d = st.get("details") or {}
@@ -366,6 +369,7 @@ def support_ingest_recent(user_id: str = "", limit: int = 5,
             with conn.cursor() as cur:
                 cur.execute("""SELECT source, status, details, updated_at
                                  FROM ingest_source_status
+                                WHERE source NOT LIKE 'monica%%'
                                 ORDER BY updated_at DESC NULLS LAST
                                 LIMIT %s""", (limit,))
                 rows = cur.fetchall()
@@ -399,31 +403,6 @@ def support_ingest_recent(user_id: str = "", limit: int = 5,
 
     return _cached(f"ingest_recent:{','.join(scopes)}:{limit}", 60.0, _produce)
 
-# Services probed by /v1/health/services. `internal` = reachable only from the
-# Docker network, so the dashboard could not probe it from the browser: that is half the
-# reason this route exists instead of leaving the probes to the client.
-def _health_targets() -> list:
-    """The probes for THIS install: what is not configured is not listed, so it can never show red.
-
-    The core three always count. The optional services appear only when the install points at
-    them (a SiYuan token, a Monica URL or token, an assistant URL, a reranker URL); an empty
-    `RERANK_URL` means the reranker is off on purpose."""
-    targets = [
-        ("eri-brain-api", None),                                  # it is us
-        ("eri-rag-api",   f"{RAG_API}/health"),
-        ("postgres",      None),                                  # via query
-    ]
-    if os.getenv("SIYUAN_TOKEN"):
-        targets.append(("siyuan", f"{SIYUAN_URL}/api/system/version"))
-    if os.getenv("ASSIST_URL"):
-        targets.append(("brain-assist", f"{ASSIST_URL}/health"))
-    if os.getenv("MONICA_URL") or os.getenv("MONICA_TOKEN"):
-        targets.append(("monica", f"{MONICA_URL}/"))
-    rerank = os.getenv("RERANK_URL", "http://reranker:7997").strip().rstrip("/")
-    if rerank:
-        targets.append(("reranker", rerank + "/health"))
-    return targets
-
 @router.get("/v1/health/services")
 async def support_health_services(act = Depends(any_actor)):
     """Service status in a single payload, for the card and for the pill in the topbar.
@@ -437,42 +416,8 @@ async def support_health_services(act = Depends(any_actor)):
     job. A slow service is indistinguishable from a stopped one — which is the correct
     choice here, because for whoever looks at the dashboard they really are.
     """
-    async def _probe(name: str, url: Optional[str]) -> dict:
-        t0 = time.monotonic()
-        if name == "eri-brain-api":
-            return {"name": name, "ok": True, "ms": 0}
-        if name == "siyuan":
-            from . import knowledge_wiki as _kw
-            if _kw.siyuan_retired():
-                # replaced by the native wiki (KNOWLEDGE_BACKEND=wiki + WIKI_SIYUAN_SOURCE=off): a stopped container is not an outage
-                return {"name": name, "ok": True, "ms": 0, "retired": True}
-        if name == "postgres":
-            try:
-                conn = get_pg_conn()
-                try:
-                    with conn.cursor() as cur:
-                        cur.execute("SELECT 1")
-                finally:
-                    conn.close()
-                ok = True
-            except Exception:
-                ok = False
-            return {"name": name, "ok": ok, "ms": int((time.monotonic() - t0) * 1000)}
-        try:
-            async with httpx.AsyncClient(timeout=2.0) as c:
-                r = await c.get(url)
-                # < 500 and not == 200: several of these services answer 401 or
-                # 404 on a route without credentials, and a 401 proves that the
-                # service is up and answering. Here we measure whether the
-                # process is alive, not whether we have permission.
-                ok = r.status_code < 500
-        except Exception:
-            ok = False
-        return {"name": name, "ok": ok, "ms": int((time.monotonic() - t0) * 1000)}
-
-    services = await asyncio.gather(*(_probe(n, u) for n, u in _health_targets()))
-    services = list(services)
-
+    from . import service_health
+    doc = await service_health.snapshot()
     last_ingest = None
     try:
         conn = get_pg_conn()
@@ -486,8 +431,4 @@ async def support_health_services(act = Depends(any_actor)):
     except Exception:
         print("health/services: ultimo ingest non leggibile\n" + traceback.format_exc())
 
-    return {"services": services,
-            "ok_count": sum(1 for s in services if s["ok"]),
-            "total": len(services),
-            "last_ingest_at": last_ingest,
-            "generated_at": datetime.now(timezone.utc).isoformat()}
+    return {**doc, "last_ingest_at": last_ingest}
