@@ -50,26 +50,25 @@ export function sourceFailure(e) {
 
 export function sourceCardHtml(h, m, msg) {
   if (!m) return '';
-  const t = k => escHtml(h.t(k));
-  const live = `<p class="fa-live-msg" id="fa-src-msg" role="status" aria-live="polite"${msg ? ` data-kind="${escHtml(msg.kind)}"` : ''}>${msg ? t(msg.key) : ''}</p>`;
+  const live = `<p class="fa-live-msg" id="fa-src-msg" role="status" aria-live="polite"${msg ? ` data-kind="${escHtml(msg.kind)}"` : ''}>${msg ? escHtml(h.t(msg.key)) : ''}</p>`;
   let body;
   if (m.source === 'native') {
-    body = `<p>${t(m.override ? 'finance.src.now.native_override' : 'finance.src.now.native')}</p>` +
-      `<form class="fa-form" data-src-form="back"><div class="fa-fields"><button type="submit" class="fa-btn">${t('finance.src.back')}</button></div></form>`;
+    body = `<p>${escHtml(h.t(m.override ? 'finance.src.now.native_override' : 'finance.src.now.native'))}</p>` +
+      `<form class="fa-form" data-src-form="back"><div class="fa-fields"><button type="submit" class="fa-btn">${escHtml(h.t('finance.src.back'))}</button></div></form>`;
   } else if (m.ready) {
-    body = `<p>${t('finance.src.now.wrapper')}</p><p class="fa-muted">${t('finance.src.ready')}</p>` +
-      `<form class="fa-form" data-src-form="go"><div class="fa-fields"><button type="submit" class="fa-btn fa-btn-primary">${t('finance.src.go')}</button></div></form>`;
+    body = `<p>${escHtml(h.t('finance.src.now.wrapper'))}</p><p class="fa-muted">${escHtml(h.t('finance.src.ready'))}</p>` +
+      `<form class="fa-form" data-src-form="go"><div class="fa-fields"><button type="submit" class="fa-btn fa-btn-primary">${escHtml(h.t('finance.src.go'))}</button></div></form>`;
   } else if (m.overridable) {
     const days = escHtml(h.t('finance.src.progress', { streak: m.streak, required: m.required }));
-    body = `<p>${t('finance.src.now.wrapper')}</p><p class="fa-muted">${days}</p>` +
-      `<form class="fa-form" data-src-form="override"><div class="fa-fields"><label>${t('finance.src.reason.label')}` +
-      `<textarea name="reason" rows="2" maxlength="200" minlength="${MIN_REASON}" aria-describedby="fa-src-hint"></textarea></label></div>` +
+    body = `<p>${escHtml(h.t('finance.src.now.wrapper'))}</p><p class="fa-muted">${String(days)}</p>` +
+      `<form class="fa-form" data-src-form="override"><div class="fa-fields"><label>${escHtml(h.t('finance.src.reason.label'))}` +
+      `<textarea name="reason" rows="2" maxlength="200" minlength="${String(MIN_REASON)}" aria-describedby="fa-src-hint"></textarea></label></div>` +
       `<p class="fa-muted" id="fa-src-hint">${escHtml(h.t('finance.src.reason.hint', { min: MIN_REASON }))}</p>` +
-      `<div class="fa-fields"><button type="submit" class="fa-btn">${t('finance.src.override')}</button></div></form>`;
+      `<div class="fa-fields"><button type="submit" class="fa-btn">${escHtml(h.t('finance.src.override'))}</button></div></form>`;
   } else {
-    body = `<p>${t('finance.src.now.wrapper')}</p><p class="fa-muted">${t('finance.src.na')}</p>`;
+    body = `<p>${escHtml(h.t('finance.src.now.wrapper'))}</p><p class="fa-muted">${escHtml(h.t('finance.src.na'))}</p>`;
   }
-  return cardHtml({ id: 'fa-src', title: h.t('finance.src.title'), bodyHtml: `${body}<p class="fa-note">${t('finance.src.note')}</p>${live}` });
+  return cardHtml({ id: 'fa-src', title: h.t('finance.src.title'), bodyHtml: `${String(body)}<p class="fa-note">${escHtml(h.t('finance.src.note'))}</p>${String(live)}` });
 }
 
 /** Wire the forms of the card. `deps`: { client, say(kind, key), reload() }. */
