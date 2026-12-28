@@ -37,6 +37,10 @@ kotlin {
             implementation(libs.kotlinx.coroutines.android)
             implementation(libs.androidx.core.ktx)
             implementation(libs.androidx.activity.compose)
+            // The document scanner's live camera (Apache-2.0, no Google Play services); the same pinned version the other apps ship.
+            implementation(libs.camera.camera2)
+            implementation(libs.camera.lifecycle)
+            implementation(libs.camera.view)
         }
         getByName("androidUnitTest").dependencies {
             implementation(libs.robolectric)
