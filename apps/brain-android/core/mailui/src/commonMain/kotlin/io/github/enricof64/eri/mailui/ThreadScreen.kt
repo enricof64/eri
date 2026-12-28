@@ -73,6 +73,7 @@ import io.github.enricof64.eri.mail.SignalCards
 import io.github.enricof64.eri.mail.ThreadMessage
 import io.github.enricof64.eri.mail.ThreadAiController
 import io.github.enricof64.eri.mail.ExtractController
+import io.github.enricof64.eri.mail.codesOf
 import io.github.enricof64.eri.mail.ThreadState
 import io.github.enricof64.eri.mail.UnsubscribeController
 import io.github.enricof64.eri.mailui.resources.*
@@ -118,6 +119,8 @@ internal fun ThreadScreen(
     val senders = remember(item.key) { SenderCards(c.backend, scope) { inbox.features.contacts } }
     val signals = remember(item.key) { SignalCards(c.backend, scope) { inbox.features.signals } }
     val extract = remember(item.key, inbox.features.aiExtract) { if (inbox.features.aiExtract && box?.isAgent != true) ExtractController(c.backend, scope, item.mailbox.id, tid) else null }
+    val extractUi = extract?.state?.collectAsState()?.value
+    val serverCodes = extractUi?.let { codesOf(it) }
     var expandAll by remember(item.key) { mutableStateOf(false) }
     var expandTick by remember(item.key) { mutableStateOf(0) }
     val clipboard = LocalClipboardManager.current
@@ -198,7 +201,7 @@ internal fun ThreadScreen(
                 }
                 itemsIndexed(t.messages, key = { _, m -> m.id }) { i, m ->
                     MessageCard(m, env, c, item.mailbox.id, newest = i == t.messages.lastIndex, onNeedBody = { c.loadBody(m.id) }, senders = senders, ownAddress = box?.address.orEmpty(), unsub = unsub.takeIf { inbox.features.unsubscribe && box?.isAgent != true }, canSend = canSend, invites = invites.takeIf { inbox.features.invites }, canAnswerInvite = inbox.features.inviteAnswers && canSend && box?.isAgent != true, signals = signals,
-                        acts = acts, expandTick = expandTick, expandAll = expandAll)
+                        acts = acts, expandTick = expandTick, expandAll = expandAll, serverCodes = serverCodes)
                     HorizontalDivider(color = colors.line)
                 }
             }

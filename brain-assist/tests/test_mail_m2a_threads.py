@@ -126,3 +126,13 @@ def test_property_random_forests_group_the_same_whatever_the_arrival_order(monke
             assert want == {frozenset(v) for v in comp.values()}, trial
     finally:
         w.close()
+
+
+def test_bcc_only_on_messages_the_person_sent():
+    from assist.mailclient import backend as B, service as V
+    box = type("Bx", (), {"address": "me@example.test", "acc": type("A", (), {"twin": None})(), "id": "work", "user": "u1"})()
+    mine = B.Envelope(id="a", from_addr="me@example.test", to=["nova@example.test"], bcc=["Luna <luna@example.test>"])
+    theirs = B.Envelope(id="b", from_addr="nova@example.test", to=["me@example.test"], bcc=["luna@example.test"])
+    assert V.env_json(mine, box, verdict=("x", 0.0, "", 0)).get("bcc") == ["Luna <luna@example.test>"]
+    assert "bcc" not in V.env_json(theirs, box, verdict=("x", 0.0, "", 0))
+    assert "bcc" not in V.env_json(B.Envelope(id="c", from_addr="me@example.test"), box, verdict=("x", 0.0, "", 0))

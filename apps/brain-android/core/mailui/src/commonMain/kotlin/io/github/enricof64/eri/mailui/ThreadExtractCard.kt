@@ -53,7 +53,10 @@ internal fun ExtractCard(ex: ExtractController) {
             }
             is ExtractUi.Ready -> {
                 Text(stringResource(Res.string.extract_title), style = BrainType.label, color = colors.t2)
-                st.proposals.forEach { p -> ProposalRow(p, ex) }
+                // a one-time code is not listed here: it is a «Copy code» chip on the message itself
+                val rows = st.proposals.filter { it.kind != "code" }
+                rows.forEach { p -> ProposalRow(p, ex) }
+                if (rows.isEmpty()) Text(stringResource(Res.string.extract_codes_only), style = BrainType.bodySmall, color = colors.t2, modifier = Modifier.padding(top = Space.xs))
                 st.note?.let { n -> Text(noteText(n), style = BrainType.meta, color = colors.rose, modifier = Modifier.padding(top = Space.xs)) }
                 Text(stringResource(Res.string.extract_note), style = BrainType.meta, color = colors.t3, modifier = Modifier.padding(top = Space.xs))
             }
@@ -76,16 +79,21 @@ private fun ProposalRow(p: ExtractProposal, ex: ExtractController) {
         "date" -> p.start.replace('T', ' ')
         else -> if (p.due.isNotBlank()) stringResource(Res.string.extract_due, p.due) else ""
     }
+    val ref = if (p.kind == "payment" && p.reference.isNotBlank()) stringResource(Res.string.extract_ref, p.reference) else ""
     Column(Modifier.fillMaxWidth().padding(top = Space.sm)) {
         Text(p.label, style = BrainType.cardTitle, color = colors.t1)
         if (whenText.isNotBlank()) Text(whenText, style = BrainType.meta, color = colors.t2)
+        if (ref.isNotBlank()) Text(ref, style = BrainType.meta, color = colors.t2)
         if (p.quote.isNotBlank()) Text(stringResource(Res.string.extract_quote, p.quote), style = BrainType.meta, color = colors.t3, maxLines = 2)
         when (p.status) {
             "accepted" -> Text(stringResource(Res.string.extract_done), style = BrainType.label, color = colors.aqua, modifier = Modifier.padding(top = Space.xs))
             "dismissed" -> Text(stringResource(Res.string.extract_dismissed), style = BrainType.label, color = colors.t3, modifier = Modifier.padding(top = Space.xs))
             else -> Row(Modifier.padding(top = Space.xs), horizontalArrangement = Arrangement.spacedBy(Space.xs), verticalAlignment = Alignment.CenterVertically) {
-                Button(onClick = { ex.accept(p.id) }, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text(stringResource(when (p.kind) { "date" -> Res.string.extract_add_calendar; "task" -> Res.string.extract_add_task; else -> Res.string.extract_add_commitment }))
+                Button(onClick = { ex.accept(p.id, if (p.kind == "payment") "task" else "") }, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(stringResource(when (p.kind) { "date" -> Res.string.extract_add_calendar; "task" -> Res.string.extract_add_task; "payment" -> Res.string.extract_add_payment_task; else -> Res.string.extract_add_commitment }))
+                }
+                if (p.kind == "payment" && p.due.isNotBlank()) TextButton(onClick = { ex.accept(p.id, "calendar") }, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(stringResource(Res.string.extract_add_payment_calendar), color = colors.t1)
                 }
                 TextButton(onClick = { ex.dismiss(p.id) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(Res.string.action_dismiss), color = colors.t2) }
             }

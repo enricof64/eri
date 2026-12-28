@@ -90,6 +90,8 @@ data class ThreadMessage(
     val from: MailAddress = MailAddress(),
     val to: List<String> = emptyList(),
     val cc: List<String> = emptyList(),
+    /** Only on a message the person SENT, and only when the provider kept it in the message's headers: never inferred, empty otherwise. */
+    val bcc: List<String> = emptyList(),
     val subject: String = "",
     val snippet: String = "",
     val date: String = "",

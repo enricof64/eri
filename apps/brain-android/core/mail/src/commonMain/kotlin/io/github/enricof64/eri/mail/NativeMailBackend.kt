@@ -263,8 +263,8 @@ class NativeMailBackend(serverUrl: String, private val token: String, private va
         if (!run) get(ExtractAnswer.serializer(), "mailboxes", mailbox, "threads", threadId, "ai", "extract")
         else postJson(ExtractAnswer.serializer(), buildJsonObject { }, "mailboxes", mailbox, "threads", threadId, "ai", "extract")
 
-    override suspend fun extractDecide(mailbox: String, threadId: String, proposalId: String, accept: Boolean): ExtractDecision =
-        postJson(ExtractDecision.serializer(), buildJsonObject { put("action", if (accept) "accept" else "dismiss") }, "mailboxes", mailbox, "threads", threadId, "ai", "extract", proposalId)
+    override suspend fun extractDecide(mailbox: String, threadId: String, proposalId: String, accept: Boolean, target: String): ExtractDecision =
+        postJson(ExtractDecision.serializer(), buildJsonObject { put("action", if (accept) "accept" else "dismiss"); if (accept && target.isNotBlank()) put("target", target) }, "mailboxes", mailbox, "threads", threadId, "ai", "extract", proposalId)
 
     override suspend fun messageSource(mailbox: String, messageId: String): MessageSource =
         MessageSource.of(get(MessageSourceWire.serializer(), "mailboxes", mailbox, "messages", messageId, "source"))

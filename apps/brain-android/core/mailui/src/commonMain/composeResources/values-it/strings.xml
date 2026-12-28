@@ -438,6 +438,7 @@
     <string name="msg_unsubscribe">Annulla l'iscrizione</string>
     <string name="msg_details_show">Dettagli</string>
     <string name="msg_details_hide">Nascondi dettagli</string>
+    <string name="msg_bcc">Ccn: %1$s</string>
     <string name="msg_cc">Cc: %1$s</string>
     <string name="msg_from_line">Da: %1$s</string>
     <string name="msg_star">Metti la stella a questo messaggio</string>
@@ -464,6 +465,10 @@
     <string name="extract_err_no_calendar">Nessun calendario collegato. Collegane uno in ERI Brain.</string>
     <string name="extract_err_no_contact">Il mittente non è ancora nei tuoi contatti. Aggiungi prima il contatto.</string>
     <string name="extract_err_decided">Hai già risposto a questa.</string>
+    <string name="extract_add_payment_task">Crea promemoria di pagamento</string>
+    <string name="extract_add_payment_calendar">Aggiungi scadenza al calendario</string>
+    <string name="extract_ref">Riferimento %1$s</string>
+    <string name="extract_codes_only">Ho trovato un codice di verifica: copialo dal messaggio qui sotto.</string>
     <string name="code_copy">Copia il codice %1$s</string>
     <string name="attachment_preview_of">Anteprima di %1$s</string>
 </resources>

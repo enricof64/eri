@@ -99,6 +99,31 @@ class ThreadExtractTest {
         assertEquals(emptyList(), MailCodes.find(null))
     }
 
+    @Test fun paymentAndCodeProposalsDecodeAndTheTargetTravelsOnlyWithAnAccept() = runTest {
+        val a = api("""{"state":"ready","proposals":[{"id":"c1","kind":"code","title":"482913","code":"482913","valid_minutes":10,"quote":"code 482913","status":"proposed"},{"id":"p2","kind":"payment","title":"89.00 EUR Nova Ltd","amount":"89.00","currency":"EUR","issuer":"Nova Ltd","due":"2027-02-01","reference":"INV-1","quote":"q","status":"proposed"}]}""")
+        val ps = a.extractProposals("home", "t1", run = true)!!.proposals
+        assertEquals(10, ps[0].validMinutes); assertEquals("INV-1", ps[1].reference); assertEquals("89.00 EUR Nova Ltd", ps[1].label)
+        val d = api("""{"id":"p2","status":"accepted","made":"calendar:x"}""")
+        d.extractDecide("home", "t1", "p2", accept = true, target = "calendar"); assertEquals("""{"action":"accept","target":"calendar"}""", bodies.last())
+        d.extractDecide("home", "t1", "p2", accept = false, target = "calendar"); assertEquals("""{"action":"dismiss"}""", bodies.last())
+    }
+
+    @Test fun serverCodesWinOnceTheServerAnsweredAndAreNullBefore() = runTest {
+        assertNull(codesOf(ExtractUi.Idle)); assertNull(codesOf(ExtractUi.Nothing("off"))); assertNull(codesOf(ExtractUi.Failed("x")))
+        assertEquals(emptyList(), codesOf(ExtractUi.Nothing("empty")))
+        val ready = ExtractUi.Ready(listOf(ExtractProposal("c1", "code", code = "482913"), ExtractProposal("c2", "code", code = "111222", status = "dismissed"), ExtractProposal("t1", "task", title = "x")))
+        assertEquals(listOf("482913"), codesOf(ready))
+        b.extractAnswer = ExtractAnswer("ready", proposals = listOf(ExtractProposal("p1", "payment", title = "9 EUR", amount = "9", currency = "EUR")))
+        val c = ExtractController(b, this, "home", "t1"); c.find(); advanceUntilIdle(); c.accept("p1", "task"); advanceUntilIdle()
+        assertEquals(listOf("run", "accept:p1@task"), b.extractCalls); assertEquals(emptyList(), c.serverCodes())
+    }
+
+    @Test fun aBccIsReadOnlyWhenTheServerSendsOne() {
+        val j = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+        assertEquals(listOf("Luna <luna@example.org>"), j.decodeFromString(ThreadMessage.serializer(), """{"id":"m1","bcc":["Luna <luna@example.org>"]}""").bcc)
+        assertEquals(emptyList(), j.decodeFromString(ThreadMessage.serializer(), """{"id":"m2"}""").bcc)
+    }
+
     @Test fun theOriginalIsReadFromTheSourceRoute() = runTest {
         val s = api("""{"headers":{"from":"Bob <bob@example.org>","references":["<a@example.org>","<b@example.org>"],"cc":""},"text":"Hi"}""").messageSource("home", "m1")!!
         assertEquals("/v1/mail/mailboxes/home/messages/m1/source", seen.single().url.encodedPath)

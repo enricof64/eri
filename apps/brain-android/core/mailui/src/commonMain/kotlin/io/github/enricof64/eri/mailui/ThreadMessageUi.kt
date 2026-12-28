@@ -96,7 +96,7 @@ internal fun initialOf(display: String, addr: String): String =
 internal fun MessageCard(
     m: ThreadMessage, env: MailAppEnv, c: MailController, mailbox: String, newest: Boolean, onNeedBody: () -> Unit, senders: SenderCards, ownAddress: String,
     unsub: UnsubscribeController?, canSend: Boolean, invites: InviteController?, canAnswerInvite: Boolean, signals: SignalCards,
-    acts: MessageActions, expandTick: Int, expandAll: Boolean,
+    acts: MessageActions, expandTick: Int, expandAll: Boolean, serverCodes: List<String>? = null,
 ) {
     val colors = BrainTheme.colors
     var open by rememberSaveable(m.id) { mutableStateOf(newest) }
@@ -111,7 +111,7 @@ internal fun MessageCard(
     val time = whenText(m.date, env.nowMs(), env.utcOffsetMinutes())
     val starred = "flagged" in m.flags
     val sender = m.from.display.ifBlank { stringResource(Res.string.unknown_sender) }
-    val everyone = m.to + m.cc
+    val everyone = m.to + m.cc + m.bcc
     Column(Modifier.fillMaxWidth().clickable { open = !open; if (open && m.text == null) onNeedBody() }.padding(horizontal = Space.margin, vertical = Space.md)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(36.dp).clip(CircleShape).background(colors.s3), contentAlignment = Alignment.Center) {
@@ -154,6 +154,7 @@ internal fun MessageCard(
             if (details) Column(Modifier.padding(bottom = Space.xs)) {
                 if (m.from.addr.isNotBlank()) Text(stringResource(Res.string.msg_from_line, m.from.addr), style = BrainType.meta, color = colors.t3)
                 if (m.cc.isNotEmpty()) Text(stringResource(Res.string.msg_cc, m.cc.joinToString(", ")), style = BrainType.meta, color = colors.t3)
+                if (m.bcc.isNotEmpty()) Text(stringResource(Res.string.msg_bcc, m.bcc.joinToString(", ")), style = BrainType.meta, color = colors.t3)
             }
             note?.let { n -> Text(if (n.isEmpty()) stringResource(Res.string.msg_copied) else stringResource(Res.string.msg_failed, n), style = BrainType.meta, color = if (n.isEmpty()) colors.aqua else colors.rose) }
             SignalsPanel(signals, mailbox, m.id)
@@ -181,7 +182,7 @@ internal fun MessageCard(
                     else -> SelectionContainer { Text(m.text!!, style = BrainType.body, color = colors.t1) }
                 }
             }
-            CodeChips(m.text, acts.copy)
+            CodeChips(m.text, serverCodes?.let { if (newest) it else emptyList() }, acts.copy)
             if (invites != null && m.hasCalendarPart()) InviteCard(invites, mailbox, m.id, canAnswerInvite, env.utcOffsetMinutes())
             if (unsub != null && m.unsubscribe) UnsubscribePanel(unsub, mailbox, m.id, canSend)
             if (m.attachments.isNotEmpty()) {
@@ -193,10 +194,11 @@ internal fun MessageCard(
     if (original) OriginalSheet(c, mailbox, m.id) { original = false }
 }
 
-/** A one-time code found in the text («your code is 482913»): a chip that copies it. Nothing else is done with it. */
+/** A one-time code («your code is 482913») from the server, or found on the phone when the server has not answered: a chip that copies it. Nothing else is done with it. */
 @Composable
-private fun CodeChips(text: String?, copy: (String) -> Unit) {
-    val codes = remember(text) { MailCodes.find(text) }
+private fun CodeChips(text: String?, serverCodes: List<String>?, copy: (String) -> Unit) {
+    // the server's answer (kind `code`) wins once there is one; until then the on-phone matcher is the fallback
+    val codes = remember(text, serverCodes) { serverCodes ?: MailCodes.find(text) }
     if (codes.isEmpty()) return
     val colors = BrainTheme.colors
     Row(Modifier.padding(top = Space.sm), horizontalArrangement = Arrangement.spacedBy(Space.xs)) {

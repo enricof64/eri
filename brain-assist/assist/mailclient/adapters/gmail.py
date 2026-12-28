@@ -69,7 +69,7 @@ class GmailAdapter:
             size = 0
         return B.Envelope(
             id="g:" + str(d.get("id") or ""), thread_id=str(d.get("threadId") or ""), from_name=name, from_addr=addr,
-            to=M.addrs(h.get("to", "")), cc=M.addrs(h.get("cc", "")), subject=h.get("subject", ""),
+            to=M.addrs(h.get("to", "")), cc=M.addrs(h.get("cc", "")), bcc=M.addrs(h.get("bcc", "")), subject=h.get("subject", ""),
             snippet=B.clip(mail_text.clean_mail_text(str(d.get("snippet") or "")), 200),
             date=gmail_api._iso(d.get("internalDate")) or M.iso_date(h.get("date", "")),
             seen="UNREAD" not in ids, flagged="STARRED" in ids,

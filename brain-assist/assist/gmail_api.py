@@ -80,7 +80,7 @@ NOT_AN_ID = {"send", "import", "insert", "batchmodify", "batchdelete", "trash", 
              "watch", "stop", "drafts"}
 
 # The headers triage and the tools read (the same list himalaya asks for).
-META_HEADERS = tuple(himalaya.HEADERS)
+META_HEADERS = tuple(himalaya.HEADERS) + ("Bcc",)
 SYSTEM_LABELS = {"inbox": "INBOX", "spam": "SPAM", "sent": "SENT", "starred": "STARRED", "important": "IMPORTANT",
                  "unread": "UNREAD", "drafts": "DRAFT", "trash": "TRASH"}
 CATEGORIES = {"CATEGORY_PROMOTIONS": "promotions", "CATEGORY_SOCIAL": "social", "CATEGORY_UPDATES": "updates",

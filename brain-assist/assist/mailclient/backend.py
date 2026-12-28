@@ -62,6 +62,7 @@ class Envelope:
     from_addr: str = ""
     to: List[str] = field(default_factory=list)
     cc: List[str] = field(default_factory=list)
+    bcc: List[str] = field(default_factory=list)   # only what the provider kept in the message's own headers (a message the person SENT); never inferred
     subject: str = ""
     snippet: str = ""                         # already cleaned and at most 200 chars
     date: str = ""                            # ISO 8601, UTC
