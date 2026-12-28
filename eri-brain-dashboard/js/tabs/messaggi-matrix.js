@@ -18,7 +18,7 @@ import {
   addLocalEcho, applyMessagesPage, applySync, dropLocal, listModel, newState, removeEvent, retryLocal, roomAvatar, roomName,
   settleLocal, sniffMedia, viewMessages, channelOfRoom,
 } from '../matrix/store.js';
-import { clearSession, saveSession, sessionFor } from '../matrix/session.js';
+import { clearSession, returnUrl, saveSession, sessionFor, takeLoginToken } from '../matrix/session.js';
 import { CHANNELS, groupThread, hueSlot, initials, linkify } from './messaggi-model.js';
 
 const CHAN_LABEL = { sms: 'tab.messaggi.channel.sms', whatsapp: 'tab.messaggi.channel.whatsapp', matrix: 'tab.messaggi.channel.matrix', instagram: 'tab.messaggi.channel.instagram' };
@@ -53,7 +53,9 @@ export async function init(el, o) {
   root = el; opts = o; filter = 'all'; query = ''; openId = null; replyTo = null; pending = null; uploadCap = null;
   if (document.documentElement.dataset.impersonating !== undefined) { root.innerHTML = `<p class="msg-note">${escHtml(t('tab.messaggi.mx.impersonating'))}</p>`; return; }
   client = new MatrixClient({ homeserver: o.homeserver });
+  const loginToken = takeLoginToken();   // back from single sign-on: clean the address bar first, whatever happens next
   session = sessionFor(client.base);
+  if (!session && loginToken) return tokenLogin(loginToken);
   if (!session) return loginView();
   client.setToken(session.token);
   start(session);
@@ -70,35 +72,53 @@ export function showRoom(id) {
   openRoom(id); return true;
 }
 
-// ── sign in (same flow as the phone app: m.login.password on the homeserver; nothing is stored but the token) ──
-function loginView(errKey = '') {
-  const errHtml = errKey ? `<p class="sms-warn" role="alert">${escHtml(t(errKey))}</p>` : '';
-  root.innerHTML = `<form id="mx-login" class="msg-login" autocomplete="on">
-    <h3>${escHtml(t('tab.messaggi.mx.login_title'))}</h3>
-    <p>${escHtml(t('tab.messaggi.mx.login_intro'))}</p>
-    <p class="msg-hs"><small>${escHtml(client.base || '')}</small></p>
-    ${errHtml}
-    <label>${escHtml(t('tab.messaggi.mx.username'))}<input id="mx-user" name="username" autocomplete="username" required maxlength="255"></label>
+// ── sign in: single sign-on through the homeserver (m.login.sso, then m.login.token) or the password (m.login.password); nothing is stored but the token ──
+function enterSession(r) {
+  session = { homeserver: client.base, userId: r.userId, deviceId: r.deviceId, token: r.token };
+  saveSession(session);
+  start(session);
+}
+function loginErr(err) {
+  return err instanceof MatrixError && err.status === 403 ? 'tab.messaggi.mx.err.login_denied' : err instanceof MatrixError && err.status === 429 ? 'tab.messaggi.mx.err.login_rate'
+    : err instanceof MatrixError && err.status === 0 ? 'tab.messaggi.mx.err.network' : 'tab.messaggi.mx.err.login_failed';
+}
+async function tokenLogin(loginToken) {
+  root.innerHTML = `${spinner()}<p class="msg-note">${escHtml(t('tab.messaggi.mx.sso_finishing'))}</p>`;
+  try { enterSession(await client.loginWithToken(loginToken)); } catch (err) { loginView(err instanceof MatrixError && err.status === 403 ? 'tab.messaggi.mx.err.sso_failed' : loginErr(err)); }
+}
+async function loginView(errKey = '') {
+  const my = gen;
+  const draw = (flows) => {
+    const errHtml = errKey ? `<p class="sms-warn" role="alert">${escHtml(t(errKey))}</p>` : '';
+    const ssoHtml = flows.sso ? `<div class="msg-login-sso">${flows.providers.length > 1
+      ? flows.providers.map(p => `<button class="btn primary" type="button" data-idp="${escHtml(p.id)}">${escHtml(t('tab.messaggi.mx.sso_with', { name: p.name }))}</button>`).join('')
+      : `<button class="btn primary" type="button" data-idp="${escHtml(flows.providers[0] ? flows.providers[0].id : '')}">${escHtml(t('tab.messaggi.mx.sso_signin'))}</button>`}</div>` : '';
+    const passHtml = `<label>${escHtml(t('tab.messaggi.mx.username'))}<input id="mx-user" name="username" autocomplete="username" required maxlength="255"></label>
     <label>${escHtml(t('tab.messaggi.mx.password'))}<input id="mx-pass" name="password" type="password" autocomplete="current-password" required maxlength="1024"></label>
-    <div class="msg-login-row"><button class="btn primary" type="submit">${escHtml(t('tab.messaggi.mx.signin'))}</button>
-      <button class="btn" type="button" id="mx-sms">${escHtml(t('tab.messaggi.mx.use_sms'))}</button></div>
+    <button class="btn${flows.sso ? '' : ' primary'}" type="submit">${escHtml(t('tab.messaggi.mx.signin'))}</button>`;
+    root.innerHTML = `<form id="mx-login" class="msg-login" autocomplete="on">
+    <h3>${escHtml(t('tab.messaggi.mx.login_title'))}</h3>
+    <p>${escHtml(t(flows.sso ? 'tab.messaggi.mx.login_intro_sso' : 'tab.messaggi.mx.login_intro'))}</p>
+    <p class="msg-hs"><small>${escHtml(client.base || '')}</small></p>
+    ${errHtml}${ssoHtml}
+    ${flows.sso ? `<p class="msg-login-or"><small>${escHtml(t('tab.messaggi.mx.password_instead'))}</small></p>` : ''}
+    ${flows.password === false ? '' : passHtml}
+    <div class="msg-login-row"><button class="btn" type="button" id="mx-sms">${escHtml(t('tab.messaggi.mx.use_sms'))}</button></div>
     <small>${escHtml(t('tab.messaggi.mx.session_note'))}</small></form>`;
-  root.querySelector('#mx-sms').onclick = () => opts.useSms();
-  root.querySelector('#mx-login').onsubmit = async (e) => {
-    e.preventDefault();
-    const u = root.querySelector('#mx-user'); const p = root.querySelector('#mx-pass');
-    const btn = root.querySelector('button[type=submit]'); btn.disabled = true;
-    try {
-      const r = await client.login(u.value.trim(), p.value);
-      p.value = '';
-      session = { homeserver: client.base, userId: r.userId, deviceId: r.deviceId, token: r.token };
-      saveSession(session);
-      start(session);
-    } catch (err) {
-      p.value = '';
-      loginView(err instanceof MatrixError && err.status === 403 ? 'tab.messaggi.mx.err.login_denied' : err instanceof MatrixError && err.status === 429 ? 'tab.messaggi.mx.err.login_rate' : err instanceof MatrixError && err.status === 0 ? 'tab.messaggi.mx.err.network' : 'tab.messaggi.mx.err.login_failed');
-    }
+    root.querySelector('#mx-sms').onclick = () => opts.useSms();
+    for (const b of root.querySelectorAll('[data-idp]')) b.onclick = () => { globalThis.location.assign(client.ssoRedirectUrl(returnUrl(), b.dataset.idp)); };
+    const form = root.querySelector('#mx-login');
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      const u = root.querySelector('#mx-user'); const p = root.querySelector('#mx-pass');
+      if (!u || !p) return;
+      const btn = root.querySelector('button[type=submit]'); btn.disabled = true;
+      try { const r = await client.login(u.value.trim(), p.value); p.value = ''; enterSession(r); } catch (err) { p.value = ''; loginView(loginErr(err)); }
+    };
   };
+  draw({ password: true, sso: false, providers: [] });   // the password form at once; the sign-on button joins when the homeserver answers
+  const flows = await client.loginFlows();
+  if (my === gen && root.querySelector('#mx-login') && (flows.sso || flows.password === false) && !(root.querySelector('#mx-user') || {}).value && !(root.querySelector('#mx-pass') || {}).value) draw(flows);
 }
 
 async function signOut() {
