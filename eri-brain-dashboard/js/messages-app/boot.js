@@ -8,6 +8,7 @@
 import { applyStatic, t } from '../i18n.js';
 import { escHtml } from '../ui.js';
 import * as messaggi from '../tabs/messaggi.js';
+import * as video from '../tabs/messaggi-video.js';
 import { parseRoute, routeHash, dashboardOriginFor, stepIndex, shortcutFor, SHORTCUTS } from './model.js';
 
 const bar = document.getElementById('mg-bar');
@@ -62,6 +63,14 @@ function help() {
 }
 
 function callView() {
+  // a video call of this server (`#/call/vc_...`): its status, the waiting room and the end button; any other id is a room: the placeholder
+  if (/^vc_[0-9a-f]{20}$/.test(route.id || '')) {
+    main.innerHTML = `<section class="mg-call"><h2>${escHtml(t('messagesapp.call_title'))}</h2><div id="mg-vcall"></div>
+      <p><a class="btn" href="#/">${escHtml(t('messagesapp.back_to_list'))}</a></p></section>`;
+    listHost = null;
+    video.showCall(main.querySelector('#mg-vcall'), route.id);
+    return;
+  }
   main.innerHTML = `<section class="mg-call"><h2>${escHtml(t('messagesapp.call_title'))}</h2>
     <p>${escHtml(t('messagesapp.call_soon'))}</p>
     <p><a class="btn" href="${escHtml(routeHash({ name: 'room', id: route.id }))}">${escHtml(t('messagesapp.back_to_room'))}</a>

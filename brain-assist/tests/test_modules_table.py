@@ -61,4 +61,4 @@ def test_internal_capabilities_needs_the_service_token(monkeypatch):
     r = c.get("/v1/internal/capabilities", headers={"Authorization": "Bearer tok-test"})
     assert r.status_code == 200
     body = r.json()
-    assert set(body) == {"signals", "addon_capabilities", "modules", "addons"} and "finance" in body["modules"]
+    assert set(body) == {"signals", "addon_capabilities", "modules", "addons", "video"} and "finance" in body["modules"]
