@@ -527,7 +527,17 @@ class TrackPlayback(
  * si sceglie esplicitamente cuffia > Bluetooth > altoparlante.
  * Il [BargeInGate] comune resta come seconda difesa se l'AEC non basta.
  */
-class CommunicationRoute(context: Context, preferEarpiece: Boolean = false, private val takeFocus: Boolean = false) {
+class CommunicationRoute(
+    context: Context,
+    preferEarpiece: Boolean = false,
+    private val takeFocus: Boolean = false,
+    /**
+     * The call is a Telecom call (self-managed, e.g. started from the car): Telecom then owns the audio mode, the focus and
+     * the route (car kit, Bluetooth, speaker), and Android's docs say not to touch `setCommunicationDevice` / the mode while it
+     * does. Every method is then a no-op and the toggle is never offered.
+     */
+    private val telecomManaged: Boolean = false,
+) {
     private val am = context.getSystemService(AudioManager::class.java)
     private var previousMode: Int? = null
     private var focus: AudioFocusRequest? = null
@@ -555,6 +565,7 @@ class CommunicationRoute(context: Context, preferEarpiece: Boolean = false, priv
 
     /** Picks and applies the output (minSdk is 31: `setCommunicationDevice`, no legacy `setSpeakerphoneOn` path needed). */
     private fun reapply() {
+        if (telecomManaged) return
         val a = am ?: return
         if (previousMode == null) return
         runCatching {
@@ -578,6 +589,7 @@ class CommunicationRoute(context: Context, preferEarpiece: Boolean = false, priv
     }
 
     fun enter() {
+        if (telecomManaged) return
         if (am == null || previousMode != null) return
         runCatching {
             previousMode = am.mode
@@ -596,6 +608,7 @@ class CommunicationRoute(context: Context, preferEarpiece: Boolean = false, priv
     }
 
     fun exit() {
+        if (telecomManaged) return
         val prev = previousMode ?: return
         previousMode = null
         runCatching {

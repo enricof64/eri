@@ -17,7 +17,7 @@ client that asks gets it.
 - A reconnect inside the same call must not greet again: the client asks once per call, and the server also
   refuses a second `greet` on one connection.
 
-Android: `AssistVoiceSession.startCall()` does this (ERI Telefono's call with the assistant). ERI Chat's voice
+Android: `AssistVoiceSession.startCall()` does this (ERI Phone's call with the assistant). ERI Chat's voice
 mode is a chat conversation and does not greet.
 
 ## Settings (per person, `GET/PUT /v1/app/chat/prefs`)
@@ -32,7 +32,7 @@ The custom phrase wins over the style when set; `off` wins over everything. They
 server's) and may use the first word of the profile display name and the time of day (formal style).
 Code: `brain-assist/assist/call_greeting.py`, handler `_greet` in `assist/voice/ws.py`.
 
-## The assistant's name in ERI Telefono
+## The assistant's name in ERI Phone
 
 The Favourites tile and the call screen show the person's assistant name (`/v1/me` `assistant_name`, cached in
 the profile and refreshed on resume and when Favourites or the keypad open), falling back to `ERI` while it is

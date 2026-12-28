@@ -86,7 +86,7 @@ fun ContactDetailScreen(
         if (ct != null) {
             val lines = BriefText.lines(ct)
             if (lines.isNotEmpty()) BrainCard {
-                BrainCardHeader(stringResource(Res.string.brain_card_title))
+                BrainCardHeader(stringResource(Res.string.brain_card_title, assistantLabel()))
                 Spacer(Modifier.height(6.dp))
                 lines.forEach { Text(it, style = BrainType.bodySmall, color = c.t1) }
                 ct.birthdayInDays?.takeIf { it in 0..30 }?.let {
@@ -118,7 +118,7 @@ fun ContactDetailScreen(
             val facts = listOfNotNull(BriefText.clean(ct.description).takeIf { it.isNotEmpty() }) +
                 ct.notes.mapNotNull { n -> BriefText.clean(n.body).takeIf { it.isNotEmpty() } }.take(5)
             if (facts.isNotEmpty()) BrainCard {
-                BrainCardHeader(stringResource(Res.string.contact_facts))
+                BrainCardHeader(stringResource(Res.string.contact_facts, assistantLabel()))
                 Spacer(Modifier.height(6.dp))
                 facts.forEach { Text(it.take(400), style = BrainType.bodySmall, color = c.t1, modifier = Modifier.padding(bottom = 6.dp)) }
             }

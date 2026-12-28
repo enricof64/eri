@@ -50,7 +50,7 @@ object AssistantFavourite {
     }
 
     /**
-     * What a tap on the row does. [START_CALL]: the voice call runs INSIDE ERI Telefono (its own call screen, same
+     * What a tap on the row does. [START_CALL]: the voice call runs INSIDE ERI Phone (its own call screen, same
      * assistant socket as the Assist pill). [CHAT_CALL]: no account here, but ERI Chat is installed: its voice mode.
      * [NO_ACCOUNT]: neither, say so.
      */

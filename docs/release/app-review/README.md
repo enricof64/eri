@@ -24,7 +24,7 @@ placeholders at submission time and keeps the real values in a password manager,
 | ERI Brain, ERI Chat, ERI Note, ERI Task | yes | yes |
 | ERI Files, ERI Finance | yes | yes |
 | ERI Mail | not yet (no iOS host) | yes |
-| ERI Telefono, ERI Message | no (Android only) | yes; both ask for sensitive permissions, see [hardware-and-permissions.md](hardware-and-permissions.md) |
+| ERI Phone, ERI Message | no (Android only) | yes; both ask for sensitive permissions, see [hardware-and-permissions.md](hardware-and-permissions.md) |
 
 (The iOS targets are the ones with an `apps/brain-ios/` host; the table follows the repository. Re-check it before a submission.)
 

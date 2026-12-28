@@ -50,7 +50,7 @@ THEMES = ("system", "light", "dark")                     # every app (core:desig
 VOICE_MODES = ("auto", "private")                        # ERI Brain offline voice (VoicePreference)
 VOICE_LANGS = ("auto", "it", "fr", "en")                 # auto = the phone's language (VoiceLang)
 NOTES_TEXT_SIZES = ("normal", "small", "large")          # ERI Note (TextSize)
-# ERI Telefono (SPEC §189): how to call each contact. Key = the number's match key (its last
+# ERI Phone (SPEC §189): how to call each contact. Key = the number's match key (its last
 # 9 digits, PhoneNumbers.matchKey), value = the channel; a missing key = the cellular network.
 PHONE_CHANNELS = ("cell", "whatsapp", "whatsapp_business", "whatsapp_ask", "whatsapp_clone")
 MAX_PHONE_CHANNELS = 500
@@ -85,12 +85,12 @@ DEFAULTS: Dict[str, Any] = {
     "notes_eri_reads": True,
     "notes_list_hidden": False,
     "phone_contact_channels": {},
-    # ERI Telefono: look unknown numbers up online (SPEC §189.12), opt-in
+    # ERI Phone: look unknown numbers up online (SPEC §189.12), opt-in
     "phone_spam_lookup": False,
     # ERI Chat: «Let {assistantName} call me for urgent things» (docs/operate/urgent-call.md), opt-in; the server
     # refuses every call while it is false, and the whole feature is off unless URGENT_CALL_ENABLED
     "urgent_call_enabled": False,
-    # ERI Telefono: «Rifiuta con messaggio» texts (SPEC §189.20); empty = the app's own three
+    # ERI Phone: «Rifiuta con messaggio» texts (SPEC §189.20); empty = the app's own three
     "phone_reply_templates": [],
 }
 

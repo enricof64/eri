@@ -1,6 +1,6 @@
 # App icons
 
-**Active: option B "orb", dark variant** (`options/svg/B-orb-*-dark.svg`) for the five apps this script covers (ERI Telefono and ERI Auto have their own icon resources; ERI Messaggi joined the script after its prototype icon, teal orb, was replaced):
+**Active: option B "orb", dark variant** (`options/svg/B-orb-*-dark.svg`) for the five apps this script covers (ERI Phone and ERI Auto have their own icon resources; ERI Messaggi joined the script after its prototype icon, teal orb, was replaced):
 
 | App | Module | Glyph |
 |---|---|---|

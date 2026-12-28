@@ -47,6 +47,8 @@ class PhoneProvider(context: Context) {
                 val id = c.getLong(0)
                 val number = c.getString(2)?.trim().orEmpty()
                 if (number.isEmpty()) continue
+                // the assistant's car contact is not a person: the Favourites tile already is the assistant
+                if (io.github.enricof64.eri.phone.domain.AssistantCarContact.isReserved(number)) continue
                 val acc = byId.getOrPut(id) { Acc(c.getString(1).orEmpty(), c.getInt(3) == 1, c.getString(4)) }
                 acc.entries += NumberEntry(number, c.getInt(5), c.getInt(6) != 0)
             }

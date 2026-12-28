@@ -41,14 +41,14 @@ def test_no_real_address_or_secret_in_the_pack():
 
 def test_the_hardware_page_covers_the_apps_with_sensitive_permissions():
     text = (PACK / "hardware-and-permissions.md").read_text(encoding="utf-8")
-    for app in ("ERI Telefono", "ERI Message", "ERI Finance", "ERI Mail", "ERI Files"):
+    for app in ("ERI Phone", "ERI Message", "ERI Finance", "ERI Mail", "ERI Files"):
         assert app in text, app
     assert "demo mode" in text.lower() and "recording" in text.lower()
 
 
 def test_the_android_only_apps_are_not_claimed_for_ios():
     text = (PACK / "README.md").read_text(encoding="utf-8")
-    row = next(l for l in text.splitlines() if "ERI Telefono" in l)
+    row = next(l for l in text.splitlines() if "ERI Phone" in l)
     assert "no (Android only)" in row
     for app in ("phone", "message"):
         assert "Android only" in (PACK / f"{app}.md").read_text(encoding="utf-8")
