@@ -121,11 +121,14 @@ export function mountBrowse(host, space, opts = {}) {
     const ctrl = new AbortController();
     B.preview = ctrl;
     pv.hidden = false;
+    const offer = opts.officeFor ? opts.officeFor(sp, it.name) : null;
     pv.innerHTML = `<div class="ef-pv-head"><span class="ef-name">${escHtml(it.name)}</span>
+      ${offer ? `<button type="button" data-edit>${escHtml(t(offer === 'edit' ? 'tab.files.office_edit' : 'tab.files.office_view'))}</button>` : ''}
       <a href="${escHtml(M.contentUrl(sp, it.id))}" download="${escHtml(it.name)}">${escHtml(t('tab.files.download'))}</a>
       <button type="button" data-close>${escHtml(t('tab.files.close'))}</button></div>
       <div class="ef-pv-body" id="ef-pv-body">${escHtml(t('tab.files.loading'))}</div>`;
     pv.querySelector('[data-close]').focus();
+    pv.querySelector('[data-edit]')?.addEventListener('click', ev => openEditor(sp, it, offer === 'edit' ? 'edit' : 'view', ev.currentTarget));
     const body = pv.querySelector('#ef-pv-body');
     try {
       if (M.previewKind(it.name) === 'pdf') { await showPdf(body, M.contentUrl(sp, it.id), ctrl); return; }
@@ -154,6 +157,20 @@ export function mountBrowse(host, space, opts = {}) {
         else { const pre = document.createElement('pre'); pre.textContent = text; body.replaceChildren(pre); body.insertAdjacentHTML('beforeend', noteHtml); }
       }
     } catch (e) { if (e.name !== 'AbortError') body.textContent = t('tab.files.unavailable'); }
+  }
+  /** Asks for an edit session and sends the person to the editor in a new tab. The token goes in a POST form, never in a link. */
+  async function openEditor(sp, it, mode, btn) {
+    btn.disabled = true;
+    try {
+      const r = await fetch(M.editSessionUrl(sp, it.id), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mode }) });
+      if (!r.ok) { toast(t(M.editErrorKey(r.status))); return; }
+      const target = M.editorTarget(await r.json());
+      if (!target) { toast(t('tab.files.office_err_unavailable')); return; }
+      const f = document.createElement('form');
+      f.method = target.method; f.action = target.action; f.target = '_blank'; f.rel = 'noopener noreferrer'; f.hidden = true;
+      for (const [k, v] of Object.entries(target.fields)) { const i = document.createElement('input'); i.type = 'hidden'; i.name = k; i.value = v; f.appendChild(i); }
+      document.body.appendChild(f); f.submit(); f.remove();
+    } catch { toast(t('tab.files.office_err_generic')); } finally { btn.disabled = false; }
   }
   /** PDF: page 1 first, previous/next page (buttons and PageUp/PageDown), drawn on a canvas by pdf.js. */
   async function showPdf(body, url, ctrl) {

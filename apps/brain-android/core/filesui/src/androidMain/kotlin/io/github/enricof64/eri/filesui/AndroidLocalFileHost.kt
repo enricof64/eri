@@ -175,6 +175,14 @@ class AndroidLocalFileHost(
             out.absolutePath
         }
 
+    override val canEditOffice: Boolean get() = true
+
+    @Composable
+    override fun OfficeEditorView(
+        load: io.github.enricof64.eri.files.EditorLoad, renewed: io.github.enricof64.eri.files.EditSession?, renewCount: Int, saveTick: Int,
+        onLoaded: () -> Unit, onFailed: () -> Unit, modifier: Modifier,
+    ) = AndroidOfficeEditor(load, renewed, renewCount, saveTick, onLoaded, onFailed, modifier)
+
     @Composable
     override fun rememberFilePicker(onPicked: (List<PickedFile>) -> Unit): (() -> Unit)? {
         val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->

@@ -52,6 +52,24 @@ interface LocalFileHost {
     @Composable
     fun rememberDocumentScanner(onScanned: (PickedFile) -> Unit): (() -> Unit)? = null
 
+    /** Whether this platform can show the document editor inside the app (a WebView on Android). Without it Edit, View and New document are not offered. */
+    val canEditOffice: Boolean get() = false
+
+    /**
+     * The editor page for [load] (see `OfficeEditing.loadFor`): loads it once, stays on its origin, grants nothing. [renewed] with a higher
+     * [renewCount] is a new token to hand to the editor; [saveTick] going up asks it to save. [onLoaded] / [onFailed] report the page.
+     */
+    @Composable
+    fun OfficeEditorView(
+        load: io.github.enricof64.eri.files.EditorLoad,
+        renewed: io.github.enricof64.eri.files.EditSession?,
+        renewCount: Int,
+        saveTick: Int,
+        onLoaded: () -> Unit,
+        onFailed: () -> Unit,
+        modifier: Modifier,
+    ) {}
+
     /** Whether [stageText] works here. */
     val canStageText: Boolean get() = false
 
