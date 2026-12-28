@@ -214,7 +214,7 @@
     },
     "history": {
       "import_invalid": "Quel file non è un'esportazione di chat valida.",
-      "import_version": "Quell'esportazione viene da una versione più nuova di ERI.",
+      "import_version": "Quell'esportazione viene da una versione più nuova dell'app.",
       "import_personal_only": "Le chat si importano solo nel tuo spazio personale.",
       "forbidden": "Solo chi gestisce lo spazio o un amministratore può cambiarlo."
     },
@@ -957,7 +957,7 @@
       },
       "history": {
         "title": "Cronologia delle chat",
-        "intro": "Per quanto tempo ERI conserva le tue chat, più una copia da scaricare o da ripristinare.",
+        "intro": "Per quanto tempo si conservano le tue chat, più una copia da scaricare o da ripristinare.",
         "keep_for": "Conserva le chat per",
         "days": "giorni",
         "save": "Salva",
@@ -975,8 +975,8 @@
         "import_note": "Scegli un file scaricato da qui. Le chat si aggiungono, non si sostituisce nulla.",
         "too_big": "Il file supera 60 MB.",
         "bad_json": "Non è un file JSON.",
-        "bad_format": "Non è un'esportazione di chat di ERI.",
-        "bad_version": "Questa esportazione viene da una versione più nuova di ERI.",
+        "bad_format": "Non è un'esportazione di chat.",
+        "bad_version": "Questa esportazione viene da una versione più nuova dell'app.",
         "bad_empty": "Nel file non ci sono chat.",
         "ready": "Chat trovate nel file: {count}.",
         "importing": "Importazione in corso…",

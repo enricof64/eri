@@ -214,7 +214,7 @@
     },
     "history": {
       "import_invalid": "That file is not a valid chat export.",
-      "import_version": "That export comes from a newer version of ERI.",
+      "import_version": "That export comes from a newer version of the app.",
       "import_personal_only": "Chats can only be imported into your personal space.",
       "forbidden": "Only a space owner or an administrator can change this."
     },
@@ -950,7 +950,7 @@
       },
       "history": {
         "title": "Chat history",
-        "intro": "How long ERI keeps your chats, plus a copy you can download or bring back.",
+        "intro": "How long your chats are kept, plus a copy you can download or bring back.",
         "keep_for": "Keep chats for",
         "days": "days",
         "save": "Save",
@@ -968,8 +968,8 @@
         "import_note": "Choose a file downloaded from here. Chats are added, nothing is replaced.",
         "too_big": "The file is over 60 MB.",
         "bad_json": "This is not a JSON file.",
-        "bad_format": "This is not a chat export from ERI.",
-        "bad_version": "This export comes from a newer version of ERI.",
+        "bad_format": "This is not a chat export.",
+        "bad_version": "This export comes from a newer version of the app.",
         "bad_empty": "The file has no chats.",
         "ready": "Chats found in the file: {count}.",
         "importing": "Importing…",
