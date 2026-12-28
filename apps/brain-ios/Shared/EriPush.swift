@@ -20,6 +20,11 @@ enum EriPush {
     /// A Deny tapped on the lock screen: `{id, nonce}` for Kotlin to send; Kotlin posts `denyDone` when finished.
     static let pendingDenyKey = "eri.push.pendingDeny"
 
+    /// Rung by Kotlin (IosApns) once a server profile exists: the first moment notifications make sense. Swift explains, then asks.
+    static let requestPermission = Notification.Name("ERIPushRequestPermission")
+    /// Set when the explanation was shown, so the question is never repeated.
+    static let explainedKey = "eri.push.explained"
+
     static let tokenChanged = Notification.Name("ERIApnsTokenChanged")
     static let openLink = Notification.Name("ERIPushOpenLink")
     static let deny = Notification.Name("ERIPushDeny")
@@ -108,6 +113,18 @@ enum EriPush {
         (Locale.preferredLanguages.first ?? "en").hasPrefix("it") ? it : en
     }
 
+    /// Remote registration needs no new question when the person already allowed notifications.
+    static func canRegister(_ status: UNAuthorizationStatus) -> Bool {
+        status == .authorized || status == .provisional || status == .ephemeral
+    }
+
+    static func topViewController() -> UIViewController? {
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first { $0.activationState == .foregroundActive }
+        var vc = scene?.windows.first(where: \.isKeyWindow)?.rootViewController
+        while let next = vc?.presentedViewController { vc = next }
+        return vc
+    }
+
     static func hex(_ data: Data) -> String { data.map { String(format: "%02x", $0) }.joined() }
 }
 
@@ -120,18 +137,62 @@ final class EriPushDelegate: NSObject, UIApplicationDelegate, UNUserNotification
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         claimCenter()
+        permissionObserver = NotificationCenter.default.addObserver(forName: EriPush.requestPermission, object: nil, queue: .main) { [weak self] _ in
+            self?.askAfterExplaining()
+        }
+        // DEBUG SEAM: `-eriDevAskPush YES` rings the doorbell Kotlin rings once a profile exists (the fixture runs have none), so the
+        // explanation and the system question can be seen on a simulator
+        if UserDefaults.standard.bool(forKey: "eriDevAskPush") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { NotificationCenter.default.post(name: EriPush.requestPermission, object: nil) }
+        }
         // DEBUG SEAM: the fixture run (`-eriDevFixture YES`, screenshots on a simulator that cannot be tapped) never asks
         if UserDefaults.standard.bool(forKey: "eriDevFixture") { return true }
-        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
-            guard granted else { return }
+        // Never ask on a cold first start: the person has not seen anything yet. Only register when they already said yes (to this
+        // or to a local reminder); the question itself comes through `requestPermission`, rung by Kotlin once there is a server profile.
+        registerIfAuthorized(application)
+        return true
+    }
+
+    private var permissionObserver: NSObjectProtocol?
+
+    private func registerIfAuthorized(_ application: UIApplication) {
+        UNUserNotificationCenter.current().getNotificationSettings { s in
+            guard EriPush.canRegister(s.authorizationStatus) else { return }
             DispatchQueue.main.async { application.registerForRemoteNotifications() }
         }
-        return true
+    }
+
+    /// A short explanation first, then the system question; asked once per install (a «Not now» is final, Settings can still turn it on).
+    private func askAfterExplaining() {
+        let d = UserDefaults.standard
+        if d.bool(forKey: EriPush.explainedKey) { return }
+        UNUserNotificationCenter.current().getNotificationSettings { s in
+            guard s.authorizationStatus == .notDetermined else { return }
+            DispatchQueue.main.async {
+                guard UIApplication.shared.applicationState == .active,
+                      let top = EriPush.topViewController() else { return }
+                d.set(true, forKey: EriPush.explainedKey)
+                let alert = UIAlertController(
+                    title: EriPush.text("Turn on notifications?", "Attivare le notifiche?"),
+                    message: EriPush.text("ERI can tell you when a task finishes, when something needs your approval, and about reminders. You can change this at any time in Settings.",
+                                          "ERI può avvisarti quando un lavoro finisce, quando serve la tua approvazione e per i promemoria. Puoi cambiare idea quando vuoi dalle Impostazioni."),
+                    preferredStyle: .alert)
+                alert.addAction(UIAlertAction(title: EriPush.text("Not now", "Non ora"), style: .cancel))
+                alert.addAction(UIAlertAction(title: EriPush.text("Turn on", "Attiva"), style: .default) { _ in
+                    UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
+                        guard granted else { return }
+                        DispatchQueue.main.async { UIApplication.shared.registerForRemoteNotifications() }
+                    }
+                })
+                top.present(alert, animated: true)
+            }
+        }
     }
 
     /// A Kotlin side may have set its own delegate and categories since launch: take the top place again and add ours to the categories.
     func applicationDidBecomeActive(_ application: UIApplication) {
         claimCenter()
+        if !UserDefaults.standard.bool(forKey: "eriDevFixture") { registerIfAuthorized(application) }
         reconcileLockScreen()
     }
 

@@ -121,7 +121,7 @@ for them; the other four are expected at 4+. **Read each question in the form sh
 
 ## 6. Screenshots
 
-- Apps are iPhone-only (`TARGETED_DEVICE_FAMILY = 1`): **no iPad screenshots**.
+- Apps run on iPhone and iPad (`TARGETED_DEVICE_FAMILY = 1,2`; a phone-layout app is a centred column on an iPad, ERI Brain and ERI Task use their wide layouts): App Store Connect also asks for the **13-inch iPad** set (2064 x 2752 px, portrait), taken on an iPad simulator with the same fixtures.
 - Required: the **6.9-inch iPhone** set, 1320 x 2868 (or 1290 x 2796) px, portrait, 1 to 10 images. The smaller sizes are scaled from it. (Apple
   revises these sizes: re-check in App Store Connect.)
 - Content: invented data only. Chat/Brain/Note/Task use the debug fixture (`-eriDevFixture YES`), Files and Finance the built-in demo

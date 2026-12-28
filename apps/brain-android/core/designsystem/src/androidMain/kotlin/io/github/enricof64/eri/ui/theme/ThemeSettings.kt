@@ -87,5 +87,5 @@ fun BrainAppTheme(systemBars: Boolean = true, content: @Composable () -> Unit) {
             activity.enableEdgeToEdge(statusBarStyle = bar, navigationBarStyle = bar)
         }
     }
-    BrainTheme(mode, content)
+    BrainTheme(mode, content = content)
 }

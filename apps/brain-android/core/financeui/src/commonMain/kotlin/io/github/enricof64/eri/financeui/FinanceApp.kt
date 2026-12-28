@@ -66,8 +66,8 @@ import org.jetbrains.compose.resources.stringResource
  * a visible «Try the demo» that needs no server. Everything below the gate reads through [FinanceSession].
  */
 @Composable
-fun FinanceApp(env: FinanceAppEnv) {
-    BrainTheme(ThemeMode.SYSTEM) {
+fun FinanceApp(env: FinanceAppEnv, maxContentWidth: androidx.compose.ui.unit.Dp = androidx.compose.ui.unit.Dp.Unspecified) {
+    BrainTheme(ThemeMode.SYSTEM, maxContentWidth = maxContentWidth) {
         var ready by remember { mutableStateOf(false) }
         LaunchedEffect(Unit) { env.devPrepare(); ready = true }
         if (!ready) return@BrainTheme

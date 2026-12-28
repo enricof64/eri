@@ -24,6 +24,7 @@ import io.github.enricof64.eri.chatui.rememberChatHost
 import io.github.enricof64.eri.shared.BrainRepository
 import io.github.enricof64.eri.shared.model.ClientMessage
 import io.github.enricof64.eri.ui.theme.BrainTheme
+import io.github.enricof64.eri.ui.theme.PhoneColumnMaxWidth
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -166,7 +167,7 @@ fun ChatApp(env: ChatAppEnv) {
     LaunchedEffect(nameActive?.id, resumes.intValue) { nameActive?.id?.let { env.repository.refreshAssistantName(it) } }
     val assistantName = io.github.enricof64.eri.shared.model.AssistantNames.resolve(null, nameActive?.assistantName, "ERI")
     androidx.compose.runtime.CompositionLocalProvider(io.github.enricof64.eri.ui.theme.LocalAssistantName provides assistantName) {
-    BrainTheme(ThemeMode.SYSTEM) {
+    BrainTheme(ThemeMode.SYSTEM, maxContentWidth = PhoneColumnMaxWidth) {
         var ready by remember { mutableStateOf(false) }
         LaunchedEffect(Unit) { env.devPrepare(); ready = true }
         if (!ready) return@BrainTheme
