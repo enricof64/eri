@@ -129,6 +129,12 @@
     <string name="assistant_call_hang_up">Termina</string>
     <string name="assistant_call_speaker">Usa il vivavoce</string>
     <string name="assistant_call_earpiece">Usa l\'auricolare</string>
+    <string name="contact_book_read_only">Questa rubrica sembra di sola lettura (la segna così DAVx5), quindi il contatto non si può modificare qui. Controlla la rubrica in DAVx5.</string>
+    <string name="contact_load_failed">Non sono riuscito a leggere il contatto. Riprova; se continua, i dettagli sono nel log.</string>
+    <string name="open_davx">Apri DAVx5</string>
+    <string name="accounts_shown_title">Account da mostrare quando salvi un contatto</string>
+    <string name="accounts_shown_body">Scegli dove si possono salvare i nuovi contatti</string>
+    <string name="accounts_shown_default">Predefinito</string>
     <!-- «Mostra l'assistente come contatto (per l'auto)»: opzionale; %1$s è sempre il nome dell'assistente -->
     <string name="assistant_car_channel">Chiamata con l\'assistente</string>
     <string name="assistant_car_setup_title">Completa la configurazione delle chiamate in auto con %1$s</string>

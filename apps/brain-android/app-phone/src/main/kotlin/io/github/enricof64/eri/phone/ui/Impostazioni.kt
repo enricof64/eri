@@ -128,6 +128,10 @@ fun ImpostazioniScreen(
     waAccess: Boolean = false,
     onWaChange: (Boolean) -> Unit = {},
     onWaGrant: () -> Unit = {},
+    /** «Accounts to show when saving a contact»: every writable account, the keys shown now, and the way to change them (null = default). */
+    accountChoices: List<io.github.enricof64.eri.phone.domain.ContactAccount> = emptyList(),
+    accountsShown: Set<String> = emptySet(),
+    onAccountsShown: (Set<String>?) -> Unit = {},
     /** «Show the assistant as a contact (for the car)»: the switch, the assistant's name, whether the phone offers the role, and the change. */
     carOn: Boolean = false,
     carName: String = "ERI",
@@ -144,6 +148,7 @@ fun ImpostazioniScreen(
     videoCapability: io.github.enricof64.eri.shared.video.VideoCapability = io.github.enricof64.eri.shared.video.VideoCapability.OFF,
     modifier: Modifier = Modifier,
 ) {
+    var pickingAccounts by rememberSaveable { mutableStateOf(false) }
     val c = BrainTheme.colors
     var confirmRole by rememberSaveable { mutableStateOf(false) }
     var editingReplies by rememberSaveable { mutableStateOf(false) }
@@ -197,7 +202,12 @@ fun ImpostazioniScreen(
                 )
                 ChevronRow(
                     icon = Icons.AutoMirrored.Rounded.Message, title = stringResource(Res.string.replies_title),
-                    divider = false, onClick = { editingReplies = true },
+                    divider = accountChoices.isNotEmpty(), onClick = { editingReplies = true },
+                )
+                if (accountChoices.isNotEmpty()) ChevronRow(
+                    icon = Icons.Rounded.PhoneAndroid, title = stringResource(R.string.accounts_shown_title),
+                    subtitle = stringResource(R.string.accounts_shown_body),
+                    divider = false, onClick = { pickingAccounts = true },
                 )
             }
 
@@ -370,6 +380,26 @@ fun ImpostazioniScreen(
                     if (draft.size < 5) {
                         Spacer(Modifier.height(8.dp))
                         BrainButton(stringResource(Res.string.add_reply), { draft = draft + "" }, filled = false)
+                    }
+                }
+            },
+        )
+    }
+    if (pickingAccounts) {
+        var draft by remember { mutableStateOf(accountsShown) }
+        AlertDialog(
+            onDismissRequest = { pickingAccounts = false },
+            confirmButton = { TextButton({ onAccountsShown(draft.takeIf { it.isNotEmpty() }); pickingAccounts = false }) { Text(stringResource(Res.string.save)) } },
+            dismissButton = { TextButton({ onAccountsShown(null); pickingAccounts = false }) { Text(stringResource(R.string.accounts_shown_default)) } },
+            title = { Text(stringResource(R.string.accounts_shown_title)) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    accountChoices.forEach { a ->
+                        val k = io.github.enricof64.eri.phone.domain.ContactAccountPolicy.key(a)
+                        Row(Modifier.fillMaxWidth().clickable { draft = if (k in draft) draft - k else draft + k }, verticalAlignment = Alignment.CenterVertically) {
+                            androidx.compose.material3.Checkbox(k in draft, { draft = if (k in draft) draft - k else draft + k })
+                            Text(io.github.enricof64.eri.phone.domain.ContactAccounts.label(a))
+                        }
                     }
                 }
             },
