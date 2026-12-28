@@ -20,7 +20,7 @@ class FakeMailBackend(private val nowMs: () -> Long = { 1_798_000_000_000L }, se
         FolderInfo("INBOX", "Inbox", "inbox"), FolderInfo("Drafts", "Drafts", "drafts"), FolderInfo("Sent", "Sent", "sent"), FolderInfo("Archive", "Archive", "archive"),
         FolderInfo("Trash", "Trash", "trash"), FolderInfo("Spam", "Spam", "spam"), FolderInfo("Projects", "Projects"), FolderInfo("Projects/2026", "Projects/2026"),
     )
-    var featureFlags = MailFeatures(contacts = true, unsubscribe = true, invites = true, inviteAnswers = true, assistDraft = true)
+    var featureFlags = MailFeatures(contacts = true, signals = true, unsubscribe = true, invites = true, inviteAnswers = true, assistDraft = true)
     val contactBook = listOf(ContactSuggestion("Bob Rossi", listOf("bob@example.org")), ContactSuggestion("Carla Mendes", listOf("carla@work.example.org")), ContactSuggestion("Dana Ito", listOf("dana@example.org")))
     var assistResponder: (AssistRequest) -> AssistResult = { r -> AssistResult("[${r.mode.wire}/${r.tone?.wire ?: "-"}] ${r.instruction}".trim(), if (r.mode == AssistMode.REPLY || r.mode == AssistMode.REPLY_ALL) null else null, "en") }
     var assistError: MailError? = null
@@ -265,6 +265,16 @@ class FakeMailBackend(private val nowMs: () -> Long = { 1_798_000_000_000L }, se
     override suspend fun smartReplies(mailbox: String, threadId: String): SmartRepliesAnswer {
         check(); replyCalls++; aiError?.let { throw it }
         return smartAnswer
+    }
+
+    /** The signals each message has (tests put them here); [signalCalls] counts the questions. */
+    val signalList = mutableMapOf<String, List<MessageSignal>>()
+    val signalCalls = mutableListOf<String>()
+
+    override suspend fun signals(mailbox: String, messageId: String): List<MessageSignal> {
+        check(); signalCalls += messageId
+        if (!featureFlags.signals) throw MailError(MailErrorKind.NOT_FOUND, "mail.signals_disabled")
+        return signalList[messageId].orEmpty()
     }
 
     override suspend fun html(mailbox: String, id: String): String? {

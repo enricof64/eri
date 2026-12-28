@@ -353,4 +353,18 @@
     <string name="replies_none">Nessun suggerimento sicuro per questo messaggio.</string>
     <string name="replies_last_mine">L’ultimo messaggio è tuo.</string>
     <string name="replies_failed">Non sono riuscito a avere suggerimenti (%1$s).</string>
+    <string name="sig_title">Da controllare</string>
+    <string name="sig_title_warn">Attenzione con questo messaggio</string>
+    <string name="sig_note">Sono fatti sul messaggio, non un verdetto. Nessun segnale non vuol dire che il messaggio sia sicuro.</string>
+    <string name="sig_name_has_other_address">Il nome del mittente mostra un indirizzo e-mail (%1$s) diverso da quello da cui è partito.</string>
+    <string name="sig_reply_to_differs">Le risposte andrebbero a un indirizzo diverso (%1$s) da quello del mittente.</string>
+    <string name="sig_auth_failed">I controlli del mittente sono falliti (%1$s): il messaggio potrebbe non venire da chi dice.</string>
+    <string name="sig_auth_absent">Questo messaggio non porta i controlli del mittente.</string>
+    <string name="sig_link_punycode">Un link usa un indirizzo web camuffato (%1$s) che può imitare un altro sito.</string>
+    <string name="sig_link_mixed_script">Un link mescola alfabeti nell’indirizzo (%1$s), un trucco comune per imitare un sito.</string>
+    <string name="sig_link_lookalike">Un link va a un indirizzo che somiglia a quello del mittente (%1$s) ma non lo è.</string>
+    <string name="sig_link_text_differs">Un link dice un indirizzo ma ne apre un altro (%1$s).</string>
+    <string name="sig_link_ip_host">Un link va a un indirizzo numerico (%1$s) invece che al nome di un sito.</string>
+    <string name="sig_attachment_runs">Un allegato è un programma o un file che può essere eseguito (%1$s).</string>
+    <string name="sig_attachment_double_extension">Un allegato nasconde un programma dietro il nome di un documento (%1$s).</string>
 </resources>

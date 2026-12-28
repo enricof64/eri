@@ -89,4 +89,7 @@ interface MailBackend {
     suspend fun threadSummary(mailbox: String, threadId: String, run: Boolean, force: Boolean = false): SummaryAnswer? = null
     /** `POST .../threads/{tid}/ai/smart-replies` (only when `aiFeatures().replies`). */
     suspend fun smartReplies(mailbox: String, threadId: String): SmartRepliesAnswer? = null
+
+    /** `GET /v1/mail/mailboxes/{m}/messages/{id}/signals` (only when `features().signals`): facts about the message, never a verdict. */
+    suspend fun signals(mailbox: String, messageId: String): List<MessageSignal> = emptyList()
 }

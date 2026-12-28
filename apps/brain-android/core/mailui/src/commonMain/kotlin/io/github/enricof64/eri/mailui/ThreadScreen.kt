@@ -59,6 +59,7 @@ import io.github.enricof64.eri.mail.MailError
 import io.github.enricof64.eri.mail.MailOp
 import io.github.enricof64.eri.mail.MailText
 import io.github.enricof64.eri.mail.SenderCards
+import io.github.enricof64.eri.mail.SignalCards
 import io.github.enricof64.eri.mail.ThreadMessage
 import io.github.enricof64.eri.mail.ThreadAiController
 import io.github.enricof64.eri.mail.ThreadState
@@ -95,6 +96,7 @@ internal fun ThreadScreen(
     val invites = remember(item.key) { InviteController(c.backend, scope) }
     val unsub = remember(item.key) { UnsubscribeController(c.backend, scope) }
     val senders = remember(item.key) { SenderCards(c.backend, scope) { inbox.features.contacts } }
+    val signals = remember(item.key) { SignalCards(c.backend, scope) { inbox.features.signals } }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(start = Space.xs, end = Space.xs, top = Space.sm), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = c::close) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(Res.string.action_back), tint = colors.t1) }
@@ -138,7 +140,7 @@ internal fun ThreadScreen(
                     SummaryCard(threadAi)
                 }
                 itemsIndexed(t.messages, key = { _, m -> m.id }) { i, m ->
-                    MessageCard(m, env, c, item.mailbox.id, newest = i == t.messages.lastIndex, onNeedBody = { c.loadBody(m.id) }, senders = senders, ownAddress = box?.address.orEmpty(), unsub = unsub.takeIf { inbox.features.unsubscribe && box?.isAgent != true }, canSend = canSend, invites = invites.takeIf { inbox.features.invites }, canAnswerInvite = inbox.features.inviteAnswers && canSend && box?.isAgent != true)
+                    MessageCard(m, env, c, item.mailbox.id, newest = i == t.messages.lastIndex, onNeedBody = { c.loadBody(m.id) }, senders = senders, ownAddress = box?.address.orEmpty(), unsub = unsub.takeIf { inbox.features.unsubscribe && box?.isAgent != true }, canSend = canSend, invites = invites.takeIf { inbox.features.invites }, canAnswerInvite = inbox.features.inviteAnswers && canSend && box?.isAgent != true, signals = signals)
                     HorizontalDivider(color = colors.line)
                 }
             }
@@ -167,7 +169,7 @@ private fun ActionButton(icon: androidx.compose.ui.graphics.vector.ImageVector, 
 }
 
 @Composable
-private fun MessageCard(m: ThreadMessage, env: MailAppEnv, c: MailController, mailbox: String, newest: Boolean, onNeedBody: () -> Unit, senders: SenderCards, ownAddress: String, unsub: UnsubscribeController?, canSend: Boolean, invites: InviteController?, canAnswerInvite: Boolean) {
+private fun MessageCard(m: ThreadMessage, env: MailAppEnv, c: MailController, mailbox: String, newest: Boolean, onNeedBody: () -> Unit, senders: SenderCards, ownAddress: String, unsub: UnsubscribeController?, canSend: Boolean, invites: InviteController?, canAnswerInvite: Boolean, signals: SignalCards) {
     val colors = BrainTheme.colors
     var open by rememberSaveable(m.id) { mutableStateOf(newest) }
     var formatted by rememberSaveable(m.id) { mutableStateOf(false) }
@@ -181,6 +183,7 @@ private fun MessageCard(m: ThreadMessage, env: MailAppEnv, c: MailController, ma
         if (!open) {
             Text(m.snippet, style = BrainType.meta, color = colors.t3, maxLines = 1, overflow = TextOverflow.Ellipsis)
         } else {
+            SignalsPanel(signals, mailbox, m.id)
             SenderCardLine(senders, m.from.addr, setOf(ownAddress))
             if (m.to.isNotEmpty()) Text(stringResource(Res.string.thread_to, m.to.joinToString(", ")), style = BrainType.meta, color = colors.t3, maxLines = 2, overflow = TextOverflow.Ellipsis)
             val htmlHost = env.htmlView
