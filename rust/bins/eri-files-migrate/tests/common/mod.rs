@@ -26,6 +26,11 @@ impl Drop for Srv {
 
 impl Srv {
     pub fn start(spaces: &[&str]) -> Srv {
+        Srv::start_with(spaces, &[])
+    }
+
+    /// Like [`Srv::start`], with more server settings (`ERI_FILES_MAX_UPLOAD_MB`, ...).
+    pub fn start_with(spaces: &[&str], extra: &[(&str, &str)]) -> Srv {
         let dir = std::env::var_os("ERI_FILES_TEST_TMP")
             .map(PathBuf::from)
             .unwrap_or_else(std::env::temp_dir)
@@ -42,14 +47,13 @@ impl Srv {
         let map = dir.join("identity.json");
         std::fs::write(&map, r#"{"owner@example.com":"owner"}"#).unwrap();
         let mapp = map.display().to_string();
-        let cfg = Config::from_source(
-            &[
-                ("ERI_FILES_IDENTITY_MAP_FILE", mapp.as_str()),
-                ("ERI_FILES_VOLUMES", vol.as_str()),
-                ("ERI_FILES_RESERVE_MB", "0"),
-            ][..],
-        )
-        .unwrap();
+        let mut settings = vec![
+            ("ERI_FILES_IDENTITY_MAP_FILE", mapp.as_str()),
+            ("ERI_FILES_VOLUMES", vol.as_str()),
+            ("ERI_FILES_RESERVE_MB", "0"),
+        ];
+        settings.extend_from_slice(extra);
+        let cfg = Config::from_source(&settings[..]).unwrap();
         let store = Arc::new(Store::open(cfg.volumes.clone(), StoreConfig::default()).unwrap());
         for n in spaces {
             store

@@ -130,6 +130,7 @@ scripts/eri-files-migrate run --mapping map.json --state state.jsonl --apply \
 - The document pipeline of the Files server (text, classification) queues work for every new file. Decide **before** the night whether it may
   run at the same time (CPU, OCR service): `ERI_FILES_WORKERS` is its knob.
 - Everything that ends in `problem_*` or `changed_during_copy` is retried by simply running the same command again.
+- A file larger than the server's `ERI_FILES_MAX_UPLOAD_MB` is refused when its upload is opened (`problem_dest_upload_open_413_too_large`), a full quota with `..._507_...`. These refusals are final: the tool does not retry them within the run (the file is fetched once, then dropped from the spool). Raise the limit or the quota on the server first, then run the same command again.
 
 ### 4. Verification
 

@@ -4,7 +4,7 @@
 //! What the process prints is counts and codes, never a name, a URL or a secret. Names live in the state file and, when asked for,
 //! in the report file (both mode 0600).
 
-use crate::dest::{Commit, Dest, OpenReq};
+use crate::dest::{Commit, Dest, OpenReq, open_refusal_is_permanent};
 use crate::mapping::Mapping;
 use crate::names::{Claims, NameRules};
 use crate::pace::{Quiet, local_minute};
@@ -462,7 +462,15 @@ fn copy_one(
                 base_content_rev: base_rev,
             }) {
                 Ok(i) => i,
-                Err(e) => return Outcome::Failed(format!("dest_{}", e.0), true),
+                Err(e) => {
+                    // a refusal that repeating cannot change (413 over the upload limit, 507 quota, 4xx): report it once and
+                    // free the spool, instead of fetching and hashing the same multi-GB file again for each retry
+                    let permanent = open_refusal_is_permanent(&e.0);
+                    if permanent {
+                        let _ = std::fs::remove_file(&spool);
+                    }
+                    return Outcome::Failed(format!("dest_{}", e.0), !permanent);
+                }
             },
         };
         rec.up.clone_from(&id);
@@ -516,6 +524,7 @@ fn copy_one(
                 cx.dest.abort(&f.space, &id);
                 rec.up.clear();
                 let _ = st.put(rec);
+                let _ = std::fs::remove_file(&spool);
                 return Outcome::Failed(code, false);
             }
             Err(e) => return Outcome::Failed(format!("dest_{}", e.0), true),
