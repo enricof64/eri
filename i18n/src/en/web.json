@@ -11505,5 +11505,21 @@
   "health.group.files": "Files",
   "health.group.finance": "Finance",
   "health.group.integrations": "Integrations",
-  "health.group.infrastructure": "Infrastructure"
+  "health.group.infrastructure": "Infrastructure",
+  "tab.memorie.beliefs.region": "Guesses about you",
+  "tab.memorie.beliefs.title": "Guesses about you",
+  "tab.memorie.beliefs.loading": "checking…",
+  "tab.memorie.beliefs.error": "Could not load: {message}",
+  "tab.memorie.beliefs.summary": "{count} guesses to check",
+  "tab.memorie.beliefs.clean": "no guesses to check",
+  "tab.memorie.beliefs.intro": "These are guesses made from your memories. They are not facts. Say yes to keep one as a fact; say no and it is not proposed again.",
+  "tab.memorie.beliefs.inference": "Guess",
+  "tab.memorie.beliefs.level.low": "not very sure",
+  "tab.memorie.beliefs.level.mid": "fairly sure",
+  "tab.memorie.beliefs.level.high": "quite sure",
+  "tab.memorie.beliefs.evidence": "{n} memories behind it",
+  "tab.memorie.beliefs.yes": "It is true",
+  "tab.memorie.beliefs.no": "Not true",
+  "tab.memorie.beliefs.confirmed": "Kept as a fact.",
+  "tab.memorie.beliefs.rejected": "Dropped. It will not come back."
 }

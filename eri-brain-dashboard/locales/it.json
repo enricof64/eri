@@ -4422,6 +4422,26 @@
         "no": "No, non più",
         "later": "Più tardi",
         "done": "Fatto"
+      },
+      "beliefs": {
+        "region": "Ipotesi su di te",
+        "title": "Ipotesi su di te",
+        "loading": "controllo…",
+        "error": "Impossibile caricare: {message}",
+        "summary": "{count} ipotesi da controllare",
+        "clean": "nessuna ipotesi da controllare",
+        "intro": "Sono ipotesi fatte dai tuoi ricordi. Non sono fatti. Dì sì per tenerne una come fatto; dì no e non viene riproposta.",
+        "inference": "Ipotesi",
+        "level": {
+          "low": "poco sicura",
+          "mid": "abbastanza sicura",
+          "high": "piuttosto sicura"
+        },
+        "evidence": "si basa su {n} ricordi",
+        "yes": "È vero",
+        "no": "Non è vero",
+        "confirmed": "Tenuta come fatto.",
+        "rejected": "Scartata. Non tornerà."
       }
     },
     "wiki": {

@@ -4348,6 +4348,26 @@
         "no": "No, not any more",
         "later": "Later",
         "done": "Done"
+      },
+      "beliefs": {
+        "region": "Guesses about you",
+        "title": "Guesses about you",
+        "loading": "checking…",
+        "error": "Could not load: {message}",
+        "summary": "{count} guesses to check",
+        "clean": "no guesses to check",
+        "intro": "These are guesses made from your memories. They are not facts. Say yes to keep one as a fact; say no and it is not proposed again.",
+        "inference": "Guess",
+        "level": {
+          "low": "not very sure",
+          "mid": "fairly sure",
+          "high": "quite sure"
+        },
+        "evidence": "{n} memories behind it",
+        "yes": "It is true",
+        "no": "Not true",
+        "confirmed": "Kept as a fact.",
+        "rejected": "Dropped. It will not come back."
       }
     },
     "wiki": {

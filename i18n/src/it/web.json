@@ -11652,5 +11652,21 @@
   "health.group.files": "File",
   "health.group.finance": "Finanza",
   "health.group.integrations": "Integrazioni",
-  "health.group.infrastructure": "Infrastruttura"
+  "health.group.infrastructure": "Infrastruttura",
+  "tab.memorie.beliefs.region": "Ipotesi su di te",
+  "tab.memorie.beliefs.title": "Ipotesi su di te",
+  "tab.memorie.beliefs.loading": "controllo…",
+  "tab.memorie.beliefs.error": "Impossibile caricare: {message}",
+  "tab.memorie.beliefs.summary": "{count} ipotesi da controllare",
+  "tab.memorie.beliefs.clean": "nessuna ipotesi da controllare",
+  "tab.memorie.beliefs.intro": "Sono ipotesi fatte dai tuoi ricordi. Non sono fatti. Dì sì per tenerne una come fatto; dì no e non viene riproposta.",
+  "tab.memorie.beliefs.inference": "Ipotesi",
+  "tab.memorie.beliefs.level.low": "poco sicura",
+  "tab.memorie.beliefs.level.mid": "abbastanza sicura",
+  "tab.memorie.beliefs.level.high": "piuttosto sicura",
+  "tab.memorie.beliefs.evidence": "si basa su {n} ricordi",
+  "tab.memorie.beliefs.yes": "È vero",
+  "tab.memorie.beliefs.no": "Non è vero",
+  "tab.memorie.beliefs.confirmed": "Tenuta come fatto.",
+  "tab.memorie.beliefs.rejected": "Scartata. Non tornerà."
 }

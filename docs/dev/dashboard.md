@@ -231,3 +231,12 @@ The card lists only memories that are really about the contact (`js/tabs/crm-kno
 Rows are ranked (linked, longer phrase, token match, then search order), capped at 5 with "Show more", and an empty result shows "Nothing recorded about this contact yet". The role / organisation is the first line. Notes, interactions and reminders keep their own sections below.
 
 The phone "What ERI knows" card does not search memories by name: it reads the CRM person card and open tasks. Its task matching (`assist/calls.py::_mentions`) follows the same whole-name rule.
+
+## Memorie: "Guesses about you" (beliefs)
+
+`js/tabs/memory-beliefs.js` (pure part `memory-beliefs-model.js`) is a section of the Memorie tab, mounted by `memorie.js`. It lists
+`GET /v1/beliefs?user_id=`: inferences the nightly reflect step made from stored memories, each shown as a **guess** with how sure it is
+(three words, never a number) and how many memories it rests on. **It is true** calls `POST /v1/beliefs/<id>/confirm` and turns it into
+an ordinary confirmed fact (the memory list reloads); **Not true** calls `.../reject`, which archives it with a tombstone so the same idea
+is not proposed again. The routes answer `status: "disabled"` unless `BRAIN_BELIEFS_ENABLED` is on in eri-brain-api; the section then draws
+nothing. No nginx change: `/api/` already proxies eri-brain-api.
