@@ -297,4 +297,7 @@
     <string name="unsub_err_generic">Non sono riuscito (%1$s).</string>
     <string name="unsub_err_blocked">Quell’indirizzo non è pubblico. Non è stato inviato niente.</string>
     <string name="unsub_err_unavailable">Questo messaggio non offre più questa possibilità.</string>
+    <string name="sender_unknown">Non è nei tuoi contatti</string>
+    <string name="sender_last">Ultimo contatto: %1$s</string>
+    <string name="sender_notes">Note: %1$d</string>
 </resources>

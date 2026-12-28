@@ -210,6 +210,16 @@ class FakeMailBackend(private val nowMs: () -> Long = { 1_798_000_000_000L }, se
         return UnsubReply("mailto", cardId = id, nonce = "nonce-$id", card = view)
     }
 
+    /** The addresses the address book was asked about (the sender card tests count them). */
+    val senderCardCalls = mutableListOf<String>()
+
+    override suspend fun senderCard(address: String): SenderCard? {
+        check(); senderCardCalls += address
+        if (!featureFlags.contacts) throw MailError(MailErrorKind.NOT_FOUND, "mail.contacts_disabled")
+        val c = contactBook.firstOrNull { b -> b.addresses.any { it.equals(address, true) } } ?: return SenderCard(address, known = false)
+        return SenderCard(address, known = true, contact = SenderContact(c.name, company = "Example Org", job = "Engineer", lastInteraction = "2026-11-02", notes = 2))
+    }
+
     override suspend fun html(mailbox: String, id: String): String? {
         check()
         val m = message(mailbox, id)

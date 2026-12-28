@@ -197,6 +197,12 @@ class NativeMailBackend(serverUrl: String, private val token: String, private va
         return postJson(UnsubReply.serializer(), buildJsonObject { put("method", method) }, "mailboxes", mailbox, "messages", messageId, "unsubscribe")
     }
 
+    override suspend fun senderCard(address: String): SenderCard? {
+        val a = SenderCards.key(address)
+        if (a.isEmpty()) return null
+        return call(SenderCard.serializer(), { http.get(base) { bearer(); url { appendPathSegments("v1", "mail", "senders", "card") }; parameter("address", a) } })
+    }
+
     private suspend fun <T> postJson(s: KSerializer<T>, body: JsonObject, vararg segments: String): T {
         segments.forEach(::checkSegment)
         return call(s, { http.post(base) {

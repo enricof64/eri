@@ -75,4 +75,6 @@ interface MailBackend {
     suspend fun unsubscribeOffer(mailbox: String, messageId: String): UnsubOffer? = null
     /** `POST` the same path with `{method}`: the person's tap on one method. */
     suspend fun unsubscribe(mailbox: String, messageId: String, method: String): UnsubReply? = null
+    /** `GET /v1/mail/senders/card?address=`; only when `features().contacts`. Null = this backend has no address book. */
+    suspend fun senderCard(address: String): SenderCard? = null
 }

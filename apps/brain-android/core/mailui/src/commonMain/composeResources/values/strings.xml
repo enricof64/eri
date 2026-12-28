@@ -307,4 +307,7 @@
     <string name="unsub_err_generic">Could not do that (%1$s).</string>
     <string name="unsub_err_blocked">That address is not a public one. Nothing was sent.</string>
     <string name="unsub_err_unavailable">This message does not offer that way any more.</string>
+    <string name="sender_unknown">Not in your contacts</string>
+    <string name="sender_last">Last contact: %1$s</string>
+    <string name="sender_notes">Notes: %1$d</string>
 </resources>
