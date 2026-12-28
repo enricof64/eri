@@ -143,3 +143,9 @@ export function errorKey(status, code) {
 export function openTarget(entry) {
   return { space: entry.space, start: entry.item ? { id: entry.item, name: entry.name } : null };
 }
+
+/** A shared entry that is one file (a grant on a single file): it has no folder to open in Browse, only its content. */
+export const isFile = entry => entry?.kind === 'file';
+
+/** Where the content of a shared single file is read: the same-origin, authenticated content route. */
+export const contentHref = entry => `${BASE}/${encodeURIComponent(entry.space)}/items/${encodeURIComponent(entry.item)}/content`;
