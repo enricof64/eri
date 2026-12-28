@@ -53,8 +53,8 @@ class LowDataTransport(
 ) : AssistTransport {
     private var encoder: OpusEncoder? = null
     private var decoder: OpusDecoder? = null
-    @Volatile private var lowIn = false
-    @Volatile private var downOpus = false
+    private var lowIn = false
+    private var downOpus = false
     private val gate = UplinkGate()
     private val upLock = Mutex()
     private var pending = ShortArray(CHUNK * 2)
@@ -89,7 +89,7 @@ class LowDataTransport(
             is AssistFrame.Audio -> {
                 if (!downOpus) return listOf(f)
                 val dec = decoder ?: return emptyList()
-                val pcm = try { dec.decode(f.pcm) } catch (e: Exception) { log("opus decode failed: ${e.javaClass.simpleName}"); return emptyList() }
+                val pcm = try { dec.decode(f.pcm) } catch (e: Exception) { log("opus decode failed: ${e::class.simpleName}"); return emptyList() }
                 return if (pcm.isEmpty()) emptyList() else listOf(AssistFrame.Audio(toBytes(pcm)))
             }
         }
@@ -102,7 +102,7 @@ class LowDataTransport(
             log("low-data audio on")
         } catch (e: Exception) {
             // the server now expects Opus and we cannot make it: nothing sane to do on this connection; the next hello asks for standard
-            log("low-data codecs failed to start: ${e.javaClass.simpleName}")
+            log("low-data codecs failed to start: ${e::class.simpleName}")
             releaseCodecs()
         }
     }
