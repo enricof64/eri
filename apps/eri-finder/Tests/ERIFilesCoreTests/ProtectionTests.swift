@@ -1,0 +1,288 @@
+// SPDX-License-Identifier: MPL-2.0
+import XCTest
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+@testable import ERIFilesCore
+
+final class DeleteGuardTests: XCTestCase {
+    private final class Clock: @unchecked Sendable { var t = Date(timeIntervalSince1970: 1_800_000_000) }
+
+    func testAFewDeletesPassAndAMassDeleteTripsAndStaysTripped() {
+        let c = Clock()
+        let g = DeleteGuard(policy: .init(window: 60, limit: 5), now: { c.t })
+        for _ in 0..<5 { XCTAssertEqual(g.admit(weight: 1), .allow) }
+        XCTAssertEqual(g.admit(weight: 1), .block(tripped: 1))
+        XCTAssertTrue(g.isTripped)
+        c.t.addTimeInterval(3600)   // the window long gone: the system's retry must NOT slip through
+        XCTAssertEqual(g.admit(weight: 1), .block(tripped: 2))
+    }
+    func testAFolderCountsForWhatIsBelowIt() {
+        let g = DeleteGuard(policy: .init(window: 60, limit: 5))
+        XCTAssertEqual(g.admit(weight: 6), .block(tripped: 1), "one call that removes six things is a mass delete")
+    }
+    func testSlowDeletesNeverTrip() {
+        let c = Clock()
+        let g = DeleteGuard(policy: .init(window: 60, limit: 3), now: { c.t })
+        for _ in 0..<20 { XCTAssertEqual(g.admit(weight: 1), .allow); c.t.addTimeInterval(30) }
+    }
+    func testThePersonsAllowanceClearsTheLatch() {
+        let c = Clock()
+        let g = DeleteGuard(policy: .init(window: 60, limit: 2), now: { c.t })
+        _ = g.admit(weight: 3)
+        XCTAssertTrue(g.isTripped)
+        XCTAssertEqual(g.admit(weight: 3, allowedUntil: c.t.addingTimeInterval(600)), .allow)
+        XCTAssertFalse(g.isTripped)
+        c.t.addTimeInterval(61)
+        XCTAssertEqual(g.admit(weight: 1, allowedUntil: c.t.addingTimeInterval(-1)), .allow, "an expired allowance counts for nothing, but a quiet minute later the window is clear")
+    }
+    func testARestoredTripStaysTripped() {
+        let g = DeleteGuard()
+        g.restoreTrip(since: Date(), refused: 4)
+        XCTAssertEqual(g.admit(weight: 1), .block(tripped: 5))
+    }
+    func testCountingBelowAFolderStopsAtTheCap() {
+        let b = FakeBackend()
+        b.put(Item(id: "d", parent: "root", name: "D", isDir: true))
+        for i in 0..<300 { b.put(Item(id: "f\(i)", parent: "d", name: "f\(i).txt", isDir: false)) }
+        XCTAssertGreaterThan(countBelow(b, folder: "d", cap: 25), 25)
+        XCTAssertLessThan(countBelow(b, folder: "d", cap: 25), 301)
+        XCTAssertEqual(countBelow(b, folder: "root", cap: 1000), 301)
+    }
+}
+
+final class PollMachineTests: XCTestCase {
+    func heads(_ a: Int64) -> PollResult { .heads([SpaceHead(name: "nova-docs", anchor: a, role: .editor)]) }
+
+    func testAMovedHeadIsSignalledAndAnUnmovedOneIsNot() {
+        var m = PollMachine()
+        XCTAssertEqual(m.ingest(heads(5)).moved, [], "the first answer is the baseline")
+        XCTAssertEqual(m.state, .connected)
+        XCTAssertEqual(m.ingest(heads(5)).moved, [])
+        XCTAssertEqual(m.ingest(heads(6)).moved, ["nova-docs"])
+        XCTAssertEqual(m.ingest(heads(6)).nextDelay, PollMachine.normal)
+    }
+    func testOfflineBacksOffUpToFiveMinutesAndRecoveryResolvesAndSignalsEverything() {
+        var m = PollMachine()
+        _ = m.ingest(heads(5))
+        var last: TimeInterval = 0
+        for _ in 0..<12 {
+            let o = m.ingest(.failed(.offline), jitter: 0.5)
+            let d = o.nextDelay!
+            XCTAssertGreaterThanOrEqual(d, last * 0.99 - 1, "never faster than before")
+            XCTAssertLessThanOrEqual(d, PollMachine.maxBackoff * 1.25 + 1)
+            last = d
+        }
+        XCTAssertGreaterThan(last, 200, "settles near the cap, a request every few minutes")
+        guard case .offline = m.state else { return XCTFail() }
+        let back = m.ingest(heads(5))
+        XCTAssertTrue(back.recovered)
+        XCTAssertEqual(back.moved, ["nova-docs"], "after an outage everything is looked at again, moved or not")
+        XCTAssertEqual(back.nextDelay, PollMachine.normal)
+        XCTAssertEqual(m.failures, 0)
+    }
+    func testJitterSpreadsTheRetries() {
+        var a = PollMachine(), b = PollMachine()
+        let x = a.ingest(.failed(.offline), jitter: 0.0).nextDelay!, y = b.ingest(.failed(.offline), jitter: 0.99).nextDelay!
+        XCTAssertLessThan(x, y)
+    }
+    func testARevokedTokenStopsPollingUntilSignInAgain() {
+        var m = PollMachine()
+        let o = m.ingest(.failed(.unauthorized))
+        XCTAssertNil(o.nextDelay)
+        XCTAssertEqual(m.state, .authFailed)
+        m.reset()
+        XCTAssertEqual(m.state, .starting)
+    }
+    func testOtherFailuresAreShownAsErrors() {
+        var m = PollMachine()
+        _ = m.ingest(.failed(.internal))
+        XCTAssertEqual(m.state, .error("internal"))
+        XCTAssertEqual(LinkState.offline(retryInSeconds: 30).label, "offline, next try in 30 s")
+    }
+    func testThePollerRunsRoundsSignalsAndStops() {
+        let moved = expectation(description: "moved"), states = expectation(description: "connected")
+        states.assertForOverFulfill = false
+        final class Box: @unchecked Sendable { var n: Int64 = 0 }
+        let box = Box()
+        let p = Poller(fetch: { box.n += 1; return [SpaceHead(name: "s", anchor: box.n >= 2 ? 9 : 1, role: .editor)] },
+                       onMoved: { if $0 == ["s"] { moved.fulfill() } },
+                       onState: { if $0 == .connected { states.fulfill() } })
+        p.start()
+        wait(for: [states], timeout: 3)
+        p.pollNow()
+        wait(for: [moved], timeout: 3)
+        p.stop()
+    }
+}
+
+final class SettingsTests: XCTestCase {
+    func testSettingsRoundTripAndBuildAConfigWithTheDomainsSpace() throws {
+        let s = SharedSettings(server: "https://files.example.org", keepDownloaded: ["Trips"], guardLimit: 40)
+        let d = try JSONEncoder().encode(s)
+        let back = try JSONDecoder().decode(SharedSettings.self, from: d)
+        XCTAssertEqual(back, s)
+        XCTAssertTrue(String(decoding: d, as: UTF8.self).contains("keep_downloaded"))
+        let c = back.config(token: "erif_x", space: "nova-docs")
+        XCTAssertEqual(c.space, "nova-docs"); XCTAssertEqual(c.keepDownloaded, ["Trips"])
+    }
+    func testTheTokenStoreKeepsReplacesAndForgets() throws {
+        let t = MemoryTokenStore()
+        XCTAssertNil(try t.read())
+        try t.write("a"); try t.write("b")
+        XCTAssertEqual(try t.read(), "b")
+        try t.delete()
+        XCTAssertNil(try t.read())
+    }
+    func testStateFilesRoundTripThroughAFolder() {
+        let d = StateDir(FileManager.default.temporaryDirectory.appendingPathComponent("eri-state-\(UUID().uuidString)"))
+        defer { try? FileManager.default.removeItem(at: d.url) }
+        XCTAssertNil(d.read("guard-allow.json", as: GuardAllow.self))
+        d.write("guard-allow.json", GuardAllow(until: 5))
+        XCTAssertEqual(d.read("guard-allow.json", as: GuardAllow.self), GuardAllow(until: 5))
+        d.remove("guard-allow.json")
+        XCTAssertNil(d.read("guard-allow.json", as: GuardAllow.self))
+    }
+}
+
+final class TransferTests: XCTestCase {
+    let root = "00000000-0000-7000-8000-000000000001"
+    func backend(state: URL? = nil) throws -> HTTPBackend {
+        let c = URLSessionConfiguration.ephemeral
+        c.protocolClasses = [StubProtocol.self]
+        return try HTTPBackend(ServerConfig(server: "https://files.example.org", space: "nova-docs", token: "erif_test"), session: URLSession(configuration: c), stateDir: state)
+    }
+    func json(_ o: Any) -> Data { try! JSONSerialization.data(withJSONObject: o) }
+    func spaces() -> Data { json(["spaces": [["name": "nova-docs", "epoch": 1, "head": 1, "root": root, "writable": true, "manage": true]]]) }
+    func tmp(_ d: Data) -> URL { let u = FileManager.default.temporaryDirectory.appendingPathComponent("eri-t-\(UUID().uuidString)"); try! d.write(to: u); return u }
+    /// A body handed to `uploadTask(from:)` reaches a URLProtocol as a stream.
+    func bodyOf(_ r: URLRequest) -> Data {
+        if let b = r.httpBody { return b }
+        guard let s = r.httpBodyStream else { return Data() }
+        s.open(); defer { s.close() }
+        var d = Data(); var buf = [UInt8](repeating: 0, count: 4096)
+        while s.hasBytesAvailable { let n = s.read(&buf, maxLength: buf.count); if n <= 0 { break }; d.append(buf, count: n) }
+        return d
+    }
+    func query(_ r: URLRequest, _ n: String) -> String? { URLComponents(url: r.url!, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == n }?.value }
+
+    // MARK: pagination
+
+    func testABigFolderIsReadAPageAtATimeAndNeverWhole() throws {
+        nonisolated(unsafe) var tree = 0
+        StubProtocol.handler = { r in
+            let p = r.url!.path
+            if p.hasSuffix("/spaces") { return (200, [:], self.spaces()) }
+            tree += 1
+            let after = self.query(r, "after")
+            let start = after.flatMap { Int($0.dropFirst(1)) }.map { $0 + 1 } ?? 0
+            let end = min(start + 500, 3000)
+            let items = (start..<end).map { ["id": "i\($0)", "parent": self.root, "name": "f\($0)", "is_dir": false, "size": 1, "etag": "1-aa", "place_rev": 1] as [String: Any] }
+            return (200, [:], self.json(["items": items, "next": (end < 3000 ? "f\(end - 1)" : NSNull()) as Any]))
+        }
+        let b = try backend()
+        let first = try listingStep(b, folder: "root", page: nil)
+        XCTAssertEqual(first.items.count, 200)
+        XCTAssertEqual(tree, 1, "one request for the first page of a 3000-entry folder")
+        XCTAssertNotNil(first.next)
+        var seen = first.items.count, page = first.next, steps = 1
+        while let p = page { let s = try listingStep(b, folder: "root", page: p); seen += s.items.count; page = s.next; steps += 1 }
+        XCTAssertEqual(seen, 3000)
+        XCTAssertEqual(tree, 6, "3000 entries, 500 per request")
+        XCTAssertEqual(steps, 15)
+    }
+
+    // MARK: download integrity
+
+    func item(hash: String, etag: String) -> Data { json(["id": "f1", "parent": root, "name": "a.txt", "is_dir": false, "size": 5, "etag": etag, "hash": hash, "place_rev": 1]) }
+
+    func testADownloadIsCheckedAgainstTheServersHash() throws {
+        let body = Data("hello".utf8)
+        let good = Blake3.hex(of: body)
+        StubProtocol.handler = { r in
+            let p = r.url!.path
+            if p.hasSuffix("/spaces") { return (200, [:], self.spaces()) }
+            if p.hasSuffix("/content") { return (200, ["ETag": "\"1-aa\"", "Content-Length": "5"], body) }
+            return (200, [:], self.item(hash: good, etag: "1-aa"))
+        }
+        let b = try backend()
+        let dest = FileManager.default.temporaryDirectory.appendingPathComponent("eri-dl-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dest) }
+        let r = try b.fetch("f1", to: dest)
+        XCTAssertEqual(r.hash, good)
+        XCTAssertEqual(try Data(contentsOf: dest), body)
+    }
+    func testACorruptDownloadIsRefusedAndNothingIsInstalled() throws {
+        let body = Data("hellp".utf8), wrong = Blake3.hex(of: Data("hello".utf8))
+        StubProtocol.handler = { r in
+            let p = r.url!.path
+            if p.hasSuffix("/spaces") { return (200, [:], self.spaces()) }
+            if p.hasSuffix("/content") { return (200, ["ETag": "\"1-aa\"", "Content-Length": "5"], body) }
+            return (200, [:], self.item(hash: wrong, etag: "1-aa"))
+        }
+        let b = try backend()
+        let dest = FileManager.default.temporaryDirectory.appendingPathComponent("eri-dl-\(UUID().uuidString)")
+        XCTAssertThrowsError(try b.fetch("f1", to: dest)) { XCTAssertEqual($0 as? BackendErrorCode, .integrity) }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: dest.path))
+        XCTAssertEqual(failure(for: .integrity), .serverUnreachable, "the system retries")
+    }
+    func testAVersionThatMovedOnMeanwhileIsNotCalledCorrupt() throws {
+        let body = Data("old bytes".utf8)
+        StubProtocol.handler = { r in
+            let p = r.url!.path
+            if p.hasSuffix("/spaces") { return (200, [:], self.spaces()) }
+            if p.hasSuffix("/content") { return (200, ["ETag": "\"1-aa\"", "Content-Length": "9"], body) }
+            return (200, [:], self.item(hash: Blake3.hex(of: Data("new".utf8)), etag: "2-bb"))   // someone edited while it travelled
+        }
+        let dest = FileManager.default.temporaryDirectory.appendingPathComponent("eri-dl-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dest) }
+        let r = try backend().fetch("f1", to: dest)
+        XCTAssertEqual(r.etag, "1-aa"); XCTAssertEqual(r.hash, "")
+    }
+
+    // MARK: resumable upload
+
+    func testAnUploadCutInTheMiddleResumesWhereTheServerHolds() throws {
+        let state = FileManager.default.temporaryDirectory.appendingPathComponent("eri-up-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: state) }
+        let data = Data((0..<10).map { UInt8($0) })
+        let src = tmp(data)
+        nonisolated(unsafe) var held = Data(), opened = 0, patches = 0, cut = true, headSeen = 0
+        var openBody: [String: Any] = [:]
+        StubProtocol.handler = { r in
+            let p = r.url!.path
+            if p.hasSuffix("/spaces") { return (200, [:], self.spaces()) }
+            if p.hasSuffix("/uploads") && r.httpMethod == "POST" {
+                opened += 1
+                openBody = (try? JSONSerialization.jsonObject(with: self.bodyOf(r))) as? [String: Any] ?? [:]
+                return (201, [:], self.json(["id": "u1", "offset": 0]))
+            }
+            if r.httpMethod == "HEAD" { headSeen += 1; return (204, ["Upload-Offset": String(held.count)], Data()) }
+            if r.httpMethod == "PATCH" {
+                patches += 1
+                let off = Int(r.value(forHTTPHeaderField: "Upload-Offset")!)!
+                if off != held.count { return (409, [:], self.json(["error": ["code": "offset", "current": ["offset": held.count]]])) }
+                if cut && patches == 3 { throw URLError(.networkConnectionLost) }
+                held.append(self.bodyOf(r))
+                return (204, ["Upload-Offset": String(held.count)], Data())
+            }
+            if p.hasSuffix("/commit") { return (200, [:], self.json(["id": "n1", "parent": self.root, "name": "big.bin", "is_dir": false, "size": 10, "etag": "1-aa", "hash": Blake3.hex(of: held), "place_rev": 1])) }
+            return (404, [:], Data())
+        }
+        let b = try backend(state: state)
+        b.resumableThreshold = 4; b.pieceSize = 4
+        XCTAssertThrowsError(try b.createFile(parent: "root", name: "big.bin", from: src)) { XCTAssertEqual($0 as? BackendErrorCode, .offline) }
+        XCTAssertEqual(held.count, 8, "two pieces arrived before the cut")
+        let sessions = try FileManager.default.contentsOfDirectory(atPath: state.appendingPathComponent("uploads").path)
+        XCTAssertEqual(sessions.count, 1, "the session is on disk for the retry")
+        cut = false
+        let made = try b.createFile(parent: "root", name: "big.bin", from: src)   // the system's retry
+        XCTAssertEqual(opened, 1, "no second upload was opened")
+        XCTAssertEqual(headSeen, 1)
+        XCTAssertEqual(held, data)
+        XCTAssertEqual(made.name, "big.bin")
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: state.appendingPathComponent("uploads").path).count, 0, "committed: the session is gone")
+        XCTAssertEqual(openBody["create_only"] as? Bool, true)
+        XCTAssertEqual(openBody["hash"] as? String, Blake3.hex(of: data), "the server verifies the hash at commit")
+    }
+}
