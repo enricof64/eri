@@ -14,8 +14,12 @@ public struct ServerConfig: Equatable, Sendable {
     public var allowPlainHTTP = false   // a TEST switch: plain `http://` to a host that is not this machine
     public var requestTimeout: Double = 20   // seconds without a byte: a stalled network is an error the system retries, not a hang
     public var deviceName = "Mac"       // the label of a conflict copy
+    /// Names of items (files or folders; what is inside a folder inherits) the extension declares "keep downloaded". A stand-in for the
+    /// person's choice until the shared container exists: today it comes from the settings file.
+    public var keepDownloaded: [String] = []
 
-    public init(server: String, space: String, token: String, allowPlainHTTP: Bool = false, requestTimeout: Double = 20, deviceName: String = "Mac") {
+    public init(server: String, space: String, token: String, allowPlainHTTP: Bool = false, requestTimeout: Double = 20, deviceName: String = "Mac", keepDownloaded: [String] = []) {
+        self.keepDownloaded = keepDownloaded
         self.server = server; self.space = space; self.token = token
         self.allowPlainHTTP = allowPlainHTTP; self.requestTimeout = requestTimeout; self.deviceName = deviceName
     }
@@ -26,7 +30,8 @@ public struct ServerConfig: Equatable, Sendable {
               let server = o["server"] as? String, let space = o["space"] as? String, let token = o["token"] as? String
         else { throw BackendErrorCode.badConfig }
         return ServerConfig(server: server, space: space, token: token, allowPlainHTTP: o["allow_plain_http"] as? Bool ?? false,
-                            requestTimeout: (o["request_timeout"] as? NSNumber)?.doubleValue ?? 20, deviceName: o["device_name"] as? String ?? "Mac")
+                            requestTimeout: (o["request_timeout"] as? NSNumber)?.doubleValue ?? 20, deviceName: o["device_name"] as? String ?? "Mac",
+                            keepDownloaded: o["keep_downloaded"] as? [String] ?? [])
     }
 
     /// A plain `http://` address would carry the token in the clear: refused unless it is this machine or the test switch is on.

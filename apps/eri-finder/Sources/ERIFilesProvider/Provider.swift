@@ -9,14 +9,16 @@ import ERIFilesCore
 public final class ERIFileProviderItem: NSObject, NSFileProviderItem {
     private let item: Item
     private let caps: Capabilities
-    public init(_ item: Item, capabilities: Capabilities) { self.item = item; self.caps = capabilities }
+    private let keep: Bool
+    public init(_ item: Item, capabilities: Capabilities, keepDownloaded: Bool = false) { self.item = item; self.caps = capabilities; self.keep = keepDownloaded }
 
     public var itemIdentifier: NSFileProviderItemIdentifier { item.id == Item.rootId ? .rootContainer : NSFileProviderItemIdentifier(item.id) }
     public var parentItemIdentifier: NSFileProviderItemIdentifier {
         guard let p = item.parent else { return .rootContainer }
         return p == Item.rootId ? .rootContainer : NSFileProviderItemIdentifier(p)
     }
-    public var filename: String { item.name }
+    // the root has no name in the core, but the system rejects an item without a filename (the extension is killed on the first listing)
+    public var filename: String { item.name.isEmpty ? "ERI Files" : item.name }
     public var contentType: UTType { item.isDir ? .folder : (UTType(filenameExtension: (item.name as NSString).pathExtension) ?? .data) }
     public var documentSize: NSNumber? { item.isDir ? nil : NSNumber(value: item.size) }
     public var contentModificationDate: Date? { item.modified }
@@ -34,18 +36,21 @@ public final class ERIFileProviderItem: NSObject, NSFileProviderItem {
         if caps.contains(.addingChildren) && item.isDir { c.insert(.allowsAddingSubItems) }
         return c
     }
+    /// "Keep downloaded": the system downloads the item (and what is inside a folder) ahead of any read and does not evict it under disk pressure.
+    @available(macOS 13.0, iOS 18.0, *)
+    public var contentPolicy: NSFileProviderContentPolicy { keep ? .downloadEagerlyAndKeepDownloaded : .inherited }
 }
 
 /// Folder enumerator over the portable core. The backend blocks (it is the network), so every call leaves the system's queue at once.
 public final class ERIEnumerator: NSObject, NSFileProviderEnumerator {
-    private let backend: Backend, folder: String, caps: Capabilities
+    private let backend: Backend, folder: String, caps: Capabilities, keep: @Sendable (Item) -> Bool
     private static let queue = DispatchQueue(label: "eri.files.enumerator", attributes: .concurrent)
-    public init(backend: Backend, folder: String, capabilities: Capabilities) {
-        self.backend = backend; self.folder = folder; self.caps = capabilities
+    public init(backend: Backend, folder: String, capabilities: Capabilities, keep: @escaping @Sendable (Item) -> Bool = { _ in false }) {
+        self.backend = backend; self.folder = folder; self.caps = capabilities; self.keep = keep
     }
     public func invalidate() {}
 
-    private func wrap(_ i: Item) -> ERIFileProviderItem { ERIFileProviderItem(i, capabilities: caps) }
+    private func wrap(_ i: Item) -> ERIFileProviderItem { ERIFileProviderItem(i, capabilities: caps, keepDownloaded: keep(i)) }
 
     public func enumerateItems(for observer: NSFileProviderEnumerationObserver, startingAt page: NSFileProviderPage) {
         Self.queue.async { [self] in

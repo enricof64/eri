@@ -54,13 +54,22 @@ public final class ERIFilesExtension: NSObject, NSFileProviderReplicatedExtensio
     // MARK: helpers
 
     private var caps: Capabilities { stateLock.lock(); defer { stateLock.unlock() }; return capabilities(role: role, slice: .two) }
-    private func wrap(_ i: Item) -> ERIFileProviderItem { ERIFileProviderItem(i, capabilities: caps) }
+    private func wrap(_ i: Item) -> ERIFileProviderItem { ERIFileProviderItem(i, capabilities: caps, keepDownloaded: keeps(i)) }
+    private func keeps(_ i: Item) -> Bool { i.id != Item.rootId && (backend?.config.keepDownloaded.contains(i.name) ?? false) }
     private func id(_ i: NSFileProviderItemIdentifier) -> String { i == .rootContainer ? Item.rootId : i.rawValue }
     private func need() throws -> HTTPBackend {
         guard let backend else { throw BackendErrorCode.forbidden }   // no settings: the person signs in (notAuthenticated), nothing is touched
         return backend
     }
     private func device() -> String { backend?.config.deviceName ?? "Mac" }
+
+    /// A name taken on the server is answered with the system's own collision error carrying the item that is there: the system then renames
+    /// the local one ("Notes 2.txt") and tries again, instead of the person seeing a stuck sync.
+    private func refusal(_ error: Error, parent: String, name: String) -> Error {
+        guard (error as? BackendErrorCode) == .nameExists, let be = backend,
+              let same = try? be.children(parent, offset: 0, limit: Int.max).items.first(where: { $0.name == name }) else { return mapError(error) }
+        return NSError.fileProviderErrorForCollision(with: wrap(same))
+    }
 
     private func run(_ work: @escaping () -> Void) { queue.async(execute: work) }
 
@@ -122,10 +131,12 @@ public final class ERIFilesExtension: NSObject, NSFileProviderReplicatedExtensio
 
     public func enumerator(for c: NSFileProviderItemIdentifier, request: NSFileProviderRequest) throws -> NSFileProviderEnumerator {
         let be = try need()
+        let names = Set(be.config.keepDownloaded)
+        let keep: @Sendable (Item) -> Bool = { $0.id != Item.rootId && names.contains($0.name) }
         switch c {
-        case .workingSet: return WorkingSetEnumerator(ERIEnumerator(backend: be, folder: Item.rootId, capabilities: caps))
+        case .workingSet: return WorkingSetEnumerator(ERIEnumerator(backend: be, folder: Item.rootId, capabilities: caps, keep: keep))
         case .trashContainer: throw NSFileProviderError(.noSuchItem)
-        default: return ERIEnumerator(backend: be, folder: id(c), capabilities: caps)
+        default: return ERIEnumerator(backend: be, folder: id(c), capabilities: caps, keep: keep)
         }
     }
 
@@ -154,7 +165,7 @@ public final class ERIFilesExtension: NSObject, NSFileProviderReplicatedExtensio
                     created = try createFileTolerant(be, parent: parent, name: t.filename, file: file!, mayAlreadyExist: options.contains(.mayAlreadyExist), device: device())
                 }
                 completionHandler(wrap(created), [], false, nil)
-            } catch { completionHandler(nil, [], false, mapError(error)) }
+            } catch { completionHandler(nil, [], false, refusal(error, parent: id(t.parentItemIdentifier), name: t.filename)) }
             p.completedUnitCount = 1
         }
         return p
@@ -184,7 +195,8 @@ public final class ERIFilesExtension: NSObject, NSFileProviderReplicatedExtensio
                 if changedFields.contains(.filename) || changedFields.contains(.parentItemIdentifier) {
                     let parent = changedFields.contains(.parentItemIdentifier) ? id(item.parentItemIdentifier) : (current.parent ?? Item.rootId)
                     let name = changedFields.contains(.filename) ? item.filename : current.name
-                    current = try be.move(itemId, toParent: parent, name: name)
+                    do { current = try be.move(itemId, toParent: parent, name: name) }
+                    catch { completionHandler(nil, [], false, refusal(error, parent: parent, name: name)); p.completedUnitCount = 1; return }
                 }
                 completionHandler(wrap(current), [], false, nil)
             } catch { completionHandler(nil, [], false, mapError(error)) }

@@ -95,8 +95,8 @@ final class ConfigAndCursorTests: XCTestCase {
         XCTAssertThrowsError(try HTTPBackend(ServerConfig(server: "http://192.0.2.7", space: "s", token: "t")))
     }
     func testTheConfigFileParsesAndATokenIsRequired() throws {
-        let ok = try ServerConfig.parse(Data(#"{"server":"https://files.example.org","space":"nova-docs","token":"erif_x","allow_plain_http":true,"request_timeout":5}"#.utf8))
-        XCTAssertEqual(ok.space, "nova-docs"); XCTAssertTrue(ok.allowPlainHTTP); XCTAssertEqual(ok.requestTimeout, 5)
+        let ok = try ServerConfig.parse(Data(#"{"server":"https://files.example.org","space":"nova-docs","token":"erif_x","allow_plain_http":true,"request_timeout":5,"keep_downloaded":["Trips"]}"#.utf8))
+        XCTAssertEqual(ok.space, "nova-docs"); XCTAssertTrue(ok.allowPlainHTTP); XCTAssertEqual(ok.requestTimeout, 5); XCTAssertEqual(ok.keepDownloaded, ["Trips"])
         XCTAssertThrowsError(try ServerConfig.parse(Data(#"{"server":"https://x","space":"s"}"#.utf8)))
     }
     func testTheServerCursorSurvivesTheAnchorRoundTrip() {
