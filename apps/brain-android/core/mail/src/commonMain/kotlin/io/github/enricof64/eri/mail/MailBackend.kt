@@ -70,4 +70,7 @@ interface MailBackend {
 
     /** `POST /v1/mail/assist/draft`. Errors: `assist_unavailable` (also `mail.assist_unavailable`) as a [MailError] code. */
     suspend fun assistDraft(req: AssistRequest): AssistResult
+
+    /** `GET /v1/mail/mailboxes/{m}/messages/{id}/signals` (only when `features().signals`): facts about the message, never a verdict. */
+    suspend fun signals(mailbox: String, messageId: String): List<MessageSignal> = emptyList()
 }
