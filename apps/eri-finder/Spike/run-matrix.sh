@@ -8,7 +8,10 @@ set -u
 OUT=${1:?dir with the built app}
 APP="$OUT/ERI Files TEST.app"
 EXT=org.example.erifinder.spike.provider
-host() { local f; f=$(mktemp); open -W --stdout "$f" --stderr "$f" -a "$APP" --args "$@" 2>/dev/null; cat "$f"; rm -f "$f"; }
+# `open -W` can return before the host process has written its answer ("Unable to block on application"), so poll the output file
+# until it holds more than the first "process=" line (up to 20 s) instead of reading it once.
+host() { local f i; f=$(mktemp); open -W --stdout "$f" --stderr "$f" -a "$APP" --args "$@" 2>/dev/null
+  for i in $(seq 1 40); do [ "$(wc -l < "$f")" -ge 2 ] && break; sleep 0.5; done; sleep 0.5; cat "$f"; rm -f "$f"; }
 pass=0; fail=0
 ok()  { echo "PASS $1"; pass=$((pass+1)); }
 bad() { echo "FAIL $1"; fail=$((fail+1)); }
