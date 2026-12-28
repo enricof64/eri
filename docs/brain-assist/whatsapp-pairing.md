@@ -121,8 +121,25 @@ the configured ids.
 | Owner or partner tags/replies in the configured couple group | couple-group assistant, prefixed with the writer's name | family only |
 | Anyone else in that group, or a known person in an unconfigured group | secretary (leave a message), no Brain data | none |
 
-Private memory is never shown in a group, because every member reads the
-answer; that is why group turns use the family scope or the secretary.
+By default private memory is never shown in a group, because every member reads
+the answer; group turns use the family scope or the secretary.
+
+**Opt-in `personal` groups.** A configured group may set `"personal": true`
+(`channels.json`, `whatsapp.groups[]`, boolean, default `false`; unknown keys and
+non-boolean values are rejected at load). In such a group, when the owner or
+the partner tags or replies to the assistant, the turn runs with **that
+person's own token**: their personal scope plus family, never the other
+person's. Tools are those of the couple group, the message is still prefixed with
+the writer's name, and each speaker has a separate session history. Anyone
+else (a third person, or a member who is not a configured identity) still gets
+the secretary with no Brain data. **Trade-off:** everyone in the group reads
+the answer, so personal details can be shown to the other members; the group
+prompt tells the model to keep sensitive topics (health, money, documents) for
+a private chat. Enable it only for a group whose members you would trust with
+that.
+
+    {"jid": "<group jid>@g.us", "role": "couple_group", "token_env": "WA_TOKEN_FAMILY",
+     "reply": "mention", "name": "Example", "personal": true}
 
 ---
 

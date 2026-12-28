@@ -207,7 +207,7 @@ fun ContactSchedaScreen(
             ActionTile(stringResource(Res.string.call), Icons.Rounded.Call, emphasized = true, onClick = { onCall(main, null) }, modifier = Modifier.weight(1f))
             ActionTile(stringResource(R.string.message), Icons.AutoMirrored.Rounded.Chat, emphasized = false, onClick = ::sms, modifier = Modifier.weight(1f))
             ActionTile(stringResource(Res.string.video), Icons.Rounded.Videocam, emphasized = false, onClick = { onVideo(main) }, modifier = Modifier.weight(1f))
-            ActionTile(stringResource(Res.string.ask_eri), Icons.Rounded.PsychologyAlt, emphasized = false, onClick = onPill, modifier = Modifier.weight(1f))
+            ActionTile(stringResource(Res.string.ask_eri, assistantLabel()), Icons.Rounded.PsychologyAlt, emphasized = false, onClick = onPill, modifier = Modifier.weight(1f))
         }
 
         onInviteVideo?.let { invite ->
@@ -392,14 +392,14 @@ private fun CosaSaEriCard(info: CallerInfo?, connected: Boolean, unlocked: Boole
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             EriOrb(size = 28.dp, style = OrbStyle.Avatar, animate = false)
-            Text(stringResource(Res.string.brain_card_title), style = BrainType.cardTitle, color = c.t1)
+            Text(stringResource(Res.string.brain_card_title, assistantLabel()), style = BrainType.cardTitle, color = c.t1)
         }
         Spacer(Modifier.height(10.dp))
         val ct = info?.contact
         when {
             !connected -> Text(stringResource(Res.string.brain_not_connected), style = BrainType.bodySmall, color = c.t3)
-            info == null -> Text(stringResource(Res.string.brain_loading), style = BrainType.bodySmall, color = c.t3)
-            ct == null -> Text(stringResource(Res.string.brain_unknown), style = BrainType.bodySmall, color = c.t3)
+            info == null -> Text(stringResource(Res.string.brain_loading, assistantLabel()), style = BrainType.bodySmall, color = c.t3)
+            ct == null -> Text(stringResource(Res.string.brain_unknown, assistantLabel()), style = BrainType.bodySmall, color = c.t3)
             ct.isSelf -> Text(stringResource(Res.string.card_you_hint), style = BrainType.bodySmall, color = c.t3)
             else -> {
                 // the person card (summary, last time, important info): from an older server none of it is there, and the
@@ -408,7 +408,7 @@ private fun CosaSaEriCard(info: CallerInfo?, connected: Boolean, unlocked: Boole
                 PersonCardBody(v)
                 val summary = if (unlocked && v.summary == null && v.last == null) BriefText.summary(ct) else null
                 val todos = if (unlocked) BriefText.todoLines(ct) else emptyList()
-                if (summary == null && todos.isEmpty() && v.isEmpty && !v.withheld) Text(stringResource(Res.string.cosa_sa_eri_empty), style = BrainType.bodySmall, color = c.t3)
+                if (summary == null && todos.isEmpty() && v.isEmpty && !v.withheld) Text(stringResource(Res.string.cosa_sa_eri_empty, assistantLabel()), style = BrainType.bodySmall, color = c.t3)
                 else {
                     summary?.let { Text(it, style = BrainType.bodySmall, color = c.t1) }
                     if (todos.isNotEmpty()) {

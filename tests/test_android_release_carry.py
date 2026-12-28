@@ -59,7 +59,7 @@ def test_every_app_gets_its_own_release_tag_and_title():
         "eri-chat": ("chat", "ERI Chat"),
         "eri-note": ("note", "ERI Note"),
         "eri-task": ("task", "ERI Task"),
-        "eri-phone": ("phone", "ERI Telefono"),
+        "eri-phone": ("phone", "ERI Phone"),
         "eri-messaggi": ("messaggi", "ERI Message"),
         "eri-files": ("files", "ERI Files"),
         "eri-finance": ("finance", "ERI Finance"),

@@ -8,6 +8,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import io.github.enricof64.eri.shared.profile.assistantName
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -134,8 +135,12 @@ private fun Root(app: PhoneContainer, dial: MutableStateFlow<String?>, tab: Muta
         Onboarding(app) { skip() }
         return
     }
-    PhoneApp(app, vm, request, onDialHandled = { dial.value = null }, onConnect = { connecting = true },
-        tabRequest = tabRequest, onTabHandled = { tab.value = null })
+    // every label that means the assistant follows its configured name (refreshed from /v1/me, see PhoneApp)
+    val assistant = remember(profiles) { io.github.enricof64.eri.phone.domain.AssistantFavourite.displayName(app.profiles.assistantName()) }
+    androidx.compose.runtime.CompositionLocalProvider(io.github.enricof64.eri.phone.ui.LocalAssistantName provides assistant) {
+        PhoneApp(app, vm, request, onDialHandled = { dial.value = null }, onConnect = { connecting = true },
+            tabRequest = tabRequest, onTabHandled = { tab.value = null })
+    }
 }
 
 /** Optional: the dialer works without it. Same flow as ERI Task (token / QR / ERI Brain's profile). */

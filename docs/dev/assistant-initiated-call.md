@@ -1,7 +1,7 @@
 # The assistant calls the person (design, not built)
 
 Status: **built for Android** (ERI Chat: `apps/brain-android/app-chat/.../urgentcall/`; server: `brain-assist/assist/urgent_call.py`; operator page `docs/operate/urgent-call.md`), off by default; iOS is a follow-up (section 4). The text below is the original design and is kept as written, except the corrections in section 2.1a. Written 2026-12-26 after the pinned
-"call the assistant" Favourites row in ERI Telefono (the opposite direction: the person calls).
+"call the assistant" Favourites row in ERI Phone (the opposite direction: the person calls).
 Owner request: in the future the assistant may **call the person** (an incoming call) for
 something truly urgent, when an automation requires it. The word "assistant" below means the
 per-person assistant; show its name with the `{assistantName}` mechanism and `AssistantNames`
@@ -11,10 +11,10 @@ per-person assistant; show its name with the `{assistantName}` mechanism and `As
 
 | Piece | State |
 |---|---|
-| Self-managed `PhoneAccount` / `ConnectionService` in ERI Chat or ERI Auto | **None.** `git grep addNewIncomingCall onCreateIncomingConnection` finds only the **debug-only** simulator of ERI Telefono (`app-phone/src/debug/.../Simulator.kt`): a `CAPABILITY_CALL_PROVIDER` account used to test the dialer, not shipped. |
+| Self-managed `PhoneAccount` / `ConnectionService` in ERI Chat or ERI Auto | **None.** `git grep addNewIncomingCall onCreateIncomingConnection` finds only the **debug-only** simulator of ERI Phone (`app-phone/src/debug/.../Simulator.kt`): a `CAPABILITY_CALL_PROVIDER` account used to test the dialer, not shipped. |
 | The "voice call" in Android Auto (SPEC 0170) | **Not a Telecom call.** It is a Car App Library `PaneTemplate` (`ChatCarCall`, `AutoCarCall`) that opens one voice session over the voice WebSocket, car microphone, turn-based. No `ConnectionService`, so it does not appear as a call in Bluetooth kits, the system call UI or the lock screen. |
-| The voice chat on the phone | ERI Chat's voice mode on a new chat (`MainActivity` `ACTION_NEW_CHAT` + `EXTRA_VOICE`, protected by the private `NewChatGuard` nonce). ERI Telefono reaches it through `VoiceCallActivity`, an activity exported only to apps signed with the family key. |
-| Incoming cellular calls | ERI Telefono is an `InCallService` (default dialer) and can show its own in-call screen for **carrier** calls (`EriInCallService`). That is a different thing from a call the assistant originates. |
+| The voice chat on the phone | ERI Chat's voice mode on a new chat (`MainActivity` `ACTION_NEW_CHAT` + `EXTRA_VOICE`, protected by the private `NewChatGuard` nonce). ERI Phone reaches it through `VoiceCallActivity`, an activity exported only to apps signed with the family key. |
+| Incoming cellular calls | ERI Phone is an `InCallService` (default dialer) and can show its own in-call screen for **carrier** calls (`EriInCallService`). That is a different thing from a call the assistant originates. |
 | Push path | UnifiedPush / ntfy through the server `notify()`; ERI Chat has its own channels (`ChatPushChannel`, `ChatNotifier`). Normal-priority only today. |
 | Lock-screen rules | `docs/dev/lock-screen-assist.md`: private data is never spoken or shown on a locked screen; anything that acts or sends is never allowed from the lock screen. |
 | Voice approvals in the car | Risky approval cards are never decided by voice (`mode: car` gets `can_approve: false`, SPEC 0170.3, reinforced by PR 707). **This rule must hold in an assistant-initiated call too** (see 4). |

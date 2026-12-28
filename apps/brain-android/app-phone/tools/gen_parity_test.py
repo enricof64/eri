@@ -40,7 +40,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * ERI Telefono's screens, rendered by the app's own @Preview functions at the size and background of their annotation,
+ * ERI Phone's screens, rendered by the app's own @Preview functions at the size and background of their annotation,
  * in English and Italian. Output: `$PARITY_SHOTS_DIR/phone/<state>-<lang>.png`. Used to prove that moving strings or code
  * does not change a pixel (compare the folders of two runs with `cmp`).
  */

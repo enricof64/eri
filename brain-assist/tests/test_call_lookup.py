@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MPL-2.0
-"""SPEC §189.12: online lookup of unknown numbers for ERI Telefono (opt-in, contacts never searched)."""
+"""SPEC §189.12: online lookup of unknown numbers for ERI Phone (opt-in, contacts never searched)."""
 import os
 
 import httpx

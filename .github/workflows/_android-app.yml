@@ -6,7 +6,7 @@
 # .github/android-apps.json:
 #   second-brain (:androidApp)  ERI Chat (:app-chat)  ERI Note (:app-notes)
 #   ERI Task (:app-tasks)
-#   ERI Telefono (:app-phone)
+#   ERI Phone (:app-phone)
 # Callers:
 #   - pr.yml, `apps: auto`: only the apps the PR touches (a change in one app
 #     builds that app; core/, build-logic/, gradle/ and root Gradle files
@@ -643,7 +643,7 @@ jobs:
           retention-days: ${{ github.event_name == 'pull_request' && 1 || 3 }}
           overwrite: true
 
-      - name: Upload APK — ERI Telefono
+      - name: Upload APK — ERI Phone
         if: contains(format(' {0} ', steps.piano.outputs.apps), ' eri-phone ') && steps.prdrop.outputs.ok != 'true' && !startsWith(github.ref, 'refs/heads/train/')
         continue-on-error: ${{ runner.environment == 'self-hosted' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

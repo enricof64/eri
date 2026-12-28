@@ -5,7 +5,7 @@ import android.app.Activity
 import android.os.Bundle
 
 /**
- * The door for «call the assistant» from the other apps of the family (ERI Telefono's pinned Favourites row):
+ * The door for «call the assistant» from the other apps of the family (ERI Phone's pinned Favourites row):
  * opens ERI Chat's voice mode on a new chat, exactly what its widget microphone does. Exported only behind
  * the family signature permission (see the manifest), so no third-party app can start the microphone; the
  * [NewChatGuard] nonce stays private to ERI Chat's own intents, this trampoline builds one. No UI of its own.

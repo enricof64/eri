@@ -69,11 +69,11 @@ class Profile:
     variant: str
 
 
-def profile_for(role: str, share_availability: bool = False) -> Profile:
+def profile_for(role: str, share_availability: bool = False, personal: bool = False) -> Profile:
     if role in ("owner", "partner"):
         return Profile(role, None, "assistant")
     if role == "couple_group":
-        return Profile(role, COUPLE_TOOLS, "couple")
+        return Profile(role, COUPLE_TOOLS, "couple_personal" if personal else "couple")
     if role == "secretary":
         if share_availability:
             return Profile(role, SECRETARY_TOOLS_AVAIL, "secretary+availability")
@@ -117,6 +117,12 @@ class GroupConf:
     token_env: str
     reply: str = "mention"          # always | mention
     name: str = ""
+    # Opt-in: owner/partner tagging the assistant here are answered from THEIR
+    # OWN personal scope (+ family). Everyone in the group reads the answer.
+    personal: bool = False
+
+
+GROUP_KEYS = frozenset({"jid", "role", "token_env", "reply", "name", "personal"})
 
 
 @dataclass
@@ -188,8 +194,14 @@ def parse(raw: Dict[str, Any]) -> ChannelsConf:
             raise ValueError(f"gruppo {g.get('jid')!r}: reply deve essere always|mention")
         if not g.get("token_env") or not g.get("jid"):
             raise ValueError("gruppo: servono jid e token_env")
+        unknown = sorted(set(g) - GROUP_KEYS)
+        if unknown:
+            raise ValueError(f"gruppo {g.get('jid')!r}: chiavi sconosciute {unknown}")
+        personal = g.get("personal", False)
+        if not isinstance(personal, bool):
+            raise ValueError(f"gruppo {g.get('jid')!r}: personal deve essere true|false")
         groups.append(GroupConf(jid=norm_id(g["jid"]), role="couple_group", token_env=g["token_env"],
-                                reply=reply, name=g.get("name") or ""))
+                                reply=reply, name=g.get("name") or "", personal=personal))
     sec = dict(wa.get("secretary") or {})
     trusted = []
     for t in sec.get("trusted") or []:
@@ -314,6 +326,7 @@ class Decision:
     session_key: str = ""
     sender_identity: Optional[Identity] = None
     trusted: bool = False            # secretary with the limits of trusted contacts
+    personal: bool = False           # group turn answered from the writer's own scope
 
 
 def _match_identity(conf: WhatsAppConf, ids: List[str]) -> Optional[Identity]:
@@ -342,6 +355,11 @@ def resolve(conf: ChannelsConf, msg: Dict[str, Any]) -> Decision:
         if g is not None and who is not None:
             if g.reply == "mention" and not mentions(w, msg):
                 return Decision("ignore", "group_not_mentioned")
+            if g.personal and who.role in ("owner", "partner"):
+                # One session per speaker: histories of the two never mix.
+                return Decision("reply", "couple_group_personal", "couple_group", name=who.name,
+                                token_env=who.token_env, session_key=f"gp|{chat}|{who.role}|{who.name}",
+                                sender_identity=who, personal=True)
             return Decision("reply", "couple_group", "couple_group", name=who.name,
                             token_env=g.token_env, session_key=f"g|{chat}", sender_identity=who)
         # The couple group grants its tools to WHO WRITES, not to the
@@ -405,6 +423,18 @@ def secretary_principal(conf: ChannelsConf) -> Principal:
 async def principal_for(conf: ChannelsConf, dec: Decision) -> Principal:
     if dec.role == "secretary":
         return secretary_principal(conf)
+    if dec.personal:
+        # The writer's own token, checked against the writer's own role: the
+        # owner's token never serves the partner and vice versa.
+        who = dec.sender_identity
+        if who is None:
+            raise ApiError(403, "channel.role_mismatch", "gruppo personale senza identita'")
+        tok = os.environ.get(who.token_env, "").strip()
+        if not tok:
+            raise ApiError(503, "channel.no_token", f"variabile {who.token_env} vuota")
+        p = await verify_token(tok, throttle=False)
+        await check_role_scope(who.role, p, conf.owner_user_id)
+        return p
     tok = os.environ.get(dec.token_env, "").strip()
     if not tok:
         raise ApiError(503, "channel.no_token", f"variabile {dec.token_env} vuota")

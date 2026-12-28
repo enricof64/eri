@@ -49,7 +49,7 @@ fun autoCarAgent(
         listOf(
             AutoCarTimerTool(timerScope, onTimerEnd),
             ContactsSearchTool(ctx),
-            // no ERI Telefono hand-off: another app signed with another key cannot be trusted with the call
+            // no ERI Phone hand-off: another app signed with another key cannot be trusted with the call
             CarCallTool(carContext, CallTool(ctx, null)),
             CarNavigateTool(carContext, NavigateTool(ctx, AUTO_PLACES_HINT), { places.all() }, AUTO_PLACES_HINT),
             MediaControlTool(ctx),

@@ -5,7 +5,7 @@ import kotlin.math.log10
 import kotlin.math.sqrt
 
 /**
- * Whether ERI Telefono can record a call (SPEC §189.8, EXPERIMENTAL). Android
+ * Whether ERI Phone can record a call (SPEC §189.8, EXPERIMENTAL). Android
  * gives no normal app the call audio; a process running as the `shell` user
  * does (it holds CAPTURE_AUDIO_OUTPUT), and Shizuku is how a non-rooted phone
  * runs one — the same route ShizuCallRecorder and scrcpy take. Without
@@ -18,7 +18,7 @@ enum class RecorderAvailability {
     NO_SHIZUKU,
     /** Shizuku older than API 11 (no UserService). */
     OLD_SHIZUKU,
-    /** Running, but ERI Telefono was not allowed yet. */
+    /** Running, but ERI Phone was not allowed yet. */
     NO_PERMISSION,
     READY,
 }
