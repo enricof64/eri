@@ -6,6 +6,9 @@ DELETE /v1/agents/{aid}/hooks/{hid}
 DELETE /v1/app/contacts/{contact_id}/notes/{note_id}
 DELETE /v1/app/memories/{memory_id}
 DELETE /v1/app/notifications/{nid}
+DELETE /v1/app/people/relations/{rid}
+DELETE /v1/app/people/{pid}/self
+DELETE /v1/app/people/{pid}/summary
 DELETE /v1/app/push/apns/register
 DELETE /v1/app/push/register
 DELETE /v1/app/settings/devices/{device_id}
@@ -152,6 +155,14 @@ GET /v1/app/notifications
 GET /v1/app/notifications/unread-count
 GET /v1/app/notify/prefs
 GET /v1/app/offline-pack
+GET /v1/app/people/{pid}/card
+GET /v1/app/people/{pid}/commitments
+GET /v1/app/people/{pid}/heatmap
+GET /v1/app/people/{pid}/interactions
+GET /v1/app/people/{pid}/photos
+GET /v1/app/people/{pid}/relation-suggestions
+GET /v1/app/people/{pid}/summary
+GET /v1/app/people/{pid}/tree
 GET /v1/app/photos/day/{day}
 GET /v1/app/photos/days
 GET /v1/app/photos/thumb/{asset_id}
@@ -527,6 +538,8 @@ PATCH /v1/agents/{aid}/hooks/{hid}
 PATCH /v1/app/admin/settings/spaces
 PATCH /v1/app/contacts/{contact_id}/notes/{note_id}
 PATCH /v1/app/memories/{memory_id}
+PATCH /v1/app/people/commitments/{cid}
+PATCH /v1/app/people/interactions/{iid}
 PATCH /v1/app/spaces/{space_id}
 PATCH /v1/app/spaces/{space_id}/members/{user_id}
 PATCH /v1/app/spaces/{space_id}/projects/{project_id}
@@ -599,6 +612,11 @@ POST /v1/app/notifications/ack
 POST /v1/app/notifications/read-all
 POST /v1/app/notifications/{nid}/read
 POST /v1/app/pair
+POST /v1/app/people/merge
+POST /v1/app/people/relations
+POST /v1/app/people/relations/{rid}/confirm
+POST /v1/app/people/{pid}/self
+POST /v1/app/people/{pid}/summary/regenerate
 POST /v1/app/projects/promote
 POST /v1/app/push/apns/register
 POST /v1/app/push/apns/test
@@ -930,6 +948,7 @@ PUT /v1/app/chat/prefs
 PUT /v1/app/earcons/prefs
 PUT /v1/app/location/sharing
 PUT /v1/app/notify/prefs
+PUT /v1/app/people/{pid}/summary
 PUT /v1/app/settings
 PUT /v1/app/settings/devices/{device_id}
 PUT /v1/app/settings/safety
