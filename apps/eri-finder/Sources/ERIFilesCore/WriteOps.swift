@@ -21,22 +21,23 @@ public func replaceOrConflictCopy(_ b: WritableBackend, id: String, baseEtag: St
     }
 }
 
-/// Create a file. When the system says it may exist already (a retry after an answer that never arrived) and the same name holds a file of the
-/// same size, that is our own earlier upload: adopt it. A different file under that name is kept, and the new bytes become a conflict copy.
+/// Create a file. A taken name is NEVER overwritten and the server's file is never renamed: when `mayAlreadyExist` (a retry after an answer that
+/// never arrived) and the file there has the same BLAKE3 as ours, that is our own earlier upload and it is adopted (same size is not enough: two
+/// different files can have the same size). Any other file holding the name keeps it, and the new bytes go up as
+/// `name (conflict <device> <date>).ext` next to it: the repo's conflict rule (the server keeps the name, the local bytes survive as a copy).
 public func createFileTolerant(_ b: WritableBackend, parent: String, name: String, file: URL, mayAlreadyExist: Bool, device: String, now: Date = Date()) throws -> Item {
     do {
         return try b.createFile(parent: parent, name: name, from: file)
-    } catch BackendErrorCode.nameExists where mayAlreadyExist {
-        let size = ((try? FileManager.default.attributesOfItem(atPath: file.path)[.size]) as? NSNumber)?.int64Value ?? -1
-        var offset = 0
-        while true {
-            let page = try b.children(parent, offset: offset, limit: 200)
-            if let same = page.items.first(where: { $0.name == name && !$0.isDir }) {
-                if same.size == size { return same }
-                return try b.createFile(parent: parent, name: conflictName(name, device: device, date: now), from: file)
+    } catch BackendErrorCode.nameExists {
+        if mayAlreadyExist, let ours = try? Blake3.hex(ofFile: file) {
+            var offset = 0
+            scan: while true {
+                let page = try b.children(parent, offset: offset, limit: 200)
+                if let same = page.items.first(where: { $0.name == name && !$0.isDir }), same.hash == ours { return same }
+                offset += page.items.count
+                if page.items.isEmpty || offset >= page.total { break scan }
             }
-            offset += page.items.count
-            if page.items.isEmpty || offset >= page.total { throw BackendErrorCode.nameExists }
         }
+        return try b.createFile(parent: parent, name: conflictName(name, device: device, date: now), from: file)
     }
 }

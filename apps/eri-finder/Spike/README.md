@@ -14,3 +14,9 @@ ends; remove the built app and the output directory yourself.
 one; `APPID` sets a fresh bundle id (a removed domain's id can stay refused); `TEST_CONFIG_REL` names the settings file the extension may read.
 Host commands added: `watch <settings>` (polls the server and signals the working set; keep it running), `id <path>`, `evict <id>`, `download <id>`.
 `run-live.sh` is the online half of the matrix and needs a TEST server; never point it at a real one.
+
+**Host app and signed build (section 12).** With `BACKEND=http` the host is `App/Host.swift`, the menu-bar agent with the long-lived poller (it replaces the
+old `watch` command): `open -a <app>` starts it; commands (`add`, `list`, `remove`, `signal`, `status`, `allow-deletions`, `login-item`, `connect`,
+`keychain-selftest`) need `open -n -W --stdout <file> -a <app> --args <command>` while it runs. `DISPLAY_NAME` gives each run its own app name, which is
+how System Settings lists the extension; `enable-provider.applescript` flips its switch (run it from Terminal.app). `../scripts/build-signed.sh` is the
+signed build and must run in the owner's own session.

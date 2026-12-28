@@ -4,7 +4,7 @@ Status: **design, the portable core, a first Mac session and the real-backend sl
 anchors, error mapping, domain naming, a fake backend) is built and unit-tested (12 tests) with Swift on Linux and on a Mac. The Apple side
 (`ERIFilesProvider`, inside `#if canImport(FileProvider)`) now **compiles** with the Xcode 26.6 SDK for macOS and for iOS (unsigned
 `xcodebuild`). A spike harness (`apps/eri-finder/Spike`) registered a test domain on a real Mac; section 7 records what that showed and what
-is still open. Where a claim comes from a page on developer.apple.com it says *(Apple docs)*; from the SDK headers or a run on the Mac it
+is still open; section 11 adds the real backend, section 12 the long-lived poller, the signed-build path and the protections. Where a claim comes from a page on developer.apple.com it says *(Apple docs)*; from the SDK headers or a run on the Mac it
 says *(header)* or *(Mac)*; from this repository *(repo)*; everything else is *(unverified)*.
 
 This page is the **owner-facing decision**. The engineering detail it builds on stays in force:
@@ -264,12 +264,12 @@ to a private address and `NSAllowsLocalNetworking` did not cover a Tailscale one
 | 3 | Large file (300 MiB, random bytes) | pass: arrives whole, SHA-256 equal, 81 to 84 s through the tunnel (the tunnel is the limit, not the client) |
 | 4 | Large upload from Finder (150 MiB copied into the folder) | pass: size and SHA-256 equal on the server. Not resumable: when the extension process was killed in the middle the system restarted the whole upload |
 | 5 | Edit in Finder, new file, new folder, rename, move, delete | pass, each reaches the server (`run-live.sh`, 12 of 12) |
-| 6 | New file and edit on the server show in Finder | pass in 1 to 4 s **with the host `watch` command running**. Without it nothing arrived: the extension process is stopped when idle, so its own poll timer dies with it. The product needs a long-lived poller (the menu-bar host) or push |
+| 6 | New file and edit on the server show in Finder | pass in 1 to 4 s **with the host `watch` command running**. Without it nothing arrived: the extension process is stopped when idle, so its own poll timer dies with it. The product needs a long-lived poller (the menu-bar host) or push. *(Closed in section 12: the host agent polls.)* |
 | 7 | Offline: a file already downloaded | pass: opens and edits; the edit is kept |
 | 8 | Offline: a file never downloaded | the read fails after about 1 s with `Operation timed out` (the system's face of `serverUnreachable`); a folder never listed does not list. Nothing hangs. With the server **hanging** (container paused) the read fails after 17 s (8 s request timeout, then one retry) |
 | 9 | Offline: create a file and a folder, edit a file | pass: they stay on disk and **upload on their own after the network returned** (2 to 4 s) |
 | 10 | Conflict: edit on the Mac offline, edit of the same file on the server, then reconnect | pass: the server keeps its version, the Mac's bytes become `Notes (conflict Mac 2026-12-28 194627).txt` on the server, and the Mac's `Notes.txt` shows the server version. Nothing was overwritten, nothing lost |
-| 11 | Name taken on the server (the system creates `Notes.txt` locally while the server already has one) | seen once with the first build: a plain `cannotSynchronize` left the local file stuck as `Notes 2.txt` with the system retrying. The extension now answers the system's collision error carrying the server item (`fileProviderErrorForCollision`); **that fix was not exercised again** (the later runs never hit a collision) |
+| 11 | Name taken on the server (the system creates `Notes.txt` locally while the server already has one) | seen once with the first build: a plain `cannotSynchronize` left the local file stuck as `Notes 2.txt` with the system retrying. The extension now answers the system's collision error carrying the server item (`fileProviderErrorForCollision`); **that fix was not exercised again** (the later runs never hit a collision). *(Section 12 re-ran it and found the fix was not enough: the server answers 412, not 409, to a create on a taken name.)* |
 | 12 | "Keep downloaded" | declared by the extension per item (`contentPolicy`), today from the `keep_downloaded` names of the settings file: the files were downloaded **without being read**, stayed readable offline, and the system refused to evict them (`-2008`). The Finder context-menu "Keep Downloaded" was **not** tried (no UI scripting of Finder is allowed here), and the system sends the extension nothing when the person picks it, so a stored choice needs the shared container |
 | 13 | Evict | `evictItem` works on a synced file; offline the evicted file then fails to open as in item 8; online it comes back |
 | 14 | `.DS_Store`, `._*` | `.DS_Store` is not sent by the system; `._*` files are uploaded like any file |
@@ -285,3 +285,140 @@ no log and no committed file); more than one domain; macOS older than 26.5.2; iO
 Reproduce: `BACKEND=http APPID=<new id> TEST_CONFIG_REL=<path of the settings JSON under the home folder> Spike/build.sh <out> -`; register with
 `pluginkit -a`, `host add`, turn the provider on, `host watch <settings>` in the background, then `Spike/run-live.sh <domain folder>`. The settings
 file is `{"server","space","token","allow_plain_http","request_timeout","device_name","keep_downloaded"}`.
+
+## 12. Slice 2b: the poller, the shared token, and the protections (2026-12-28, macOS 26.5.2, Xcode 26.6)
+
+What was built: `App/Host.swift` (the host app "ERI Files Finder": a menu-bar agent, no Dock icon), `ERIFilesCore/Poller.swift` (the state machine and the
+runner), `DeleteGuard.swift`, `Blake3.swift`, `Settings.swift` / `Keychain.swift` / `Connection.swift` (where the server address and the token live),
+paged listings and resumable uploads in `HTTPBackend.swift`, `scripts/build-signed.sh` with `Signed/*.entitlements.in`. 50 unit tests (Mac, `swift test`).
+The core also builds and tests on Linux (Swift 6.3.3 in a `tmp-eri-rust-*` container): 47 pass, 4 skipped (the stubbed download and upload tests: corelibs Foundation does not route those task kinds through a custom `URLProtocol`; they run on the Mac). That run found one line of the earlier code that did not compile there (`waitsForConnectivity`), now guarded.
+
+### 12.1 The long-lived poller
+
+The extension no longer polls (its timer died with the process). The host agent does, for as long as it runs:
+
+* **One request per round**: `GET /v1/files/spaces` reports `epoch` and `head` of every space; a moved head signals that space's domain
+  (`signalEnumerator(for: .workingSet)`). A request every 5 s while connected.
+* **State** (menu title and `host-status.json`): `connected`, `offline, next try in N s`, `sign in again` (401: polling STOPS until the settings change),
+  `waiting for the network` (the Mac's network path is down: nothing is sent), `error: <code>`.
+* **Backoff**: delay `5 s x 2^n`, capped at 300 s, +-25% jitter. Measured offline (tunnel cut): retries after 12, 22, 45, 88 s; after the link
+  came back the agent was connected again at the next scheduled retry (35 s later). Worst case after a long outage is the cap (about 5 minutes),
+  unless the Mac's network path changes (NWPathMonitor: a round one second after the path is up).
+* On recovery the agent declares the `serverUnreachable` errors resolved (the system retries at once) and signals every space once. The **first**
+  answer after the agent starts does the same (found by a run: a file made on the server while the agent was not running never reached Finder, because
+  the baseline was taken as "nothing moved").
+* **Start at login**: `SMAppService.mainApp` (menu item "Open at login"; `login-item on|off|status` on the command line). **Verified:** register,
+  `enabled`, unregister, and nothing left in the background-task list. **Not verified:** that it really starts after a login (needs one).
+* The agent holds `ProcessInfo.beginActivity(.userInitiatedAllowingIdleSystemSleep)` so that App Nap does not stretch its timer, and does not touch
+  system sleep. Measured: the average interval over the last rounds was **4.97 to 5.04 s** on runs of 1 to 12 minutes (12 to 64 rounds) with the Mac awake.
+  **Not measured:** hours idle with the display asleep, which is where App Nap would show (12.5).
+* **Pickup of a changed connection**: every 30 s the agent compares the settings it holds with what is stored; a rotated token or a new sign-in is taken
+  without a restart (verified: after "sign in again", restoring the token returned the agent to `connected` in about 20 s and the file written while
+  the token was dead reached the server).
+
+Real run (test server, a Mac): a file created on the server was in Finder 4 s later **with no `watch` command running**. The regression script
+`Spike/run-live.sh` (online half of section 11) ran twice: 11 of 12 (the one failure was the test data: the seeded `Notes.txt` had no trailing newline, and the
+edit did reach the server) and, on a later build, 10 of 11 (`from-server.txt` already existed from the first run, so the script's own `If-None-Match: *` write got 412
+and the old text stayed; the next check, the edit on the server, passed). No failure was a product failure.
+
+### 12.2 The shared token (App Group and Keychain)
+
+* The server address and non-secret settings live in `<App Group container>/eri-files/settings.json` (`SharedSettings`); the token lives in the
+  **data-protection keychain under the access group `<TeamID>.io.github.enricof64.eri.files`** (`KeychainTokenStore(.shared)`), written by the host
+  and read by the extension. The App Group is `group.io.github.enricof64.eri`. Both names reach the code through two Info.plist keys
+  (`ERIFinderAppGroup`, `ERIFinderKeychainGroup`) that `scripts/build-signed.sh` writes into both bundles: **no team id or account detail is in the repository**.
+* **Onboarding** (menu item "Connect..."): a server address field and a token field that hides what is typed; one request validates the pair
+  (`/v1/files/spaces`), then the settings and the token are stored, the poller restarts and one domain per space is registered. The messages are
+  fixed sentences (`the server did not accept this token`, `plain http would send the token in the clear`, ...): none carries the token.
+  Command line equivalent: `connect <server>` with the token on standard input. **Verified:** the four refusal messages on the Mac and the
+  validation request. **Not verified:** the alert window itself (no screenshots) and the final store, which needs the signed build.
+* **What could be tested without a signature**: the add / read / rotate / delete logic of the keychain code, on a keychain FILE of its own
+  (`KeychainTokenStore(.file)`, a random password kept in the same test folder, never printed): `host keychain-selftest <dir>`: 5 of 5 pass.
+  **The access-group path itself is unverified**: an ad-hoc process cannot use it (`errSecMissingEntitlement`).
+* **The signed build could not be made over SSH.** `scripts/build-signed.sh` runs through its checks (the profile belongs to the team and the bundle
+  id, carries the App Group, and lists the certificate of the identity given), compiles the host and the extension, and stops at signing with
+  `errSecInternalComponent`: the Apple Development key is in the login keychain, which is locked in a remote session. It was not worked around.
+  **Command for the owner**, in **Terminal.app inside his own logged-in session** (not over SSH):
+
+  ```
+  cd <checkout>/apps/eri-finder
+  ERI_APPLE_TEAM=<team id> scripts/build-signed.sh ~/eri-dev/finder-signed \
+      <identity hash from: security find-identity -v -p codesigning> \
+      ~/eri-dev/apple-signing/profiles/io.github.enricof64.eri.files.mac_dev.provisionprofile \
+      ~/eri-dev/apple-signing/profiles/io.github.enricof64.eri.files.mac.provider_dev.provisionprofile
+  open "~/eri-dev/finder-signed/ERI Files Finder.app"
+  ```
+
+  Then: menu bar item, "Connect..." (server address and a device token from the web app), "Show spaces in Finder", switch the provider on once in
+  System Settings > Login Items & Extensions > File Providers. The script ends by printing `codesign -d --entitlements` proof of both groups. With the
+  Developer ID profiles (`_devid`) and a Developer ID identity the same script makes the distribution build (notarisation is a separate job).
+  Do **not** run an ad-hoc build under the product bundle id (`io.github.enricof64.eri.files.mac`): a removed domain's id can stay refused
+  (section 11, item 1), which would poison the real id on that Mac.
+
+### 12.3 Protections
+
+* **Mass-delete guard** (`DeleteGuard`): more than 25 deletions inside 60 s (a folder counts for what is below it, counted up to the limit) TRIPS the guard; every
+  further delete is refused (`cannotSynchronize`: nothing is sent, the item stays on the server; **on the Mac the items stay gone and the system keeps
+  retrying the delete**) and the guard STAYS tripped for that domain (a latch: the system's retries after the window must not slip through, and it blocks
+  EVERY later delete there). "Allow" is the only way out. The extension writes `guard-trip.json` beside the settings; the agent shows "N deletions were stopped.
+  Allow them (10 min)"; the answer is `guard-allow.json` (an end time) and the agent tells the system the error is resolved so it retries at once.
+  The trip survives an extension restart. **Verified:** 40 files deleted in a loop: 25 went (to the server trash), 15 were stopped, the status file
+  showed `deletions_stopped: 15`, "allow" cleared the 15 within 3 s. A 60-file folder deleted whole: refused (counted as one call of weight 61).
+  After "allow" it was deleted, but that run happened BEFORE the agent learned to resolve the error and took about ten minutes (the system's own
+  retry schedule); the instant path was verified on files only. **Not built:** "cancel" (bring the stopped items back in Finder): they do not come
+  back by themselves. A later "keep them" button could use `reimportItems(below:)`; `deletionRejected` was looked for in the SDK headers (case-insensitive) and is not there.
+  The limit is `guard_limit` in the settings.
+* **Trash on the server**: a delete from Finder is the server's `delete` operation, which **moves to the space trash** (`GET /trash`, `restore`):
+  confirmed on the test server (42 entries after the runs above). Nothing is deleted for good by the extension.
+* **Download integrity**: every download is hashed (BLAKE3, plain Swift, checked against the official vectors) and compared with the hash the server
+  holds for the item. A mismatch deletes the bytes and answers an error the system retries (`integrity`). Compared only when the item's etag is the
+  etag that was downloaded (an edit made meanwhile is not corruption) and when the server has a hash. **Verified:** the 300 MiB file, hash check
+  included, 89 s through the tunnel; the mismatch itself only in a unit test with a stubbed answer (the real server never sent a wrong byte).
+* **Resumable uploads**: the server API supports them (`POST /uploads`, `PATCH` with `Upload-Offset`, `HEAD`, `commit` with `op_id`, `hash`, `create_only`
+  or `base_content_rev`). From 8 MiB, in 4 MiB pieces; the session is written to the extension's own folder before the first byte and keyed by path,
+  size and hash; the server verifies the hash at commit. **Verified:** a 150 MiB file copied into the domain, the extension process killed (`kill -9`)
+  at about 24 MB: the same upload continued (one upload id on the server, the staged file kept growing), the file arrived with an equal SHA-256.
+  Smaller files are still one conditional `PUT`.
+* **Paged listings**: the server pages `/tree` by name cursor; the client now follows it a page at a time (500 per request) instead of fetching and
+  sorting a whole folder, and serves the system's pages of 200 from it. **Verified:** a folder of 3000 entries listed on the Mac in 36 s (the system
+  creating 3000 placeholders is most of that); unit test: one request for the first 200.
+* **Errors that must not look alike**: 401 (token revoked) is `unauthorized` and the system is told `notAuthenticated`; 403 on one operation is
+  `forbidden` and fails that item only (before, a viewer's refused write would have signalled a disconnected domain).
+
+### 12.4 Re-runs asked for
+
+* **Name collision** (`Notes 2.txt`): the earlier fix did not work, and the cause was found: a create of a taken name is a conditional `PUT` with
+  `If-None-Match: *` and the server answers **412** (`stale_revision`), not the 409 the extension was waiting for, so it answered "cannot synchronize" for
+  ever. And answering the system's collision error was itself wrong for a shared space: the system then **renamed the item that was already on the
+  server** (seen: the server's `Report.txt` became `Report 2.txt`), against the repo's rule that the server keeps the name. Now a create on a taken name
+  uploads the new bytes as `name (conflict <device> <date>).ext` and returns that item; a folder on a taken name is adopted; a retry adopts an
+  existing file only when its BLAKE3 equals ours (same size is not enough). Re-run (agent stopped, `Report.txt` made on the server, then another
+  `Report.txt` made in Finder): the server's `Report.txt` untouched, the Mac's bytes on the server as `Report (conflict Mac ...).txt`, and Finder shows
+  both (the system accepted the different name; the server's file arrived once the agent signalled).
+* **Read-only role** (a viewer token on a fresh domain): `touch`, `rm`, `mv`, `mkdir` inside a folder, and editing a file, are refused by the system
+  (`Operation not permitted`); the server never saw them. **Limit found:** in the **root** of the domain the system still lets a file or folder be
+  created locally; the server refuses it (403), the item stays on the Mac with a sync error and is never uploaded. A role change is applied to
+  items as they are listed again (it does not rewrite items already described).
+* **Offline again** (after the changes above, tunnel cut): a downloaded file, a folder already listed and the root answer at once; a folder never listed
+  fails in 2.2 s with no hang; an edit made offline is kept and reached the server after the link came back. The role of the person is kept on disk
+  (`role-<domain>.json`) and refreshed in the background, so the first listing after the extension restarts needs no network (only the very first
+  ever does one request).
+* **Revoked token**: the agent shows `sign in again` and stops polling; an already downloaded file stays readable; a file created afterwards
+  stays on the Mac (`unauthorized`, nothing is deleted anywhere); after the token is restored everything resumes (12.1). The domain is not removed
+  (`isDisconnected` stayed false): the system is only told `notAuthenticated`.
+
+### 12.5 Not verified
+
+* A long idle (hours, display asleep) under App Nap: 12.1 gives the interval over minutes only.
+* The signed build, the App Group container, the access-group keychain: everything in 12.2 that needs a signature (command above).
+* The menu-bar item itself, the onboarding alert, and a login actually starting the agent (no screenshots; no login/logout).
+* More than one domain at the same time (a second space) and how heavy N extension instances are.
+* An iOS build; macOS older than 26.5.2.
+* "Keep Downloaded" from the Finder context menu; the error text as Finder shows it; badges.
+* Role changes on already described items; a "cancel" for stopped deletions; resuming an upload after the *server* restarted.
+* The 4 stubbed transfer tests on Linux (skipped there, run on the Mac).
+* BLAKE3 speed in a release build was not measured apart from the 300 MiB download above.
+
+Reproduce: `BACKEND=http APPID=<new id> DISPLAY_NAME="<unique app name>" TEST_CONFIG_REL=<settings JSON under the home folder> Spike/build.sh <out> -`; register
+with `pluginkit -a`; `open -n -W --stdout <file> -a <app> --args add`; turn the provider on with `osascript Spike/enable-provider.applescript "<app name>"`
+from Terminal.app; start the agent with `open -a <app>`; read `host-status.json` in the settings folder. `open -n` is needed for commands while the agent runs.

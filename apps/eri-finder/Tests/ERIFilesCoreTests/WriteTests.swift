@@ -54,17 +54,25 @@ final class ConflictTests: XCTestCase {
 }
 
 final class CreateTests: XCTestCase {
-    func testACreateNeverReplacesAndARetryAdoptsItsOwnEarlierUpload() throws {
+    func testATakenNameKeepsItsFileAndTheNewBytesBecomeAConflictCopy() throws {
         let b = space()
         let first = try createFileTolerant(b, parent: "d1", name: "new.txt", file: tmp("abc"), mayAlreadyExist: false, device: "Mac")
-        XCTAssertThrowsError(try createFileTolerant(b, parent: "d1", name: "new.txt", file: tmp("abc"), mayAlreadyExist: false, device: "Mac")) {
-            XCTAssertEqual($0 as? BackendErrorCode, .nameExists)
-        }
-        let again = try createFileTolerant(b, parent: "d1", name: "new.txt", file: tmp("xyz"), mayAlreadyExist: true, device: "Mac")
-        XCTAssertEqual(again.id, first.id, "same size under the same name: our own upload, adopted")
-        let other = try createFileTolerant(b, parent: "d1", name: "new.txt", file: tmp("a different length"), mayAlreadyExist: true, device: "Mac")
-        XCTAssertNotEqual(other.id, first.id)
-        XCTAssertTrue(other.name.contains("(conflict"))
+        let when = Date(timeIntervalSince1970: 1_800_000_000)
+        let second = try createFileTolerant(b, parent: "d1", name: "new.txt", file: tmp("xyz"), mayAlreadyExist: false, device: "Mac", now: when)
+        XCTAssertNotEqual(second.id, first.id)
+        XCTAssertTrue(second.name.hasPrefix("new (conflict Mac ") && second.name.hasSuffix(").txt"), second.name)
+        XCTAssertEqual(b.contentOf(first.id), Data("abc".utf8), "the file that held the name is untouched")
+        XCTAssertEqual(b.contentOf(second.id), Data("xyz".utf8), "the new bytes survive")
+        XCTAssertEqual(try b.item(first.id).name, "new.txt", "and it keeps its name")
+    }
+    func testARetryAdoptsItsOwnEarlierUploadByHashAndSameSizeIsNotEnough() throws {
+        let b = space()
+        let first = try createFileTolerant(b, parent: "d1", name: "new.txt", file: tmp("abc"), mayAlreadyExist: false, device: "Mac")
+        let again = try createFileTolerant(b, parent: "d1", name: "new.txt", file: tmp("abc"), mayAlreadyExist: true, device: "Mac")
+        XCTAssertEqual(again.id, first.id, "same bytes: our own upload, adopted")
+        let sameSizeOtherBytes = try createFileTolerant(b, parent: "d1", name: "new.txt", file: tmp("xyz"), mayAlreadyExist: true, device: "Mac")
+        XCTAssertNotEqual(sameSizeOtherBytes.id, first.id, "same size, different bytes: not ours")
+        XCTAssertTrue(sameSizeOtherBytes.name.contains("(conflict"))
         XCTAssertEqual(b.contentOf(first.id), Data("abc".utf8))
     }
     func testADeleteOfAFileThatChangedOnTheServerIsRefused() throws {
@@ -137,7 +145,7 @@ final class HTTPBackendTests: XCTestCase {
         json(["spaces": [["name": "nova-docs", "epoch": epoch, "head": head, "root": root, "writable": writable, "manage": writable]]])
     }
 
-    func testTheRootIsRootAndAFolderListsInOrder() throws {
+    func testTheRootIsRootAndAFolderListsInTheServersOrder() throws {
         StubProtocol.handler = { r in
             let p = r.url!.path
             if p.hasSuffix("/spaces") { return (200, [:], self.spacesAnswer()) }
@@ -149,10 +157,10 @@ final class HTTPBackendTests: XCTestCase {
         }
         let b = try backend()
         let page = try b.children("root", offset: 0, limit: 10)
-        XCTAssertEqual(page.items.map(\.name), ["Alpha", "zeta.txt"])
+        XCTAssertEqual(page.items.map(\.name), ["zeta.txt", "Alpha"], "the server orders by name and pages by cursor: the client does not re-sort")
         XCTAssertEqual(page.items.map(\.parent), ["root", "root"], "the server root id never leaks")
-        XCTAssertEqual(page.items[1].contentVersion, "1-aa")
-        XCTAssertEqual(page.items[0].dirRev, 2)
+        XCTAssertEqual(page.items[0].contentVersion, "1-aa")
+        XCTAssertEqual(page.items[1].dirRev, 2)
         XCTAssertEqual(try b.children("root", offset: 1, limit: 10).items.count, 1)
     }
     func testChangesFoldPerItemAndAnOldCursorOrANewEpochExpires() throws {
@@ -179,8 +187,9 @@ final class HTTPBackendTests: XCTestCase {
             do { _ = try b.item("x"); return nil } catch { return error as? BackendErrorCode }
         }
         XCTAssertEqual(code(404, ["error": ["code": "not_found", "message": "no such item"]]), .notFound)
-        XCTAssertEqual(code(404, ["error": ["code": "not_found", "message": "no such space"]]), .forbidden)
+        XCTAssertEqual(code(404, ["error": ["code": "not_found", "message": "no such space"]]), .unauthorized)
         XCTAssertEqual(code(403, [:]), .forbidden)
+        XCTAssertEqual(code(401, [:]), .unauthorized)
         XCTAssertEqual(code(412, [:]), .stale)
         XCTAssertEqual(code(409, ["error": ["code": "name_exists"]]), .nameExists)
         XCTAssertEqual(code(507, [:]), .noSpace)

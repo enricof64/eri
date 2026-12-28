@@ -71,9 +71,9 @@ public final class FakeBackend: WritableBackend, @unchecked Sendable {
 
     private var serial = 0
     private func nextId() -> String { serial += 1; return "n\(serial)" }
-    private func bump(_ i: Item, name: String? = nil, parent: String? = nil, size: Int64? = nil, content: Bool) -> Item {
+    private func bump(_ i: Item, name: String? = nil, parent: String? = nil, size: Int64? = nil, hash: String? = nil, content: Bool) -> Item {
         let cv = content ? String((Int(i.contentVersion) ?? 1) + 1) : i.contentVersion
-        return Item(id: i.id, parent: parent ?? i.parent, name: name ?? i.name, isDir: i.isDir, size: size ?? i.size, hash: i.hash,
+        return Item(id: i.id, parent: parent ?? i.parent, name: name ?? i.name, isDir: i.isDir, size: size ?? i.size, hash: hash ?? i.hash,
                     contentVersion: cv, metadataVersion: String((Int(i.metadataVersion) ?? 1) + 1))
     }
     private func exists(_ parent: String, _ name: String, except: String? = nil) -> Bool {
@@ -93,7 +93,7 @@ public final class FakeBackend: WritableBackend, @unchecked Sendable {
         try check()
         if exists(parent, name) { throw BackendErrorCode.nameExists }
         let data = try Data(contentsOf: file)
-        let it = Item(id: nextId(), parent: parent, name: name, isDir: false, size: Int64(data.count), hash: "h", contentVersion: "1")
+        let it = Item(id: nextId(), parent: parent, name: name, isDir: false, size: Int64(data.count), hash: Blake3.hex(of: data), contentVersion: "1")
         items[it.id] = it; content[it.id] = data; anchor += 1; log.append((anchor, it.id, .upsert))
         return it
     }
@@ -103,7 +103,7 @@ public final class FakeBackend: WritableBackend, @unchecked Sendable {
         guard let old = items[id] else { throw BackendErrorCode.notFound }
         if old.contentVersion != baseEtag { throw BackendErrorCode.stale }
         let data = try Data(contentsOf: file)
-        let n = bump(old, size: Int64(data.count), content: true)
+        let n = bump(old, size: Int64(data.count), hash: Blake3.hex(of: data), content: true)
         items[id] = n; content[id] = data; anchor += 1; log.append((anchor, id, .upsert))
         return n
     }
