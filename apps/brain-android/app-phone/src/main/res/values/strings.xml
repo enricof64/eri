@@ -139,4 +139,10 @@
     <string name="assistant_call_hang_up">Hang up</string>
     <string name="assistant_call_speaker">Use the loudspeaker</string>
     <string name="assistant_call_earpiece">Use the earpiece</string>
+    <string name="contact_book_read_only">This address book looks read-only (DAVx5 marks it so), so the contact cannot be edited here. Check the book in DAVx5.</string>
+    <string name="contact_load_failed">Could not read the contact. Try again; if it keeps failing, the details are in the app log.</string>
+    <string name="open_davx">Open DAVx5</string>
+    <string name="accounts_shown_title">Accounts to show when saving a contact</string>
+    <string name="accounts_shown_body">Choose where new contacts can be saved</string>
+    <string name="accounts_shown_default">Default</string>
 </resources>
