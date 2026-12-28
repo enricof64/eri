@@ -268,9 +268,9 @@ class FakeMailBackend(private val nowMs: () -> Long = { 1_798_000_000_000L }, se
     }
 
     var replyAnswer = ThreadReplyAnswer("ready", variants = listOf(ReplyVariant("Short yes", "", "Yes, that works for me."), ReplyVariant("Ask first", "", "Could you send the details first?")))
-    val replyCalls = mutableListOf<List<String>>()
+    val threadReplyCalls = mutableListOf<List<String>>()
     override suspend fun threadReply(mailbox: String, threadId: String, instruction: String, tone: String, length: String): ThreadReplyAnswer {
-        check(); replyCalls += listOf(threadId, instruction, tone, length); aiError?.let { throw it }
+        check(); threadReplyCalls += listOf(threadId, instruction, tone, length); aiError?.let { throw it }
         return replyAnswer
     }
 

@@ -225,7 +225,7 @@ private fun AssistBar(session: MailSession, assist: io.github.enricof64.eri.mail
     Column(Modifier.fillMaxWidth().padding(top = Space.sm).clip(RoundedCornerShape(16.dp)).background(colors.s2).padding(Space.sm)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
             OutlinedButton(onClick = { dialog = true }, modifier = Modifier.heightIn(min = 48.dp), enabled = st !is AssistState.Loading) {
-                Icon(Icons.Rounded.AutoAwesome, null, modifier = Modifier.size(18.dp)); Text(stringResource(Res.string.assist_reply), modifier = Modifier.padding(start = Space.xs))
+                io.github.enricof64.eri.ui.components.EriOrb(size = 22.dp, animate = false); Text(stringResource(Res.string.assist_help_write), modifier = Modifier.padding(start = Space.xs))
             }
             if (s.ownText.isNotBlank()) Box {
                 OutlinedButton(onClick = { rewrite = true }, modifier = Modifier.heightIn(min = 48.dp), enabled = st !is AssistState.Loading) { Text(stringResource(Res.string.assist_rewrite)) }
@@ -264,7 +264,7 @@ private fun AssistBar(session: MailSession, assist: io.github.enricof64.eri.mail
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 OutlinedTextField(instruction, { instruction = it.take(400) }, placeholder = { Text(stringResource(Res.string.assist_instruction_hint)) }, minLines = 2, modifier = Modifier.fillMaxWidth())
                 FlowRow(Modifier.padding(top = Space.sm), horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
-                    AssistPreset.entries.forEach { p -> BrainChip(stringResource(presetText(p)), selected = instruction == p.instruction, onClick = { instruction = p.instruction }) }
+                    AssistPreset.entries.forEach { p -> BrainChip(stringResource(presetLabel(p)), selected = instruction == p.instruction, onClick = { instruction = p.instruction }) }
                 }
                 Text(stringResource(Res.string.assist_tone), style = BrainType.label, color = colors.t2, modifier = Modifier.padding(top = Space.md, bottom = Space.xs))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
@@ -280,7 +280,7 @@ private fun AssistBar(session: MailSession, assist: io.github.enricof64.eri.mail
 internal fun toneText(t: AssistTone): StringResource = when (t) {
     AssistTone.FORMAL -> Res.string.tone_formal; AssistTone.NEUTRAL -> Res.string.tone_neutral; AssistTone.FRIENDLY -> Res.string.tone_friendly; AssistTone.SHORT -> Res.string.tone_short
 }
-private fun presetText(p: AssistPreset): StringResource = when (p) {
+internal fun presetLabel(p: AssistPreset): StringResource = when (p) {
     AssistPreset.ACCEPT -> Res.string.preset_accept; AssistPreset.DECLINE -> Res.string.preset_decline; AssistPreset.ASK_DETAILS -> Res.string.preset_details; AssistPreset.THANKS -> Res.string.preset_thanks
 }
 private fun rewriteText(k: RewriteKind): StringResource = when (k) {

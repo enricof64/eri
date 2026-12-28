@@ -94,7 +94,7 @@ sealed interface MailNotice {
 enum class SnoozePreset(val ms: Long) { HOURS_3(3 * 3_600_000L), TOMORROW(24 * 3_600_000L), DAYS_3(3 * 24 * 3_600_000L), WEEK(7 * 24 * 3_600_000L) }
 
 /** The state holder of the Mail screens: the inbox, the open conversation, the search, and the outbox, over one [MailRepository]. */
-class MailController(private val repo: MailRepository, private val scope: CoroutineScope, private val nowMs: () -> Long, private val readDelayMs: Long = 1_500L) {
+class MailController(private val repo: MailRepository, private val scope: CoroutineScope, private val readDelayMs: Long = 1_500L, private val nowMs: () -> Long) {
     /** For the screens that read or write outside the lists (HTML, attachments, compose, AI assist). */
     val backend: MailBackend get() = repo.backend
 

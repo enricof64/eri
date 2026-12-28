@@ -7,6 +7,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -97,11 +98,32 @@ class MailUiTest {
         assertTrue(c.inbox.value.items.any { it.cid == "c01" })
     }
 
+    @Test fun theBannerOffersTurnOnButNothingChangesUntilTheDialogIsConfirmed() {
+        val backend = io.github.enricof64.eri.mail.FakeMailBackend({ now })
+        val repo = io.github.enricof64.eri.mail.MailRepository(backend, io.github.enricof64.eri.mail.MemoryMailCache(), { now })
+        val c = io.github.enricof64.eri.mail.MailController(repo, scope) { now }
+        show(MailSession.build(repo, scope, { now }, demo = true, c = c))
+        waitText("Reunion photos")
+        rule.onNodeWithText("Reunion photos").performClick()
+        waitText("Changes to this mailbox are off, so read marks, archive and star are not available.")
+        rule.onAllNodesWithText("Turn on")[0].performClick()
+        waitText("Let ERI organise this mailbox")
+        assertTrue(backend.flagCalls.isEmpty(), "opening the explanation changes nothing")
+        rule.onNodeWithText("Not now").performClick()
+        rule.waitForIdle()
+        assertTrue(backend.flagCalls.isEmpty(), "declining changes nothing")
+        rule.onAllNodesWithText("Turn on")[0].performClick()
+        waitText("Let ERI organise this mailbox")
+        rule.onAllNodesWithText("Turn on").onLast().performClick()
+        rule.waitUntil(5_000) { backend.flagCalls.isNotEmpty() }
+        assertEquals(listOf(Triple("old", io.github.enricof64.eri.mail.MailboxFlag.WRITE, true)), backend.flagCalls)
+    }
+
     @Test fun aReadOnlyMailboxOffersNoStarAndExplainsInTheConversation() {
         show()
         waitText("Reunion photos")
         rule.onNodeWithText("Reunion photos").performClick()
-        waitText("ERI cannot change this mailbox")
+        waitText("Changes to this mailbox are off, so read marks, archive and star are not available.")
         assertEquals(0, rule.onAllNodesWithContentDescription("Archive").fetchSemanticsNodes().size)
         rule.onNodeWithContentDescription("More").performClick()
         rule.onNodeWithText("Snooze").assertIsDisplayed()                    // snooze is on the phone, it needs no permission

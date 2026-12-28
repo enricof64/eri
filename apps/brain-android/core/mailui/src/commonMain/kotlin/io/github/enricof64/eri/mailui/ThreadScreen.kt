@@ -23,6 +23,8 @@ import androidx.compose.material.icons.automirrored.rounded.ReplyAll
 import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.MarkEmailRead
+import androidx.compose.material.icons.rounded.MarkEmailUnread
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
@@ -47,6 +49,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.enricof64.eri.mail.ComposeMode
 import io.github.enricof64.eri.mail.FilterAction
@@ -57,6 +61,9 @@ import io.github.enricof64.eri.mail.hasCalendarPart
 import io.github.enricof64.eri.mail.MailController
 import io.github.enricof64.eri.mail.MailError
 import io.github.enricof64.eri.mail.MailOp
+import io.github.enricof64.eri.mail.MailboxFlag
+import io.github.enricof64.eri.mail.AssistController
+import io.github.enricof64.eri.mail.ThreadDraftController
 import io.github.enricof64.eri.mail.MailText
 import io.github.enricof64.eri.mail.SenderCards
 import io.github.enricof64.eri.mail.SignalCards
@@ -65,6 +72,7 @@ import io.github.enricof64.eri.mail.ThreadAiController
 import io.github.enricof64.eri.mail.ThreadState
 import io.github.enricof64.eri.mail.UnsubscribeController
 import io.github.enricof64.eri.mailui.resources.*
+import io.github.enricof64.eri.ui.components.EriOrb
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 import io.github.enricof64.eri.ui.theme.Space
@@ -89,10 +97,17 @@ internal fun ThreadScreen(
     var menu by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val noSubject = stringResource(Res.string.no_subject)
+    val askLabel = stringResource(Res.string.thread_ai_open)
     val last = t.messages.lastOrNull()
     val filterDone = stringResource(Res.string.fb_done)
     var filterNote by remember(item.key) { mutableStateOf<String?>(null) }
     val threadAi = remember(item.key) { ThreadAiController(c.backend, scope, item.mailbox.id, item.threadId.ifBlank { item.cid }) }
+    val tid = item.threadId.ifBlank { item.cid }
+    val ask = remember(item.key) { AssistController(c.backend, scope) }
+    val draft = remember(item.key) { ThreadDraftController(c.backend, scope, item.mailbox.id, tid) }
+    var askOpen by remember(item.key) { mutableStateOf(false) }
+    var draftOpen by remember(item.key) { mutableStateOf(false) }
+    val aiOn = inbox.features.assistDraft && box?.isAgent != true && last != null
     val invites = remember(item.key) { InviteController(c.backend, scope) }
     val unsub = remember(item.key) { UnsubscribeController(c.backend, scope) }
     val senders = remember(item.key) { SenderCards(c.backend, scope) { inbox.features.contacts } }
@@ -101,20 +116,29 @@ internal fun ThreadScreen(
         Row(Modifier.fillMaxWidth().padding(start = Space.xs, end = Space.xs, top = Space.sm), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = c::close) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(Res.string.action_back), tint = colors.t1) }
             Column(Modifier.weight(1f)) {
-                Text(MailText.clean(item.subject).ifBlank { noSubject }, style = BrainType.cardTitle, color = colors.t1, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(item.mailbox.label.ifBlank { item.mailbox.address }, style = BrainType.meta, color = colors.t3)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(MailText.clean(item.subject).ifBlank { noSubject }, style = BrainType.cardTitle, color = colors.t1, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    if (writable) IconButton(onClick = { c.act(item, if (item.starred) MailOp.UNSTAR else MailOp.STAR) }, modifier = Modifier.size(40.dp)) {
+                        Icon(if (item.starred) Icons.Rounded.Star else Icons.Rounded.StarBorder, stringResource(if (item.starred) Res.string.action_unstar else Res.string.action_star), tint = if (item.starred) colors.amber else colors.t2)
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+                    if (item.inInbox) Text(stringResource(Res.string.folder_inbox), style = BrainType.label, color = colors.t2,
+                        modifier = Modifier.background(colors.s2, androidx.compose.foundation.shape.RoundedCornerShape(8.dp)).padding(horizontal = Space.xs, vertical = 2.dp))
+                    Text(item.mailbox.label.ifBlank { item.mailbox.address }, style = BrainType.meta, color = colors.t3, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
+            if (aiOn) IconButton(onClick = { askOpen = true }) { EriOrb(size = 28.dp, animate = false, modifier = Modifier.semantics { contentDescription = askLabel }) }
             if (writable) {
                 IconButton(onClick = { c.act(item, MailOp.ARCHIVE); c.close() }) { Icon(Icons.Rounded.Archive, stringResource(Res.string.action_archive), tint = colors.t1) }
                 IconButton(onClick = { c.act(item, MailOp.TRASH); c.close() }) { Icon(Icons.Rounded.Delete, stringResource(Res.string.action_trash), tint = colors.t1) }
-                IconButton(onClick = { c.act(item, if (item.starred) MailOp.UNSTAR else MailOp.STAR) }) {
-                    Icon(if (item.starred) Icons.Rounded.Star else Icons.Rounded.StarBorder, stringResource(if (item.starred) Res.string.action_unstar else Res.string.action_star), tint = if (item.starred) colors.amber else colors.t1)
+                IconButton(onClick = { if (item.isUnread) c.act(item, MailOp.READ) else { c.act(item, MailOp.UNREAD); c.close() } }) {
+                    Icon(if (item.isUnread) Icons.Rounded.MarkEmailRead else Icons.Rounded.MarkEmailUnread, stringResource(if (item.isUnread) Res.string.action_mark_read else Res.string.action_mark_unread), tint = colors.t1)
                 }
             }
             Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, stringResource(Res.string.action_more), tint = colors.t1) }
                 DropdownMenu(menu, { menu = false }) {
-                    if (writable) DropdownMenuItem({ Text(stringResource(Res.string.action_mark_unread)) }, onClick = { menu = false; c.act(item, MailOp.UNREAD); c.close() })
                     DropdownMenuItem({ Text(stringResource(Res.string.action_snooze)) }, onClick = { menu = false; snooze = true })
                     if (writable) DropdownMenuItem({ Text(stringResource(Res.string.folder_spam)) }, onClick = { menu = false; c.act(item, MailOp.SPAM); c.close() })
                     if (inbox.features.mailFilter && last != null) FilterAction.entries.forEach { a ->
@@ -126,7 +150,7 @@ internal fun ThreadScreen(
                 }
             }
         }
-        if (!writable && !embedded) Banner(stringResource(Res.string.no_write_hint), colors.amber)
+        if (!writable && !embedded) { if (box != null && box.isAgent != true) SwitchBanner(box, MailboxFlag.WRITE, c, stringResource(Res.string.no_write_hint)) else Banner(stringResource(Res.string.no_write_hint), colors.amber) }
         if (t.offline) Banner(stringResource(Res.string.thread_offline), colors.amber)
         filterNote?.let { Banner(if (it.isEmpty()) filterDone else stringResource(Res.string.fb_failed, it), if (it.isEmpty()) colors.aqua else colors.rose, actionLabel = stringResource(Res.string.action_dismiss), onAction = { filterNote = null }) }
         if (inbox.features.mailFilter) Box(Modifier.padding(horizontal = Space.margin)) { FilterChips(FilterLabels.of(item)) }
@@ -150,8 +174,18 @@ internal fun ThreadScreen(
             ActionButton(Icons.AutoMirrored.Rounded.Reply, Res.string.action_reply) { startCompose(item.mailbox.id, ComposeMode.REPLY, last.id) }
             if (t.messages.any { it.to.size + it.cc.size > 1 }) ActionButton(Icons.AutoMirrored.Rounded.ReplyAll, Res.string.action_reply_all) { startCompose(item.mailbox.id, ComposeMode.REPLY_ALL, last.id) }
             ActionButton(Icons.AutoMirrored.Rounded.Forward, Res.string.action_forward) { startCompose(item.mailbox.id, ComposeMode.FORWARD, last.id) }
-        } else if (!canSend && box?.isAgent != true && last != null && !embedded) Text(stringResource(Res.string.cannot_send_hint), style = BrainType.meta, color = colors.t3, modifier = Modifier.padding(Space.margin))
+            if (aiOn) TextButton(onClick = { draftOpen = true }, modifier = Modifier.height(52.dp)) {
+                EriOrb(size = 22.dp, animate = false)
+                Text(stringResource(Res.string.draft_ai_button), style = BrainType.label, color = BrainTheme.colors.t1, modifier = Modifier.padding(start = Space.xs))
+            }
+        } else if (!canSend && box != null && !box.isAgent && last != null && !embedded) SwitchBanner(box, MailboxFlag.SEND, c, stringResource(Res.string.cannot_send_hint))
     }
+    SwitchDialog(inbox, c)
+    if (askOpen && last != null) ThreadAskSheet(ask, item.mailbox.id, last.id, inbox.tone) { askOpen = false }
+    if (draftOpen && last != null) ThreadDraftSheet(draft, inbox.tone, canReplyAll = t.messages.any { it.to.size + it.cc.size > 1 }, onUse = { text, all ->
+        draftOpen = false
+        session.compose.start(item.mailbox.id, if (all) ComposeMode.REPLY_ALL else ComposeMode.REPLY, last.id, body = text)
+    }, onClose = { draftOpen = false })
     if (snooze) SnoozeDialog(onPick = { c.snooze(item, it); snooze = false; c.close() }, onDismiss = { snooze = false })
 }
 

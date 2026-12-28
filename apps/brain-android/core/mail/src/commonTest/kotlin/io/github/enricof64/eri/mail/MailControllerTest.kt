@@ -2,6 +2,7 @@
 package io.github.enricof64.eri.mail
 
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -114,7 +115,7 @@ class MailControllerTest {
     @Test fun readMarkWaitsAShortWhileAndThenOffersUndo() = runTest {
         val c = started()
         val item = c.inbox.value.items.first { it.cid == "c01" }
-        c.open(item); kotlinx.coroutines.test.runCurrent()
+        c.open(item); runCurrent()
         assertEquals(0, reads(), "nothing is marked the instant the conversation opens")
         advanceUntilIdle()
         assertEquals(1, reads())
@@ -125,7 +126,7 @@ class MailControllerTest {
 
     @Test fun leavingBeforeThePauseEndsMarksNothing() = runTest {
         val c = started()
-        c.open(c.inbox.value.items.first { it.cid == "c01" }); kotlinx.coroutines.test.runCurrent()
+        c.open(c.inbox.value.items.first { it.cid == "c01" }); runCurrent()
         c.close(); advanceUntilIdle()
         assertEquals(0, reads())
     }
