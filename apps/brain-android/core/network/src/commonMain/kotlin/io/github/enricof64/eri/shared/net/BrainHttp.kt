@@ -6,6 +6,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.plugins.api.SendingRequest
 import io.ktor.client.plugins.api.createClientPlugin
 import io.ktor.client.plugins.websocket.WebSockets
 import io.ktor.http.HttpHeaders
@@ -43,9 +44,11 @@ fun brainHttpClient(
     engine: HttpClientEngine = platformHttpEngine(),
     observer: ResponseObserver? = null,
     spaces: SpaceSelector? = null,
+    lanOnlyCleartext: Boolean = false,
 ): HttpClient =
     HttpClient(engine) {
         expectSuccess = false
+        if (lanOnlyCleartext) install(LanOnlyCleartext)
         install(ContentNegotiation) { json(BrainJson) }
         install(HttpTimeout) {
             connectTimeoutMillis = 10_000
@@ -88,6 +91,27 @@ fun brainHttpClient(
     }
 
 private const val SPACE_HEADER = "X-Brain-Space"
+
+/**
+ * Thrown before a plain `http://` (or `ws://`) request leaves the device towards a host that is not on the LAN or VPN. The message
+ * starts with `CLEARTEXT` on purpose: the screens already turn the platform's own cleartext refusal into "this server needs https".
+ */
+class CleartextRefused(host: String) : IllegalStateException("CLEARTEXT communication to $host refused: plain http is for the LAN only")
+
+/**
+ * For an app whose manifest allows cleartext (ERI Files: network scanners and printers speak plain http on the home network, and
+ * Android cannot allow "private addresses only" in its network security config). Every request of the client, redirects included
+ * (`SendingRequest` runs for each hop), is checked against [ServerUrlPolicy.isPrivateHost]: plain http to any other host is refused
+ * before a byte is sent, so a bearer token never travels in clear to the internet. https is never touched.
+ */
+internal val LanOnlyCleartext = createClientPlugin("LanOnlyCleartext") {
+    on(SendingRequest) { request, _ ->
+        val proto = request.url.protocol.name.lowercase()
+        if (proto != "http" && proto != "ws") return@on
+        val host = request.url.host.removePrefix("[").removeSuffix("]")
+        if (!ServerUrlPolicy.isPrivateHost(host)) throw CleartextRefused(host)
+    }
+}
 
 /** Normalizza l'URL del server: niente `/` finale, schema obbligatorio. */
 fun normalizeServerUrl(raw: String): String {

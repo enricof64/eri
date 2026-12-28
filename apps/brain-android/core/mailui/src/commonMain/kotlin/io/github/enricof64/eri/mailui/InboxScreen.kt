@@ -67,6 +67,9 @@ import io.github.enricof64.eri.mail.SwipeAction
 import io.github.enricof64.eri.mail.InboxFilter
 import io.github.enricof64.eri.mail.InboxState
 import io.github.enricof64.eri.mail.MailController
+import io.github.enricof64.eri.mail.MailExtrasController
+import io.github.enricof64.eri.mail.MailLabels
+import androidx.compose.material.icons.automirrored.rounded.Label
 import io.github.enricof64.eri.mail.MailOp
 import io.github.enricof64.eri.mail.MailText
 import io.github.enricof64.eri.mail.SnoozePreset
@@ -81,7 +84,7 @@ import org.jetbrains.compose.resources.stringResource
 @Composable
 internal fun InboxScreen(
     env: MailAppEnv, session: MailSession, state: InboxState, c: MailController, wide: Boolean, onMenu: () -> Unit, onSearch: () -> Unit,
-    onCompose: (String, ComposeMode, String?) -> Unit,
+    onCompose: (String, ComposeMode, String?) -> Unit, extras: MailExtrasController? = null,
 ) {
     val colors = BrainTheme.colors
     var snoozeFor by remember { mutableStateOf<ConversationItem?>(null) }
@@ -97,7 +100,7 @@ internal fun InboxScreen(
     }
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
-        if (state.selecting) SelectionBar(state, c) else Row(Modifier.fillMaxWidth().padding(start = Space.xs, end = Space.xs, top = Space.sm), verticalAlignment = Alignment.CenterVertically) {
+        if (state.selecting) SelectionBar(state, c, extras) else Row(Modifier.fillMaxWidth().padding(start = Space.xs, end = Space.xs, top = Space.sm), verticalAlignment = Alignment.CenterVertically) {
             if (!wide) IconButton(onClick = onMenu) { Icon(Icons.Rounded.Menu, stringResource(Res.string.drawer_open), tint = colors.t1) }
             Text(selectionTitle(state), style = BrainType.screenTitle, color = colors.t1, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = if (wide) Space.margin else 0.dp))
             IconButton(onClick = onSearch) { Icon(Icons.Rounded.Search, stringResource(Res.string.action_search), tint = colors.t1) }
@@ -122,7 +125,7 @@ internal fun InboxScreen(
                     val row: @Composable () -> Unit = {
                         ConversationRow(item, env, showAccount = state.persons.size > 1 && state.selection !is MailSelection.Folder, writable = writable, onOpen = { if (state.selecting) c.toggleSelected(item) else c.open(item) },
                             onStar = { c.act(item, if (item.starred) MailOp.UNSTAR else MailOp.STAR) }, selected = picked, selecting = state.selecting, onLong = { c.toggleSelected(item) },
-                            showFilter = state.features.mailFilter)
+                            showFilter = state.features.mailFilter, labelNames = MailLabels.on(item, MailLabels.userLabels(state.folders[item.mailbox.id].orEmpty())).map { it.name.ifBlank { it.id } })
                     }
                     if (state.selecting) row() else SwipeRow(
                         state.swipeRight, state.swipeLeft, item, writable,
@@ -157,7 +160,8 @@ private fun selectionTitle(state: InboxState): String {
             if (sel.folder == ConversationItem.INBOX) box?.label?.ifBlank { box.address } ?: stringResource(Res.string.inbox_title)
             else when (role) {
                 "drafts" -> stringResource(Res.string.folder_drafts); "sent" -> stringResource(Res.string.folder_sent); "archive" -> stringResource(Res.string.folder_archive)
-                "spam" -> stringResource(Res.string.folder_spam); "trash" -> stringResource(Res.string.folder_trash); else -> sel.folder.substringAfterLast('/')
+                "spam" -> stringResource(Res.string.folder_spam); "trash" -> stringResource(Res.string.folder_trash)
+                else -> (state.folders[sel.mailbox]?.firstOrNull { it.id == sel.folder }?.name?.ifBlank { null } ?: sel.folder).substringAfterLast('/')
             }
         }
     }
@@ -165,8 +169,13 @@ private fun selectionTitle(state: InboxState): String {
 
 /** The bar that replaces the title while rows are ticked: the count and the bulk actions (the same outbox as a single change). */
 @Composable
-private fun SelectionBar(state: InboxState, c: MailController) {
+private fun SelectionBar(state: InboxState, c: MailController, extras: MailExtrasController?) {
     val colors = BrainTheme.colors
+    // labels: only for conversations of ONE account that takes writes and has labels of its own (Gmail); the server does the change and keeps the undo
+    val picked = state.items.filter { it.key in state.selected }
+    val box = picked.map { it.mailbox.id }.distinct().singleOrNull()
+    val labels = box?.let { MailLabels.userLabels(state.folders[it].orEmpty()) }.orEmpty()
+    var labelling by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().padding(start = Space.xs, end = Space.xs, top = Space.sm), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = c::clearSelected) { Icon(Icons.Rounded.Close, stringResource(Res.string.action_close), tint = colors.t1) }
         Text(stringResource(Res.string.select_count, state.selected.size), style = BrainType.cardTitle, color = colors.t1, modifier = Modifier.weight(1f))
@@ -175,7 +184,9 @@ private fun SelectionBar(state: InboxState, c: MailController) {
         IconButton(onClick = { c.bulk(MailOp.TRASH) }) { Icon(Icons.Rounded.Delete, stringResource(Res.string.action_trash), tint = colors.t1) }
         IconButton(onClick = { c.bulk(MailOp.READ) }) { Icon(Icons.Rounded.MarkEmailRead, stringResource(Res.string.action_mark_read), tint = colors.t1) }
         IconButton(onClick = { c.bulk(MailOp.STAR) }) { Icon(Icons.Rounded.Star, stringResource(Res.string.action_star), tint = colors.t1) }
+        if (extras != null && box != null && labels.isNotEmpty() && state.canWrite(box)) IconButton(onClick = { labelling = true }) { Icon(Icons.AutoMirrored.Rounded.Label, stringResource(Res.string.lbl_apply), tint = colors.t1) }
     }
+    if (labelling && extras != null) LabelDialog(picked, labels, onToggle = { l, add -> extras.setLabel(picked, l, add) }, onDismiss = { labelling = false })
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -213,7 +224,7 @@ private fun SwipeRow(right: SwipeAction, left: SwipeAction, item: ConversationIt
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 internal fun ConversationRow(
     item: ConversationItem, env: MailAppEnv, showAccount: Boolean, writable: Boolean, onOpen: () -> Unit, onStar: (() -> Unit)?,
-    selected: Boolean = false, selecting: Boolean = false, onLong: (() -> Unit)? = null, showFilter: Boolean = false,
+    selected: Boolean = false, selecting: Boolean = false, onLong: (() -> Unit)? = null, showFilter: Boolean = false, labelNames: List<String> = emptyList(),
 ) {
     val colors = BrainTheme.colors
     val unknown = stringResource(Res.string.unknown_sender)
@@ -238,6 +249,7 @@ internal fun ConversationRow(
             Text(MailText.clean(item.subject).ifBlank { noSubject }, style = BrainType.bodySmall.copy(fontWeight = weight), color = colors.t1, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(item.snippet, style = BrainType.meta, color = colors.t3, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (showFilter) FilterChips(FilterLabels.of(item))
+            LabelChips(labelNames)
             if (showAccount) Text(item.mailbox.label.ifBlank { item.mailbox.address }, style = BrainType.meta, color = colors.t3, maxLines = 1)
         }
         if (onStar != null && writable && !selecting) IconButton(onClick = onStar, modifier = Modifier.size(40.dp)) {

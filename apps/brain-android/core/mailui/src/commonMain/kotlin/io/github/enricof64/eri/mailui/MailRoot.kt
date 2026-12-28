@@ -65,6 +65,14 @@ fun MailRoot(env: MailAppEnv, session: MailSession, onLeave: () -> Unit, initial
     val thread by c.thread.collectAsState()
     val search by c.search.collectAsState()
     val notice by c.notice.collectAsState()
+    val extras = session.extras
+    val extrasState by extras.state.collectAsState()
+    val extrasNotice by extras.notice.collectAsState()
+    var managingSaved by remember { mutableStateOf<io.github.enricof64.eri.mail.SavedSearch?>(null) }
+    // what the server has switched on (saved searches, templates) is read once it is known
+    LaunchedEffect(session, inbox.features) { extras.load(inbox.features) }
+    // every account's folders are read once, so the drawer can show unread counts and labels without opening each account
+    LaunchedEffect(session, inbox.persons.map { it.id }) { inbox.persons.filter { it.id !in inbox.folders }.forEach { c.loadFolders(it.id) } }
     val compose by composer.state.collectAsState()
     val pending by composer.pending.collectAsState()
     var screen by rememberSaveable { mutableStateOf(initialScreen) }
@@ -110,6 +118,27 @@ fun MailRoot(env: MailAppEnv, session: MailSession, onLeave: () -> Unit, initial
         val r = snack.showSnackbar(texts.of(n), actionLabel = if (undoable) texts.undo else null, duration = SnackbarDuration.Short)
         if (r == SnackbarResult.ActionPerformed) c.undo(n) else c.dismissNotice()
     }
+    // a label change: the count and Undo (the server keeps the undo record), or why it was refused
+    val noWriteText = stringResource(Res.string.no_write_hint)
+    val scopeText = stringResource(Res.string.lbl_scope_needed)
+    val undoText = stringResource(Res.string.action_undo)
+    val added = (extrasNotice as? io.github.enricof64.eri.mail.ExtrasNotice.LabelChanged)
+    val addedText = if (added == null) "" else stringResource(if (added.add) Res.string.lbl_added else Res.string.lbl_removed, added.label, added.count)
+    val failCode = (extrasNotice as? io.github.enricof64.eri.mail.ExtrasNotice.Failed)?.code.orEmpty()
+    val failText = stringResource(Res.string.lbl_failed, failCode)
+    LaunchedEffect(extrasNotice) {
+        val n = extrasNotice ?: return@LaunchedEffect
+        when (n) {
+            is io.github.enricof64.eri.mail.ExtrasNotice.LabelChanged -> {
+                val r = snack.showSnackbar(addedText, actionLabel = if (n.undo.isNotEmpty()) undoText else null, duration = SnackbarDuration.Short)
+                if (r == SnackbarResult.ActionPerformed) extras.undoLabel(n) else extras.dismissNotice()
+            }
+            is io.github.enricof64.eri.mail.ExtrasNotice.Failed -> {
+                snack.showSnackbar(when (n.code) { "mail.scope_needed", "mail.needs_reauth" -> scopeText; "mail.write_off", "mail.write_disabled" -> noWriteText; else -> failText }, duration = SnackbarDuration.Short)
+                extras.dismissNotice()
+            }
+        }
+    }
     // a message inside its undo window: the snackbar stays until the window ends (the controller clears `pending`) or Undo is tapped
     val sentText = stringResource(Res.string.compose_sent)
     val undoSend = stringResource(Res.string.compose_undo)
@@ -131,11 +160,11 @@ fun MailRoot(env: MailAppEnv, session: MailSession, onLeave: () -> Unit, initial
                     val t = thread
                     when {
                         compose != null -> ComposeScreen(env, session, compose!!, inbox, leaveCompose)
-                        screen == MailScreen.SEARCH -> if (t != null) ThreadScreen(env, session, t, inbox, c, startCompose) else SearchScreen(env, search, inbox, c, onBack = { c.clearSearch(); screen = MailScreen.INBOX })
+                        screen == MailScreen.SEARCH -> if (t != null) ThreadScreen(env, session, t, inbox, c, startCompose) else SearchScreen(env, search, inbox, c, onBack = { c.clearSearch(); screen = MailScreen.INBOX }, extras = extras)
                         screen == MailScreen.SETTINGS -> SettingsScreen(env, session, inbox, c, onBack = { screen = MailScreen.INBOX }, onLeave = onLeave)
                         wide -> Row(Modifier.fillMaxSize()) {
                             Box(Modifier.weight(0.42f).fillMaxHeight()) {
-                                InboxScreen(env, session, inbox, c, wide = true, onMenu = {}, onSearch = { screen = MailScreen.SEARCH }, onCompose = startCompose)
+                                InboxScreen(env, session, inbox, c, wide = true, onMenu = {}, onSearch = { screen = MailScreen.SEARCH }, onCompose = startCompose, extras = extras)
                             }
                             Box(Modifier.width(1.dp).fillMaxHeight().background(BrainTheme.colors.line))
                             Box(Modifier.weight(0.58f).fillMaxHeight()) {
@@ -146,13 +175,17 @@ fun MailRoot(env: MailAppEnv, session: MailSession, onLeave: () -> Unit, initial
                             }
                         }
                         t != null -> ThreadScreen(env, session, t, inbox, c, startCompose)
-                        else -> InboxScreen(env, session, inbox, c, wide = false, onMenu = { scope.launch { drawer.open() } }, onSearch = { screen = MailScreen.SEARCH }, onCompose = startCompose)
+                        else -> InboxScreen(env, session, inbox, c, wide = false, onMenu = { scope.launch { drawer.open() } }, onSearch = { screen = MailScreen.SEARCH }, onCompose = startCompose, extras = extras)
                     }
                 }
                 SnackbarHost(snack, Modifier.align(Alignment.BottomCenter))
             }
         }
-        val drawerContent: @Composable (Modifier) -> Unit = { m -> MailDrawer(inbox, select, onSettings = { screen = MailScreen.SETTINGS; c.close(); scope.launch { drawer.close() } }, modifier = m) }
+        val openSaved: (io.github.enricof64.eri.mail.SavedSearch) -> Unit = { s -> c.runSearch(s.text, true); c.close(); screen = MailScreen.SEARCH; scope.launch { drawer.close() } }
+        val drawerContent: @Composable (Modifier) -> Unit = { m ->
+            MailDrawer(inbox, select, onSettings = { screen = MailScreen.SETTINGS; c.close(); scope.launch { drawer.close() } }, modifier = m,
+                extras = extrasState, onSavedSearch = openSaved, onManageSaved = { managingSaved = it })
+        }
         if (wide) Row(Modifier.fillMaxSize()) {
             drawerContent(Modifier.width(300.dp))
             Box(Modifier.width(1.dp).fillMaxHeight().background(BrainTheme.colors.line))
@@ -163,7 +196,9 @@ fun MailRoot(env: MailAppEnv, session: MailSession, onLeave: () -> Unit, initial
             content = body,
         )
     }
+    managingSaved?.let { m -> SavedSearchDialog(m, onRename = { extras.renameSearch(m, it); managingSaved = null }, onDelete = { extras.deleteSearch(m); managingSaved = null }, onDismiss = { managingSaved = null }) }
 }
+
 
 internal class NoticeTexts(
     val archived: String, val unarchived: String, val starred: String, val unstarred: String, val read: String, val unread: String,

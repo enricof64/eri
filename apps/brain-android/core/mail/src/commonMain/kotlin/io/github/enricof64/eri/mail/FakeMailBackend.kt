@@ -20,6 +20,11 @@ class FakeMailBackend(private val nowMs: () -> Long = { 1_798_000_000_000L }, se
         FolderInfo("INBOX", "Inbox", "inbox"), FolderInfo("Drafts", "Drafts", "drafts"), FolderInfo("Sent", "Sent", "sent"), FolderInfo("Archive", "Archive", "archive"),
         FolderInfo("Trash", "Trash", "trash"), FolderInfo("Spam", "Spam", "spam"), FolderInfo("Projects", "Projects"), FolderInfo("Projects/2026", "Projects/2026"),
     )
+    /** The person's own labels (Gmail-like): none by default, so a test or the demo adds them. */
+    val labelList = mutableListOf<FolderInfo>()
+    val savedList = mutableListOf<SavedSearch>()
+    val templateList = mutableListOf<MailTemplate>()
+    val labelCalls = mutableListOf<Triple<String, List<String>, Pair<String, Boolean>>>()
     var featureFlags = MailFeatures(contacts = true, signals = true, unsubscribe = true, invites = true, inviteAnswers = true, assistDraft = true)
     val contactBook = listOf(ContactSuggestion("Bob Rossi", listOf("bob@example.org")), ContactSuggestion("Carla Mendes", listOf("carla@work.example.org")), ContactSuggestion("Dana Ito", listOf("dana@example.org")))
     var assistResponder: (AssistRequest) -> AssistResult = { r -> AssistResult("[${r.mode.wire}/${r.tone?.wire ?: "-"}] ${r.instruction}".trim(), if (r.mode == AssistMode.REPLY || r.mode == AssistMode.REPLY_ALL) null else null, "en") }
@@ -165,7 +170,7 @@ class FakeMailBackend(private val nowMs: () -> Long = { 1_798_000_000_000L }, se
     override suspend fun folders(mailbox: String): List<FolderInfo> {
         check()
         if (mailboxList.none { it.id == mailbox }) throw MailError(MailErrorKind.NOT_FOUND, "mail.mailbox")
-        return folderList.map { f ->
+        return (folderList + labelList).map { f ->
             val mine = convs.filter { it.chip.id == mailbox && f.id in it.labels }
             f.copy(unread = mine.count { c -> c.messages.any { !it.seen } }, total = mine.size)
         }
@@ -399,4 +404,52 @@ class FakeMailBackend(private val nowMs: () -> Long = { 1_798_000_000_000L }, se
         assistError?.let { throw it }
         return assistResponder(req)
     }
+
+    private var nextId = 1
+    override suspend fun savedSearches(): List<SavedSearch> { check(); return savedList.toList() }
+    override suspend fun saveSearch(name: String, text: String): SavedSearch {
+        check()
+        if (savedList.size >= 30) throw MailError(MailErrorKind.REFUSED, "mail.saved_search_limit")
+        return SavedSearch("ss_${nextId++}", name.ifBlank { text.take(40) }, text).also { savedList += it }
+    }
+    override suspend fun renameSavedSearch(id: String, name: String, text: String): SavedSearch {
+        check()
+        val i = savedList.indexOfFirst { it.id == id }.takeIf { it >= 0 } ?: throw MailError(MailErrorKind.NOT_FOUND, "mail.saved_search_not_found")
+        return savedList[i].copy(name = name, text = text).also { savedList[i] = it }
+    }
+    override suspend fun deleteSavedSearch(id: String) { check(); if (!savedList.removeAll { it.id == id }) throw MailError(MailErrorKind.NOT_FOUND, "mail.saved_search_not_found") }
+
+    override suspend fun templates(): List<MailTemplate> { check(); return templateList.toList() }
+    override suspend fun saveTemplate(id: String?, name: String, subject: String, body: String): MailTemplate {
+        check()
+        if (id == null) return MailTemplate("tp_${nextId++}", name, subject, body).also { templateList += it }
+        val i = templateList.indexOfFirst { it.id == id }.takeIf { it >= 0 } ?: throw MailError(MailErrorKind.NOT_FOUND, "mail.template_not_found")
+        return templateList[i].copy(name = name, subject = subject, body = body).also { templateList[i] = it }
+    }
+    override suspend fun deleteTemplate(id: String) { check(); if (!templateList.removeAll { it.id == id }) throw MailError(MailErrorKind.NOT_FOUND, "mail.template_not_found") }
+    override suspend fun fillTemplate(id: String, recipientName: String, myName: String): FilledTemplate {
+        check()
+        val t = templateList.firstOrNull { it.id == id } ?: throw MailError(MailErrorKind.NOT_FOUND, "mail.template_not_found")
+        fun f(x: String) = x.replace("{{name}}", recipientName.ifBlank { "there" }).replace("{{me}}", myName)
+        return FilledTemplate(t.id, f(t.subject), f(t.body))
+    }
+
+    override suspend fun labelAction(mailbox: String, ids: List<String>, label: String, add: Boolean, idempotencyKey: String): ActionsResult {
+        check()
+        failActionsWith?.let { throw it }
+        val info = mailboxList.firstOrNull { it.id == mailbox } ?: throw MailError(MailErrorKind.NOT_FOUND, "mail.mailbox")
+        if (!info.canWrite) throw MailError(MailErrorKind.REFUSED, if (!info.write.available) "mail.write_disabled" else "mail.write_off")
+        labelCalls += Triple(mailbox, ids, label to add)
+        val applied = mutableListOf<String>(); val failed = mutableListOf<FailedId>()
+        for (id in ids) {
+            val c = convs.firstOrNull { it.chip.id == mailbox && it.messages.any { m -> m.id == id } }
+            if (c == null) { failed += FailedId(id, "mail.not_found"); continue }
+            if (add) c.labels.add(label) else c.labels.remove(label)
+            applied += id
+        }
+        version++
+        return ActionsResult("undo-$version", applied, failed)
+    }
+
+    override suspend fun undoActions(mailbox: String, undoId: String) { check() }
 }
