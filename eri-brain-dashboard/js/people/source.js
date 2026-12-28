@@ -10,7 +10,7 @@
  */
 import * as D from './demo-data.js';
 import { addDays, localToday } from './dates.js';
-import { INVERSE, REL_TYPES } from './model.js';
+import { INVERSE, REL_TYPES, featureOff } from './model.js';
 import { parseIso, isoOf } from '../tabs/crm-heat-model.js';
 
 export function demoAllowed(loc = (typeof location !== 'undefined' ? location : null)) {
@@ -27,9 +27,20 @@ export function liveSource({ call, user, assist }) {
   const body = (b) => ({ ...b, user_id: user() });
   return {
     mode: 'live',
-    capabilities: { merge: false, eventPeople: false },
-    /** True when the service answers at all (flag on): the one probe, a read. */
-    async available() { try { await pim('/relations', {}); return true; } catch { return false; } },
+    capabilities: { merge: true, eventPeople: false },
+    /** What the service answers for each switch: 'on', 'off' (that switch is off), 'api_off' (the Brain's `PIM_API` is off) or 'error'. One read each. */
+    async features() {
+      const probe = async (path) => {
+        try { await pim(path, {}); return 'on'; } catch (e) {
+          if (e && e.status === 404 && /^pim\.api_off$/.test(String(e.message || ''))) return 'api_off';
+          return featureOff(e) ? 'off' : 'error';
+        }
+      };
+      const [relations, interactions] = await Promise.all([probe('/relations'), probe('/commitments')]);
+      return { relations, interactions };
+    },
+    /** True when ANY part answers: a part that is off disappears alone, the others stay (the page used to hide everything when only relations was off). */
+    async available() { const f = await this.features(); return f.relations === 'on' || f.interactions === 'on'; },
     tree: (id) => pim(`/people/${id}/tree`),
     relations: (scope) => pim('/relations', { scope }),
     suggestions: (id) => pim('/relations/suggestions', { person_id: id }),
@@ -60,7 +71,8 @@ export function liveSource({ call, user, assist }) {
     toConfirm: () => (assist ? assist('/v1/people-ingest/candidates') : Promise.resolve({ candidates: [] })),
     confirmCandidate: (cid, personId) => assist(`/v1/people-ingest/candidates/${cid}/confirm`, { method: 'POST', body: { person_id: Number(personId) } }),
     dismissCandidate: (cid) => assist(`/v1/people-ingest/candidates/${cid}/dismiss`, { method: 'POST' }),
-    async merge() { throw Object.assign(new Error('merge.unavailable'), { status: 501 }); },
+    /** Two cards of one person become one. Without `confirm` it is a PREVIEW (`dry_run: true`: what would move and what would be dropped); nothing changes. */
+    merge: (keepId, dropId, { confirm = false } = {}) => pim('/people/merge', {}, { method: 'POST', body: body({ winner_id: Number(keepId), loser_id: Number(dropId), confirm: !!confirm }) }),
   };
 }
 
@@ -149,6 +161,7 @@ export function demoSource({ today = localToday() } = {}) {
     today,
     capabilities: { merge: true, eventPeople: true },
     async available() { return true; },
+    async features() { return { relations: 'on', interactions: 'on' }; },
     async contacts() { return { contacts: people.map(({ birthdate, ...p }) => p), total: people.length }; },
     async contact(id) { return contactDetail(id); },
     async tree(id) { return treeOf(id); },
@@ -218,10 +231,12 @@ export function demoSource({ today = localToday() } = {}) {
       return { person_id: Number(id), with: null, linked, assets: linked ? D.photos(today) : [], more: false };
     },
     /** Folds `drop` into `keep`: its timeline, commitments and relations move, then the card goes. Demo only: no such route yet. */
-    async merge(keepId, dropId) {
+    async merge(keepId, dropId, { confirm = true } = {}) {
       need(keepId); need(dropId);
       if (Number(keepId) === Number(dropId)) throw nope(422, 'merge.same');
       const k = Number(keepId), x = Number(dropId);
+      if (!confirm) return { dry_run: true, merged: false, winner_id: k, loser_id: x, moved: { interactions: ix.filter((i) => i.person_id === x).length, commitments: cm.filter((c) => c.person_id === x).length,
+        relations: rels.filter((r) => r.person_id === x || r.other_id === x).length, notes: 0, tags: 0 }, dropped: {}, card: { phones_added: 0, emails_added: 0 }, undo: { supported: false } };
       ix.forEach((i) => { if (i.person_id === x) i.person_id = k; });
       cm.forEach((c) => { if (c.person_id === x) c.person_id = k; });
       rels = rels.map((r) => ({ ...r, person_id: r.person_id === x ? k : r.person_id, other_id: r.other_id === x ? k : r.other_id })).filter((r) => r.person_id !== r.other_id)
