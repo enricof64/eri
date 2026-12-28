@@ -141,6 +141,8 @@ def test_every_documented_enable_flag_has_a_declaration_or_a_reason():
         root = Path(__file__).resolve().parents[2] / "docs" / "operate"
         flags = set()
         for p in root.rglob("*.md"):
+            if p.name == "compose-and-tests.md":     # test-only variables, not features
+                continue
             flags |= set(re.findall(r"`([A-Z][A-Z0-9_]*_ENABLED)`", p.read_text(encoding="utf-8")))
         missing = []
         for fl in sorted(flags):
