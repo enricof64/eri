@@ -36,6 +36,8 @@ import io.github.enricof64.eri.mail.AssistPreset
 import io.github.enricof64.eri.mail.AssistRequest
 import io.github.enricof64.eri.mail.AssistState
 import io.github.enricof64.eri.mail.AssistTone
+import io.github.enricof64.eri.mail.AskUi
+import io.github.enricof64.eri.mail.ThreadAskController
 import io.github.enricof64.eri.mail.ThreadDraftController
 import io.github.enricof64.eri.mail.ThreadDraftUi
 import io.github.enricof64.eri.mailui.resources.*
@@ -51,11 +53,15 @@ import org.jetbrains.compose.resources.stringResource
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ThreadAskSheet(ask: AssistController, mailbox: String, lastMessageId: String, tone: AssistTone, onClose: () -> Unit) {
+internal fun ThreadAskSheet(ask: AssistController, dialogue: ThreadAskController?, mailbox: String, lastMessageId: String, tone: AssistTone, onClose: () -> Unit) {
     val colors = BrainTheme.colors
     val st by ask.state.collectAsState()
     var question by remember { mutableStateOf("") }
-    fun run(instruction: String) = ask.run(AssistRequest(mailbox, AssistMode.SUMMARIZE, lastMessageId, instruction.take(400), tone))
+    // with the server's question route (read-only, follows up on earlier turns) a chip is a question; without it the summarise mode takes the wish as its instruction
+    fun run(instruction: String, asQuestion: String = instruction) {
+        if (dialogue != null) dialogue.ask(asQuestion) else ask.run(AssistRequest(mailbox, AssistMode.SUMMARIZE, lastMessageId, instruction.take(400), tone))
+    }
+    val dlg by (dialogue?.state ?: kotlinx.coroutines.flow.MutableStateFlow<AskUi>(AskUi.Idle)).collectAsState()
     val chipEmail = stringResource(Res.string.thread_ai_chip_email)
     val chipThread = stringResource(Res.string.thread_ai_chip_thread)
     val chipTodo = stringResource(Res.string.thread_ai_chip_todo)
@@ -63,15 +69,23 @@ internal fun ThreadAskSheet(ask: AssistController, mailbox: String, lastMessageI
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = Space.margin).padding(bottom = Space.lg).verticalScroll(rememberScrollState())) {
             Text(stringResource(Res.string.thread_ai_title), style = BrainType.cardTitle, color = colors.t1)
             FlowRow(Modifier.padding(top = Space.sm), horizontalArrangement = Arrangement.spacedBy(Space.xs), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
-                BrainChip(chipEmail, selected = false, onClick = { run("Summarise the newest message only, in a few short lines.") })
+                BrainChip(chipEmail, selected = false, onClick = { run("Summarise the newest message only, in a few short lines.", "Summarise the newest message in a few short lines.") })
                 BrainChip(chipThread, selected = false, onClick = { run("Summarise the whole conversation: who said what and where it stands now.") })
                 BrainChip(chipTodo, selected = false, onClick = { run("List what the owner has to do next, with any date or deadline mentioned.") })
             }
             OutlinedTextField(question, { question = it.take(400) }, placeholder = { Text(stringResource(Res.string.thread_ai_prompt)) }, minLines = 1, maxLines = 4, modifier = Modifier.fillMaxWidth().padding(top = Space.sm))
-            Button(onClick = { if (question.isNotBlank()) run("Answer this question about the conversation, using only what it says: " + question.trim()) }, enabled = question.isNotBlank() && st !is AssistState.Loading, modifier = Modifier.padding(top = Space.xs).heightIn(min = 48.dp)) {
+            Button(onClick = { if (question.isNotBlank()) { run("Answer this question about the conversation, using only what it says: " + question.trim(), question.trim()); question = "" } }, enabled = question.isNotBlank() && st !is AssistState.Loading && dlg !is AskUi.Loading, modifier = Modifier.padding(top = Space.xs).heightIn(min = 48.dp)) {
                 Text(stringResource(Res.string.thread_ai_ask))
             }
-            when (val x = st) {
+            if (dialogue != null) when (val d = dlg) {
+                AskUi.Idle -> Unit
+                is AskUi.Loading -> { Turns(d.turns); Row(Modifier.padding(top = Space.md), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+                    CircularProgressIndicator(color = colors.t2, strokeWidth = 2.dp, modifier = Modifier.size(18.dp)); Text(stringResource(Res.string.assist_loading), style = BrainType.meta, color = colors.t2)
+                } }
+                is AskUi.Ready -> { Turns(d.turns); if (d.warnings.isNotEmpty()) Text(stringResource(Res.string.draft_ai_check, d.warnings.joinToString(", ")), style = BrainType.meta, color = colors.amber) }
+                is AskUi.Skipped -> { Turns(d.turns); Text(stringResource(if (d.reason == "off") Res.string.draft_ai_off else Res.string.assist_unavailable), style = BrainType.bodySmall, color = colors.t1, modifier = Modifier.padding(top = Space.md)) }
+                is AskUi.Failed -> { Turns(d.turns); Text(stringResource(Res.string.assist_failed, d.code), style = BrainType.bodySmall, color = colors.t1, modifier = Modifier.padding(top = Space.md)) }
+            } else when (val x = st) {
                 is AssistState.Loading -> Row(Modifier.padding(top = Space.md), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                     CircularProgressIndicator(color = colors.t2, strokeWidth = 2.dp, modifier = Modifier.size(18.dp)); Text(stringResource(Res.string.assist_loading), style = BrainType.meta, color = colors.t2)
                 }
@@ -141,6 +155,17 @@ internal fun ThreadDraftSheet(draft: ThreadDraftController, defaultTone: AssistT
                     Text(stringResource(Res.string.draft_ai_never_sent), style = BrainType.meta, color = colors.t3)
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun Turns(turns: List<io.github.enricof64.eri.mail.AskTurn>) {
+    val colors = BrainTheme.colors
+    Column(Modifier.padding(top = Space.md), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+        turns.forEach { t ->
+            if (t.role == "user") Text(t.text, style = BrainType.label, color = colors.t2)
+            else SelectionContainer { Text(t.text, style = BrainType.body, color = colors.t1) }
         }
     }
 }

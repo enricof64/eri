@@ -189,6 +189,32 @@ async def post_smart_replies(mailbox: str, tid: str, p: Principal = Depends(requ
     return await _guard(DR.smart(uid, box, _check_ref(tid)))
 
 
+class AskTurn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    role: str = Field("user", max_length=9)
+    text: str = Field("", max_length=1200)
+
+
+class AskIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    question: str = Field(..., min_length=1, max_length=1000)
+    history: list[AskTurn] = Field(default_factory=list, max_length=12)
+    message_id: str = Field("", max_length=200)
+
+
+@router.post("/mailboxes/{mailbox}/threads/{tid}/ai/ask")
+async def post_ask(mailbox: str, tid: str, req: AskIn, p: Principal = Depends(require_principal)):
+    """A question about this conversation, answered in short text with the messages it relied on. Read-only: no tool, no write, nothing sent.
+    Behind `MAIL_AI_ASK` (follows `MAIL_AI_REPLIES` when unset)."""
+    from .ai import ask as AK, flags
+    flags.require("ask")
+    uid = _person(p)
+    _rate(uid, "ai-ask", 30)
+    box = await _box(uid, mailbox)
+    return await _guard(AK.run(uid, box, _check_ref(tid), question=req.question, history=[t.model_dump() for t in req.history],
+                               message_id=_check_ref(req.message_id) if req.message_id else ""))
+
+
 # ── extraction proposals (behind MAIL_AI_EXTRACT) ─────────────────────────────────────────────────────────────────────────────────
 
 @router.post("/mailboxes/{mailbox}/threads/{tid}/ai/extract")

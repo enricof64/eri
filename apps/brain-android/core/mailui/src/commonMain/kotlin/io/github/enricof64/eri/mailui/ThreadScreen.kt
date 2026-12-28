@@ -104,6 +104,7 @@ internal fun ThreadScreen(
     val threadAi = remember(item.key) { ThreadAiController(c.backend, scope, item.mailbox.id, item.threadId.ifBlank { item.cid }) }
     val tid = item.threadId.ifBlank { item.cid }
     val ask = remember(item.key) { AssistController(c.backend, scope) }
+    val dialogue = remember(item.key, inbox.features.aiAsk) { if (inbox.features.aiAsk) io.github.enricof64.eri.mail.ThreadAskController(c.backend, scope, item.mailbox.id, tid) else null }
     val draft = remember(item.key) { ThreadDraftController(c.backend, scope, item.mailbox.id, tid) }
     var askOpen by remember(item.key) { mutableStateOf(false) }
     var draftOpen by remember(item.key) { mutableStateOf(false) }
@@ -181,7 +182,7 @@ internal fun ThreadScreen(
         } else if (!canSend && box != null && !box.isAgent && last != null && !embedded) SwitchBanner(box, MailboxFlag.SEND, c, stringResource(Res.string.cannot_send_hint))
     }
     SwitchDialog(inbox, c)
-    if (askOpen && last != null) ThreadAskSheet(ask, item.mailbox.id, last.id, inbox.tone) { askOpen = false }
+    if (askOpen && last != null) ThreadAskSheet(ask, dialogue, item.mailbox.id, last.id, inbox.tone) { askOpen = false }
     if (draftOpen && last != null) ThreadDraftSheet(draft, inbox.tone, canReplyAll = t.messages.any { it.to.size + it.cc.size > 1 }, onUse = { text, all ->
         draftOpen = false
         session.compose.start(item.mailbox.id, if (all) ComposeMode.REPLY_ALL else ComposeMode.REPLY, last.id, body = text, threadId = tid)

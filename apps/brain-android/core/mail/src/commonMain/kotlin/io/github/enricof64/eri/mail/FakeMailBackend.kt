@@ -274,6 +274,15 @@ class FakeMailBackend(private val nowMs: () -> Long = { 1_798_000_000_000L }, se
         return replyAnswer
     }
 
+    var askAnswer = AskAnswer("ready", answer = "Bob proposes Friday.", cites = listOf(AskCitation("m1", "Bob", "2026-12-01T09:00:00", "1")))
+    val askCalls = mutableListOf<List<String?>>()
+
+    override suspend fun askThread(mailbox: String, threadId: String, question: String, history: List<AskTurn>, messageId: String?): AskAnswer {
+        check(); aiError?.let { throw it }
+        askCalls += listOf(threadId, question, history.size.toString(), messageId)
+        return askAnswer
+    }
+
     /** The signals each message has (tests put them here); [signalCalls] counts the questions. */
     val signalList = mutableMapOf<String, List<MessageSignal>>()
     val signalCalls = mutableListOf<String>()

@@ -70,7 +70,7 @@ resolved at send time** (all the messages of the conversation, at most 200 ids a
   «Turn on» sends `PATCH /v1/mail/mailboxes/{m} {write_enabled|send_enabled: true}` (`MailboxFlags.request` sends nothing, `confirm` is the only call; a test pins it). Turning off is one tap.
 - **Mark read on open** is a setting (default on): after ~1.5 s, only where writes are on, never when the person left first, with the usual Undo snackbar.
 - **AI draft from a conversation** uses `POST .../threads/{tid}/ai/reply` (whole thread, 2-3 variants, follow-ups «shorter / more formal»); choosing one opens the reply with the text in
-  the body, editable; the composer's orb («Help me write») on a reply opens the same sheet (the one-message `/assist/draft` is only the fallback, and for new messages). «Ask ERI» (the orb in the conversation's top bar) uses the writing assistant's summarise mode with a free instruction. Neither sends or stores anything.
+  the body, editable; the composer's orb («Help me write») on a reply opens the same sheet (the one-message `/assist/draft` is only the fallback, and for new messages). «Ask ERI» (the orb in the conversation's top bar) uses the read-only `ai/ask` route (follow-ups carry the earlier turns) when the server has it on, else the writing assistant's summarise mode. Neither sends or stores anything.
 
 ## Snooze is on the phone only
 

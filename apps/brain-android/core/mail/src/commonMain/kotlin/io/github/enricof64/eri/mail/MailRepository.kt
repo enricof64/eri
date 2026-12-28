@@ -74,8 +74,8 @@ class MailRepository(
     /** The optional server pieces (contacts, AI assist); everything off when the server cannot say. */
     suspend fun features(): MailFeatures {
         val f = try { backend.features() } catch (e: MailError) { return MailFeatures() }
-        val replies = try { backend.aiFeatures().replies } catch (e: MailError) { false }
-        return if (replies) f.copy(aiReplies = true) else f
+        val ai = try { backend.aiFeatures() } catch (e: MailError) { AiFeatures() }
+        return f.copy(aiReplies = f.aiReplies || ai.replies, aiAsk = f.aiAsk || ai.ask)
     }
 
     /** A folder or an agent's mailbox, read online: nothing of it is folded into the offline Inbox. */

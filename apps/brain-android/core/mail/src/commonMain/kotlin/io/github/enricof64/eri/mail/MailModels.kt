@@ -187,6 +187,8 @@ data class MailFeatures(
     val signals: Boolean = false,
     /** Smart replies are on (`/v1/mail/ai/features`, not `/features`: [MailRepository.features] fills it in). */
     @SerialName("ai_replies") val aiReplies: Boolean = false,
+    /** Questions about a conversation (`/threads/{tid}/ai/ask`) are on; filled in from `/v1/mail/ai/features` like [aiReplies]. */
+    @SerialName("ai_ask") val aiAsk: Boolean = false,
     /** Calendar invitations are read (`/messages/{id}/invite`). */
     val invites: Boolean = false,
     /** They can be answered (`/messages/{id}/invite/answer`): the server also needs [invites]. */
