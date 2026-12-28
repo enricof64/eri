@@ -248,6 +248,33 @@ class NativeBackend(
         return decode(r, ShareSettingsView.serializer())
     }
 
+    // ---- To sort ----
+    override suspend fun sortStatus(): SortStatus? {
+        val r = get("$base/sort")
+        if (r.status.value == 404) return null
+        return decode(r, SortStatus.serializer())
+    }
+
+    override suspend fun sortOpen(locale: String?): SortStatus =
+        decode(post("$base/sort/open", kotlinx.serialization.json.buildJsonObject { if (locale != null) put("locale", kotlinx.serialization.json.JsonPrimitive(locale)) }), SortStatus.serializer())
+
+    override suspend fun sortSuggest(itemIds: List<String>): List<SortResult> {
+        val body = kotlinx.serialization.json.buildJsonObject {
+            put("item_ids", kotlinx.serialization.json.JsonArray(itemIds.map { kotlinx.serialization.json.JsonPrimitive(it) }))
+        }
+        return decode(post("$base/sort/suggest", body), SortResults.serializer()).results
+    }
+
+    override suspend fun sortMove(itemId: String, space: String, folderId: String?, confirmAudience: Boolean): FileItem {
+        val body = kotlinx.serialization.json.buildJsonObject {
+            put("item_id", kotlinx.serialization.json.JsonPrimitive(itemId))
+            put("space", kotlinx.serialization.json.JsonPrimitive(space))
+            if (folderId != null) put("folder_id", kotlinx.serialization.json.JsonPrimitive(folderId)) else put("path", kotlinx.serialization.json.JsonPrimitive(""))
+            if (confirmAudience) put("confirm_audience", kotlinx.serialization.json.JsonPrimitive(true))
+        }
+        return decode(post("$base/sort/move", body), SortMoved.serializer()).item
+    }
+
     // ---- sharing with an answer, and the person's devices ----
     override suspend fun invitations(): InvitationsResponse =
         decode(get("$base/invitations"), InvitationsResponse.serializer())

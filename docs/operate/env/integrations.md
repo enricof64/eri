@@ -205,7 +205,7 @@ The isolated stack for store review ([../demo-server.md](../demo-server.md)). Al
 | `DEMO_LLM_CHAT_MODEL`, `DEMO_LLM_EMBED_MODEL` | `demo-chat`, `demo-embed` | Names the stub answers to (the compose file passes `LLM_MODEL` and `EMBED_MODEL`). |
 | `DEMO_PUBLIC_URL` | unset | Public address printed in the review credentials by `scripts/demo-reviewer.py` (or pass `--server`). |
 
-The Files server container of that overlay reads these (the full list of the server is in [../../dev/eri-files.md](../../dev/eri-files.md)): `ERI_FILES_VOLUMES` (`name=/path`, required), `ERI_FILES_LISTEN` (main listener), `ERI_FILES_BRAIN_API` (where long-lived tokens are verified), `ERI_FILES_SESSION_JWKS_URL` (where the signed short sessions are verified), `ERI_FILES_ACCEPT_ERI_TOKENS` (`1` keeps the long-lived token working beside the sessions), `ERI_FILES_MAX_UPLOAD_MB`, `ERI_FILES_PIPELINE` (`off` here: no document pipeline), `ERI_FILES_RESERVE_MB` (free space kept), `ERI_FILES_TRASH_DAYS`.
+The Files server container of that overlay reads these (the full list of the server is in [../../dev/eri-files.md](../../dev/eri-files.md)): `ERI_FILES_VOLUMES` (`name=/path`, required), `ERI_FILES_LISTEN` (main listener), `ERI_FILES_BRAIN_API` (where long-lived tokens are verified), `ERI_FILES_SESSION_JWKS_URL` (where the signed short sessions are verified), `ERI_FILES_ACCEPT_ERI_TOKENS` (`1` keeps the long-lived token working beside the sessions), `ERI_FILES_MAX_UPLOAD_MB`, `ERI_FILES_PIPELINE` (`off` here: no document pipeline), `ERI_FILES_SORT` (default on; `0` hides the To sort inbox, [../../dev/eri-files-sort.md](../../dev/eri-files-sort.md)), `ERI_FILES_RESERVE_MB` (free space kept), `ERI_FILES_TRASH_DAYS`.
 
 
 ## ERI PIM (`eri-pim`, compose profiles `pim` and `pim-sync`)

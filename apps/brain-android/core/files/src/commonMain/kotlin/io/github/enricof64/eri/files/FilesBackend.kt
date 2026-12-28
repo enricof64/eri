@@ -147,6 +147,15 @@ interface FilesBackend {
 
     /** `PATCH /v1/share-links/settings` with only the fields that change; the answer is the new view. */
     suspend fun patchShareSettings(body: kotlinx.serialization.json.JsonObject): ShareSettingsView = throw FilesError.Unsupported("public links")
+
+    // ---- To sort (`/v1/files/sort`: an inbox of the person's own space, suggestions, a move on their tap) ----
+    /** Null when the server does not have the feature (404) or it is switched off. */
+    suspend fun sortStatus(): SortStatus? = null
+    /** Makes the To sort folder when it does not exist yet and answers like [sortStatus]. */
+    suspend fun sortOpen(locale: String? = null): SortStatus = throw FilesError.Unsupported("To sort")
+    suspend fun sortSuggest(itemIds: List<String>): List<SortResult> = throw FilesError.Unsupported("To sort")
+    /** Moves a file out of To sort. [folderId] null is the root of [space]. A folder other people can see is `confirm_audience` until [confirmAudience] is true. */
+    suspend fun sortMove(itemId: String, space: String, folderId: String?, confirmAudience: Boolean = false): FileItem = throw FilesError.Unsupported("To sort")
 }
 
 /**
@@ -195,6 +204,10 @@ class GatedBackend(private val inner: FilesBackend) : FilesBackend {
     override suspend fun folderMembers(space: String, folderId: String): FolderMembers { need(Capability.SHARE_FOLDER); return inner.folderMembers(space, folderId) }
     override suspend fun setFolderMember(space: String, folderId: String, member: String, role: SpaceRole) { need(Capability.SHARE_FOLDER); inner.setFolderMember(space, folderId, member, role) }
     override suspend fun removeFolderMember(space: String, folderId: String, member: String) { need(Capability.SHARE_FOLDER); inner.removeFolderMember(space, folderId, member) }
+    override suspend fun sortStatus(): SortStatus? = inner.sortStatus()
+    override suspend fun sortOpen(locale: String?): SortStatus { need(Capability.WRITE); return inner.sortOpen(locale) }
+    override suspend fun sortSuggest(itemIds: List<String>): List<SortResult> = inner.sortSuggest(itemIds)
+    override suspend fun sortMove(itemId: String, space: String, folderId: String?, confirmAudience: Boolean): FileItem { need(Capability.WRITE); return inner.sortMove(itemId, space, folderId, confirmAudience) }
     override suspend fun invitations(): InvitationsResponse { need(Capability.INVITATIONS); return inner.invitations() }
     override suspend fun offerShare(space: String, member: String, role: SpaceRole, folderId: String?) { need(Capability.INVITATIONS); inner.offerShare(space, member, role, folderId) }
     override suspend fun answerInvitation(id: Long, accept: Boolean) { need(Capability.INVITATIONS); inner.answerInvitation(id, accept) }
