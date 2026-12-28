@@ -61,6 +61,15 @@ export async function init(el, o) {
 
 export function refresh() { /* the sync loop keeps it fresh */ }
 
+/** Open (or, with '', close) a conversation from outside (the Messages page's deep links). False while the list is not loaded or the room is unknown. */
+export function showRoom(id) {
+  if (!st || !root || !root.querySelector('.msg-app')) return false;
+  if (!id) { if (openId) closeThread(); return true; }
+  if (openId === id) return true;
+  if (!st.rooms.get(id)) return false;
+  openRoom(id); return true;
+}
+
 // ── sign in (same flow as the phone app: m.login.password on the homeserver; nothing is stored but the token) ──
 function loginView(errKey = '') {
   const errHtml = errKey ? `<p class="sms-warn" role="alert">${escHtml(t(errKey))}</p>` : '';
@@ -112,7 +121,7 @@ async function start(s) {
       const resp = await client.sync({ since: st.since || undefined, timeoutMs: first ? 0 : 25000 });
       if (my !== gen) return;
       applySync(st, resp); wait = 1000;
-      if (first) { first = false; buildShell(); } else scheduleRender();
+      if (first) { first = false; buildShell(); if (opts.initialRoom && st.rooms.get(opts.initialRoom)) openRoom(opts.initialRoom); } else scheduleRender();
     } catch (e) {
       if (my !== gen) return;
       if (e instanceof MatrixError && e.status === 401) { clearSession(); stop(); client = new MatrixClient({ homeserver: opts.homeserver }); return loginView('tab.messaggi.mx.err.expired'); }
@@ -282,7 +291,8 @@ function composerHtml(r) {
 
 async function openRoom(id) {
   openId = id; replyTo = null; pending = null;
-  const r = st.rooms.get(id); if (!r) return;
+  const r = st.rooms.get(id); if (!r) { openId = null; return; }
+  if (opts.onRoom) opts.onRoom(id);
   root.querySelector('.msg-app').classList.add('msg-app--thread');
   const box = root.querySelector('#sms-thread');
   const headerHtml = headHtml(r); const composeHtml = composerHtml(r);
@@ -294,6 +304,7 @@ async function openRoom(id) {
 }
 function closeThread() {
   openId = null; replyTo = null;
+  if (opts.onRoom) opts.onRoom('');
   root.querySelector('.msg-app').classList.remove('msg-app--thread');
   root.querySelector('#sms-thread').innerHTML = empty(t('tab.messaggi.pick'));
   refreshList();

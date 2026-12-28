@@ -22,7 +22,7 @@ class MailRepositoryTest {
         val first = repo.refreshInbox(InboxFilter(), limit = 10)
         assertEquals(10, first.items.size); assertNotNull(first.nextCursor); assertFalse(first.fromCache)
         assertEquals(first.items.sortedByDescending { MailDates.epochMs(it.date) }, first.items)
-        assertEquals(setOf("home", "work", "old"), backend.convs.map { it.chip.id }.toSet())
+        assertEquals(setOf("home", "work", "old", "nova"), backend.convs.map { it.chip.id }.toSet())
         val more = repo.moreInbox(InboxFilter(), first.nextCursor!!, 10)
         assertTrue(more.items.none { m -> first.items.any { it.key == m.key } })
         assertEquals(20, cache.inbox(InboxFilter(), now, null, 100).size)

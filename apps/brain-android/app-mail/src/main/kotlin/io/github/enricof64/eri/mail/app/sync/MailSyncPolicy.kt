@@ -7,6 +7,9 @@ object MailSyncPolicy {
     /** The check runs only while the app was opened within this window: a phone that stopped using the app stops paying for it. */
     const val ACTIVE_WINDOW_MS = 7L * 24 * 60 * 60 * 1000
 
+    /** The periodic check is the fallback for a phone without push: the person's choice wins, else it is on only while push is not registered. */
+    fun effectiveSyncOn(choice: Boolean?, pushRegistered: Boolean): Boolean = choice ?: !pushRegistered
+
     enum class Decision { RUN, STOP }
 
     fun decide(syncOn: Boolean, lastOpenedMs: Long, nowMs: Long, signedIn: Boolean): Decision = when {

@@ -13877,5 +13877,22 @@
       "unavailable": "This server cannot save assistant names yet.",
       "generic": "Could not save the name. Try again in a moment."
     }
+  },
+  "messagesapp": {
+    "title": "Messages",
+    "nav": "Messages navigation",
+    "dashboard": "Dashboard",
+    "shortcuts": "Shortcuts",
+    "close": "Close",
+    "open_own": "Open Messages in its own window",
+    "key_search": "Search conversations",
+    "key_move": "Next / previous conversation",
+    "key_back": "Back to the list",
+    "key_help": "This list",
+    "call_title": "Video calls",
+    "call_soon": "Video calls will open here. This page is the place for them; it does nothing yet.",
+    "back_to_room": "Back to the conversation",
+    "back_to_list": "All conversations",
+    "keys_on": "Single-key shortcuts (j / k)"
   }
 }

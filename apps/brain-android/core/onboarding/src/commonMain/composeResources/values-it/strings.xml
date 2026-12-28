@@ -174,4 +174,36 @@
     <string name="onboarding_err_bad_url">L'indirizzo del server non è valido.</string>
     <string name="legal_privacy_policy">Informativa sulla privacy</string>
     <string name="legal_support">Assistenza</string>
+    <!-- Video-call invites (ERI Phone, ERI Message) -->
+    <string name="vc_invite_action">Invita a una videochiamata</string>
+    <string name="vc_start_action">Avvia videochiamata</string>
+    <string name="vc_which_number">Quale numero?</string>
+    <string name="vc_creating">Creo il link…</string>
+    <string name="vc_send_via">Invia il link</string>
+    <string name="vc_send_hint">L'invio lo premi tu. Non parte nulla da solo.</string>
+    <string name="vc_sms">SMS</string>
+    <string name="vc_whatsapp">WhatsApp</string>
+    <string name="vc_copy">Copia il link</string>
+    <string name="vc_copied">Link copiato</string>
+    <string name="vc_cancel">Annulla</string>
+    <string name="vc_retry">Riprova</string>
+    <string name="vc_no_number">Questo contatto non ha un numero a cui mandare l'invito.</string>
+    <string name="vc_err_offline">Nessuna connessione. Riprova quando sei online.</string>
+    <string name="vc_err_disabled">Le videochiamate non sono disponibili su questo server.</string>
+    <string name="vc_err_expired">Il link è scaduto. Creane uno nuovo.</string>
+    <string name="vc_err_auth">Accedi di nuovo per creare videochiamate.</string>
+    <string name="vc_err_invalid">Il server non ha accettato la richiesta.</string>
+    <string name="vc_err_server">Qualcosa è andato storto sul server. Riprova.</string>
+    <string name="vc_open_failed">Non sono riuscito ad aprire la chiamata.</string>
+    <string name="vc_settings_title">Videochiamate</string>
+    <string name="vc_settings_ttl">Il link dura</string>
+    <string name="vc_ttl_1h">1 ora</string>
+    <string name="vc_ttl_24h">24 ore</string>
+    <string name="vc_ttl_7d">7 giorni</string>
+    <string name="vc_settings_e2ee">Crittografia end-to-end</string>
+    <string name="vc_settings_e2ee_on">Sempre attiva per i tuoi link.</string>
+    <string name="vc_settings_e2ee_optional">Si disattiva solo se il server lo permette.</string>
+    <string name="vc_settings_recording">Registrazione</string>
+    <string name="vc_settings_recording_off">Spenta. Solo tu puoi avviarla.</string>
+    <string name="vc_settings_recording_host">L'organizzatore può registrare</string>
 </resources>

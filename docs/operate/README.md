@@ -23,6 +23,8 @@ stack safely (reverse proxy, OIDC, backups) read [`../deploy/README.md`](../depl
 | [finance-orders-by-mail.md](finance-orders-by-mail.md) | Checklist for the first real trial of orders by e-mail: dry run, live, what to see, how to roll back an order. |
 | [mcp-tokens.md](mcp-tokens.md) | A dedicated, least-privilege credential for each exposed MCP server instead of the shared service token: mint with `scripts/eri-admin`, set in `.env`, rotate with two slots, roll back. |
 | [rag-purge-source.md](rag-purge-source.md) | Purge one switched-off source from the document index: dry run first, confirm with the exact name, what is not removed (the Markdown mirror, tombstones, backups). |
+| [rag-relink-source.md](rag-relink-source.md) | Move indexed documents to their new identity in place (no re-embedding): mapping file, dry run with counts per person, apply with a backup, revert, what is not covered. |
+| [calendar-repoint.md](calendar-repoint.md) | Switch every consumer of the old calendar server to the native calendar: the list, the flags, the order, the rollback. |
 | [second-factor.md](second-factor.md) | Second factor: enrol with an authenticator app, the `off/admins/all` policy and its grace period, letting ERI see the provider's own factor, recovery and the host break-glass. |
 | [finance-container-hardening.md](finance-container-hardening.md) | Read-only root, tmpfs, dropped capabilities, memory and process limits for the finance-agent container. |
 | [notes-on-files.md](notes-on-files.md) | Notes and wiki on ERI Files: preparing the spaces, the migration, the settings, a check. |
@@ -58,6 +60,7 @@ stack safely (reverse proxy, OIDC, backups) read [`../deploy/README.md`](../depl
 | [google-calendar-mirror.md](google-calendar-mirror.md) | The Google calendar mirror: operator guide. |
 | [vikunja-migration.md](vikunja-migration.md) | Migrating tasks from Vikunja to CalDAV (optional). |
 | [web-messages.md](web-messages.md) | Web Messages (Matrix): host steps. |
+| [messages-web-client.md](messages-web-client.md) | ERI Messages on its own address: sign-in proxy, Caddy block, redirect URI, CORS and the `MESSAGES_WEB_URL` setting (generic example host). |
 | [tool-display.md](tool-display.md) | Showing progress from an external tool (`display`). |
 | [crews-real-runner-check.md](crews-real-runner-check.md) | Checking a crew's coding slot on the real ERI Code runner. |
 | [voice-test-recordings.md](voice-test-recordings.md) | Test recordings: ERI's voice in noise. |
