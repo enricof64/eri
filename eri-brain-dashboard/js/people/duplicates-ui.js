@@ -14,46 +14,57 @@ const show = (v) => (Array.isArray(v) ? v.join(', ') : String(v == null ? '' : v
 
 /** The list: one block per group, a radio per card (the richest is pre-chosen), the reasons, the test-card hint. */
 export function listHtml(h, v) {
-  const groups = v.groups.map((g, i) => `<fieldset class="cr-merge-grp"><legend>${escHtml(h.t('tab.crm.pim_merge_group', { n: i + 1 }))}
-    <span class="cr-dup-why">${g.reasons.map((r) => `<span class="cr-chip">${escHtml(h.t(`tab.crm.dup_why_${r}`))}</span>`).join(' ')}</span></legend>
-    ${g.members.map((p, j) => `<label class="cr-merge-opt"><input type="radio" name="keep-${i}" value="${escHtml(p.id)}" data-group="${i}"${j === 0 ? ' checked' : ''}>
-      <span><strong>${escHtml(p.name)}</strong> <span class="cr-hint">${escHtml([p.nickname, p.job, p.company].filter(Boolean).join(' · '))}</span>
-      ${looksLikePlaceholder(p) ? `<span class="cr-chip cr-chip--warn">${escHtml(h.t('tab.crm.dup_test_hint'))}</span> ${btn('cr-btn cr-btn--sm', 'forget', h.t('tab.crm.dup_test_delete'), `data-id="${escHtml(p.id)}"`)}` : ''}</span></label>`).join('')}
-    <div>${btn('cr-btn cr-btn--sm', 'compare', h.t('tab.crm.dup_compare'), `data-group="${i}"`)}</div></fieldset>`).join('');
+  let groupsHtml = '';
+  v.groups.forEach((g, i) => {
+    const whyHtml = g.reasons.map((r) => `<span class="cr-chip">${escHtml(h.t(`tab.crm.dup_why_${r}`))}</span>`).join(' ');
+    const compareHtml = btn('cr-btn cr-btn--sm', 'compare', h.t('tab.crm.dup_compare'), `data-group="${i}"`);
+    let membersHtml = '';
+    g.members.forEach((p, j) => {
+      const testHtml = looksLikePlaceholder(p) ? `<span class="cr-chip cr-chip--warn">${escHtml(h.t('tab.crm.dup_test_hint'))}</span> ${btn('cr-btn cr-btn--sm', 'forget', h.t('tab.crm.dup_test_delete'), `data-id="${escHtml(p.id)}"`)}` : '';
+      membersHtml += `<label class="cr-merge-opt"><input type="radio" name="keep-${i}" value="${escHtml(p.id)}" data-group="${i}"${j === 0 ? ' checked' : ''}>
+        <span><strong>${escHtml(p.name)}</strong> <span class="cr-hint">${escHtml([p.nickname, p.job, p.company].filter(Boolean).join(' · '))}</span> ${testHtml}</span></label>`;
+    });
+    groupsHtml += `<fieldset class="cr-merge-grp"><legend>${escHtml(h.t('tab.crm.pim_merge_group', { n: i + 1 }))} <span class="cr-dup-why">${whyHtml}</span></legend>
+      ${membersHtml}<div>${compareHtml}</div></fieldset>`;
+  });
   const tests = (v.placeholders || []).filter((p) => !v.groups.some((g) => g.ids.includes(p.id)));
-  const alone = tests.length ? `<fieldset class="cr-merge-grp"><legend>${escHtml(h.t('tab.crm.dup_test_alone'))}</legend>${tests.map((p) => `<div class="cr-merge-opt"><span><strong>${escHtml(p.name)}</strong> <span class="cr-chip cr-chip--warn">${escHtml(h.t('tab.crm.dup_test_hint'))}</span></span> ${btn('cr-btn cr-btn--sm', 'forget', h.t('tab.crm.dup_test_delete'), `data-id="${escHtml(p.id)}"`)}</div>`).join('')}</fieldset>` : '';
+  const aloneHtml = tests.length ? `<fieldset class="cr-merge-grp"><legend>${escHtml(h.t('tab.crm.dup_test_alone'))}</legend>${tests.map((p) => `<div class="cr-merge-opt"><span><strong>${escHtml(p.name)}</strong> <span class="cr-chip cr-chip--warn">${escHtml(h.t('tab.crm.dup_test_hint'))}</span></span> ${btn('cr-btn cr-btn--sm', 'forget', h.t('tab.crm.dup_test_delete'), `data-id="${escHtml(p.id)}"`)}</div>`).join('')}</fieldset>` : '';
+  const listBodyHtml = v.groups.length ? groupsHtml : `<p class="cr-none">${escHtml(h.t('tab.crm.pim_merge_none'))}</p>`;
+  const closeHtml = btn('cr-btn', 'close', h.t('tab.crm.pim_close'));
   return `<h2 id="cr-merge-title" class="cr-modal-title">${escHtml(h.t('tab.crm.pim_merge_title'))}</h2>
     <p class="cr-hint">${escHtml(h.t('tab.crm.dup_hint'))}</p>
-    ${v.groups.length ? groups : `<p class="cr-none">${escHtml(h.t('tab.crm.pim_merge_none'))}</p>`}${alone}
+    ${listBodyHtml}${aloneHtml}
     ${v.error ? `<p class="cr-none" role="alert">${escHtml(v.error)}</p>` : ''}
-    <div class="cr-modal-actions">${btn('cr-btn', 'close', h.t('tab.crm.pim_close'))}</div>`;
+    <div class="cr-modal-actions">${closeHtml}</div>`;
 }
 
 /** The preview of ONE merge: two columns, what is the same, and the service's own counts. `report` is the dry-run answer. */
 export function previewHtml(h, v) {
   const rows = compareDetails(v.keepDetail, v.dropDetail);
-  const table = rows.filter((r) => r.keep || r.drop).map((r) => `<tr class="${r.same ? 'is-same' : ''}"><th scope="row">${escHtml(h.t(`tab.crm.dup_f_${r.key}`))}</th>
+  const tableHtml = rows.filter((r) => r.keep || r.drop).map((r) => `<tr class="${r.same ? 'is-same' : ''}"><th scope="row">${escHtml(h.t(`tab.crm.dup_f_${r.key}`))}</th>
     <td>${escHtml(show(r.keep)) || '–'}</td><td>${escHtml(show(r.drop)) || '–'}</td></tr>`).join('');
   const m = (v.report && v.report.moved) || {};
   const c = (v.report && v.report.card) || {};
   const counts = v.report ? h.t('tab.crm.dup_counts', { notes: Number(m.notes) || 0, interactions: Number(m.interactions) || 0, commitments: Number(m.commitments) || 0,
     relations: Number(m.relations) || 0, tags: Number(m.tags) || 0, phones: Number(c.phones_added) || 0, emails: Number(c.emails_added) || 0 }) : '';
+  const actionsHtml = btn('cr-btn', 'back', h.t('tab.crm.dup_back')) + btn('cr-btn cr-btn--pri', 'confirm', h.t('tab.crm.dup_confirm'), v.busy ? 'disabled' : '');
   return `<h2 id="cr-merge-title" class="cr-modal-title">${escHtml(h.t('tab.crm.dup_preview_title'))}</h2>
     <table class="cr-dup-table"><thead><tr><th scope="col"><span class="cr-vh">${escHtml(h.t('tab.crm.dup_field'))}</span></th>
-      <th scope="col">${escHtml(h.t('tab.crm.dup_col_keep'))}</th><th scope="col">${escHtml(h.t('tab.crm.dup_col_drop'))}</th></tr></thead><tbody>${table}</tbody></table>
+      <th scope="col">${escHtml(h.t('tab.crm.dup_col_keep'))}</th><th scope="col">${escHtml(h.t('tab.crm.dup_col_drop'))}</th></tr></thead><tbody>${tableHtml}</tbody></table>
     <p class="cr-hint">${escHtml(h.t('tab.crm.dup_union'))}</p>
     ${counts ? `<p role="status">${escHtml(counts)}</p>` : ''}
     <p class="cr-hint">${escHtml(h.t('tab.crm.dup_no_undo'))}</p>
     ${v.error ? `<p class="cr-none" role="alert">${escHtml(v.error)}</p>` : ''}
-    <div class="cr-modal-actions">${btn('cr-btn', 'back', h.t('tab.crm.dup_back'))}${btn('cr-btn cr-btn--pri', 'confirm', h.t('tab.crm.dup_confirm'), v.busy ? 'disabled' : '')}</div>`;
+    <div class="cr-modal-actions">${actionsHtml}</div>`;
 }
 
 /** The confirmation before a card is deleted for good. */
 export function forgetHtml(h, v) {
+  const actionsHtml = btn('cr-btn', 'back', h.t('tab.crm.dup_back')) + btn('cr-btn cr-btn--pri', 'forget-go', h.t('tab.crm.dup_forget_go'), v.busy ? 'disabled' : '');
   return `<h2 id="cr-merge-title" class="cr-modal-title">${escHtml(h.t('tab.crm.dup_test_delete'))}</h2>
     <p>${escHtml(h.t('tab.crm.dup_forget_sure', { name: v.name }))}</p>
     ${v.error ? `<p class="cr-none" role="alert">${escHtml(v.error)}</p>` : ''}
-    <div class="cr-modal-actions">${btn('cr-btn', 'back', h.t('tab.crm.dup_back'))}${btn('cr-btn cr-btn--pri', 'forget-go', h.t('tab.crm.dup_forget_go'), v.busy ? 'disabled' : '')}</div>`;
+    <div class="cr-modal-actions">${actionsHtml}</div>`;
 }
 
 /**
