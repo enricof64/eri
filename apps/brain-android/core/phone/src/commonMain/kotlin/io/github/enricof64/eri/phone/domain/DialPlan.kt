@@ -74,7 +74,7 @@ object DialPlan {
         installed: Set<String>,
         voipRow: (String) -> Long? = { null },
         defaultCc: String = PhoneNumbers.DEFAULT_CC,
-        /** ERI Telefono holds ROLE_DIALER (P2). */
+        /** ERI Phone holds ROLE_DIALER (P2). */
         defaultDialer: Boolean = false,
         /** The SIM (PhoneAccountHandle id) chosen for this call or contact; null = the system's. */
         simId: String? = null,

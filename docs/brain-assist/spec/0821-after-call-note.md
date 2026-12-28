@@ -1,6 +1,6 @@
 ## 821. After-call note: three ways to leave it, one landing place, offline outbox, no more freeze (2026-12-02, branch `postcall-popup`)
 
-«Dopo la chiamata» (§189.6, §189.32) is the sheet ERI Telefono shows when a call that connected ends. It used to offer ONE
+«Dopo la chiamata» (§189.6, §189.32) is the sheet ERI Phone shows when a call that connected ends. It used to offer ONE
 text field and three unrelated destinations (a memory, a task, a Monica contact note) that the person had to choose between,
 none of them tied to the call, and it waited for the network to save. This section replaces it with one note that lands in one
 consistent place, left in the way that suits the moment, saved offline-first, and it removes the freeze that opened the sheet.
@@ -63,7 +63,7 @@ Every row carries `retention: {class, raw, kept}`: `call_note` for a note, `call
 expires under the tiered policy, `kept: "summary+facts"` does not. This section only exposes and marks; the expiry job reads the
 class.
 
-### 821.5 The popup (ERI Telefono, `core/phone` + `app-phone`)
+### 821.5 The popup (ERI Phone, `core/phone` + `app-phone`)
 
 - **Three inputs, a segmented control, one at a time** (`NoteMode`, `PostCall.reduce`, pure and tested): *Type*; *Dictate* — the field
   filled by `ServerDictation` (live socket `/v1/app/transcribe/ws`, one-shot POST as the fallback), the partial words shown muted under
@@ -88,7 +88,7 @@ class.
 - **«In elaborazione»**: the contact page (§189.33) lists the notes for that number as «Waiting for the network» → «Processing» → «Saved
   in the Brain» (the server's own status, asked for the sent ones); the Brain app's call history shows the note (`Note on the call`) with
   the same `queued/processing/done` tag and its summary.
-- **Permission**: ERI Telefono now declares `RECORD_AUDIO`, asked the first time Dictate or Voice note is tapped; refused, the person can
+- **Permission**: ERI Phone now declares `RECORD_AUDIO`, asked the first time Dictate or Voice note is tapped; refused, the person can
   still type.
 
 ### 821.6 The freeze after hang-up: root cause and fix

@@ -375,7 +375,11 @@ async fn spaces(State(app): A, axum::Extension(pr): Pr) -> R {
         }
         out
     });
-    Ok(Json(json!({ "spaces": v })).into_response())
+    // what the server offers beyond files (from the configuration only): the apps show "edit" for office files when `edit_office` is true
+    Ok(Json(
+        json!({ "spaces": v, "capabilities": {"edit_office": crate::wopi::edit_office(&app)} }),
+    )
+    .into_response())
 }
 
 fn uid_hex(s: &Store, id: i64) -> Option<String> {
@@ -727,7 +731,7 @@ async fn versions(
 }
 
 /// Serve a file with `Range` support (one range), as a stream.
-async fn serve_file(
+pub(crate) async fn serve_file(
     root: std::path::PathBuf,
     path: std::path::PathBuf,
     size: u64,
@@ -906,7 +910,7 @@ fn base_from(headers: &HeaderMap) -> Base {
 }
 
 /// Stream a request body into `.eri/tmp`, hashing is done by the commit. Aborted = nothing left.
-async fn stage_body(
+pub(crate) async fn stage_body(
     app: &App,
     sp: &SpaceInfo,
     body: Body,
@@ -1242,6 +1246,16 @@ async fn ops(
                     continue;
                 }
             };
+            // the To sort folder is a system folder (docs/dev/eri-files-sort.md): it can be renamed or moved, never deleted
+            if op == "delete"
+                && s.lookup(sp.id, &p1)
+                    .ok()
+                    .flatten()
+                    .is_some_and(|m| crate::sort::is_bound_inbox(&s, &m))
+            {
+                results.push(json!({"ok": false, "status": 409, "error": {"code": "system_folder", "message": "the To sort folder cannot be deleted"}}));
+                continue;
+            }
             // a delegated session never moves a file across a `.nobrain` boundary or into a place with another audience: that decision is
             // the person's, never the filer's
             if op == "move"

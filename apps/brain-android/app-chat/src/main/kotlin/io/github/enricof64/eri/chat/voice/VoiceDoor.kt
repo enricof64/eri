@@ -2,7 +2,7 @@
 package io.github.enricof64.eri.chat.voice
 
 /**
- * «Call the assistant» from another app of the family (ERI Telefono's Favourites row) opens ERI Chat's voice mode. When that
+ * «Call the assistant» from another app of the family (ERI Phone's Favourites row) opens ERI Chat's voice mode. When that
  * call ends (red button, system hang-up) the chat page must not stay open in front of the caller: ERI Chat goes back
  * to the app that asked. Armed when the voice chat is started through the door, consumed once when it ends. Pure, tested.
  */

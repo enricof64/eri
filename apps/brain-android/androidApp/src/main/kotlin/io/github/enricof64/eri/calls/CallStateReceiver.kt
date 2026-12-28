@@ -19,12 +19,12 @@ import io.github.enricof64.eri.shared.calls.CallDirection
  * - IDLE → scheda chiusa e scansione delle registrazioni fra ~20 s (il
  *   registratore deve finire di scrivere il file).
  *
- * Quando ERI Telefono è il dialer predefinito ([CallHandoff]) SOLO la scheda
- * si salta per questa chiamata: ERI Telefono ha la propria scheda contatto
+ * Quando ERI Phone è il dialer predefinito ([CallHandoff]) SOLO la scheda
+ * si salta per questa chiamata: ERI Phone ha la propria scheda contatto
  * nativa, quindi quella qui sopra sarebbe doppione sopra doppione.
  *
  * La scansione delle registrazioni ([CallsWork.scanSoon]) NON si tocca: legge
- * la cartella di ShizuCallRecorder (un'app terza, non ERI Telefono — vedi
+ * la cartella di ShizuCallRecorder (un'app terza, non ERI Phone — vedi
  * [CallsSettingsCard]'s INITIAL_TREE), che registra per conto suo a prescindere
  * da quale dialer sia predefinito. Il registratore sperimentale di ERI
  * Telefono ([io.github.enricof64.eri.phone.recording.CallRecorderService], spento

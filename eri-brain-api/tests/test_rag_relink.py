@@ -211,6 +211,7 @@ def test_mapper_ingest_writes_one_entry_per_account_with_the_compat_href(tree, t
     nova = by[("nova", "Docs/Café plan.pdf")]
     assert nova["new_doc_id"] == _nc("nova", "Docs/Caf%c3%a9%20plan.pdf") and nova["old_hrefs"] == [_nc("nova", "Docs/Caf%c3%a9%20plan.pdf")]
     assert nova["new_source"] == "nextcloud" and "new_content_hash" not in nova      # hash stays as indexed
+    assert nova["space"] == "personal-nova" and nova["new_etag"] == "1-" + "01" * 8   # content_rev 1, first 8 bytes of the hash
     assert by[("family", "Trips/rome.md")]["scope"] == "family"
     assert by[("luna", "Shared/Trips/rome.md")]["new_doc_id"] == _nc("luna", "Shared/Trips/rome.md")
     assert all(e["source"] == "nextcloud" for e in es)             # nothing for paperless: no python writer reads it

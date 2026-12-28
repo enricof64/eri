@@ -2,7 +2,7 @@
 """Pill tool profiles (SPEC §189.30): a closed, task-shaped tool set for a pill
 opened from a specific place.
 
-ERI Telefono's long press on the orb opens ERI Brain's voice pill with
+ERI Phone's long press on the orb opens ERI Brain's voice pill with
 `profile: "phone"` in the turn's `context` (and the number on screen, if any,
 as `subject_number`). That pill is for calls and contacts only: a small closed
 set of server tools (§180's closed-profile path: no packs, no per-client
@@ -44,7 +44,7 @@ PHONE = PillProfile(
         "call", "send_sms", "contacts_search", "read_notifications",
         "calendar_events", "calendar_create",
     ),
-    note=("Pill opened from ERI Telefono (the dialer): help with calls, contacts, "
+    note=("Pill opened from ERI Phone (the dialer): help with calls, contacts, "
           "recent calls, messages, call notes and follow-up tasks. Keep answers short."),
 )
 

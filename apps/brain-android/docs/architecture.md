@@ -12,7 +12,7 @@ androidApp (ERI Brain)    ──► core:assist, core:onboarding, core:designsys
 app-chat   (ERI Chat)     ──► core:assist, core:onboarding, core:designsystem, core:network, core:push
 app-notes  (ERI Note)     ──► core:assist, core:onboarding, core:designsystem, core:network, core:push, core:sync
 app-tasks  (ERI Task)     ──► core:onboarding, core:designsystem, core:network, core:push, core:sync
-app-phone  (ERI Telefono) ──► core:onboarding, core:designsystem, core:network, core:phone
+app-phone  (ERI Phone) ──► core:onboarding, core:designsystem, core:network, core:phone
 app-messaggi (ERI Message) ──► core:messaggi, core:onboarding, core:designsystem, core:network, core:store, core:push
 
 app-ios-brain  (iOS)     ──► core:brainshell (ERI Brain on iOS, SPEC §230; nothing of it is built on Linux)
@@ -36,7 +36,7 @@ core:model        (KMP)     ──► kotlinx.serialization only
 | `core:designsystem` | Android | `BrainTheme`, colours/spacing/shapes, components (orb, cards, charts), `MarkdownText` |
 | `core:onboarding` | Android | `OnboardingScreen` + `OnboardingViewModel`, QR scan, `humanMessage()`, **profile sharing** (`profileshare/`), "Ask ERI" towards ERI Chat from Note and Task (`family/ChatHandoff`) |
 | `core:today` | KMP + Compose | «Oggi» for ERI Brain on iOS (SPEC §230): the day from `GET /v1/agenda/widget`, `TodayController` (load, five-minute staleness, optimistic task tick), the screen, pure rules (`TodayRules`) tested on the JVM. Android's own Today does not use it |
-| `core:phone` | KMP + Compose | the platform-free part of ERI Telefono (SPEC §540): the strings (Compose Resources, en + it) and the domain of the dialer (SPEC §541): call model and states, dial plan, T9 search, recents grouping, contact draft/view/diff, in-call motion rules, VoIP rules, brief texts; tested in `commonTest`. No iOS app uses it (iOS has no dialer role / InCallService / call log); the telephony stays in `:app-phone` |
+| `core:phone` | KMP + Compose | the platform-free part of ERI Phone (SPEC §540): the strings (Compose Resources, en + it) and the domain of the dialer (SPEC §541): call model and states, dial plan, T9 search, recents grouping, contact draft/view/diff, in-call motion rules, VoIP rules, brief texts; tested in `commonTest`. No iOS app uses it (iOS has no dialer role / InCallService / call log); the telephony stays in `:app-phone` |
 | `core:brainshell` | KMP + Compose | the frame of ERI Brain on iOS: pairing gate (`core:onboarding`), tabs Oggi / ERI (`core:chatui`) / Impostazioni, `ShellRouter` for `brain://` links (pure, tested) |
 | `core:messaggi` | KMP + Compose | what ERI Message shares across platforms (SPEC 530+): the 318 strings of its screens in `composeResources` (en, it) (SPEC 530) and the pure part (SPEC 531): chat models, `RoomAccumulator`, the SMS rules, the Matrix DTOs and session; the Matrix client `MatrixApi` / `MatrixSyncEngine` and the cache store (SPEC 532), with a few `expect`s (lock, log, IO dispatcher, Unicode normalisation). All tested in `commonTest`. The view models and the screens move in step by step. No iOS app uses it, and none is planned |
 | `core:push` | Android | notifications of all the apps: UnifiedPush registration per profile (`PushRegistrar`, tested on the JVM with fake store/distributor/server; `PushController` = `object …PushManager` of each app), service base (`AppPushService`), channels/permission/`post` (`AppNotifications`), base of "Deny" (`BaseApprovalDenyReceiver`). The apps keep their own subclasses (the manifests name them), the channels and the content of the notifications; preference files and keys stay as before |
@@ -44,7 +44,7 @@ core:model        (KMP)     ──► kotlinx.serialization only
 | `androidApp` | app | ERI Brain: UI, Assist (`VoiceInteractionService`), Device Agent, notifications, calls |
 | `app-chat` | app | ERI Chat: onboarding (also "Use ERI Brain's profile") + history (`history/`), conversation (`conversation/`), data and offline cache (`data/`), UI (`ui/`) |
 | `app-tasks` | app | ERI Task: local SQLite (`data/`), sync + merge (`sync/`), parsers and views (`domain/`), reminders (`reminders/`), Glance widget (`widget/`), UI (`ui/`) |
-| `app-phone` | app | ERI Telefono: T9, dial plan, waves, recording (`domain/`, pure and tested), contacts/log/Telecom (`data/`), Shizuku recorder (`recording/`, `src/main/aidl`), UI (`ui/`) |
+| `app-phone` | app | ERI Phone: T9, dial plan, waves, recording (`domain/`, pure and tested), contacts/log/Telecom (`data/`), Shizuku recorder (`recording/`, `src/main/aidl`), UI (`ui/`) |
 | `app-notes` | app | ERI Note: local SQLite + FTS (`data/`), sync engine + WorkManager (`sync/`), list/editor/settings (`ui/`), "Ask ERI" (`eri/`) |
 
 Rules:
@@ -68,7 +68,7 @@ Rules:
 
 ### Profile sharing between the apps
 
-ERI Chat, ERI Note, ERI Task, ERI Telefono and ERI Message can use ERI Brain's active profile without
+ERI Chat, ERI Note, ERI Task, ERI Phone and ERI Message can use ERI Brain's active profile without
 pasting the token again (every app can also pair on its own, with a QR code or a token): tap "Use ERI Brain's profile" → explicit intent
 to ERI Brain's package → `ShareProfileActivity`, exported
 **only** behind a `signature` permission (only apps signed with our

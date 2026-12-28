@@ -135,4 +135,12 @@
     <string name="accounts_shown_title">Account da mostrare quando salvi un contatto</string>
     <string name="accounts_shown_body">Scegli dove si possono salvare i nuovi contatti</string>
     <string name="accounts_shown_default">Predefinito</string>
+    <!-- «Mostra l'assistente come contatto (per l'auto)»: opzionale; %1$s è sempre il nome dell'assistente -->
+    <string name="assistant_car_channel">Chiamata con l\'assistente</string>
+    <string name="assistant_car_setup_title">Completa la configurazione delle chiamate in auto con %1$s</string>
+    <string name="assistant_car_setup_body">Apri l\'app: accedi, consenti il microfono e la configurazione delle chiamate.</string>
+    <string name="car_contact_title">Mostra %1$s come contatto (per l\'auto)</string>
+    <string name="car_contact_body">Aggiunge %1$s ai contatti come preferito, così puoi chiamarlo dall\'auto. La chiamata è una chiamata vocale via internet, mai una chiamata telefonica. Servono il permesso di modificare i contatti, il microfono e di essere l\'app per il reindirizzamento delle chiamate.</string>
+    <string name="car_contact_rationale">Per mostrare %1$s in auto, l\'app deve aggiungere un contatto al telefono e gestire le chiamate verso di lui. Nient\'altro viene letto o modificato.</string>
+    <string name="car_contact_unavailable">Questo telefono non offre il ruolo di reindirizzamento delle chiamate.</string>
 </resources>

@@ -18,7 +18,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * The calls Telecom gives ERI Telefono while it is the default dialer (P2, SPEC
+ * The calls Telecom gives ERI Phone while it is the default dialer (P2, SPEC
  * §189.9), as StateFlows for the screen and the notifications, and the actions on
  * them. Process-wide: the InCallService fills it, InCallActivity and the
  * notification receivers read it. Every action is a no-op on a call that is gone.

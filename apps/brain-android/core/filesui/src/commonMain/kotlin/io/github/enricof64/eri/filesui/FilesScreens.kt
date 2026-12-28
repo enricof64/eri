@@ -250,15 +250,19 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Uni
     // "My public links" needs the capability and no role: the list spans the spaces the person manages
     val linksOn = remember(env, capsRev) { Capability.EXTERNAL_LINKS in env.backend.capabilities }
     var linksOpen by remember { mutableStateOf(false) }
+    var sortOpen by remember { mutableStateOf(false) }
+    var sortReload by remember { mutableStateOf(0) }
     if (state.crumbs.isEmpty()) {
         Box(Modifier.fillMaxSize()) {
             SpacesList(spaces, { reload++ }, openServer, { ProfileButton(env, openSettings, openAbout) }, {
+                SortEntry(env, sortReload) { sortOpen = true }
                 if (linksOn) TextButton({ linksOpen = true }, Modifier.padding(horizontal = 8.dp)) { Icon(Icons.Default.Link, null); Text(stringResource(Res.string.action_my_links), Modifier.padding(start = 8.dp)) }
             }) { s -> scope.launch { ctl.openSpace(s) } }
             // the "+" of the spaces list: scan, upload or a new folder, after asking which space
             (spaces as? FilesLoad.Ready)?.let { SpacesAddButton(env, it.data, Modifier.align(Alignment.BottomEnd)) }
         }
         if (linksOpen) MyLinksScreen(env) { linksOpen = false }
+        if (sortOpen) SortScreen(env) { sortOpen = false; sortReload++ }
         return
     }
     val crumb = state.crumbs.last()

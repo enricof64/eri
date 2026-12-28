@@ -147,7 +147,7 @@ private fun Root(app: MessaggiContainer) {
 }
 
 /** Optional: ERI Messaggi works without it (Matrix sign-in, handled entirely inside
- * [MessaggiApp], is the app's real identity) — same flow as ERI Telefono/Note/Task (token / QR
+ * [MessaggiApp], is the app's real identity) — same flow as ERI Phone/Note/Task (token / QR
  * paste, plus the "Usa il profilo di ERI Brain" shortcut when one is already signed in on this
  * device; no «Accedi con <provider>» here, matching app-phone's own reference integration, which
  * also omits `oidcApp`). */

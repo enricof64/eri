@@ -190,7 +190,7 @@ class SimulatorActivity : ComponentActivity() {
                     if (v.showBackToSamsung) BrainCard {
                         BrainCardHeader("ERI è il telefono predefinito")
                         Spacer(Modifier.height(6.dp))
-                        Text("Anche le chiamate VERE ora passano da ERI Telefono. Finita la prova, torna a Samsung: Impostazioni → App predefinite → App telefono → Telefono.",
+                        Text("Anche le chiamate VERE ora passano da ERI Phone. Finita la prova, torna a Samsung: Impostazioni → App predefinite → App telefono → Telefono.",
                             style = BrainType.bodySmall, color = c.rose)
                         Spacer(Modifier.height(10.dp))
                         BrainButton("Torna a Samsung", { runCatching { startActivity(RoleGate.manageDefaultsIntent()) } })
