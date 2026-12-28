@@ -209,6 +209,8 @@ class BrainShellEnv(
      * downloaded, stored or shown, and the screens behave as before.
      */
     val offlinePack: io.github.enricof64.eri.brainshell.offline.OfflinePackHost? = null,
+    /** Hands over to the phone's own contact editor for a person (the person page never edits names and numbers); null = none on this host. */
+    val editContact: ((name: String) -> Unit)? = null,
 )
 
 /**
@@ -474,7 +476,16 @@ private fun Main(env: BrainShellEnv, router: ShellRouter, profileId: String, dis
                                 classic = { FinanceScreen(sections.finance) },
                             )
                         },
-                        contacts = { ContactsScreen(sections.contacts) },
+                        contacts = {
+                            // the person page (relations, timeline, commitments...): one door to the server, the language of the summary, the phone's editor
+                            val people = remember(profileId) {
+                                io.github.enricof64.eri.phone.people.PersonPageHost(
+                                    io.github.enricof64.eri.shared.net.LazyPeopleTransport { env.repository.people() },
+                                    cache = null, lang = env.hello().lang, editContact = env.editContact,
+                                )
+                            }
+                            ContactsScreen(sections.contacts, people = people)
+                        },
                         wiki = { WikiScreen(sections.wiki) },
                         graph = { GraphScreen(sections.graph) },
                         calls = { CallsScreen(sections.calls, onOpenContact = { id, name -> SectionNav.openContact(id, name); router.open(MoreSection.CONTACTS) }) },

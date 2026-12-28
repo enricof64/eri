@@ -183,6 +183,8 @@ class MainActivity : ComponentActivity() {
                                 if (hit != null && hit.contactId.isNotBlank()) io.github.enricof64.eri.brainshell.nav.SectionNav.openContact(hit.contactId, hit.name)
                                 else io.github.enricof64.eri.brainshell.nav.SectionNav.openCall(null)
                             }
+                            // the person page of one person (a mention in a chat or in the Brain): Contatti, on that person's page
+                            is BrainRoute.Person -> { sheet = false; io.github.enricof64.eri.brainshell.nav.SectionNav.openPerson(r.id, null) }
                             is BrainRoute.Notifications -> {
                                 sheet = false
                                 io.github.enricof64.eri.brainshell.nav.SectionNav.open(

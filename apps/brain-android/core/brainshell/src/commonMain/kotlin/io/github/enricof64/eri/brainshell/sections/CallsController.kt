@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.brainshell.sections
 
+import io.github.enricof64.eri.shared.net.BrainApiException
 import io.github.enricof64.eri.shared.model.CallRecord
 import io.github.enricof64.eri.shared.model.TaskCreate
 import io.github.enricof64.eri.today.ErrorKind
@@ -33,6 +34,8 @@ data class CallsUi(
     val scanning: Boolean = false,
     val createdTasks: Set<String> = emptySet(),
     val notice: CallNotice? = null,
+    /** The opened id does not exist (a stale `brain://calls/<id>` link): a not-found state, not an empty call. */
+    val missing: Boolean = false,
 )
 
 /**
@@ -84,12 +87,13 @@ class CallsController(
 
     fun open(id: String?, preview: CallRecord? = null) {
         detailJob?.cancel()
-        if (id == null) { _state.update { it.copy(selected = null, detail = null) }; return }
+        if (id == null) { _state.update { it.copy(selected = null, detail = null, missing = false) }; return }
         val sel = preview ?: (_state.value.list as? Load.Loaded)?.value?.firstOrNull { it.id == id } ?: CallRecord(id = id)
-        _state.update { it.copy(selected = sel, detail = Load.Loading) }
+        _state.update { it.copy(selected = sel, detail = Load.Loading, missing = false) }
         detailJob = scope.launch {
-            val r = loadResult { backend.call(id) }
-            _state.update { it.copy(detail = r, selected = (r as? Load.Loaded)?.value ?: it.selected) }
+            var gone = false
+            val r = loadResult { try { backend.call(id) } catch (e: BrainApiException) { gone = e.status == 404; throw e } }
+            _state.update { it.copy(detail = r, selected = (r as? Load.Loaded)?.value ?: it.selected, missing = gone) }
         }
     }
 

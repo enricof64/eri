@@ -10,6 +10,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -130,18 +134,27 @@ internal fun BasisLine(basis: TotalBasis, modifier: Modifier = Modifier) {
     }
 }
 
-/** A short segmented switch (Personal / Family, the three total views). */
+/** From this font scale the segmented switch stops sharing the width equally and scrolls sideways instead of cutting a word. */
+internal const val SEGMENTED_SCROLL_FONT_SCALE = 1.15f
+
+internal fun segmentedScrolls(fontScale: Float): Boolean = fontScale > SEGMENTED_SCROLL_FONT_SCALE
+
+/** A short segmented switch (Personal / Family, the three total views). At large text sizes it scrolls sideways: a label is never cut. */
 @Composable
 internal fun <T> Segmented(options: List<T>, selected: T, label: @Composable (T) -> String, onSelect: (T) -> Unit, modifier: Modifier = Modifier) {
     val c = BrainTheme.colors
-    Row(modifier.clip(RoundedCornerShape(12.dp)).background(c.s2).padding(3.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+    val scrolls = segmentedScrolls(LocalDensity.current.fontScale)
+    Row(
+        modifier.clip(RoundedCornerShape(12.dp)).background(c.s2).then(if (scrolls) Modifier.horizontalScroll(rememberScrollState()) else Modifier).padding(3.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
         options.forEach { o ->
             val on = o == selected
             Box(
-                Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(if (on) c.s1 else c.s2)
-                    .clickable { onSelect(o) }.semantics { role = Role.Tab }.padding(vertical = Space.sm, horizontal = Space.sm),
+                (if (scrolls) Modifier else Modifier.weight(1f)).heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp)).background(if (on) c.s1 else c.s2)
+                    .clickable { onSelect(o) }.semantics { role = Role.Tab }.padding(vertical = Space.sm, horizontal = Space.md),
                 contentAlignment = Alignment.Center,
-            ) { Text(label(o), style = BrainType.label, color = if (on) c.t1 else c.t3, maxLines = 1) }
+            ) { Text(label(o), style = BrainType.label, color = if (on) c.t1 else c.t3, maxLines = 1, softWrap = false) }
         }
     }
 }

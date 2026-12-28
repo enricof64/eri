@@ -78,11 +78,17 @@ kotlin_tests() {
 }
 link_framework() { gradle ":$1:linkDebugFrameworkIosSimulatorArm64"; }
 
-# generate_project <App>: ERIChat's committed project stays as it is; the others are generated (not committed).
+# generate_project <App>: every app is generated (not committed), ERI Chat included: the tracked ERIChat.xcodeproj has no asset
+# catalog, so building it as it is gives an app WITHOUT an icon (the generator adds the AppIcon catalog, like the release script).
+# The tracked project is put back at the end (restore_chat_project, also on a failure).
 generate_project() {
-  [ "$1" = ERIChat ] && return 0
   run ruby "$IOS/generate-xcodeproj.rb" "$1"
 }
+restore_chat_project() {
+  git -C "$REPO" checkout -- apps/brain-ios/ERIChat.xcodeproj 2>/dev/null || true
+  git -C "$REPO" clean -fdq -- apps/brain-ios/ERIChat/Assets.xcassets 2>/dev/null || true
+}
+trap restore_chat_project EXIT
 
 # build_app <App> <Display name>: xcodebuild for the simulator, no signing; the Compile Kotlin phase runs Gradle.
 build_app() {

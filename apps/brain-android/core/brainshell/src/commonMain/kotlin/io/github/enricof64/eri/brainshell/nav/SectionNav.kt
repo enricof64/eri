@@ -22,6 +22,8 @@ object SectionNav {
         val contactName: String? = null,
         /** Notifiche: quella da aprire (tocco su una notifica senza deep link). */
         val notificationId: String? = null,
+        /** Contatti: open the person page of [contactId] (a `brain://person/<id>` link), not just the contact. */
+        val page: Boolean = false,
         val nonce: Long = nextNonce(),
     )
 
@@ -38,6 +40,8 @@ object SectionNav {
     fun openCall(id: String?) = open(Request(AppSection.CHIAMATE, callId = id))
 
     fun openContact(id: String, name: String?) = open(Request(AppSection.CONTATTI, contactId = id, contactName = name))
+
+    fun openPerson(id: String, name: String?) = open(Request(AppSection.CONTATTI, contactId = id, contactName = name, page = true))
 
     fun consumeSection() { _section.value = null }
 

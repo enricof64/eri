@@ -79,6 +79,7 @@ const IDS = {
   contacts: ['42'], notes: ['42'], facts: ['0123456789ab'],   // SPEC §190.4: the contact fact cards
   drafts: ['0123abcd'],                               // SPEC §863: the share card's draft (8 hex)
   candidates: ['0123456789abcdef'],                   // roadmap C2 ingest: an address to confirm (16 hex)
+  proposals: ['0123456789abcdef'],                    // roadmap C3: a proposal about a person (16 hex)
   video: ['vc_0123456789abcdef0123'], lobby: ['w_0123456789abcdef'],   // video calls: the call id, the waiting guest
   machines: ['m_0123456789abcdef0123'],               // SPEC §580: a machine of the eri CLI remote control
 };
@@ -150,7 +151,7 @@ function expand(lit) {
 // be added here, on purpose (side 'assist' or 'mem0'; 'skip' = documentation).
 const INDIRECT = {
   'js/settings/search-gateway.js': [['/v1/app/search/gateway', 'assist']],   // ERI Search settings: administrator, proxied by brain-assist
-  'js/finance/client.js': [['/v1/app/approvals/', 'assist']],      // SPEC §919: the approval the Data tab waits for
+  'js/finance/client.js': [['/v1/app/approvals/', 'assist'], ['/v1/finance/portfolio/source', 'assist']],      // SPEC §919: the approval the Data tab waits for
   'js/wiki/host.js': [['/v1/wiki/', 'assist']],        // SPEC §806: the native wiki, proxied by brain-assist
   'js/tabs/mail-connect.js': [['/v1/users/', 'mem0']],
   'js/calendar/source.js': [['/v1/pim', 'mem0'], ['/v1/tasks/', 'mem0'], ['/v1/crm/', 'mem0']],   // the invitation inbox, the tasks pane, the people to link
@@ -329,7 +330,7 @@ test('SPEC §761: the desktop apps read and mark the notification archive; delet
   const re = allowRegex();
   for (const ok of ['app/notifications', 'app/notifications/read-all', 'app/notifications/n_0123abcd/read']) assert.ok(re.test('/assist/v1/' + ok), ok);
   for (const no of ['app/notifications/', 'app/notifications/unread-count/x', 'app/notifications/n_1', 'app/notifications/n_1/read/x',
-    'app/notifications/../internal/x', 'app/notifications/a b/read', 'app/notify/prefs', 'app/notificationsx']) {
+    'app/notifications/../internal/x', 'app/notifications/a b/read', 'app/notify/send', 'app/notificationsx']) {
     assert.equal(re.test('/assist/v1/' + no), false, no);
   }
 });

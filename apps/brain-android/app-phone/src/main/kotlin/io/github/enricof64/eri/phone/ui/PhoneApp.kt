@@ -133,6 +133,8 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
     var number by rememberSaveable { mutableStateOf("") }
     var simOverride by rememberSaveable { mutableStateOf<String?>(null) }
     var open by remember { mutableStateOf<PhoneContact?>(null) }
+    // the person page (relations, timeline, commitments...) over the contact: the person's number and the saved contact it came from (null = none)
+    var personPage by remember { mutableStateOf<Pair<Long, PhoneContact?>?>(null) }
     var preview by remember { mutableStateOf<Pair<String, String>?>(null) }
     var callLogHelp by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<(() -> Boolean)?>(null) }
@@ -433,6 +435,7 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
             alwaysRecord = if (app.recorder.enabled) autoChosen.let { app.autoRecord.isChosen(ctP.numbers) } else null,
             onAlwaysRecord = { on -> app.autoRecord.setChosen(ctP.numbers, on) },
             onDelete = if (ctP.id >= 0) ({ confirmDeleteContact = ctP }) else null,
+            onPerson = vm.brainOf(ctP.numbers.first())?.contact?.id?.toLongOrNull()?.let { pid -> { personPage = pid to ctP } },
             modifier = Modifier.fillMaxSize(),
         )
     }
@@ -584,6 +587,22 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
                     BackHandler { open = null }
                     scheda(c, wideP = false, onBackP = { open = null })
                 }
+                personPage?.let { (pid, from) ->
+                    BackHandler { personPage = null }
+                    Box(Modifier.fillMaxSize().background(c.bg)) {
+                        PersonPageOverlay(
+                            pid, app,
+                            // «edit name and numbers»: ERI Phone's own editor (it writes the phone's contacts); only for a saved contact
+                            onEdit = from?.takeIf { it.id >= 0 }?.let { ct -> {
+                                val r = writer.loadResult(ct.id)
+                                if (r is ContactsWriter.Loaded.Ok) { personPage = null; open = null; accounts = writer.accounts(); editing = r.draft to ct.id }
+                                else contactProblem = r
+                            } },
+                            onOpenPerson = { id -> personPage = id to null },
+                            onClose = { personPage = null },
+                        )
+                    }
+                }
             }
         }
     }
@@ -713,6 +732,17 @@ private fun EriScreen(
             else io.github.enricof64.eri.phone.carcall.AssistantCarSync.roleIntent(ctx)?.let { carRoleLauncher.launch(it) } ?: carOff()
         } else carOff()
     }
+    // «Let <name> call me»: the ring comes by this app's own UnifiedPush registration; the microphone and notifications are asked now, in context
+    val callsOn by app.assistantCalls.callsOn.collectAsStateWithLifecycle()
+    val cardOn by app.assistantCalls.cardOn.collectAsStateWithLifecycle()
+    val saver by app.assistantCalls.dataSaver.collectAsStateWithLifecycle()
+    val noPush = stringResource(R.string.assistant_calls_no_push)
+    val callsPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        (ctx as? android.app.Activity)?.let { act ->
+            io.github.enricof64.eri.phone.push.PhonePushManager.enable(act) { ok -> if (!ok) Toast.makeText(ctx, noPush, Toast.LENGTH_LONG).show() }
+        }
+    }
+    val cardPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { carSync() }
     val carRationale = stringResource(R.string.car_contact_rationale, AssistantNames.isolate(AssistantFavourite.displayName(assistantName)))
     val recorderAvailability by app.recorder.availability.collectAsStateWithLifecycle()
     val replies by app.replies.list.collectAsStateWithLifecycle()
@@ -775,6 +805,22 @@ private fun EriScreen(
         onAccountsShown = { writer.setShownKeys(it); refreshAccounts() },
         onSaveReplies = { app.replies.set(it) },
         onSpamChange = { app.spam.set(it) },
+        assistantCallsOn = callsOn, assistantCardOn = cardOn, dataSaver = saver.name.lowercase(),
+        onAssistantCalls = { on ->
+            app.assistantCalls.setCalls(on)
+            if (on) callsPermLauncher.launch(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS))
+            else io.github.enricof64.eri.phone.push.PhonePushManager.disable(ctx)
+        },
+        onAssistantCard = { on ->
+            app.assistantCalls.setCard(on)
+            // starring the synced card needs the address book; without it the card still syncs, just not starred
+            if (on) cardPermLauncher.launch(arrayOf(Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS)) else carSync()
+        },
+        onDataSaver = { app.assistantCalls.setDataSaver(when (saver) {
+            io.github.enricof64.eri.shared.net.lowdata.DataSaver.AUTO -> io.github.enricof64.eri.shared.net.lowdata.DataSaver.ON
+            io.github.enricof64.eri.shared.net.lowdata.DataSaver.ON -> io.github.enricof64.eri.shared.net.lowdata.DataSaver.OFF
+            io.github.enricof64.eri.shared.net.lowdata.DataSaver.OFF -> io.github.enricof64.eri.shared.net.lowdata.DataSaver.AUTO
+        }) },
         carOn = carOn, carName = AssistantFavourite.displayName(assistantName),
         carAvailable = io.github.enricof64.eri.phone.carcall.AssistantCarSync.redirectionRoleAvailable(ctx),
         onCarChange = { on ->

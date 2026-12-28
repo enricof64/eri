@@ -82,6 +82,9 @@ internal fun ComposeScreen(env: MailAppEnv, session: MailSession, s: ComposeStat
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     // one assistant per message: an answer left over from another one can never land in this body
     val assist = remember(s.cardId) { io.github.enricof64.eri.mail.AssistController(session.repo.backend, scope) }
+    val phone = env.phoneContacts
+    var phoneOn by remember { mutableStateOf(phone?.granted() == true) }
+    LaunchedEffect(phoneOn) { cc.phoneContacts = if (phone != null && phoneOn) { q -> phone.search(q) } else null }
     fun leave() { if (s.dirty) leaving = true else cc.close() }
     LaunchedEffect(backSignal) { if (backSignal > 0) { if (s.dirty) leaving = true else cc.close() } }
     fun commit() { if (toText.isNotBlank()) { badAddress = !cc.addTo(toText); if (!badAddress) toText = "" }; if (ccText.isNotBlank() && cc.addCc(ccText)) ccText = "" }
@@ -119,6 +122,7 @@ internal fun ComposeScreen(env: MailAppEnv, session: MailSession, s: ComposeStat
                 else if (s.from.isNotBlank()) Text(stringResource(Res.string.compose_from) + ": " + s.from, style = BrainType.meta, color = colors.t3, modifier = Modifier.padding(vertical = Space.xs))
                 RecipientField(stringResource(Res.string.compose_to), s.to, toText, { toText = it; badAddress = false; cc.suggestFor(it) }, cc::removeTo, ::commit, s, badAddress,
                     onPick = { a -> cc.addTo(a); toText = ""; cc.clearSuggestions() })
+                if (phone != null && !phoneOn) TextButton(onClick = { phone.request { ok -> phoneOn = ok } }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(Res.string.compose_phone_contacts), color = colors.t2) }
                 if (showCc) RecipientField(stringResource(Res.string.compose_cc), s.cc, ccText, { ccText = it; cc.suggestFor(it) }, cc::removeCc, ::commit, s, false,
                     onPick = { a -> cc.addCc(a); ccText = ""; cc.clearSuggestions() })
                 else TextButton(onClick = { showCc = true }) { Text(stringResource(Res.string.compose_add_cc), color = colors.t2) }

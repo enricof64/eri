@@ -1,5 +1,7 @@
 # ERI Files: one Downloads folder on every device (shared folders, design)
 
+> The layout that was built (one canonical path, device subfolders as badges, `upload-keep`) is in [`eri-files-downloads.md`](eri-files-downloads.md).
+
 Status: **design**; E1 (owner's token, `--folder`), E2, E3, E4, E5 and E6 of section 8 are built in the engine (see [the sync engine](eri-files-sync.md): ignore rules, settle, left versus deleted); the rest is not. Written 2026-12-24 for the owner's request: *one Downloads folder that is the same on my Mac
 and on my Android phone* (and the same for the partner's Mac and iPhone), and *the Mac Desktop visible in ERI Files*.
 Read first: [the sync engine](eri-files-sync.md) (invariants, the Mac client contract), [ERI Files on the Mac](eri-files-mac.md),

@@ -32,7 +32,8 @@ class CallsControllerTest {
         var listCalls = 0
         val tasks = mutableListOf<TaskCreate>()
         override suspend fun calls(limit: Int): List<CallRecord> { listCalls++; fail?.let { throw it }; return list.toList() }
-        override suspend fun call(id: String): CallRecord = list.first { it.id == id }.copy(transcript = "full text")
+        override suspend fun call(id: String): CallRecord =
+            (list.firstOrNull { it.id == id } ?: throw BrainApiException(404, "not_found", "no")).copy(transcript = "full text")
         override suspend fun undo(id: String): CallRecord { fail?.let { throw it }; return list.first { it.id == id }.copy(status = "undone") }
         override suspend fun delete(id: String) { fail?.let { throw it }; list.removeAll { it.id == id } }
         override suspend fun addTask(task: TaskCreate) { fail?.let { throw it }; tasks += task }
@@ -63,6 +64,17 @@ class CallsControllerTest {
         assertEquals("full text", c.state.value.selected?.transcript)
         c.open(null)
         assertNull(c.state.value.selected); assertNull(c.state.value.detail)
+    }
+
+    @Test fun anUnknownIdIsNotFoundNotAnEmptyCall() = runTest(StandardTestDispatcher()) {
+        val c = CallsController(Fake(), this)
+        c.start(); testScheduler.advanceUntilIdle()
+        c.open("nope"); testScheduler.advanceUntilIdle()
+        assertTrue(c.state.value.missing)
+        c.open("c1"); testScheduler.advanceUntilIdle()
+        assertFalse(c.state.value.missing)
+        c.open("nope"); testScheduler.advanceUntilIdle(); c.open(null)
+        assertFalse(c.state.value.missing)
     }
 
     @Test fun undoReplacesTheCallAndReloads() = runTest(StandardTestDispatcher()) {

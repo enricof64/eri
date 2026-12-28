@@ -63,6 +63,7 @@ class ShellRouter {
         when (route) {
             is BrainRoute.Calls -> route.id?.let { SectionNav.openCall(it) }
             is BrainRoute.Notifications -> route.id?.let { SectionNav.open(SectionNav.Request(AppSection.NOTIFICHE, notificationId = it)) }
+            is BrainRoute.Person -> SectionNav.openPerson(route.id, null)
             else -> Unit
         }
         _state.update { cur ->
@@ -75,7 +76,7 @@ class ShellRouter {
                 is BrainRoute.Memories -> cur.go(ShellTab.MEMORIES)
                 is BrainRoute.Journal -> cur.open(MoreSection.JOURNAL)
                 is BrainRoute.News -> cur.open(MoreSection.NEWS)
-                is BrainRoute.Contacts -> cur.open(MoreSection.CONTACTS)
+                is BrainRoute.Contacts, is BrainRoute.Person -> cur.open(MoreSection.CONTACTS)
                 // SPEC 626: `brain://calls/<id>` opens that call; the section reads the request through SectionNav, as on Android
                 is BrainRoute.Calls -> cur.open(MoreSection.CALLS)
                 // the phone's call index (number -> contact) is Android's; here the number opens the list, Android's own fallback

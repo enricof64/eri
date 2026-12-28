@@ -7,7 +7,13 @@ import io.github.enricof64.eri.files.LocalFileIndex
 import io.github.enricof64.eri.files.SqlPinStore
 import io.github.enricof64.eri.files.FilesLoad
 import io.github.enricof64.eri.store.openIosSqlDb
+import io.github.enricof64.eri.files.FilesBackend
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import platform.Foundation.NSTemporaryDirectory
 import platform.Foundation.NSUUID
 import kotlin.test.Test
@@ -87,6 +93,29 @@ class IosHostTest {
         val item = notes.first { it.name.startsWith("Caf") }
         val path = host.fetch(backend, "alice", item) {}
         assertTrue(path.endsWith("/Café menu.txt"), path)
+        db.close()
+    }
+
+    /** A backend that answers slowly, so two fetches of the same file really overlap. */
+    private class SlowBackend(private val inner: FilesBackend) : FilesBackend by inner {
+        override suspend fun readContent(space: String, id: String, offset: Long, length: Long?): ByteArray {
+            delay(150)
+            return inner.readContent(space, id, offset, length)
+        }
+    }
+
+    @Test fun twoFetchesOfTheSameFileAtOnceBothSucceedWithOneIntactCopy() = runTest {
+        val db = openIosSqlDb(tmp("files.db"), FilesSchema)
+        val fake = FakeBackend()
+        val backend = SlowBackend(fake)
+        val host = IosLocalFileHost(LocalFileIndex(db, "alice", SqlPinStore(db, "alice")), { 1L })
+        val root = fake.listFolder("alice", null, null, 50)
+        val notes = fake.listFolder("alice", root.items.first { it.name == "Notes" }.id, null, 50).items
+        val item = notes.first { it.name == "shopping.md" }
+        // the thumbnail loader and the viewer ask for the same file together
+        val paths = withContext(Dispatchers.Default) { (1..3).map { async { host.fetch(backend, "alice", item) {} } }.awaitAll() }
+        assertEquals(1, paths.toSet().size, "every caller gets the same copy: $paths")
+        assertEquals("# Shopping\n- bread\n", IosFiles.readAll(paths.first())!!.decodeToString())
         db.close()
     }
 }

@@ -15,7 +15,12 @@ import io.github.enricof64.eri.shared.assist.voice.VoicePhase
 import io.github.enricof64.eri.shared.assist.voice.VoiceState
 import io.github.enricof64.eri.shared.model.AssistMode
 import io.github.enricof64.eri.shared.model.ClientMessage
-import io.github.enricof64.eri.security.PrefsKeyValueStorage
+import io.github.enricof64.eri.assist.lowdata.AndroidOpusCodecs
+import io.github.enricof64.eri.assist.lowdata.LinkProbe
+import io.github.enricof64.eri.phone.data.PhoneDeviceId
+import io.github.enricof64.eri.shared.net.AssistTransport
+import io.github.enricof64.eri.shared.net.lowdata.LowDataTransport
+import io.github.enricof64.eri.shared.net.lowdata.VoiceProfilePolicy
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -29,7 +34,6 @@ import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import java.util.UUID
 
 /**
  * A hands-free VOICE call with the assistant, run inside ERI Phone: the same [AssistVoiceSession] ERI Chat's voice
@@ -44,6 +48,8 @@ class AssistantCall(
     private val app: PhoneContainer,
     /** True when Telecom owns the audio (the call started from the car): see [CommunicationRoute]. */
     private val telecomManaged: Boolean = false,
+    /** SPEC 1006: the assistant's incoming call this session answers (`ac_…`); sent once, in the first `hello`. Null for a call the person started. */
+    private val callId: String? = null,
 ) {
     private val appContext = context.applicationContext
 
@@ -71,7 +77,7 @@ class AssistantCall(
         val out = TrackPlayback()
         val sess = AssistVoiceSession(
             scope = s,
-            connect = { hello -> app.repository.assistSocket().connect(hello) },
+            connect = { hello -> connectSocket(hello) },
             hello = ClientMessage.Hello(
                 deviceId = deviceId(),
                 appVersion = BuildConfig.VERSION_NAME,
@@ -132,12 +138,28 @@ class AssistantCall(
         if (sess != null && s != null) sess.close { s.cancel() } else s?.cancel()
     }
 
-    private fun deviceId(): String = PrefsKeyValueStorage(appContext).let { kv ->
-        kv.getString(KEY_DEVICE_ID) ?: UUID.randomUUID().toString().also { kv.putString(KEY_DEVICE_ID, it) }
+    private fun deviceId(): String = PhoneDeviceId.get(appContext)
+
+    private val codecs by lazy { AndroidOpusCodecs(appContext) }
+    @Volatile private var firstHello = true
+
+    /**
+     * Opens the assistant socket. `hello.call_id` goes only in the first hello (a reconnect resumes by `session_id`: the ring is over by then).
+     * `hello.profile: "low"` is asked on a cellular, metered or roaming link (or always, if the person chose so) and only when this phone's Opus
+     * codecs work; the socket is then wrapped so the voice session above keeps seeing PCM. If the server answers `standard` the wrapper
+     * stays out of the way (SPEC 1004.4).
+     */
+    private suspend fun connectSocket(hello: ClientMessage.Hello): AssistTransport {
+        val profile = VoiceProfilePolicy.choose(app.assistantCalls.dataSaver.value, LinkProbe.read(appContext), codecs.available())
+        val low = profile == VoiceProfilePolicy.LOW
+        val id = if (firstHello) callId else null
+        firstHello = false
+        Log.i(TAG, "hello: profile=$profile call=${id != null}")
+        val conn = app.repository.assistSocket().connect(hello.copy(profile = if (low) VoiceProfilePolicy.LOW else null, callId = id))
+        return if (low) LowDataTransport(conn, codecs) { Log.i(TAG, it) } else conn
     }
 
     private companion object {
         const val TAG = "AssistantCall"
-        const val KEY_DEVICE_ID = "phone.device_id"
     }
 }
