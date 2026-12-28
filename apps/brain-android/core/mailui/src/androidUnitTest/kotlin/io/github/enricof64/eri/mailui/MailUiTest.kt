@@ -222,4 +222,63 @@ class MailUiTest {
         c.act(c.inbox.value.items.first { it.cid == "c01" }, MailOp.STAR)
         waitText("1 changes waiting")
     }
+
+    @Test fun eachMessageHasItsOwnReplyArrowAndMenuAndTheBarHasThePillButtons() {
+        val s = show()
+        waitText("Dinner on Friday?")
+        rule.onNodeWithText("Dinner on Friday?").performClick()
+        waitText("are we still on for Friday at eight")
+        rule.onNodeWithText("Forward").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Reply to this message").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Message options").performClick()
+        listOf("Mark as unread from here", "Show original", "Copy text").forEach { rule.onNodeWithText(it).assertIsDisplayed() }
+        rule.onNodeWithText("Show original").performClick()
+        waitText("Original message")
+        waitText("Hi, are we still on for Friday at eight?")
+        assertTrue((s.repo.backend as io.github.enricof64.eri.mail.FakeMailBackend).sourceCalls.isNotEmpty())
+    }
+
+    @Test fun replyArrowOnAMessageOpensTheComposerOnThatMessage() {
+        val s = show()
+        waitText("Dinner on Friday?")
+        rule.onNodeWithText("Dinner on Friday?").performClick()
+        waitText("are we still on for Friday at eight")
+        rule.onNodeWithContentDescription("Reply to this message").performClick()
+        rule.waitUntil(5_000) { s.compose.state.value != null }
+    }
+
+    @Test fun starringOneMessageGoesToTheServerAndChangesTheIcon() {
+        val s = show()
+        waitText("Dinner on Friday?")
+        rule.onNodeWithText("Dinner on Friday?").performClick()
+        waitText("are we still on for Friday at eight")
+        rule.onNodeWithContentDescription("Star this message").performClick()
+        rule.waitUntil(5_000) { s.controller.thread.value?.messages?.any { "flagged" in it.flags } == true }
+        rule.onNodeWithContentDescription("Remove the star from this message").assertIsDisplayed()
+    }
+
+    @Test fun extractWithEriProposesAndOnlyATapCreatesAnything() {
+        val s = show()
+        waitText("Dinner on Friday?")
+        rule.onNodeWithText("Dinner on Friday?").performClick()
+        waitText("are we still on for Friday at eight")
+        val fake = s.repo.backend as io.github.enricof64.eri.mail.FakeMailBackend
+        rule.onNodeWithText("Find dates, tasks and promises").performClick()
+        waitText("Dinner with Nova")
+        assertEquals(listOf("run"), fake.extractCalls)                       // asked, nothing created yet
+        rule.onNodeWithText("Add to calendar").performClick()
+        waitText("Done")
+        assertEquals(listOf("run", "accept:d1"), fake.extractCalls)
+        rule.onNodeWithText("Create task").assertIsDisplayed()               // the other proposal still waits for its own tap
+    }
+
+    @Test fun aReadOnlyMailboxHasNoReplyBarNoMessageStarAndNoReplyArrow() {
+        show()
+        waitText("Reunion photos")
+        rule.onNodeWithText("Reunion photos").performClick()
+        waitText("Changes to this mailbox are off")
+        assertEquals(0, rule.onAllNodesWithContentDescription("Star this message").fetchSemanticsNodes().size)
+        assertEquals(0, rule.onAllNodesWithContentDescription("Reply to this message").fetchSemanticsNodes().size)
+        assertEquals(0, rule.onAllNodesWithText("Forward").fetchSemanticsNodes().size)
+    }
 }

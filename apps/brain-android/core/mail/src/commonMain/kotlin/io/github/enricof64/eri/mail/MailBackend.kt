@@ -102,6 +102,18 @@ interface MailBackend {
     /** `POST .../threads/{tid}/ai/reply`: 2-3 drafts written from the WHOLE conversation. Null = this backend has none. */
     suspend fun threadReply(mailbox: String, threadId: String, instruction: String, tone: String, length: String): ThreadReplyAnswer? = null
 
+    /** `GET|POST .../threads/{tid}/ai/extract` (only when `aiFeatures().extract`): dates, tasks and commitments found in the conversation, as proposals. GET reads what is stored; POST asks a model. */
+    suspend fun extractProposals(mailbox: String, threadId: String, run: Boolean): ExtractAnswer? = null
+
+    /** `POST .../threads/{tid}/ai/extract/{pid}`: the person's answer to one proposal. Accepting is what creates the event, task or commitment on the server. */
+    suspend fun extractDecide(mailbox: String, threadId: String, proposalId: String, accept: Boolean): ExtractDecision? = null
+
+    /** `GET .../messages/{id}/source`: the headers worth reading and the text, for «Show original». */
+    suspend fun messageSource(mailbox: String, messageId: String): MessageSource? = null
+
+    /** `GET .../attachments/{aid}/preview`: a re-encoded picture or PDF page the server already scanned; null when the server has no preview for this file. */
+    suspend fun attachmentPreview(mailbox: String, messageId: String, attachmentId: String): ByteArray? = null
+
     /** `POST .../threads/{tid}/ai/ask` (only when `aiFeatures().ask`): a question about the conversation; read-only. [messageId] focuses one message. */
     suspend fun askThread(mailbox: String, threadId: String, question: String, history: List<AskTurn> = emptyList(), messageId: String? = null): AskAnswer? = null
 

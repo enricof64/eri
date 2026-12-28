@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -48,6 +49,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -69,6 +72,7 @@ import io.github.enricof64.eri.mail.SenderCards
 import io.github.enricof64.eri.mail.SignalCards
 import io.github.enricof64.eri.mail.ThreadMessage
 import io.github.enricof64.eri.mail.ThreadAiController
+import io.github.enricof64.eri.mail.ExtractController
 import io.github.enricof64.eri.mail.ThreadState
 import io.github.enricof64.eri.mail.UnsubscribeController
 import io.github.enricof64.eri.mailui.resources.*
@@ -113,6 +117,25 @@ internal fun ThreadScreen(
     val unsub = remember(item.key) { UnsubscribeController(c.backend, scope) }
     val senders = remember(item.key) { SenderCards(c.backend, scope) { inbox.features.contacts } }
     val signals = remember(item.key) { SignalCards(c.backend, scope) { inbox.features.signals } }
+    val extract = remember(item.key, inbox.features.aiExtract) { if (inbox.features.aiExtract && box?.isAgent != true) ExtractController(c.backend, scope, item.mailbox.id, tid) else null }
+    var expandAll by remember(item.key) { mutableStateOf(false) }
+    var expandTick by remember(item.key) { mutableStateOf(0) }
+    val clipboard = LocalClipboardManager.current
+    var msgNote by remember(item.key) { mutableStateOf<String?>(null) }
+    val doneUnread = stringResource(Res.string.msg_done_unread)
+    val spamSent = stringResource(Res.string.msg_spam_sent)
+    val acts = MessageActions(
+        reply = if (canSend) { mode, m -> startCompose(item.mailbox.id, mode, m.id) } else null,
+        setStar = if (writable) { m, on -> c.actOnMessages(if (on) MailOp.STAR else MailOp.UNSTAR, listOf(m.id)) { e -> msgNote = e?.let { "!" + it.code } } } else null,
+        unreadFromHere = if (writable) { m ->
+            val from = t.messages.indexOfFirst { it.id == m.id }
+            c.actOnMessages(MailOp.UNREAD, t.messages.drop(maxOf(from, 0)).map { it.id }) { e -> msgNote = if (e == null) doneUnread else "!" + e.code }
+        } else null,
+        reportSpam = if (inbox.features.mailFilter && writable) { m ->
+            scope.launch { msgNote = try { c.backend.filterFeedback(item.mailbox.id, m.id, FilterAction.SPAM); spamSent } catch (e: MailError) { "!" + e.code } }
+        } else null,
+        copy = { text -> clipboard.setText(AnnotatedString(text)) },
+    )
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(start = Space.xs, end = Space.xs, top = Space.sm), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = c::close) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(Res.string.action_back), tint = colors.t1) }
@@ -152,6 +175,7 @@ internal fun ThreadScreen(
             }
         }
         if (!writable && !embedded) { if (box != null && box.isAgent != true) SwitchBanner(box, MailboxFlag.WRITE, c, stringResource(Res.string.no_write_hint)) else Banner(stringResource(Res.string.no_write_hint), colors.amber) }
+        msgNote?.let { n -> Banner(if (n.startsWith("!")) stringResource(Res.string.msg_failed, n.drop(1)) else n, if (n.startsWith("!")) colors.rose else colors.aqua, actionLabel = stringResource(Res.string.action_dismiss), onAction = { msgNote = null }) }
         if (t.offline) Banner(stringResource(Res.string.thread_offline), colors.amber)
         filterNote?.let { Banner(if (it.isEmpty()) filterDone else stringResource(Res.string.fb_failed, it), if (it.isEmpty()) colors.aqua else colors.rose, actionLabel = stringResource(Res.string.action_dismiss), onAction = { filterNote = null }) }
         if (inbox.features.mailFilter) Box(Modifier.padding(horizontal = Space.margin)) { FilterChips(FilterLabels.of(item)) }
@@ -164,18 +188,27 @@ internal fun ThreadScreen(
                 if (inbox.features.assistDraft && box?.isAgent != true && t.messages.size >= 3 && last != null) item("summary") {
                     SummaryCard(threadAi)
                 }
+                if (extract != null) item("extract") { ExtractCard(extract) }
+                if (t.messages.size > 1) item("expand") {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = Space.margin), horizontalArrangement = Arrangement.End) {
+                        TextButton(onClick = { expandAll = !expandAll; expandTick++ }, modifier = Modifier.heightIn(min = 48.dp)) {
+                            Text(stringResource(if (expandAll) Res.string.thread_collapse_older else Res.string.thread_expand_all), color = colors.t2)
+                        }
+                    }
+                }
                 itemsIndexed(t.messages, key = { _, m -> m.id }) { i, m ->
-                    MessageCard(m, env, c, item.mailbox.id, newest = i == t.messages.lastIndex, onNeedBody = { c.loadBody(m.id) }, senders = senders, ownAddress = box?.address.orEmpty(), unsub = unsub.takeIf { inbox.features.unsubscribe && box?.isAgent != true }, canSend = canSend, invites = invites.takeIf { inbox.features.invites }, canAnswerInvite = inbox.features.inviteAnswers && canSend && box?.isAgent != true, signals = signals)
+                    MessageCard(m, env, c, item.mailbox.id, newest = i == t.messages.lastIndex, onNeedBody = { c.loadBody(m.id) }, senders = senders, ownAddress = box?.address.orEmpty(), unsub = unsub.takeIf { inbox.features.unsubscribe && box?.isAgent != true }, canSend = canSend, invites = invites.takeIf { inbox.features.invites }, canAnswerInvite = inbox.features.inviteAnswers && canSend && box?.isAgent != true, signals = signals,
+                        acts = acts, expandTick = expandTick, expandAll = expandAll)
                     HorizontalDivider(color = colors.line)
                 }
             }
         }
         if (inbox.features.aiReplies && canSend && last != null && box?.isAgent != true) SmartRepliesRow(threadAi) { text -> session.compose.start(item.mailbox.id, ComposeMode.REPLY, last.id, body = text) }
-        if (canSend && last != null) Row(Modifier.fillMaxWidth().background(colors.s2).padding(horizontal = Space.sm, vertical = Space.xs), horizontalArrangement = Arrangement.SpaceEvenly) {
-            ActionButton(Icons.AutoMirrored.Rounded.Reply, Res.string.action_reply) { startCompose(item.mailbox.id, ComposeMode.REPLY, last.id) }
-            if (t.messages.any { it.to.size + it.cc.size > 1 }) ActionButton(Icons.AutoMirrored.Rounded.ReplyAll, Res.string.action_reply_all) { startCompose(item.mailbox.id, ComposeMode.REPLY_ALL, last.id) }
-            ActionButton(Icons.AutoMirrored.Rounded.Forward, Res.string.action_forward) { startCompose(item.mailbox.id, ComposeMode.FORWARD, last.id) }
-            if (aiOn) TextButton(onClick = { draftOpen = true }, modifier = Modifier.height(52.dp)) {
+        if (canSend && last != null) Row(Modifier.fillMaxWidth().background(colors.s2).padding(horizontal = Space.sm, vertical = Space.xs), horizontalArrangement = Arrangement.spacedBy(Space.xs, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+            PillButton(Icons.AutoMirrored.Rounded.Reply, Res.string.action_reply) { startCompose(item.mailbox.id, ComposeMode.REPLY, last.id) }
+            if (t.messages.any { it.to.size + it.cc.size > 1 }) PillButton(Icons.AutoMirrored.Rounded.ReplyAll, Res.string.action_reply_all) { startCompose(item.mailbox.id, ComposeMode.REPLY_ALL, last.id) }
+            PillButton(Icons.AutoMirrored.Rounded.Forward, Res.string.action_forward) { startCompose(item.mailbox.id, ComposeMode.FORWARD, last.id) }
+            if (aiOn) TextButton(onClick = { draftOpen = true }, modifier = Modifier.height(48.dp)) {
                 EriOrb(size = 22.dp, animate = false)
                 Text(stringResource(Res.string.draft_ai_button), style = BrainType.label, color = BrainTheme.colors.t1, modifier = Modifier.padding(start = Space.xs))
             }
@@ -196,102 +229,9 @@ private fun feedbackText(a: FilterAction) = when (a) {
 }
 
 @Composable
-private fun ActionButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: org.jetbrains.compose.resources.StringResource, onClick: () -> Unit) {
-    TextButton(onClick = onClick, modifier = Modifier.height(52.dp)) {
-        Icon(icon, null, tint = BrainTheme.colors.t1, modifier = Modifier.size(22.dp))
-        Text(stringResource(label), style = BrainType.label, color = BrainTheme.colors.t1, modifier = Modifier.padding(start = Space.xs))
+private fun PillButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: org.jetbrains.compose.resources.StringResource, onClick: () -> Unit) {
+    OutlinedButton(onClick = onClick, shape = androidx.compose.foundation.shape.RoundedCornerShape(50), modifier = Modifier.heightIn(min = 48.dp)) {
+        Icon(icon, null, tint = BrainTheme.colors.t1, modifier = Modifier.size(20.dp))
+        Text(stringResource(label), style = BrainType.label, color = BrainTheme.colors.t1, maxLines = 1, modifier = Modifier.padding(start = Space.xs))
     }
-}
-
-@Composable
-private fun MessageCard(m: ThreadMessage, env: MailAppEnv, c: MailController, mailbox: String, newest: Boolean, onNeedBody: () -> Unit, senders: SenderCards, ownAddress: String, unsub: UnsubscribeController?, canSend: Boolean, invites: InviteController?, canAnswerInvite: Boolean, signals: SignalCards) {
-    val colors = BrainTheme.colors
-    var open by rememberSaveable(m.id) { mutableStateOf(newest) }
-    var formatted by rememberSaveable(m.id) { mutableStateOf(false) }
-    val time = whenText(m.date, env.nowMs(), env.utcOffsetMinutes())
-    Column(Modifier.fillMaxWidth().clickable { open = !open; if (open && m.text == null) onNeedBody() }.padding(horizontal = Space.margin, vertical = Space.md)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(m.from.display.ifBlank { stringResource(Res.string.unknown_sender) }, style = BrainType.cardTitle, color = colors.t1, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            if (m.hasAtt) Icon(Icons.Rounded.AttachFile, stringResource(Res.string.attachment_label), tint = colors.t3, modifier = Modifier.size(14.dp))
-            Text(time, style = BrainType.meta, color = colors.t3, modifier = Modifier.padding(start = Space.xs))
-        }
-        if (!open) {
-            Text(m.snippet, style = BrainType.meta, color = colors.t3, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        } else {
-            SignalsPanel(signals, mailbox, m.id)
-            SenderCardLine(senders, m.from.addr, setOf(ownAddress))
-            if (m.to.isNotEmpty()) Text(stringResource(Res.string.thread_to, m.to.joinToString(", ")), style = BrainType.meta, color = colors.t3, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            val htmlHost = env.htmlView
-            val canFormat = m.hasHtml && htmlHost != null
-            if (canFormat) Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = { formatted = !formatted }) { Text(stringResource(if (formatted) Res.string.thread_show_text else Res.string.thread_show_formatted), color = colors.t2) }
-            }
-            Box(Modifier.padding(top = Space.sm)) {
-                if (formatted && htmlHost != null) {
-                    val html by produceState<Result<String?>?>(null, m.id) { value = runCatching { c.backend.html(mailbox, m.id) } }
-                    val r = html
-                    when {
-                        r == null -> CircularProgressIndicator(color = colors.t2, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
-                        r.getOrNull() == null -> Text(stringResource(Res.string.thread_no_text), style = BrainType.bodySmall, color = colors.t3)
-                        else -> Column {
-                            htmlHost(r.getOrNull()!!, Modifier.fillMaxWidth().height(480.dp))
-                            Text(stringResource(Res.string.thread_blocked), style = BrainType.meta, color = colors.t3, modifier = Modifier.padding(top = Space.xs))
-                        }
-                    }
-                } else when {
-                    m.text == null -> Text(stringResource(Res.string.thread_body_missing), style = BrainType.bodySmall, color = colors.t3)
-                    m.text!!.isBlank() -> Text(stringResource(Res.string.thread_no_text), style = BrainType.bodySmall, color = colors.t3)
-                    else -> SelectionContainer { Text(m.text!!, style = BrainType.body, color = colors.t1) }
-                }
-            }
-            if (invites != null && m.hasCalendarPart()) InviteCard(invites, mailbox, m.id, canAnswerInvite, env.utcOffsetMinutes())
-            if (unsub != null && m.unsubscribe) UnsubscribePanel(unsub, mailbox, m.id, canSend)
-            if (m.attachments.isNotEmpty()) {
-                Text(stringResource(Res.string.thread_attachments), style = BrainType.label, color = colors.t2, modifier = Modifier.padding(top = Space.md))
-                m.attachments.forEach { a -> AttachmentRow(a, env, c, mailbox, m.id) }
-            }
-        }
-    }
-}
-
-@Composable
-private fun AttachmentRow(a: io.github.enricof64.eri.mail.AttachmentInfo, env: MailAppEnv, c: MailController, mailbox: String, messageId: String) {
-    val colors = BrainTheme.colors
-    val files = env.files
-    val scope = rememberCoroutineScope()
-    var busy by remember { mutableStateOf(false) }
-    var err by remember { mutableStateOf<String?>(null) }
-    fun go(share: Boolean) {
-        busy = true; err = null
-        scope.launch {
-            try {
-                val bytes = c.backend.attachment(mailbox, messageId, a.id)
-                val ok = if (share) files!!.share(a.name, a.mime, bytes) else files!!.open(a.name, a.mime, bytes)
-                if (!ok) err = "no_app"
-            } catch (e: MailError) { err = e.code }
-            busy = false
-        }
-    }
-    Column(Modifier.fillMaxWidth().padding(vertical = Space.xs)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(a.name.ifBlank { stringResource(Res.string.attachment_label) }, style = BrainType.bodySmall, color = colors.t1, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (a.size > 0) Text(sizeText(a.size), style = BrainType.meta, color = colors.t3)
-            }
-            if (files != null) {
-                if (busy) CircularProgressIndicator(color = colors.t2, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
-                else {
-                    OutlinedButton(onClick = { go(false) }, modifier = Modifier.height(44.dp)) { Text(stringResource(Res.string.attachment_open)) }
-                    TextButton(onClick = { go(true) }, modifier = Modifier.height(44.dp)) { Text(stringResource(Res.string.attachment_share), color = colors.t2) }
-                }
-            }
-        }
-        err?.let { Text(stringResource(Res.string.attachment_failed, it), style = BrainType.meta, color = colors.rose) }
-    }
-}
-
-internal fun sizeText(bytes: Long): String = when {
-    bytes < 1024 -> "$bytes B"
-    bytes < 1024 * 1024 -> "${bytes / 1024} KB"
-    else -> "${bytes * 10 / (1024 * 1024) / 10}.${bytes * 10 / (1024 * 1024) % 10} MB"
 }
