@@ -501,7 +501,7 @@ def test_a_crew_gate_lists_for_its_owner_only_and_leaves_when_answered(env, monk
     from assist import bgtasks
     from assist.crews import gate
     monkeypatch.setenv("CREWS", "1")
-    monkeypatch.setenv("BGTASKS_STORE", str(env["tmp"] / "bg.sqlite"))
+    monkeypatch.setenv("BG_STORE", str(env["tmp"] / "bg.sqlite"))
     row = bgtasks.insert_followed(ERIN, "ship it", bgtasks.ORIGIN_CREW, "running", None, {})
     key = (row["id"], "reviewer")
     gate._INFO[key] = {"slot": "reviewer", "since": NOW - 30, "crew_id": "c1", "crew_name": "Nova crew"}
