@@ -20,7 +20,7 @@ class FakeMailBackend(private val nowMs: () -> Long = { 1_798_000_000_000L }, se
         FolderInfo("INBOX", "Inbox", "inbox"), FolderInfo("Drafts", "Drafts", "drafts"), FolderInfo("Sent", "Sent", "sent"), FolderInfo("Archive", "Archive", "archive"),
         FolderInfo("Trash", "Trash", "trash"), FolderInfo("Spam", "Spam", "spam"), FolderInfo("Projects", "Projects"), FolderInfo("Projects/2026", "Projects/2026"),
     )
-    var featureFlags = MailFeatures(contacts = true, assistDraft = true)
+    var featureFlags = MailFeatures(contacts = true, invites = true, inviteAnswers = true, assistDraft = true)
     val contactBook = listOf(ContactSuggestion("Bob Rossi", listOf("bob@example.org")), ContactSuggestion("Carla Mendes", listOf("carla@work.example.org")), ContactSuggestion("Dana Ito", listOf("dana@example.org")))
     var assistResponder: (AssistRequest) -> AssistResult = { r -> AssistResult("[${r.mode.wire}/${r.tone?.wire ?: "-"}] ${r.instruction}".trim(), if (r.mode == AssistMode.REPLY || r.mode == AssistMode.REPLY_ALL) null else null, "en") }
     var assistError: MailError? = null
@@ -187,6 +187,30 @@ class FakeMailBackend(private val nowMs: () -> Long = { 1_798_000_000_000L }, se
         check()
         if (!featureFlags.contacts || q.trim().length < 2) return emptyList()
         return contactBook.filter { c -> c.display.contains(q.trim(), true) || c.addresses.any { it.contains(q.trim(), true) } }
+    }
+
+    /** The invitation each message carries (tests put them here); [organizerDiffers] makes the answer ask the person to confirm first. */
+    val invites = mutableMapOf<String, InviteInfo>()
+    val organizerDiffers = mutableSetOf<String>()
+    val inviteAnswerCalls = mutableListOf<Triple<String, InviteResponse, Boolean>>()
+
+    override suspend fun invite(mailbox: String, messageId: String): InviteInfo? {
+        check()
+        if (!featureFlags.invites) throw MailError(MailErrorKind.NOT_FOUND, "mail.invites_disabled")
+        return invites[messageId]
+    }
+
+    override suspend fun inviteAnswer(mailbox: String, messageId: String, response: InviteResponse, organizerConfirmed: Boolean): ComposeAnswer {
+        check(); inviteAnswerCalls += Triple(messageId, response, organizerConfirmed)
+        if (!featureFlags.inviteAnswers) throw MailError(MailErrorKind.NOT_FOUND, "mail.invites_disabled")
+        val inv = invites[messageId] ?: throw MailError(MailErrorKind.REFUSED, "mail.invite_none")
+        if (inv.cancelled) throw MailError(MailErrorKind.REFUSED, "mail.invite_cancelled")
+        if (messageId in organizerDiffers && !organizerConfirmed) throw MailError(MailErrorKind.REFUSED, "mail.invite_organizer_differs")
+        val id = "mc_" + (++cardSeq).toString(16).padStart(32, '0')
+        val word = when (response) { InviteResponse.ACCEPT -> "Accepted"; InviteResponse.DECLINE -> "Declined"; InviteResponse.TENTATIVE -> "Tentative" }
+        val view = CardView(id, "draft", mailbox, listOfNotNull(inv.organizer?.addr), emptyList(), "$word: ${inv.title}", "${word.lowercase()}: ${inv.title}\n", windowS = 10.0)
+        cards[id] = Card("nonce-$id", view, "", "")
+        return ComposeAnswer(id, "nonce-$id", view)
     }
 
     override suspend fun html(mailbox: String, id: String): String? {

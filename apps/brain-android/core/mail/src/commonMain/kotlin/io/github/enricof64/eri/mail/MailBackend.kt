@@ -70,4 +70,9 @@ interface MailBackend {
 
     /** `POST /v1/mail/assist/draft`. Errors: `assist_unavailable` (also `mail.assist_unavailable`) as a [MailError] code. */
     suspend fun assistDraft(req: AssistRequest): AssistResult
+
+    /** `GET /v1/mail/mailboxes/{m}/messages/{id}/invite` (only when `features().invites`): the invitation of a message, or null when it has none. */
+    suspend fun invite(mailbox: String, messageId: String): InviteInfo? = null
+    /** `POST .../invite/answer` (only when `features().inviteAnswers`): a DRAFT card that answers the invitation; it sends nothing. */
+    suspend fun inviteAnswer(mailbox: String, messageId: String, response: InviteResponse, organizerConfirmed: Boolean = false): ComposeAnswer? = null
 }

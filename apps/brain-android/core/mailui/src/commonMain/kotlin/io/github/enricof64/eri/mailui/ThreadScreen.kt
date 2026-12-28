@@ -58,6 +58,8 @@ import io.github.enricof64.eri.mail.ComposeMode
 import io.github.enricof64.eri.mail.FilterAction
 import io.github.enricof64.eri.mail.FilterLabels
 import io.github.enricof64.eri.mail.InboxState
+import io.github.enricof64.eri.mail.InviteController
+import io.github.enricof64.eri.mail.hasCalendarPart
 import io.github.enricof64.eri.mail.MailController
 import io.github.enricof64.eri.mail.MailError
 import io.github.enricof64.eri.mail.MailOp
@@ -93,6 +95,7 @@ internal fun ThreadScreen(
     val filterDone = stringResource(Res.string.fb_done)
     var filterNote by remember(item.key) { mutableStateOf<String?>(null) }
     val assist = remember(item.key) { AssistController(c.backend, scope) }
+    val invites = remember(item.key) { InviteController(c.backend, scope) }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(start = Space.xs, end = Space.xs, top = Space.sm), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = c::close) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(Res.string.action_back), tint = colors.t1) }
@@ -136,7 +139,7 @@ internal fun ThreadScreen(
                     SummaryCard(assist, box?.id ?: item.mailbox.id, last.id)
                 }
                 itemsIndexed(t.messages, key = { _, m -> m.id }) { i, m ->
-                    MessageCard(m, env, c, item.mailbox.id, newest = i == t.messages.lastIndex, onNeedBody = { c.loadBody(m.id) })
+                    MessageCard(m, env, c, item.mailbox.id, newest = i == t.messages.lastIndex, onNeedBody = { c.loadBody(m.id) }, invites = invites.takeIf { inbox.features.invites }, canAnswerInvite = inbox.features.inviteAnswers && canSend)
                     HorizontalDivider(color = colors.line)
                 }
             }
@@ -190,7 +193,7 @@ private fun SummaryCard(assist: AssistController, accountId: String, messageId: 
 }
 
 @Composable
-private fun MessageCard(m: ThreadMessage, env: MailAppEnv, c: MailController, mailbox: String, newest: Boolean, onNeedBody: () -> Unit) {
+private fun MessageCard(m: ThreadMessage, env: MailAppEnv, c: MailController, mailbox: String, newest: Boolean, onNeedBody: () -> Unit, invites: InviteController?, canAnswerInvite: Boolean) {
     val colors = BrainTheme.colors
     var open by rememberSaveable(m.id) { mutableStateOf(newest) }
     var formatted by rememberSaveable(m.id) { mutableStateOf(false) }
@@ -228,6 +231,7 @@ private fun MessageCard(m: ThreadMessage, env: MailAppEnv, c: MailController, ma
                     else -> SelectionContainer { Text(m.text!!, style = BrainType.body, color = colors.t1) }
                 }
             }
+            if (invites != null && m.hasCalendarPart()) InviteCard(invites, mailbox, m.id, canAnswerInvite, env.utcOffsetMinutes())
             if (m.attachments.isNotEmpty()) {
                 Text(stringResource(Res.string.thread_attachments), style = BrainType.label, color = colors.t2, modifier = Modifier.padding(top = Space.md))
                 m.attachments.forEach { a -> AttachmentRow(a, env, c, mailbox, m.id) }

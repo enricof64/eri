@@ -175,6 +175,10 @@ data class FoldersAnswer(val containers: List<FolderInfo> = emptyList())
 @Serializable
 data class MailFeatures(
     val contacts: Boolean = false,
+    /** Calendar invitations are read (`/messages/{id}/invite`). */
+    val invites: Boolean = false,
+    /** They can be answered (`/messages/{id}/invite/answer`): the server also needs [invites]. */
+    @SerialName("invite_answers") val inviteAnswers: Boolean = false,
     /** `POST /v1/mail/assist/draft` is there and a local model answers (the server's `mail_assist`). */
     @SerialName("mail_assist") val assistDraft: Boolean = false,
     /** The server's mail filter (labels, notification policy, feedback). Off = no chip, no feedback action, no policy screen. */
