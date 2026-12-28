@@ -71,6 +71,9 @@ import io.github.enricof64.eri.filesui.resources.scan_cancel
 import io.github.enricof64.eri.filesui.resources.scan_failed
 import io.github.enricof64.eri.filesui.resources.scan_file_prefix
 import io.github.enricof64.eri.filesui.resources.scan_no_camera
+import io.github.enricof64.eri.filesui.resources.scan_camera_denied
+import io.github.enricof64.eri.filesui.resources.scan_open_settings
+import io.github.enricof64.eri.filesui.resources.dialog_cancel
 import io.github.enricof64.eri.filesui.resources.scan_remove_page
 import io.github.enricof64.eri.filesui.resources.scan_finish
 import io.github.enricof64.eri.filesui.resources.scan_page_done
@@ -239,15 +242,30 @@ class AndroidLocalFileHost(
             val p = pending; pending = null
             if (ok && p != null && File(p).length() > 0) pages = pages + p else if (pages.isEmpty()) AndroidDocumentScan.clear(context)
         }
-        fun capture() {
+        var denied by remember { mutableStateOf(false) }
+        fun launchCapture() {
             val f = AndroidDocumentScan.pageFile(context, pages.size + 1)
             pending = f.absolutePath
-            // a phone without a camera app (or one that is disabled) has nobody to answer the intent: say so instead of crashing
+            // a phone without a camera app (or one that is disabled) has nobody to answer the intent, and a revoked CAMERA grant
+            // is a SecurityException: say so instead of crashing
             try {
                 camera.launch(FileProvider.getUriForFile(context, context.packageName + ".erifiles", f))
             } catch (e: android.content.ActivityNotFoundException) {
                 pending = null; noCamera = true
                 if (pages.isEmpty()) AndroidDocumentScan.clear(context)
+            } catch (e: SecurityException) {
+                pending = null; denied = true
+                if (pages.isEmpty()) AndroidDocumentScan.clear(context)
+            }
+        }
+        // the app declares CAMERA (a library merges it): then the system refuses ACTION_IMAGE_CAPTURE until the person has granted it
+        val askCamera = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> if (granted) launchCapture() else denied = true }
+        fun capture() {
+            val declared = ScanCameraGate.declaresCamera(context)
+            val granted = androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            when (ScanCameraGate.step(declared, granted)) {
+                ScanCameraGate.Step.LAUNCH -> launchCapture()
+                ScanCameraGate.Step.ASK -> askCamera.launch(android.Manifest.permission.CAMERA)
             }
         }
         fun discard() { pages = emptyList(); AndroidDocumentScan.clear(context) }
@@ -292,6 +310,17 @@ class AndroidLocalFileHost(
                 }) { Text(stringResource(Res.string.scan_finish)) }
             },
             dismissButton = { TextButton({ capture() }) { Text(stringResource(Res.string.scan_add_page)) } },
+        )
+        if (denied) AlertDialog(
+            onDismissRequest = { denied = false },
+            text = { Text(stringResource(Res.string.scan_camera_denied)) },
+            confirmButton = {
+                TextButton({
+                    denied = false
+                    runCatching { context.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + context.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                }) { Text(stringResource(Res.string.scan_open_settings)) }
+            },
+            dismissButton = { TextButton({ denied = false }) { Text(stringResource(Res.string.dialog_cancel)) } },
         )
         if (noCamera) AlertDialog(
             onDismissRequest = { noCamera = false },
