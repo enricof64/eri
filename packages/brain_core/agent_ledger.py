@@ -223,13 +223,24 @@ def record(conn, *, owner: str, scope_kind: str = "project", scope: str, subject
                     (sid, akey, outcome, owner, scope_kind, scope))
         row = cur.fetchone()
         ttl = f"{TTL_DAYS[outcome]} days"
+        new_refs = 0
         if row:
             eid = row[0]
-            cur.execute("""UPDATE agent_ledger_entry SET repeat_count = repeat_count + 1,
-                               repeat_shown = repeat_shown + CASE WHEN last_shown_at IS NOT NULL THEN 1 ELSE 0 END,
-                               last_seen_at = now(), expires_at = now() + %s::interval,
-                               code_fingerprint = CASE WHEN %s <> '' THEN %s ELSE code_fingerprint END
-                           WHERE id = %s""", (ttl, fp, fp, eid))
+            # A repeat counts only when it brings a reference this entry has not seen: a replayed event (a watcher
+            # that fires twice, a poll loop, a retry) adds nothing, so it cannot inflate `repeat_count` or the
+            # "same failure again" counter. The evidence primary key is what tells the two apart.
+            for k, i in refs:
+                cur.execute("""INSERT INTO agent_ledger_evidence (entry_id, source_kind, source_id) VALUES (%s,%s,%s)
+                               ON CONFLICT DO NOTHING""", (eid, k, i))
+                new_refs += cur.rowcount
+            if new_refs:
+                cur.execute("""UPDATE agent_ledger_entry SET repeat_count = repeat_count + 1,
+                                   repeat_shown = repeat_shown + CASE WHEN last_shown_at IS NOT NULL THEN 1 ELSE 0 END,
+                                   last_seen_at = now(), expires_at = now() + %s::interval,
+                                   code_fingerprint = CASE WHEN %s <> '' THEN %s ELSE code_fingerprint END,
+                                   trust = CASE WHEN %s = 'machine_verified' AND trust = 'agent_reported'
+                                                THEN 'machine_verified' ELSE trust END
+                               WHERE id = %s""", (ttl, fp, fp, trust, eid))
             created = False
         else:
             if live >= MAX_LIVE_PER_SCOPE or today >= MAX_NEW_PER_DAY:
@@ -241,9 +252,10 @@ def record(conn, *, owner: str, scope_kind: str = "project", scope: str, subject
                          confidence(trust, 1, 0), _flat(agent)[:64], _flat(run_id)[:128], fp, ttl))
             eid = cur.fetchone()[0]
             created = True
-        for k, i in refs:
-            cur.execute("""INSERT INTO agent_ledger_evidence (entry_id, source_kind, source_id) VALUES (%s,%s,%s)
-                           ON CONFLICT DO NOTHING""", (eid, k, i))
+            for k, i in refs:
+                cur.execute("""INSERT INTO agent_ledger_evidence (entry_id, source_kind, source_id) VALUES (%s,%s,%s)
+                               ON CONFLICT DO NOTHING""", (eid, k, i))
+                new_refs += cur.rowcount
         if created and outcome in ("worked", "failed"):
             opposite = "failed" if outcome == "worked" else "worked"
             cur.execute("""SELECT id, code_fingerprint FROM agent_ledger_entry
@@ -264,11 +276,12 @@ def record(conn, *, owner: str, scope_kind: str = "project", scope: str, subject
                        FROM agent_ledger_entry WHERE id = %s""", (eid, eid))
         rc, support = cur.fetchone()
     return {"id": eid, "created": created, "repeat_count": int(rc), "support": int(support), "confidence": conf,
-            "trust": trust, "approach_key": akey}
+            "trust": trust, "approach_key": akey, "counted": bool(created or new_refs)}
 
 
 def _public(r: Sequence[Any], current_fp: str = "") -> Dict[str, Any]:
-    (eid, skind, skey, outcome, approach, reason, trust, conf, rc, rshown, contra, seen, fp, support) = r
+    (eid, skind, skey, outcome, approach, reason, trust, conf, rc, rshown, contra, seen, fp, support, latest_fp) = r
+    current_fp = current_fp or latest_fp or ""
     return {"id": int(eid), "subject": f"{skind}:{skey}", "outcome": outcome, "approach": approach, "reason": reason,
             "trust": trust, "confidence": float(conf), "times": int(rc), "repeated_after_warning": int(rshown),
             "contradicted": int(contra) > 0, "support": int(support),
@@ -278,7 +291,10 @@ def _public(r: Sequence[Any], current_fp: str = "") -> Dict[str, Any]:
 
 _COLS = """e.id, s.kind, s.key, e.outcome, e.approach, e.reason, e.trust, e.confidence, e.repeat_count, e.repeat_shown,
            e.contradictions, e.last_seen_at, e.code_fingerprint,
-           (SELECT count(*) FROM agent_ledger_evidence v WHERE v.entry_id = e.id)"""
+           (SELECT count(*) FROM agent_ledger_evidence v WHERE v.entry_id = e.id),
+           (SELECT l.code_fingerprint FROM agent_ledger_entry l
+             WHERE l.subject_id = e.subject_id AND l.code_fingerprint <> '' AND l.withdrawn_at IS NULL
+             ORDER BY l.last_seen_at DESC, l.id DESC LIMIT 1)"""
 _LIVE = "e.withdrawn_at IS NULL AND e.expires_at > now()"
 
 
@@ -391,3 +407,88 @@ def render(pre: Dict[str, Any], max_chars: int = PREFLIGHT_CHARS) -> str:
         out.append(ln)
         size += len(ln) + 1
     return "\n".join(out)
+
+
+# ── a person's view: list, confirm, correct, archive ─────────────────────────────────────────────────────────────
+# The ledger is written by agents; this is where a PERSON reads it and has the last word. The routes that call these
+# refuse a service credential (an agent can never "approve" its own entry), and every statement filters on owner and
+# scope in SQL like the rest.
+
+def list_projects(conn, *, owner: str, scope_kind: str = "project") -> List[Dict[str, Any]]:
+    """The projects this owner has live entries in: counts of entries, failures and repeated failures."""
+    with conn, conn.cursor() as cur:
+        cur.execute("""SELECT scope_key, count(*), count(*) FILTER (WHERE outcome = 'failed'),
+                              COALESCE(sum(repeat_count - 1) FILTER (WHERE outcome = 'failed'), 0)
+                       FROM agent_ledger_entry e WHERE e.owner = %s AND e.scope_kind = %s AND """ + _LIVE + """
+                       GROUP BY scope_key ORDER BY max(last_seen_at) DESC LIMIT 200""", (owner, scope_kind))
+        return [{"project": k, "entries": int(n), "failed": int(f), "same_failure_again": int(r)} for k, n, f, r in cur.fetchall()]
+
+
+def list_entries(conn, *, owner: str, scope_kind: str = "project", scope: str, outcome: str = "",
+                 include_inactive: bool = False, limit: int = 50, offset: int = 0) -> Dict[str, Any]:
+    """The entries of a project with everything a person needs to judge them: proofs, expiry, repeats, trust. Failed
+    first, then partial, then worked; the newest first inside each. `include_inactive` adds withdrawn and expired ones."""
+    scope = scope_key(scope)
+    if outcome and outcome not in OUTCOMES:
+        raise LedgerError("ledger.bad_request", "outcome: worked, failed or partial")
+    limit, offset = max(1, min(int(limit or 50), 100)), max(0, int(offset or 0))
+    live = "TRUE" if include_inactive else _LIVE
+    with conn, conn.cursor() as cur:
+        cur.execute(f"""SELECT {_COLS}, e.expires_at, e.withdrawn_at IS NOT NULL, e.expires_at <= now(), e.withdrawn_reason, e.agent,
+                               COALESCE((SELECT array_agg(v.source_kind || ':' || v.source_id ORDER BY v.added_at)
+                                         FROM agent_ledger_evidence v WHERE v.entry_id = e.id), '{{}}')
+                        FROM agent_ledger_entry e JOIN agent_ledger_subject s ON s.id = e.subject_id
+                        WHERE e.owner = %s AND e.scope_kind = %s AND e.scope_key = %s AND {live}
+                          AND (%s = '' OR e.outcome = %s)
+                        ORDER BY CASE e.outcome WHEN 'failed' THEN 0 WHEN 'partial' THEN 1 ELSE 2 END,
+                                 e.last_seen_at DESC, e.id DESC
+                        LIMIT %s OFFSET %s""", (owner, scope_kind, scope, outcome, outcome, limit + 1, offset))
+        rows = cur.fetchall()
+    more = len(rows) > limit
+    out = []
+    for r in rows[:limit]:
+        base = _public(r[:15])
+        expires, archived, expired, why, agent, evidence = r[15:21]
+        out.append({**base, "expires": expires.date().isoformat() if hasattr(expires, "date") else str(expires)[:10],
+                    "status": "archived" if archived else ("expired" if expired else "live"),
+                    "withdrawn_reason": why or "", "agent": agent or "", "evidence": list(evidence or [])})
+    return {"entries": out, "more": more}
+
+
+def review(conn, *, owner: str, scope_kind: str = "project", scope: str, entry_id: int, action: str,
+           outcome: str = "", reason: str = "", approach: str = "") -> Dict[str, Any]:
+    """A person's decision on one entry: `confirm` (it is right: trust `person_confirmed`), `correct` (change the
+    outcome, the reason or the wording: also confirms it), `archive` (withdraw it). Another owner's or project's entry is
+    "not found"."""
+    scope = scope_key(scope)
+    if action not in ("confirm", "correct", "archive"):
+        raise LedgerError("ledger.bad_request", "action: confirm, correct or archive")
+    with conn, conn.cursor() as cur:
+        cur.execute("""SELECT id, subject_id, approach_key, outcome, reason, approach FROM agent_ledger_entry
+                       WHERE id = %s AND owner = %s AND scope_kind = %s AND scope_key = %s AND withdrawn_at IS NULL
+                       FOR UPDATE""", (int(entry_id), owner, scope_kind, scope))
+        row = cur.fetchone()
+        if not row:
+            raise LedgerError("ledger.not_found", "no such entry in this project", 404)
+        eid, sid, akey, cur_outcome, cur_reason, cur_approach = row
+        if action == "archive":
+            cur.execute("""UPDATE agent_ledger_entry SET withdrawn_at = now(), withdrawn_reason = 'archived by a person'
+                           WHERE id = %s""", (eid,))
+            return {"entry": int(eid), "status": "archived"}
+        new_outcome = outcome or cur_outcome
+        new_reason = _flat(reason)[:MAX_REASON] if action == "correct" and reason != "" else cur_reason
+        new_approach = _flat(approach)[:MAX_APPROACH] if action == "correct" and approach else cur_approach
+        if new_outcome not in OUTCOMES:
+            raise LedgerError("ledger.bad_request", "outcome: worked, failed or partial")
+        if new_outcome == "failed" and not new_reason:
+            raise LedgerError("ledger.reason_required", "a failed attempt needs a short reason")
+        if new_outcome != cur_outcome:
+            cur.execute("""SELECT 1 FROM agent_ledger_entry WHERE subject_id = %s AND approach_key = %s AND outcome = %s
+                           AND withdrawn_at IS NULL AND id <> %s""", (sid, akey, new_outcome, eid))
+            if cur.fetchone():
+                raise LedgerError("ledger.conflict", "the same attempt is already recorded with that outcome", 409)
+        cur.execute("""UPDATE agent_ledger_entry SET trust = 'person_confirmed', outcome = %s, reason = %s, approach = %s,
+                              contradictions = 0, last_seen_at = now(), expires_at = now() + %s::interval
+                       WHERE id = %s""", (new_outcome, new_reason, new_approach, f"{TTL_DAYS[new_outcome]} days", eid))
+        conf = _recompute(cur, eid)
+    return {"entry": int(eid), "status": "confirmed", "outcome": new_outcome, "confidence": conf}

@@ -18,7 +18,7 @@ from fastapi import APIRouter, Depends, Query
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
-from .. import attachment_files as af, mailboxes
+from .. import attachment_files as af, himalaya, mailboxes
 from .. import attachment_gate, mail_attachments, mail_card, share_card
 from ..auth import Principal, require_principal
 from ..errors import ApiError
@@ -55,6 +55,29 @@ def copy_modes(box: V.Box) -> List[str]:
     return ["live", "index", "full"]
 
 
+def _is_default_name(name: str) -> bool:
+    from .. import assistant_identity
+    return assistant_identity.is_default(name)
+
+
+def _identity(box: V.Box) -> Optional[Dict[str, Any]]:
+    """How the assistant's own mailbox is presented: its NAME (the instance's assistant name, from config) plus its real address
+    (`primary`, also `box.address`: triage, sent-by-owner and the store read it) and its aliases, which are DISTINCT addresses shown
+    next to it, never in its place. None for every other mailbox and for an install that has neither a name nor an
+    alias to show."""
+    if not box.is_agent or box.acc.name.lower() != himalaya.autoreply_account():
+        return None
+    from .. import assistant_identity, mail_assistants
+    a = mail_assistants.for_account(box.acc.name)           # the per-person table is the one source of the name and the aliases
+    if a is not None and a.person != box.user:
+        return None                                          # another person's assistant is never shown under this person's name
+    name = mail_assistants.name_of(a) if a is not None else assistant_identity.name_for(box.user)
+    aliases = list(a.aliases if a is not None else himalaya.autoreply_aliases())
+    if assistant_identity.is_default(name) and not aliases:
+        return None
+    return {"name": name, "address": box.address, "aliases": [x for x in aliases if x != box.address.lower()], "primary": box.address}
+
+
 def _box_json(box: V.Box) -> Dict[str, Any]:
     mode, why = V.mode_of(box)
     sett = cfg.get(box.user, box.id)
@@ -77,6 +100,11 @@ def _box_json(box: V.Box) -> Dict[str, Any]:
         "usage": {"messages": 0}}
     if box.is_agent:
         out["agent"] = {"label": box.label}
+        ident = _identity(box)
+        if ident is not None:                                                     # presentation only: the app shows what the server says
+            out["identity"] = ident
+            out["label"] = ident["name"] if not _is_default_name(ident["name"]) else out["label"]
+            # `address` stays the mailbox's REAL address; the aliases are separate addresses the app lists beside it (never instead of it)
     return out
 
 
@@ -107,7 +135,7 @@ async def mailboxes_list(p: Principal = Depends(require_principal)):
 async def folders(mailbox: str, p: Principal = Depends(require_principal)):
     uid = _person(p)
     _rate(uid, "list", 120)
-    return await _guard(V.folders_view(await _box(uid, mailbox)))
+    return await _guard(V.folders_view(await _box(uid, mailbox, read=True)))
 
 
 @router.get("/mailboxes/{mailbox}/messages")
@@ -118,7 +146,7 @@ async def messages(mailbox: str, container: Optional[str] = Query(None, max_leng
     _rate(uid, "search" if q.strip() else "list", 30 if q.strip() else 120)
     if view is not None and view not in S.VIEWS:
         raise ApiError(400, "mail.bad_view", "unknown view")
-    box = await _box(uid, mailbox)
+    box = await _box(uid, mailbox, read=True)
     return await _guard(V.list_messages(box, container=container, view=view, q=q, unread=unread, cursor=cursor,
                                         limit=limit, provider=provider))
 
@@ -127,7 +155,7 @@ async def messages(mailbox: str, container: Optional[str] = Query(None, max_leng
 async def thread(mailbox: str, tid: str, open: str = Query("", max_length=1200), p: Principal = Depends(require_principal)):
     uid = _person(p)
     _rate(uid, "message", 240)
-    box = await _box(uid, mailbox)
+    box = await _box(uid, mailbox, read=True)
     ids = [_check_ref(x) for x in open.split(",") if x][:6]
     return await _guard(V.thread_view(box, _check_ref(tid), ids))
 
@@ -137,7 +165,7 @@ async def message(mailbox: str, mid: str, quotes: bool = False, p: Principal = D
     """One message as cleaned text (§940). `quotes=true` keeps the quoted chain the cleaner folds by default."""
     uid = _person(p)
     _rate(uid, "message", 240)
-    return await _guard(V.message_view(await _box(uid, mailbox), _check_ref(mid), quotes=quotes))
+    return await _guard(V.message_view(await _box(uid, mailbox, read=True), _check_ref(mid), quotes=quotes))
 
 
 @router.get("/mailboxes/{mailbox}/messages/{mid}/html")
@@ -147,7 +175,7 @@ async def message_html(mailbox: str, mid: str, p: Principal = Depends(require_pr
     frame's own `sandbox` (no scripts, no origin)."""
     uid = _person(p)
     _rate(uid, "message", 240)
-    d = await _guard(V.html_view(await _box(uid, mailbox), _check_ref(mid)))
+    d = await _guard(V.html_view(await _box(uid, mailbox, read=True), _check_ref(mid)))
     if d is None:
         raise ApiError(404, "mail.no_html", "this message has no formatted version")
     return Response(content=d["html"], media_type="text/html; charset=utf-8", headers={

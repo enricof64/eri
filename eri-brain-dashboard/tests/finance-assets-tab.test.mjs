@@ -129,3 +129,99 @@ test('the project block: refs of the finance_asset links, names for the own, a n
   const card = { hidden: false }; await mountProjectAssets({ innerHTML: '', closest: () => card }, project, { t, assist: async () => { throw new Error('404'); } });
   assert.equal(card.hidden, true);                                                                           // no assets on this server: the block hides
 });
+
+test('the list is drawn in the server sections with a subtotal per currency; no sections = the flat list; a row no section names is still drawn', () => {
+  const grouped = { ...assets, groups: [
+    { key: 'investment_property', asset_ids: ['ast_1'], totals: [{ currency: 'EUR', value: 150000, count: 1 }], count_no_value: 0 },
+    { key: 'valuables', asset_ids: ['ast_2'], totals: [], count_no_value: 1 }] };
+  const html = renderList({ assets: grouped, liabilities: null }, {}, h);
+  assert.doesNotMatch(html, /NaN|undefined|\[object|>null<|Infinity/);
+  assert.ok(html.indexOf('data-fx-as-group="investment_property"') < html.indexOf('data-fx-as-open="ast_1"'));
+  assert.ok(html.indexOf('data-fx-as-open="ast_1"') < html.indexOf('data-fx-as-group="valuables"'));
+  for (const t of ['Investment property', 'Valuables', 'Subtotal (1 valued)', '1 without a value yet']) assert.ok(html.includes(t), t);
+  assert.match(renderList({ assets: grouped, liabilities: null }, {}, hi), /Investimenti immobiliari[\s\S]*Oggetti di valore/);
+  assert.doesNotMatch(renderList({ assets, liabilities: null }, {}, h), /data-fx-as-group/);
+  const partial = renderList({ assets: { ...assets, groups: [{ key: 'valuables', asset_ids: ['ast_2'], totals: [], count_no_value: 1 }] }, liabilities: null }, {}, h);
+  assert.ok(partial.includes('data-fx-as-open="ast_1"') && partial.includes('data-fx-as-open="ast_2"'));
+});
+
+test('the property sheet: purchase, gain, owners and the rest, the mortgage with its rate, the value chart, notes; nothing invented', () => {
+  const home = { ...flat, owners: [{ person: 'alice', share_percent: 50 }], purchase: { price: 200000, date: '2020-05-04', fees: 14000, down_payment: 40000 }, gain: 50000, gain_percent: 50,
+    attributes: { area_m2: 64 }, notes: 'Second floor, no lift' };
+  const d = { asset: home, valuations: { meta, asset_id: 'ast_1', basis, valuations: [
+    { id: 1, date: '2022-10-01', amount: 250000, currency: 'EUR', source: 'manual', kind: 'declared', accepted: true },
+    { id: 2, date: '2026-10-01', amount: 300000, currency: 'EUR', source: 'manual', kind: 'declared', accepted: true }] },
+  liabilities: { meta, liabilities: [{ id: 'l1', name: 'Mortgage Alpha', currency: 'EUR', principal_residual: 80000, principal_initial: 160000, rate_annual: 3.5, rate_kind: 'fixed', instalment: 700, instalment_every: 'month', maturity_date: '2040-01-05', asset_ids: ['ast_1'] },
+    { id: 'l2', name: 'Other loan', currency: 'EUR', principal_residual: 5, asset_ids: ['ast_9'] }], totals: [], basis } };
+  const html = renderDetail(d, {}, h);
+  assert.doesNotMatch(html, /NaN|undefined|\[object|>null<|Infinity/);
+  for (const t of ['Property sheet', 'Bought for', 'Purchase costs', 'Down payment', 'Gain on purchase', 'Ownership', 'Others', 'Mortgage: Mortgage Alpha', 'Interest rate', '3.5% fixed', 'Ends on', 'Second floor, no lift', 'area m2', '<svg']) assert.ok(html.includes(t), t);
+  assert.ok(!html.includes('Other loan'));
+  const bare = renderDetail({ asset: { ...flat, category: 'vehicle', subtype: null }, valuations: null }, {}, h);
+  assert.ok(!bare.includes('Property sheet'));
+  const none = renderDetail({ asset: { ...flat, purchase: null, owners: [], attributes: {}, gain: null }, valuations: null }, {}, h);
+  assert.doesNotMatch(none, /NaN|undefined|Gain on purchase|Bought for/);
+});
+
+test('registering a let property: the block first, then the keyword rules, then the account; a plain use clears the block', async () => {
+  const { registerOps } = await import('../js/finance/assets-tab.js');
+  const ops = registerOps('ast_1', { use: 'rental', mode: 'mixed', since: '2024-03-01', rent: '700', day: '5', account: 'acc-lmnp', keywords: 'Booking Payout, air host ,' });
+  assert.deepEqual(ops.map(o => o[0]), ['asset_update', 'asset_rule_set', 'asset_rule_set', 'asset_account_default']);
+  assert.deepEqual(ops[0][1].rental, { mode: 'mixed', lease_start: '2024-03-01', rent_expected_monthly: '700', rent_day: '5', rent_account: 'acc-lmnp', income_keywords: ['booking payout', 'air host'] });
+  assert.equal(ops[1][1].cost_kind, 'rent_short'); assert.equal(ops[1][1].contains, 'booking payout'); assert.equal(ops[3][1].cost_kind, 'rent');
+  assert.equal(registerOps('a', { use: 'rental', mode: 'short_term', account: 'x', keywords: '' }).at(-1)[1].cost_kind, 'rent_short');
+  assert.deepEqual(registerOps('a', { use: 'rental', mode: 'fixed', account: 'x', keywords: 'abc' }).map(o => o[0]), ['asset_update', 'asset_account_default']);
+  assert.deepEqual(registerOps('a', { use: 'rental', mode: 'fixed', account: '', keywords: '' }).map(o => o[0]), ['asset_update']);
+  assert.deepEqual(registerOps('a', { use: 'for_sale' }), [['asset_update', { asset: 'a', subtype: 'for_sale', rental: null }]]);
+});
+
+test('the use form is on a real-estate asset of the ERI store only; the movement list can mark each movement and a rule can be added', () => {
+  const home = { ...flat, rental: { mode: 'short_term', income_keywords: ['air host'], lease_start: '2024-03-01', rent_account: 'acc-lmnp' } };
+  const d = { asset: home, valuations: null, accounts: { accounts: [{ id: 'acc-lmnp', name: 'Rental account' }, { id: 'acc-2', name: 'Main' }] },
+    transactions: { meta, asset_id: 'ast_1', n_confirmed: 0, n_unconfirmed: 1, transactions: [{ id: 'tx1', link_id: 1, day: '2026-03-04', amount: -90, description: 'Condo fee', cost_kind: 'condominium', origin: 'rule', confirmed: false }] } };
+  const html = renderDetail(d, {}, h);
+  assert.doesNotMatch(html, /NaN|undefined|\[object|>null<|Infinity/);
+  for (const t of ['Use of the property', 'For sale', 'Short-term stays', 'value="air host"', '<option value="acc-lmnp" selected>', 'data-fx-as-reg="let"', 'data-fx-as-mark="tx1"', 'data-fx-as-rule', 'Recognise movements by their text']) assert.ok(html.includes(t), t);
+  assert.ok(!renderDetail({ asset: { ...flat, scope: undefined }, valuations: null }, {}, h).includes('Use of the property'));
+  assert.ok(!renderDetail({ asset: { ...flat, category: 'watch' }, valuations: null }, {}, h).includes('Use of the property'));
+  assert.match(renderDetail(d, {}, hi), /Uso dell(&#39;|')immobile/);
+});
+
+test('marking, adding a rule and registering go through assets/write in order', async () => {
+  const calls = [];
+  const client = { post: async (n, b) => { calls.push([n, b.operation, b.args]); return { message: 'ok' }; } };
+  const st = { as: { open: 'ast_1' } };
+  const tab = createAssetsTab({ client, st, h, get: async () => ({}), reload: async () => {} });
+  await tab.writeMany([['asset_update', { asset: 'ast_1' }], ['asset_rule_set', { asset: 'ast_1', contains: 'abc' }]], 'done');
+  assert.deepEqual(calls.map(c => c[1]), ['asset_update', 'asset_rule_set']);
+  assert.equal(st.as.msg, 'done');
+  const bad = { post: async () => { const e = new Error('nope'); e.status = 422; throw e; } };
+  const st2 = { as: {} };
+  await createAssetsTab({ client: bad, st: st2, h, get: async () => ({}), reload: async () => {} }).writeMany([['asset_update', {}], ['asset_rule_set', {}]]);
+  assert.equal(st2.as.msg, 'nope');
+});
+
+test('the rental analysis: income by source, costs by kind, average net, the loan, yields on the purchase price, the months, and dashes where the server has no figure', () => {
+  const profit = { meta, asset_id: 'ast_1', date_from: '2024-03-01', date_to: '2026-12-29', currency: 'EUR', rent_received: 1500, noi: 1355, gross_yield: 1.5, net_yield: 1.4,
+    gross_yield_purchase: 1.7, net_yield_purchase: 1.5, cash_on_cash: null, versus_expected: null, vacancy_months: [], n_confirmed: 7, n_unconfirmed: 0,
+    costs_by_kind: { agency_fee: 45, condominium: 100, mortgage_interest: 400 }, income_by_kind: { rent: 1200, rent_short: 300 }, months: 3, months_with_income: 2, financing: 700,
+    cash_flow: 655, monthly_avg_noi: 451.67, monthly: [{ month: '2026-01', income: 600, costs: 0, net: 600 }, { month: '2026-02', income: 900, costs: 45, net: 855 }, { month: '2026-03', income: 0, costs: 100, net: -100 }], basis };
+  const html = renderDetail({ asset: { ...flat, subtype: 'rental' }, valuations: null, profitability: profit }, {}, h);
+  assert.doesNotMatch(html, /NaN|undefined|\[object|>null<|Infinity/);
+  for (const t of ['Income by source', 'Short-term stays (platform payouts)', 'Rent (fixed lease)', 'Costs by kind', 'Average net per month', 'Loan paid in the period', 'After the loan', 'Gross yield on the purchase price', '2 of 3', 'Month by month', '<svg', '<table', 'cannot be known']) assert.ok(html.includes(t), t);
+  const sparse = renderDetail({ asset: { ...flat, subtype: 'rental' }, valuations: null, profitability: { ...profit, income_by_kind: {}, monthly: [], months: null, months_with_income: null, financing: null, cash_flow: null, monthly_avg_noi: null, costs_by_kind: {}, gross_yield_purchase: null, net_yield_purchase: null } }, {}, h);
+  assert.doesNotMatch(sparse, /NaN|undefined|Average net|Income by source|Month by month/);
+});
+
+test('the market indicator is shown only when the server sent one, beside the declared value, and the attributes keep the others', async () => {
+  const { indicatorAttributes } = await import('../js/finance/assets-tab.js');
+  const mi = { amount: 180000, per_m2: 3000, area_m2: 60, currency: 'EUR', source: 'open sales data', as_of: '2026-10-12', versus_declared_percent: 20 };
+  const html = renderDetail({ asset: { ...flat, market_indicator: mi, attributes: { floor: 2 } }, valuations: null }, {}, h);
+  assert.doesNotMatch(html, /NaN|undefined|\[object|>null<|Infinity/);
+  for (const t of ['Market indicator (optional)', 'Area x reference price', 'open sales data', 'not an appraisal', 'data-fx-as-mi="clear"']) assert.ok(html.includes(t), t);
+  const none = renderDetail({ asset: { ...flat, market_indicator: null }, valuations: null }, {}, h);
+  assert.ok(none.includes('data-fx-as-mi="save"') && !none.includes('Area x reference price') && !none.includes('data-fx-as-mi="clear"'));
+  assert.deepEqual(indicatorAttributes({ floor: 2, ref_price_m2: 1, ref_price_date: 'x' }, { area: '60', price: '3000', source: 'src', today: '2026-12-29' }, false),
+    { floor: 2, area_m2: 60, ref_price_m2: 3000, ref_price_source: 'src', ref_price_date: '2026-12-29' });
+  assert.deepEqual(indicatorAttributes({ floor: 2, area_m2: 60, ref_price_m2: 3000, ref_price_source: 's' }, {}, true), { floor: 2, area_m2: 60 });
+});

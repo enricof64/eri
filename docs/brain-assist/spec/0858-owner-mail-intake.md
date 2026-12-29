@@ -28,6 +28,14 @@ mailbox; anyone else keeps the secretary reply.
      Nothing is written until the owner approves; the executor re-checks person, payload and a fresh dry run (duplicate at approval time) before the real call.
   Ambiguity (kind, missing field, account) gets ONE precise question by reply; nothing is proposed. A model answer that is not the fixed JSON is answered once («could not read») and marked, never retried every run.
   First real trial: [docs/operate/finance-orders-by-mail.md](../../operate/finance-orders-by-mail.md); end-to-end matrix: `tests/test_mail_intake_orders_matrix.py`.
+- **Native target (`MAIL_INTAKE_FINANCE_TARGET=native`, default `wrapper`).** The order becomes a proposal in the native ERI Finance portfolio instead of
+  the old tracker (`finance/order_native.py`): the code keeps only values the mail's own text holds (numbers, date, ISIN/ticker, account, buy/sell wording; an
+  ambiguous `1.250` is asked about), the finance service prepares the activity read-only (`.../native/portfolio/screen/order/prepare`: own account, own instrument,
+  currency of the instrument, duplicate by the ledger's fingerprint) and the SAME `finance_write` approval card carries ONE operation (`finance_order_record`) that
+  adds the instrument the person does not have yet (kind from the text, never defaulted) and then the activity. A bond is recorded by its settled total, never by a
+  guessed percent price. Nothing is written without the phone approval. The same job is offered in the Mail app (`MAIL_AI_FINANCE_ORDER`, see
+  [the mail AI API](../../dev/eri-mail-ai-api.md)). Tests: `tests/test_finance_order_native.py`, `tests/test_mail_ai_finance_order.py`,
+  `integrations/portfolio-tracker/server/tests/test_portfolio_order_prepare.py`.
 - **Reply, caps, state.** One reply per mail, only to the verified From address, `Auto-Submitted`, AI signature, in the person's language (`TEXTS`
   en/it/fr). Per-person caps `MAIL_INTAKE_MAX_PER_DAY/HOUR/RUN`; a capped mail is deferred (not marked). State `MAIL_INTAKE_STATE` holds person ids,
   hashes and times only. `MAIL_INTAKE_MODE` = `off` | `dry_run` (default) | `live`, and live also needs `MAIL_AUTOREPLY_MODE=live`; a dry run

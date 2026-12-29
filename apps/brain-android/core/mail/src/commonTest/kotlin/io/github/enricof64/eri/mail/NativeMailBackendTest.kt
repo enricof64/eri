@@ -10,6 +10,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -39,11 +40,31 @@ class NativeMailBackendTest {
         assertEquals("cur", r.url.parameters["cursor"]); assertEquals("30", r.url.parameters["limit"])
     }
 
+    @Test fun theEventStreamPassesOnOnlyMailboxesChangedAndAnOffServerJustEnds() = runTest {
+        val sse = headersOf(HttpHeaders.ContentType, "text/event-stream")
+        val body = "retry: 5000\n\nevent: ready\ndata: {}\n\n: hb\n\nevent: new_mail\ndata: {\"mailbox\":\"m\",\"n\":1}\n\nevent: mailboxes_changed\ndata: {\"n\":3,\"at\":1}\n\nevent: mailboxes_changed\ndata: {\"n\":2,\"at\":2}\n\n"
+        val on = NativeMailBackend("https://assist.example", "sbmcp_FAKE", brainHttpClient(MockEngine { req -> seen += req; respond(body, HttpStatusCode.OK, sse) }))
+        assertEquals(2, on.mailboxEvents().toList().size)
+        assertEquals("/v1/mail/events", seen.last().url.encodedPath); assertEquals("Bearer sbmcp_FAKE", seen.last().headers[HttpHeaders.Authorization])
+        val off = NativeMailBackend("https://assist.example", "sbmcp_FAKE", brainHttpClient(MockEngine { respond("{}", HttpStatusCode.NotFound, json) }))
+        assertEquals(0, off.mailboxEvents().toList().size)
+    }
+
     @Test fun searchConversationMessageAndChangesPaths() = runTest {
         val a = api(body = """{"items":[],"messages":[],"id":"i:p1","cursor":4,"changed":true}""")
         a.search("from:bob invoice", listOf("work"), null); a.conversation("home", "c1"); a.message("home", "i:p1"); a.changes("home", 3)
         assertEquals(listOf("/v1/mail/search", "/v1/mail/conversations/home/c1", "/v1/mail/mailboxes/home/messages/i:p1", "/v1/mail/mailboxes/home/changes"), seen.map { it.url.encodedPath.replace("%3A", ":") })
         assertEquals("from:bob invoice", seen[0].url.parameters["q"]); assertEquals("3", seen[3].url.parameters["cursor"])
+    }
+
+    @Test fun theAgentAuditIsOneReadOnlyGetOfTheConversationAndUnknownCodesAreNeverShownRaw() = runTest {
+        val got = api(body = """{"audit":{"h.1.7":{"handled":true,"decision":"ignored","reason_code":"automated","reason":"Automatic mail","spam":"clean","trust":"unknown","needs_you":false,"future":1},"h.1.8":{"handled":false,"decision":"unseen"},"h.1.9":{"decision":"brand_new","reason_code":"brand_new_code","trust":"x"}}}""")
+            .agentAudit("assistant", "hs.abc")
+        val r = seen.single()
+        assertEquals(HttpMethod.Get, r.method); assertEquals("/v1/mail/mailboxes/assistant/threads/hs.abc/agent-audit", r.url.encodedPath)
+        assertEquals("ignored", got.getValue("h.1.7").shownDecision); assertEquals("automated", got.getValue("h.1.7").shownReason)
+        assertEquals("unseen", got.getValue("h.1.8").shownDecision)
+        val odd = got.getValue("h.1.9"); assertEquals("received", odd.shownDecision); assertEquals("", odd.shownReason); assertEquals("", odd.shownTrust)
     }
 
     @Test fun anActionSendsTheIdempotencyKeyAndOnlyTheContractsBody() = runTest {

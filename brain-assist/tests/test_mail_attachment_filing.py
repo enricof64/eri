@@ -383,3 +383,23 @@ def test_the_files_client_speaks_the_native_api_with_the_session_token_only():
     assert json.loads(seen[3].content)["ops"][0] == {"op": "delete", "path": "a b.pdf", "root": "u1", "op_id": "op2"}
     with pytest.raises(F.FilesError):
         F.HttpFilesPort("ftp://x", "t")
+
+
+def test_nothing_is_proposed_from_junk_or_bulk_mail_and_decorative_pictures_are_skipped(client, world, monkeypatch):
+    monkeypatch.setattr(V, "verdict_of", lambda env, box: ("newsletter", 0.9, "list_header", 1))
+    got = propose(client)
+    assert got["items"] == [] and {s["reason"] for s in got["skipped"]} == {"junk_mail"}
+    assert not any(isinstance(c, tuple) and c[0] == "put" for c in world.log)
+    for label in ("spam", "promotions", "phishing_suspected"):
+        monkeypatch.setattr(V, "verdict_of", lambda env, box, _l=label: (_l, 0.9, "x", 1))
+        assert propose(client)["items"] == []
+    monkeypatch.setattr(V, "verdict_of", lambda env, box: ("fyi", 0.9, "known", 1))
+    assert len(propose(client)["items"]) == 1                   # an ordinary message from a known person still gets its proposal
+    from types import SimpleNamespace as NS
+    assert F.message_relevance(NS(list_id="<news.example.org>"), "fyi") == "bulk_mail"
+    assert F.message_relevance(NS(list_id=""), "updates") is None            # a receipt or a bill is an «update»: it stays eligible
+    big = 80 * 1024
+    for name in ("logo.png", "Signature-2.jpg", "image003.png", "linkedin_icon.png", "banner.jpg"):
+        assert F.is_useful(NS(name=name, size=big)) == "decorative_image", name
+    assert F.is_useful(NS(name="scan of the lease.jpg", size=big)) is None
+    assert F.is_useful(NS(name="invite.ics", size=900)) == "not_a_document" and F.is_useful(NS(name="card.vcf", size=900)) == "not_a_document"

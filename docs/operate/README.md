@@ -59,6 +59,7 @@ stack safely (reverse proxy, OIDC, backups) read [`../deploy/README.md`](../depl
 | [model-names.md](model-names.md) | Connecting an LLM endpoint and choosing the models. |
 | [privacy.md](privacy.md) | Where your private data goes. |
 | [finance-native.md](finance-native.md) | ERI Finance in native mode (and the service's [log policy](finance-native.md#logs-no-query-string-no-body): no query string in any access line), with [portfolio](finance-portfolio.md), [portfolio store](finance-portfolio-store.md), [plan](finance-plan.md), [books](finance-books.md), [market data](finance-market-data.md), [host jobs](finance-cron.md), [history import](finance-history-import.md) and [cutover](finance-cutover.md). |
+| [finance-weekly-brief.md](finance-weekly-brief.md) | The weekly portfolio brief (`finance-weekly` job): figures from the finance view, risks, ranked news, a page in the Brain and one notification. Off by default. |
 | [finance-app-login.md](finance-app-login.md) | Signing in from the ERI Finance phone app: the one redirect address to add at the identity provider, deploy order, check, failures, rollback. |
 | [google-calendar-mirror.md](google-calendar-mirror.md) | The Google calendar mirror: operator guide. |
 | [vikunja-migration.md](vikunja-migration.md) | Migrating tasks from Vikunja to CalDAV (optional). |

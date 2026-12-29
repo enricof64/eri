@@ -50,14 +50,26 @@ OWNER_BY_SOURCE: Dict[str, str] = {
     "note-reminder": "notes", "tasks:shared": "tasks",
     # Second Brain: everything about the person's day and the house
     "job:compleanni": "brain", "needs_you": "brain", "checkin": "tasks", "checkins": "tasks", "urgent_call": "chat", "assistant_call": "brain",
-    "calls": "brain", "location": "brain", "secretary": "brain", "mail": "brain",
+    "calls": "phone", "location": "brain", "secretary": "brain", "mail": "brain",
     "tickets": "brain", "work-budget": "brain", "paperless_upload": "brain",
     "ops_devices": "brain", "booking:*": "brain", "wa-bridge": "brain", "internal:notify": "brain",
     "server": "brain", "mcp:*": "brain", "agent:*": "brain", "mail-autoreply": "brain",
     "proactive:*": "brain", "people:*": "brain", "digest:*": "brain", "push:*": "brain", "job:*": "brain", "apns:test": "brain",
 }
 
-APPS = ("brain", "chat", "notes", "tasks", "mail")
+APPS = ("brain", "chat", "notes", "tasks", "mail", "phone", "finance")
+
+
+# Apps that own their notifications: when one has no usable registration its alert is NOT shown in ERI Brain instead
+# (docs/dev/notifications-per-app.md). ERI Chat is NOT in the default list on purpose: it also carries the briefing, the news and the
+# approvals, and a person who has not enabled push in ERI Chat would lose them; switch it on with NOTIFY_NO_FALLBACK_APPS=mail,tasks,chat.
+NO_FALLBACK_DEFAULT = "mail,tasks"
+
+
+def no_fallback(app: Optional[str]) -> bool:
+    raw = os.getenv("NOTIFY_NO_FALLBACK_APPS")
+    apps = {a.strip().lower() for a in (NO_FALLBACK_DEFAULT if raw is None else raw).split(",") if a.strip()}
+    return bool(app) and str(app).strip().lower() in apps and not legacy()
 
 
 def legacy() -> bool:

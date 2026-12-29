@@ -200,6 +200,9 @@ _NOTIF_LOCAL = re.compile(r"^(?:notifications?|notify|alerts?|updates?|system|su
                           r"info-?alert\w*|security|account|accounts)$", re.I)
 _NEWS_LOCAL = re.compile(r"^(?:news(?:letter)?s?|marketing|promo(?:tions?)?|offers?|deals?|"
                          r"mail(?:ing)?|campaign|newsletter\w*|hello|hi|team|info|digest)$", re.I)
+# a service notifying about its own events (CI runs, build results, deploys): automatic, not editorial, even when it carries List-Id
+_SERVICE_SUBJ = re.compile(r"\b(?:workflow run|pipeline|build (?:failed|passed|succeeded|broken)|run (?:failed|cancell?ed|succeeded)|"
+                           r"check suite|deploy(?:ment)? (?:failed|succeeded)|job (?:failed|succeeded))\b", re.I)
 _BRAND_IN_NAME = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+|\b[\w-]+\.(?:com|it|fr|net|org|io|eu)\b", re.I)
 
 
@@ -274,6 +277,8 @@ def layer1_soft(m: Msg) -> Optional[Verdict]:
             return Verdict("transactional", 0.7, "bulk_receipt_updates", 1)
         if promo_subj or _NEWS_LOCAL.match(local) and promo_subj:
             return Verdict("promo", 0.8, "bulk_promo_subject", 1)
+        if bulk and not promo_subj and not _NEWS_LOCAL.match(local) and (_SERVICE_SUBJ.search(subj) or ((_NOREPLY.match(local) or _NOTIF_LOCAL.match(local)) and _hdr(m, "list-id"))):
+            return Verdict("transactional" if trans_subj else "notification", 0.75, "service_notification_list", 1)
         if bulk:
             return Verdict("newsletter", 0.8, "list_headers", 1)
         return Verdict("newsletter", 0.65, "esp_infrastructure", 1)

@@ -127,6 +127,10 @@ data class SendInfo(
     val canBeTurnedOn: Boolean get() = operator && !enabled
 }
 
+/** How the server presents an AI agent's own mailbox: its name, its real address (`primary`) and its aliases (distinct addresses, listed beside it). */
+@Serializable
+data class MailboxIdentity(val name: String = "", val primary: String = "", val aliases: List<String> = emptyList())
+
 @Serializable
 data class MailboxInfo(
     val id: String, val label: String = "", val address: String = "", val provider: String = "", val mode: String = "",
@@ -135,7 +139,10 @@ data class MailboxInfo(
     /** `person` (the owner's own account) or `agent` (the mailbox of an AI agent: shown apart, read only). The server's `owner_kind`; absent = person. */
     @SerialName("owner_kind") val ownerKind: String = "person",
     val send: SendInfo = SendInfo(),
+    val identity: MailboxIdentity? = null,
 ) {
+    /** Every address of this mailbox, the real one first and then its aliases, without repeats. An alias never replaces the real address. */
+    val addresses: List<String> get() = (listOf(identity?.primary.orEmpty().ifBlank { address }) + identity?.aliases.orEmpty()).filter { it.isNotBlank() }.distinctBy { it.lowercase() }
     val isAgent: Boolean get() = ownerKind == "agent"
     /** Reply, forward and compose can start from this mailbox: never an agent's, and only where the server may send. */
     val canSend: Boolean get() = !isAgent && send.available
@@ -197,6 +204,8 @@ data class MailFeatures(
     @SerialName("ai_extract") val aiExtract: Boolean = false,
     /** Translating one message (`/messages/{id}/ai/translate`) is on; filled in from `/v1/mail/ai/features`. */
     @SerialName("ai_translate") val aiTranslate: Boolean = false,
+    /** «Send to the Finance agent» (`/messages/{id}/ai/finance-order`) is on; filled in from `/v1/mail/ai/features`. */
+    @SerialName("ai_finance_order") val aiFinanceOrder: Boolean = false,
     /** Calendar invitations are read (`/messages/{id}/invite`). */
     val invites: Boolean = false,
     /** They can be answered (`/messages/{id}/invite/answer`): the server also needs [invites]. */

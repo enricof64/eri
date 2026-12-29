@@ -32,6 +32,8 @@ data class OutOp(val op: MailOp, val ids: List<String>)
 /** The phone's view of the server (docs/dev/eri-mail-core-contract.md). Reads only ever see the server's stored copy, never a provider. */
 interface MailBackend {
     suspend fun mailboxes(): List<MailboxInfo>
+    /** One value each time the server says the set of the person's mailboxes changed (`mailboxes_changed` on `/v1/mail/events`); the flow ends when the stream does. Nothing by default. */
+    fun mailboxEvents(): kotlinx.coroutines.flow.Flow<Unit> = kotlinx.coroutines.flow.emptyFlow()
     suspend fun inbox(filter: InboxFilter, cursor: String?, limit: Int = 50): InboxPage
     suspend fun search(q: String, accounts: List<String>, cursor: String?, limit: Int = 25, container: String? = null): SearchPage
     suspend fun conversation(mailbox: String, cid: String): Conversation
@@ -120,8 +122,14 @@ interface MailBackend {
     /** `POST .../messages/{id}/ai/translate` (only when `aiFeatures().translate`): one message in [lang]; read-only. Null = this backend has none. */
     suspend fun translateMessage(mailbox: String, messageId: String, lang: String): TranslateAnswer? = null
 
+    /** `GET|POST .../messages/{id}/ai/finance-order` (only when `aiFeatures().financeOrder`): [send] asks the server to prepare the order of this message and put ONE approval card on the phone; GET reads where it stands. Null = this backend has none. */
+    suspend fun financeOrder(mailbox: String, messageId: String, send: Boolean): FinanceOrderAnswer? = null
+
     /** `GET /v1/mail/mailboxes/{m}/messages/{id}/signals` (only when `features().signals`): facts about the message, never a verdict. */
     suspend fun signals(mailbox: String, messageId: String): List<MessageSignal> = emptyList()
+
+    /** `GET .../mailboxes/{m}/threads/{id}/agent-audit` (an agent's mailbox only): {message id: what the agent did}. Empty = this backend has none. */
+    suspend fun agentAudit(mailbox: String, threadId: String): Map<String, AgentAudit> = emptyMap()
 
     // ── saved searches, reply templates, labels (the inbox and search extras; every default is «this backend has none») ──
 

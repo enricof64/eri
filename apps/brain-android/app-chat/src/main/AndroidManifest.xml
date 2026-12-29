@@ -237,6 +237,11 @@
             android:name=".urgentcall.UrgentCallReceiver"
             android:exported="false" />
 
+        <!-- «Mark read» on a conversation notification: only our own PendingIntent starts it -->
+        <receiver
+            android:name=".push.ChatMarkReadReceiver"
+            android:exported="false" />
+
         <!-- «Nega» on an approval notification: no unlock needed -->
         <receiver
             android:name=".push.ChatApprovalDenyReceiver"

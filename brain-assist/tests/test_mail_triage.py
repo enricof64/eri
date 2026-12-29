@@ -240,3 +240,23 @@ def test_stack_endpoint_names_are_the_last_fallback(monkeypatch):
     cfg.reset()
     assert cfg.settings().litellm_base == "http://mine/v1"
     cfg.reset()
+
+
+def test_service_notification_with_list_id_is_not_a_newsletter():
+    """A CI service mails its own events with a List-Id: that is a notification, not an editorial newsletter."""
+    v = lab(M("Octo <noreply@ci.example.org>", "[nova/luna] Run failed: workflow run #12", list_id="<luna.nova.ci.example.org>",
+              list_unsubscribe="<https://ci.example.org/u>"))
+    assert v.label == "notification"
+    v = lab(M("Octo <notifications@ci.example.org>", "[nova/luna] Pipeline passed", list_id="<luna.nova.ci.example.org>"))
+    assert v.label == "notification"
+    # a real newsletter from a no-reply address with promo words or a news-ish sender stays what it was
+    assert lab(M("Weekly <digest@blog.example.org>", "Issue 41", list_id="<w.blog.example.org>")).label == "newsletter"
+    assert lab(M("Shop <noreply@shop.example.com>", "-30% sale", list_id="<s.shop.example.com>")).label == "promo"
+
+
+def test_rules_classifier_service_list_id():
+    from assist.mailclient import classify as K
+    v = K.RulesClassifier().classify(K.Features(from_addr="noreply@ci.example.org", subject="[nova/luna] workflow run failed", list_id="<x.ci.example.org>"))
+    assert v.label == "notification"
+    v = K.RulesClassifier().classify(K.Features(from_addr="digest@blog.example.org", subject="Issue 41", list_id="<w.blog.example.org>"))
+    assert v.label == "newsletter"

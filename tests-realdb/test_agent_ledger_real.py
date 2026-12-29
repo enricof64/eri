@@ -20,6 +20,7 @@ for _p in (ROOT / "packages",):
 psycopg2 = pytest.importorskip("psycopg2")
 
 from brain_core import agent_ledger as L  # noqa: E402
+from brain_core import agent_ledger_claims as CL  # noqa: E402
 
 
 @pytest.fixture
@@ -62,8 +63,10 @@ def test_duplicate_adds_evidence_not_a_row_and_replay_does_not_inflate(conn):
     a = rec(conn)
     b = rec(conn, approach="Run the migration TWICE!", evidence=("commit:abc1234", "pr:12"))
     assert b["id"] == a["id"] and not b["created"] and b["repeat_count"] == 2 and b["support"] == 2
-    c = rec(conn, evidence=("pr:12",))                       # the same proof again
-    assert c["support"] == 2 and c["repeat_count"] == 3
+    c = rec(conn, evidence=("pr:12",))                       # the same proof again: a replay, counts for nothing
+    assert c["support"] == 2 and c["repeat_count"] == 2 and c["counted"] is False
+    d = rec(conn, evidence=("pr:13",))                       # a new proof: a real repeat
+    assert d["support"] == 3 and d["repeat_count"] == 3 and d["counted"] is True
     with conn.cursor() as cur:
         cur.execute("SELECT count(*) FROM agent_ledger_entry")
         assert cur.fetchone()[0] == 1
@@ -80,11 +83,11 @@ def test_method_target_args_decide_identity_not_the_wording(conn):
 def test_same_failure_again_counter_counts_repeats_after_the_warning(conn):
     rec(conn)
     L.preflight(conn, owner="alice", scope="nova", subject="file:src/app/db.py")        # shows it
-    rec(conn)                                                                            # fails again
+    rec(conn, evidence=("commit:abc1235",))                                              # fails again
     s = L.stats(conn, owner="alice", scope="nova")
     assert s["failed_entries"] == 1 and s["same_failure_again"] == 1 and s["same_failure_again_after_warning"] == 1
     other = rec(conn, subject="file:src/app/other.py")
-    rec(conn, subject="file:src/app/other.py")              # repeated, never shown
+    rec(conn, subject="file:src/app/other.py", evidence=("commit:abc1235",))              # repeated, never shown
     s = L.stats(conn, owner="alice", scope="nova")
     assert s["same_failure_again"] == 2 and s["same_failure_again_after_warning"] == 1 and other["created"]
 
@@ -172,3 +175,184 @@ def test_every_read_statement_filters_the_scope_before_ranking():
         body = inspect.getsource(fn)
         assert "e.owner = %s AND e.scope_kind = %s AND e.scope_key = %s" in body, fn.__name__
         assert body.index("e.owner = %s") < (body.index("ORDER BY") if "ORDER BY" in body else 10**9)
+
+
+# ── automatic recording: machine signals (phase 2) ─────────────────────────────────────────────
+
+def mrec(conn, **kw):
+    base = dict(owner="alice", scope="nova", subject="file:src/app/db.py", outcome="failed", approach="check: pytest",
+                reason="the check exited with code 1", evidence=["run:s1-4"], method="check", target="pytest",
+                trust="machine_verified")
+    return L.record(conn, **{**base, **kw})
+
+
+def test_a_replayed_machine_event_changes_no_counter(conn):
+    a = mrec(conn)
+    assert a["created"] and a["trust"] == "machine_verified" and a["confidence"] == 0.7
+    L.preflight(conn, owner="alice", scope="nova", subject="file:src/app/db.py")        # shown once
+    for _ in range(3):                                       # the watcher fires again, the poll loop runs again, a retry
+        r = mrec(conn)
+        assert r["id"] == a["id"] and r["counted"] is False and r["repeat_count"] == 1
+    s = L.stats(conn, owner="alice", scope="nova")
+    assert s["same_failure_again"] == 0 and s["same_failure_again_after_warning"] == 0
+    r = mrec(conn, evidence=["run:s2-9"])    # a NEW run that fails the same way is a real repeat
+    assert r["counted"] is True and r["repeat_count"] == 2
+    s = L.stats(conn, owner="alice", scope="nova")
+    assert s["same_failure_again"] == 1 and s["same_failure_again_after_warning"] == 1
+
+
+def test_a_machine_signal_upgrades_an_agents_own_report(conn):
+    a = rec(conn, approach="check: pytest", method="check", target="pytest")
+    assert a["trust"] == "agent_reported" and a["confidence"] == 0.4
+    m = mrec(conn, evidence=["run:s7-1"])
+    assert m["id"] == a["id"] and m["trust"] == "machine_verified"
+    pre = L.preflight(conn, owner="alice", scope="nova", subject="file:src/app/db.py", mark_shown=False)
+    assert pre["entries"][0]["trust"] == "machine_verified" and pre["entries"][0]["confidence"] >= 0.7
+
+
+def test_code_changes_mark_older_entries_stale_without_being_told(conn):
+    mrec(conn, approach="check: pytest", fingerprint="aaaa1111")
+    mrec(conn, subject="file:src/app/db.py", method="check", target="ruff", approach="check: ruff", evidence=["run:s3-1"],
+         fingerprint="bbbb2222")
+    pre = L.preflight(conn, owner="alice", scope="nova", subject="file:src/app/db.py", mark_shown=False)
+    by = {e["approach"]: e for e in pre["entries"]}
+    assert by["check: pytest"]["stale"] is True and by["check: ruff"]["stale"] is False
+    pre = L.preflight(conn, owner="alice", scope="nova", subject="file:src/app/db.py", fingerprint="bbbb2222", mark_shown=False)
+    assert {e["approach"]: e["stale"] for e in pre["entries"]} == {"check: pytest": True, "check: ruff": False}
+
+
+def test_a_check_that_later_passes_at_new_code_withdraws_the_failure(conn):
+    f = mrec(conn, fingerprint="aaaa1111")
+    w = mrec(conn, outcome="worked", reason="", evidence=["run:s8-2"], fingerprint="cccc3333")
+    pre = L.preflight(conn, owner="alice", scope="nova", subject="file:src/app/db.py", mark_shown=False)
+    assert [e["outcome"] for e in pre["entries"]] == ["worked"] and w["id"] != f["id"]
+
+
+# ── advisory claims (migration 0048) ───────────────────────────────────────────────────────────
+
+def clm(conn, subject="file:src/app/db.py", agent="writer", run_id="r1", **kw):
+    return CL.claim(conn, **{**dict(owner="alice", scope="nova", subject=subject, agent=agent, run_id=run_id), **kw})
+
+
+def test_a_second_agent_is_told_but_never_blocked(conn):
+    a = clm(conn)
+    assert not a["conflict"] and not a["renewed"]
+    b = clm(conn, agent="tester", run_id="r2")
+    assert b["conflict"] and b["id"] != a["id"] and [o["agent"] for o in b["overlaps"]] == ["writer"]
+    assert len(CL.live(conn, owner="alice", scope="nova")) == 2          # both claims exist: advisory only
+
+
+def test_the_same_holder_renews_and_does_not_conflict_with_itself(conn):
+    a = clm(conn, minutes=1)
+    b = clm(conn, minutes=30)
+    assert b["id"] == a["id"] and b["renewed"] and not b["conflict"] and b["expires_in_s"] > 600
+    assert len(CL.live(conn, owner="alice", scope="nova")) == 1
+
+
+def test_overlap_follows_file_and_directory_not_neighbours(conn):
+    clm(conn, subject="file:src/app")                                     # a directory
+    assert clm(conn, subject="file:src/app/db.py", agent="b", run_id="2")["conflict"]          # a file inside it
+    assert not clm(conn, subject="file:src/other/x.py", agent="d", run_id="4")["conflict"]     # a different branch
+    assert not clm(conn, subject="file:src/application/x.py", agent="e", run_id="5")["conflict"]  # shares only a name prefix
+    assert not clm(conn, subject="ticket:KEY-1", agent="f", run_id="6")["conflict"]            # another kind
+    assert [c["subject"] for c in CL.live(conn, owner="alice", scope="nova", subject="file:src/app/db.py")][-1] == "file:src/app"
+    assert clm(conn, subject="file:src", agent="c", run_id="3")["conflict"]                    # a parent of all of them
+
+
+def test_a_claim_ends_by_release_and_by_expiry(conn):
+    a = clm(conn)
+    CL.release(conn, owner="alice", scope="nova", claim_id=a["id"])
+    assert CL.live(conn, owner="alice", scope="nova") == []
+    b = clm(conn, agent="x", run_id="9")
+    with conn, conn.cursor() as cur:
+        cur.execute("UPDATE agent_ledger_claim SET expires_at = now() - interval '1 minute' WHERE id = %s", (b["id"],))
+    assert not clm(conn, agent="y", run_id="10")["conflict"]             # nobody cleans up: the lease simply ran out
+
+
+def test_claims_are_scoped_by_owner_and_project(conn):
+    a = clm(conn)
+    assert CL.live(conn, owner="bob", scope="nova") == [] and CL.live(conn, owner="alice", scope="luna") == []
+    assert not clm(conn, owner="bob", agent="z", run_id="r9")["conflict"]
+    assert not clm(conn, scope="luna", agent="z", run_id="r9")["conflict"]
+    with pytest.raises(L.LedgerError) as e:
+        CL.release(conn, owner="bob", scope="nova", claim_id=a["id"])
+    assert e.value.status == 404
+    assert len(CL.live(conn, owner="alice", scope="nova")) == 1
+
+
+def test_lease_and_quota_are_clamped(conn):
+    assert clm(conn, minutes=10_000)["expires_in_s"] <= 60 * 60
+    for i in range(CL.MAX_LIVE - 1):
+        clm(conn, subject=f"topic:t{i}", agent=f"a{i}", run_id=str(i))
+    with pytest.raises(L.LedgerError) as e:
+        clm(conn, subject="topic:one-too-many", agent="q", run_id="q")
+    assert e.value.status == 429
+
+
+def test_claim_statements_filter_scope_in_the_where():
+    import inspect
+    for fn in (CL._overlapping, CL.live, CL.release):
+        assert "owner = %s AND scope_kind = %s AND scope_key = %s" in " ".join(inspect.getsource(fn).split()), fn.__name__
+
+
+# ── a person's view: list, confirm, correct, archive ───────────────────────────────────────────
+
+def test_list_shows_proofs_expiry_repeats_and_hides_other_scopes(conn):
+    a = rec(conn)
+    rec(conn, evidence=("pr:12",))
+    rec(conn, subject="file:src/app/api.py", outcome="worked", approach="split it", reason="")
+    rec(conn, owner="bob")                                                   # another person, same project slug
+    rec(conn, scope="luna")                                                  # the same person, another project
+    out = L.list_entries(conn, owner="alice", scope="nova")
+    assert [e["outcome"] for e in out["entries"]] == ["failed", "worked"] and out["more"] is False
+    f = out["entries"][0]
+    assert f["id"] == a["id"] and f["times"] == 2 and sorted(f["evidence"]) == ["commit:abc1234", "pr:12"]
+    assert f["status"] == "live" and len(f["expires"]) == 10 and f["trust"] == "agent_reported"
+    assert [e["outcome"] for e in L.list_entries(conn, owner="alice", scope="nova", outcome="worked")["entries"]] == ["worked"]
+    assert L.list_entries(conn, owner="alice", scope="nowhere")["entries"] == []
+    projects = {p["project"]: p for p in L.list_projects(conn, owner="alice")}
+    assert set(projects) == {"nova", "luna"} and projects["nova"]["entries"] == 2 and projects["nova"]["same_failure_again"] == 1
+    assert {p["project"] for p in L.list_projects(conn, owner="bob")} == {"nova"}
+
+
+def test_a_person_confirms_corrects_and_archives(conn):
+    e = rec(conn)
+    c = L.review(conn, owner="alice", scope="nova", entry_id=e["id"], action="confirm")
+    assert c["status"] == "confirmed" and c["confidence"] == 0.8
+    first = L.list_entries(conn, owner="alice", scope="nova")["entries"][0]
+    assert first["trust"] == "person_confirmed"
+    fixed = L.review(conn, owner="alice", scope="nova", entry_id=e["id"], action="correct", reason="it only fails under load")
+    assert fixed["status"] == "confirmed"
+    assert L.list_entries(conn, owner="alice", scope="nova")["entries"][0]["reason"] == "it only fails under load"
+    w = rec(conn, subject="file:src/app/api.py", outcome="worked", approach="split it", reason="")
+    with pytest.raises(L.LedgerError) as err:                                # worked -> failed needs a reason
+        L.review(conn, owner="alice", scope="nova", entry_id=w["id"], action="correct", outcome="failed")
+    assert err.value.code == "ledger.reason_required"
+    L.review(conn, owner="alice", scope="nova", entry_id=e["id"], action="correct", outcome="partial")
+    assert {x["outcome"] for x in L.list_entries(conn, owner="alice", scope="nova")["entries"]} == {"partial", "worked"}
+    L.review(conn, owner="alice", scope="nova", entry_id=e["id"], action="archive")
+    L.review(conn, owner="alice", scope="nova", entry_id=w["id"], action="archive")
+    assert L.list_entries(conn, owner="alice", scope="nova")["entries"] == []
+    gone = L.list_entries(conn, owner="alice", scope="nova", include_inactive=True)["entries"]
+    assert gone[0]["status"] == "archived" and gone[0]["withdrawn_reason"] == "archived by a person"
+    assert rec(conn)["created"]                                              # the same attempt can be recorded afresh
+
+
+def test_correcting_into_an_existing_outcome_is_a_conflict(conn):
+    f = rec(conn)
+    rec(conn, outcome="worked", reason="")
+    with pytest.raises(L.LedgerError) as err:
+        L.review(conn, owner="alice", scope="nova", entry_id=f["id"], action="correct", outcome="worked")
+    assert err.value.status == 409
+
+
+def test_review_never_reaches_another_owner_or_project(conn):
+    e = rec(conn)
+    for kw in (dict(owner="bob", scope="nova"), dict(owner="alice", scope="luna")):
+        for action in ("confirm", "archive", "correct"):
+            with pytest.raises(L.LedgerError) as err:
+                L.review(conn, entry_id=e["id"], action=action, **kw)
+            assert err.value.status == 404
+    assert L.list_entries(conn, owner="alice", scope="nova")["entries"][0]["trust"] == "agent_reported"
+    with pytest.raises(L.LedgerError):
+        L.review(conn, owner="alice", scope="nova", entry_id=e["id"], action="delete")

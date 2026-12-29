@@ -939,6 +939,8 @@
           "birthdays_desc": "Writes the birthday reminder of the day.",
           "news_digest": "News digest",
           "news_digest_desc": "Ranks the feeds and writes the news editions.",
+          "finance_brief": "Weekly portfolio brief",
+          "finance_brief_desc": "Writes the Sunday summary of your portfolio and ranks the week's news. Reads your figures: a local model is used.",
           "proactive": "Proactive suggestions",
           "proactive_desc": "Decides what {assistantName} proposes without being asked.",
           "self_review": "Weekly self-review",
@@ -3394,7 +3396,48 @@
       "retag_label": "Comma-separated tags",
       "retag_placeholder": "tag1, tag2, coding",
       "retag_saved": "Tags updated",
-      "details_sum": "Decisions {d} · Files {f} · Next steps {n}"
+      "details_sum": "Decisions {d} · Files {f} · Next steps {n}",
+      "ledger": {
+        "toggle_sessions": "Sessions",
+        "toggle_ledger": "Tried by agents",
+        "pick_project": "Pick a project to see what agents tried on it",
+        "off": "The agent ledger is not turned on on this server",
+        "empty": "Nothing recorded for this project yet",
+        "summary": "Failed {failed} · partly worked {partial} · worked {worked} · same failure again {again}",
+        "more": "More entries exist than are shown",
+        "outcome": {
+          "failed": "Failed",
+          "partial": "Partly worked",
+          "worked": "Worked"
+        },
+        "trust": {
+          "machine_verified": "Verified by a check",
+          "agent_reported": "Reported by an agent",
+          "person_confirmed": "Confirmed by a person"
+        },
+        "again": "Same failure again: {count}",
+        "after_warning": "Again after the warning: {count}",
+        "stale": "Code changed since",
+        "contradicted": "Contradicted",
+        "expires": "Expires in {days} days",
+        "action": {
+          "confirm": "It is right",
+          "correct": "Correct",
+          "archive": "Archive"
+        },
+        "done": {
+          "confirm": "Confirmed",
+          "correct": "Corrected",
+          "archive": "Archived"
+        },
+        "correct_title": "Correct this entry",
+        "outcome_label": "How it ended",
+        "reason_label": "Why",
+        "reason_placeholder": "Why it failed, in one short sentence",
+        "reason_needed": "A failed attempt needs a short reason",
+        "archive_title": "Archive this entry?",
+        "archive_hint": "Agents will no longer be warned about it. The same attempt can still be recorded again later."
+      }
     },
     "finanza": {
       "region": "Finance",
@@ -6679,6 +6722,13 @@
           "cancel": "Cancel",
           "empty": "Type the value first.",
           "error": "Could not save. Try again."
+        },
+        "strip": {
+          "title": "Agents at work",
+          "running": "{n} running",
+          "waiting": "{n} waiting for you",
+          "queued": "{n} queued",
+          "more": "{n} more in the list below."
         }
       },
       "ask": {
@@ -6759,6 +6809,9 @@
         "consult_state_waiting": "Waiting",
         "consult_state_done": "Done",
         "consult_state_failed": "Failed",
+        "consult_why_keyword": "Asked because your words match its keywords",
+        "consult_why_model_choice": "Chosen automatically for your request",
+        "consult_why_user_picked": "You asked for this agent",
         "consult_group_one": "{count} specialist",
         "consult_group_other": "{count} specialists",
         "auto_approved": "Auto-approved: {what}",
@@ -11571,6 +11624,15 @@
       "asof": "as of {date}",
       "novalue": "No valuation",
       "stale": "Old valuation",
+      "grp": {
+        "property": "Property",
+        "investment_property": "Investment property",
+        "vehicles": "Vehicles",
+        "valuables": "Valuables",
+        "holdings": "Stakes and other",
+        "subtotal": "Subtotal ({count} valued)",
+        "no_value": "{count} without a value yet"
+      },
       "total": "Total ({count} valued)",
       "cat": {
         "real_estate": "Property",
@@ -11613,7 +11675,9 @@
         "residence_secondary": "Second home",
         "rental": "Rented out",
         "land": "Land",
-        "other": "Other"
+        "other": "Other",
+        "for_sale": "For sale",
+        "garage": "Garage or parking space"
       },
       "rate": {
         "fixed": "fixed",
@@ -11630,9 +11694,110 @@
         "estimate": "Estimate",
         "declared": "Declared"
       },
+      "card": {
+        "title": "Property sheet",
+        "purchase": "Purchase",
+        "price": "Bought for",
+        "date": "Bought on",
+        "fees": "Purchase costs",
+        "down": "Down payment",
+        "value_total": "Whole property now",
+        "gain": "Gain on purchase (your share)",
+        "owners": "Ownership",
+        "others": "Others",
+        "mortgage": "Mortgage",
+        "residual": "Still owed",
+        "initial": "Borrowed",
+        "rate": "Interest rate",
+        "instalment": "Instalment",
+        "maturity": "Ends on",
+        "next_due": "Next due",
+        "equity": "Your equity",
+        "notes": "Notes",
+        "details": "Details",
+        "chart": "Declared value over time"
+      },
       "setvalue": {
+        "note": "Note (optional)",
         "title": "Record a new value",
         "save": "Record value"
+      },
+      "ck": {
+        "rent": "Rent (fixed lease)",
+        "rent_short": "Short-term stays (platform payouts)",
+        "condominium": "Condominium",
+        "property_tax": "Property tax",
+        "insurance": "Insurance",
+        "maintenance": "Maintenance",
+        "utilities": "Utilities",
+        "mortgage_interest": "Mortgage interest",
+        "mortgage_principal": "Mortgage principal (not a cost)",
+        "agency_fee": "Management and platform fees",
+        "other": "Other",
+        "condominium_extraordinary": "Condominium, extraordinary",
+        "works": "Works (improvements, repairs)",
+        "furnishing": "Furniture and fit-out"
+      },
+      "reg": {
+        "title": "Use of the property",
+        "use": "Use",
+        "howlet": "How it is let",
+        "mode": {
+          "fixed": "Fixed rent",
+          "short_term": "Short-term stays",
+          "mixed": "Both"
+        },
+        "since": "Let since",
+        "rent": "Expected rent per month",
+        "day": "Usual rent day (1-31)",
+        "account": "Account that receives the income",
+        "no_account": "None",
+        "keywords": "Words in platform payouts (comma separated)",
+        "keywords_hint": "Credits on that account containing one of these words are proposed as short-term income; the other credits as fixed rent. You confirm each one.",
+        "save": "Save use",
+        "invest_hint": "A let property is an investment: it gets its own income analysis.",
+        "proposed": "Saved. Movements are proposed below for your confirmation."
+      },
+      "tx": {
+        "mark": "Mark as",
+        "mark_go": "Mark",
+        "title": "Linked movements",
+        "unconfirmed": "To confirm",
+        "confirm_all": "Confirm {count} proposed",
+        "counted": "{yes} confirmed movements counted, {no} waiting for confirmation are left out."
+      },
+      "rule": {
+        "title": "Recognise movements by their text",
+        "text": "Text in the description (3+ letters)",
+        "kind": "Treat as",
+        "add": "Add rule"
+      },
+      "an": {
+        "period": "From the start to today",
+        "by_source": "Income by source",
+        "monthly": "Month by month: income and costs",
+        "months_income": "Months with income",
+        "months_value": "{yes} of {all}",
+        "avg": "Average net per month",
+        "avg_hint": "Rent minus running costs, before the loan. It is not added to your monthly budget on its own: the money counts once it lands in one of your own accounts (for example by a transfer from the rental account), so the same rent is never counted twice.",
+        "financing": "Loan paid in the period",
+        "cash_flow": "After the loan",
+        "y_purchase": "Gross yield on the purchase price",
+        "yn_purchase": "Net yield on the purchase price",
+        "costs": "Costs by kind",
+        "no_occupancy": "Occupancy of short-term stays cannot be known from the payouts alone.",
+        "table": "Month, income, costs, net"
+      },
+      "mi": {
+        "title": "Market indicator (optional)",
+        "value": "Area x reference price",
+        "vs": "{pct} against your declared value",
+        "note": "Only an indication from a price per square metre you typed. It is not an appraisal and it never changes your declared value or any total.",
+        "area": "Area (m2)",
+        "price": "Reference price per m2",
+        "source": "Where the price comes from",
+        "save": "Save indicator",
+        "clear": "Remove indicator"
       },
       "history": "Value history",
       "rental": {
@@ -11647,12 +11812,6 @@
         "net": "Net yield"
       },
       "cash_on_cash": "Cash on cash",
-      "tx": {
-        "title": "Linked movements",
-        "unconfirmed": "To confirm",
-        "confirm_all": "Confirm {count} proposed",
-        "counted": "{yes} confirmed movements counted, {no} waiting for confirmation are left out."
-      },
       "docs": {
         "title": "Documents",
         "unavailable": "A linked document is unavailable",
@@ -11695,6 +11854,67 @@
       "proj": {
         "title": "Linked assets",
         "hidden": "A linked asset you cannot see"
+      },
+      "rt": {
+        "title": "Costs and return",
+        "explain": "Yields are an average per year on what the property cost you, before tax. A dash means a missing fact, not zero.",
+        "cost": "What it cost",
+        "cost_total": "Total acquisition cost",
+        "price": "Purchase price",
+        "fees": "Fees (lump sum)",
+        "to_add": "to add",
+        "no_price": "No purchase price yet, so there is no total.",
+        "incomplete": "Some costs are not priced yet: the total will grow when you add them.",
+        "ak": {
+          "notary": "Notary",
+          "agency": "Agency",
+          "furniture": "Furniture and fit-out",
+          "renovation": "Renovation",
+          "tax": "Purchase taxes",
+          "other": "Other cost"
+        },
+        "add_line": "Add a purchase cost",
+        "kind": "Kind",
+        "amount": "Amount",
+        "amount_opt": "Amount (leave empty if not known yet)",
+        "date": "Date",
+        "date_opt": "Date (optional)",
+        "add": "Add",
+        "save": "Save",
+        "remove": "Remove",
+        "run": "Running costs",
+        "run_month": "Per month, last 12 months",
+        "run_year": "Per year, last 12 months",
+        "run_none": "No running cost recorded yet.",
+        "run_missing": "No record yet for: {kinds}. The net figures are an upper bound until you add them.",
+        "inc": "Income",
+        "inc_total": "Income since the purchase",
+        "inc_none": "No income recorded yet.",
+        "ret": "Return",
+        "held": "Held for {years} years",
+        "gross": "Gross yield per year",
+        "net": "Net yield per year",
+        "net_loan": "Net yield after loan interest",
+        "coc": "Cash-on-cash per year",
+        "progress": "Recovered of the cash you put in",
+        "payback_on": "Paid back in",
+        "payback_left": "About {years} years left at the current pace.",
+        "years": "Year by year",
+        "year": "Year",
+        "partial": "(part of the year)",
+        "interest_missing": "not recorded",
+        "lines": "Dated costs and income you typed",
+        "lines_hint": "For facts that no bank movement carries, such as old platform payouts or a fixed rent period. Do not enter here what you also linked from the bank.",
+        "add_dated": "Add a dated line",
+        "section": "What is it",
+        "every_opt": "Repeats (optional)",
+        "until_opt": "Until (optional, with a repeat)",
+        "note_opt": "Note (optional)",
+        "every": {
+          "month": "every month",
+          "quarter": "every quarter",
+          "year": "every year"
+        }
       }
     },
     "mode": {
@@ -13591,7 +13811,9 @@
         "risky_confirm": "«{name}» can run programs. Download it anyway?",
         "extract_title": "{assistantName} found {n} things in this conversation",
         "extract_note": "Nothing is saved until you choose to send it to the Brain.",
-        "extract_soon": "Sending this to the Brain arrives in a later release."
+        "extract_soon": "Sending this to the Brain arrives in a later release.",
+        "expand_all": "Expand all",
+        "collapse_all": "Collapse all"
       },
       "empty": {
         "title": "Nothing here yet",
@@ -14299,7 +14521,79 @@
         "open_mailbox": "Open the mailbox (read only)",
         "banner": "You are looking at the agent mailbox \"{name}\". It is read only: nothing here can be moved, deleted or sent.",
         "back": "Back to my mailboxes",
-        "more": "Show more"
+        "more": "Show more",
+        "audit": {
+          "analysed": "Read",
+          "answered": "What it answered",
+          "asked": "What it was about",
+          "class": "Seen as: {k}",
+          "decision": {
+            "deferred": "Postponed",
+            "drafted": "Reply written, waiting for you",
+            "escalated": "Left for you",
+            "failed": "Failed",
+            "filed": "Filed",
+            "ignored": "Ignored",
+            "notified": "Told the owner",
+            "proposed": "Proposed an action",
+            "received": "Nothing to do",
+            "replied": "Replied",
+            "task": "Made a task",
+            "unseen": "Not looked at yet",
+            "would": "Would have acted (dry run)"
+          },
+          "needs_you": "Needs you",
+          "open_reply": "Open the reply",
+          "reason": {
+            "already_seen": "Already handled before.",
+            "automated": "Automatic or bulk mail.",
+            "blocked_sender": "The sender is on the block list.",
+            "deferred": "Postponed to the next run.",
+            "drafted": "A reply was written and waits for approval.",
+            "dry_run": "Dry run: shows what would have happened.",
+            "error": "Something failed while handling it.",
+            "filed": "Filed the document.",
+            "held_for_review": "Not sure who this is: held for you.",
+            "no_action": "Nothing needed doing.",
+            "no_question": "No question or request.",
+            "not_allowed": "The sender is not on the allow list.",
+            "notified": "Told the owner about it.",
+            "other": "Set aside by the mailbox rules.",
+            "prompt_injection": "The text tried to give orders to the assistant.",
+            "proposed": "Proposed an action for approval.",
+            "question": "A question was asked.",
+            "rate_limit": "A sending limit was reached.",
+            "recently_answered": "Answered a short time ago.",
+            "replied": "Answered the sender.",
+            "sender_rate_limit": "Too many replies to this sender today.",
+            "sender_unverified": "The sender could not be verified.",
+            "spam": "Looked like unsolicited bulk mail.",
+            "task": "Made a task from it."
+          },
+          "spam": {
+            "clean": "Not spam",
+            "spam": "Looks like spam",
+            "suspect": "Suspicious",
+            "unverified": "Not verified"
+          },
+          "title": "What the agent did",
+          "trust": {
+            "blocked": "Blocked sender",
+            "owner": "From the owner",
+            "trusted": "Trusted sender",
+            "unknown": "Unknown sender"
+          },
+          "unseen": "Not looked at yet",
+          "why": "Why"
+        },
+        "audit_filter": {
+          "all": "All",
+          "ignored": "Ignored",
+          "needs_you": "Needs you",
+          "not_replied": "Not replied",
+          "replied": "Replied"
+        },
+        "audit_filter_label": "What the agent did"
       },
       "explain": {
         "title": "Why did {assistantName} do this?",

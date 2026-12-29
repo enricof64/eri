@@ -10,6 +10,7 @@ enum class FinanceTab(val scope: FinanceSection) {
     OVERVIEW(FinanceSection.HOME),
     CASHFLOW(FinanceSection.HOME),
     SPENDING(FinanceSection.HOME),
+    PLAN(FinanceSection.HOME),
     BENI(FinanceSection.HOME),
     TOTALS(FinanceSection.FAMILY),
     SPLIT(FinanceSection.FAMILY),
@@ -20,6 +21,7 @@ fun visibleTabs(status: FinanceStatus?, scope: FinanceSection, demo: Boolean = f
     FinanceSection.HOME -> buildList {
         add(FinanceTab.OVERVIEW)
         if (demo || status?.cashflowVisible() == true) { add(FinanceTab.CASHFLOW); add(FinanceTab.SPENDING) }
+        if (demo || status?.planVisible() == true) add(FinanceTab.PLAN)
         if (demo || status?.assetsVisible() == true) add(FinanceTab.BENI)
     }
     FinanceSection.FAMILY -> buildList {

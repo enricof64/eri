@@ -170,7 +170,7 @@ def month_income(schedules: Sequence[Any], streams: Sequence[Mapping[str, Any]],
 async def assemble(*, person: str, today: date, pay: Mapping[str, Any], txs: Sequence[PlanTx], accounts: Mapping[str, PlanAccount], balances: Mapping[str, Optional[int]],
                    last_booked: Mapping[str, Optional[date]], roles: Iterable[Tuple[str, str, Optional[int]]], schedules: Sequence[Any], items_store, occ_store, reserve_store,
                    goal_store, pairs: Sequence[Mapping[str, Any]], env_rows: Sequence[Any] = (), auto: bool = False, holidays: Iterable[date] = (), min_runway: int = 3,
-                   cap_bp: int = 1500, stale_days: int = 3, pending_cards: int = 0, month_mode: str = "calendar", activity_sweep_cents: int = 0, attr: Optional[Attr] = None, env=None, transport=None) -> Dict[str, Any]:
+                   cap_bp: int = 1500, stale_days: int = 3, pending_cards: int = 0, month_mode: str = "calendar", activity_sweep_cents: int = 0, attr: Optional[Attr] = None, env=None, transport=None, sweep_months: int = 0) -> Dict[str, Any]:
     """Everything `spendable()` needs, plus `extra` (the numbers the screen shows beside it). Nothing is written."""
     hol = frozenset(holidays)
     pl = pay["period"]
@@ -229,7 +229,7 @@ async def assemble(*, person: str, today: date, pay: Mapping[str, Any], txs: Seq
             due = _clamp(today.year, today.month, d.due_day)
             if due < today:
                 due = _clamp(today.year + (today.month == 12), today.month % 12 + 1, d.due_day)
-        din.append(DebtIn(d.id, d.label, d.min_payment_cents, due, d.recurring_sid, d.every))
+        din.append(DebtIn(d.id, d.label, d.min_payment_cents, due, d.recurring_sid, d.every, d.insurance_cents(due if due is not None and due != date.max else today)))
     committed = [e for e in env_rows if getattr(e, "kind", "") != "system" and (getattr(e, "protect", False) or getattr(e, "kind", "") == "fixed")]
     E = sum(max(0, e.available) for e in committed)
     pa = {a for a, p in pools.items() if p["pool"] == "personal"}
@@ -240,6 +240,10 @@ async def assemble(*, person: str, today: date, pay: Mapping[str, Any], txs: Seq
     h = household(pairs, pools, txs, today, min((t.day for t in txs), default=None), attr)
     if not schedules:
         missing.append("no income schedule is confirmed: the month plan has no income")
+    if activity_sweep_cents <= 0 and sweep_months:                  # nothing configured: the mean of the past sweeps stands in (a configured amount always wins)
+        from . import cashflow_sweep as SW
+        learned = SW.learn(pairs, pools, today, sweep_months)
+        activity_sweep_cents = learned.monthly_cents if learned else 0
     sweep, landed = _sweep(activity_sweep_cents, pools, pairs, first, last, notes)
     month = MonthIn(label, inc_rows, fixed, max(1, paydays), spent_variable_in_month(txs, fx, pa, first, today), sweep, landed, "pay_aligned" if aligned else "calendar",
                     (first, last) if aligned else None)

@@ -365,6 +365,22 @@ export function ago(epochSeconds, nowMs) {
   return Math.max(0, Math.floor(nowMs / 1000 - (Number(epochSeconds) || 0)));
 }
 
+/**
+ * The «agents at work» strip of the Code home: the sessions that run, queue or wait for an approval, from the list the
+ * home already loaded (no extra request). Terminal-mirrored sessions (`cli`) are left out: they are read-only copies.
+ * Waiting first, then running, then queued; at most `max` tiles, the true counts kept. `null` when nothing is active.
+ */
+export function stripView(sessions, nowMs, max = 6) {
+  const rank = st => (st === 'waiting_approval' ? 0 : st === 'running' || st === 'starting' ? 1 : 2);
+  const act = (Array.isArray(sessions) ? sessions : []).filter(x => x && x.id && ACTIVE.has(x.status) && x.origin !== 'cli' && !x.cli);
+  if (!act.length) return null;
+  act.sort((a, b) => rank(a.status) - rank(b.status) || (b.updated || 0) - (a.updated || 0));
+  const n = k => act.filter(x => rank(x.status) === k).length;
+  return { running: n(1), waiting: n(0), queued: n(2), total: act.length,
+    tiles: act.slice(0, max).map(x => ({ id: x.id, title: x.title || x.path || String(x.id).slice(0, 8), status: x.status,
+      branch: x.branch || '', ago: ago(x.updated, nowMs) })), more: Math.max(0, act.length - max) };
+}
+
 // ── P3: queue, budget, cost, context, errors, maintenance ──────────────────
 
 /** `{position, length}` while the session waits for its turn, else null. */
