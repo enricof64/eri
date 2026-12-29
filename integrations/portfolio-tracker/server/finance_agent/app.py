@@ -90,6 +90,17 @@ def _text(s: str) -> PlainTextResponse:
     return PlainTextResponse(fmt.clip(s))
 
 
+async def _native_input(request: Request, who: Caller, fn: Callable[..., Any]) -> Any:
+    """A default input (cash, asset classes) from the person's native ledger; 410 «source is off» when there is none."""
+    from .view import routes as view_routes
+    from .view.adapters import AdapterError
+    ad = view_routes._provider(request, who, None)
+    try:
+        return await fn(ad, oggi())
+    except AdapterError as e:
+        raise HTTPException(400, str(e)) from None
+
+
 async def _twin(request: Request, who: Caller, fn: Callable[..., Any], *args: Any) -> PlainTextResponse:
     """The native twin of a legacy read (wrapper source off): the same text, from the person's own ledger through the view contract.
     `_provider` answers 410 «source is off» when this person has no native ledger to read."""
@@ -1981,7 +1992,7 @@ def _kv(s: str, what: str) -> Dict[str, float]:
 
 @app.get("/scenari/ribilanciamento", operation_id="simula_ribilanciamento", **P,
          summary="Trades to get back to a target allocation (also with new contributions only)")
-async def simula_ribilanciamento(target: str = Query(..., description="e.g. Equity=70,Fixed Income=20,Cash=10"),
+async def simula_ribilanciamento(request: Request, who: Caller = Depends(persona), target: str = Query(..., description="e.g. Equity=70,Fixed Income=20,Cash=10"),
                                  attuale: str = Query("", description="e.g. Equity=50000,Cash=20000; empty = asset classes from Wealthfolio"),
                                  nuovo: float = Query(0, ge=0, description="new cash to invest"),
                                  solo_acquisti: bool = Query(False, description="true = niente vendite"),
@@ -1994,11 +2005,15 @@ async def simula_ribilanciamento(target: str = Query(..., description="e.g. Equi
     cur = _kv(attuale, "attuale")
     src = "indicata"
     if not cur:
-        if w is None:
+        if w is None and not wfswitch.enabled():            # the default input comes from the native ledger
+            cur = await _native_input(request, who, legacy_ops.class_values)
+            src = "ERI Finance (classi di attivo)"
+        elif w is None:
             raise HTTPException(400, "manca 'attuale' e Wealthfolio non è collegato")
-        al = await w.allocations()
-        cur = {n: v for n, v, _ in portfolio.alloc_rows(al.get("assetClasses") or {})}
-        src = "Wealthfolio (classi di attivo)"
+        else:
+            al = await w.allocations()
+            cur = {n: v for n, v, _ in portfolio.alloc_rows(al.get("assetClasses") or {})}
+            src = "Wealthfolio (classi di attivo)"
     if not cur and not nuovo:
         return _text("Niente da ribilanciare: allocazione attuale vuota.")
     rows = scenari.ribilancia(cur, tgt, nuovo, solo_acquisti)
@@ -2042,10 +2057,14 @@ async def fondo_emergenza(request: Request, mesi_obiettivo: int = Query(6, ge=1,
     spesa = sum(m["uscite"] for m in ms) / len(ms)
     src = "indicata"
     if liquidita is None:
-        if w is None:
+        if w is None and not wfswitch.enabled():            # the default input comes from the native ledger
+            liquidita = await _native_input(request, who, legacy_ops.cash_total)
+            src = "ERI Finance (somma dei conti correnti e di risparmio: verifica che i saldi siano allineati)"
+        elif w is None:
             raise HTTPException(400, "indica 'liquidita' oppure collega Wealthfolio")
-        liquidita = portfolio.f(((await w.current()).get("summary") or {}).get("cashBalanceBase"))
-        src = "Wealthfolio (somma dei conti liquidità: verifica che i saldi siano allineati)"
+        else:
+            liquidita = portfolio.f(((await w.current()).get("summary") or {}).get("cashBalanceBase"))
+            src = "Wealthfolio (somma dei conti liquidità: verifica che i saldi siano allineati)"
     cop = liquidita / spesa if spesa else 0
     target = spesa * mesi_obiettivo
     verdict = ("coperto" if liquidita >= target else f"mancano {fmt.eur(target - liquidita)}")
@@ -2079,7 +2098,7 @@ def connector_optional_ops() -> set:
     """operationIds that work WITHOUT the caller's Wealthfolio: every route
     whose dependency tree lacks `wf_client` (derived, never listed by hand)."""
     routes = [r for r in app.routes if isinstance(r, APIRoute) and r.include_in_schema and r.operation_id]
-    return {r.operation_id for r in routes if not _depends_on(r.dependant, wf_client)}
+    return {r.operation_id for r in routes if not _depends_on(r.dependant, wf_client)} | set(legacy_ops.NATIVE_TWINS)
 
 
 CONNECTOR_OPTIONAL = {"connector": "optional"}

@@ -11,7 +11,7 @@ Pure functions over contract objects: no I/O of their own, so they are tested wi
 from __future__ import annotations
 
 from collections import defaultdict
-from datetime import date, timedelta
+from datetime import date
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from .. import fmt
@@ -33,11 +33,15 @@ OBSOLETE: Dict[str, Tuple[str, str]] = {
     "aggiorna_prezzo_manuale": ("manual quotes were written into the wrapper", "finance_quote_set"),
     "imposta_fonte_prezzo": ("the quote provider of an asset was a wrapper setting",
                              "finance_instrument_map (listing and provider of an instrument)"),
-    "simula_ribilanciamento": ("it rebalanced the wrapper's holdings and asset-class taxonomy",
-                               "posizioni and allocazione (native), then reason on the target weights"),
-    "fondo_emergenza": ("it read the wrapper's cash and spending", "cashflow_reserves and cashflow_spendable"),
     "controlla_cassa": ("it audited the wrapper's cash ledger for negative balances",
                         "conti (native balances) and the sync status of the bank links"),
+    # market analytics that ran on the wrapper's holdings: not rebuilt on the native holdings yet
+    "portfolio_stress": ("it stress-tested the wrapper's holdings", "posizioni (native) and price_history / quote per symbol"),
+    "risk_metrics": ("it measured risk on the wrapper's holdings", "posizioni (native) and price_history per symbol"),
+    "benchmark_comparison": ("it compared the wrapper's holdings with a benchmark", "rendimento (native) and price_history of the benchmark"),
+    "dividend_calendar": ("it listed the dividends of the wrapper's holdings", "posizioni (native), then instrument_profile per symbol"),
+    "earnings_calendar": ("it listed the earnings dates of the wrapper's holdings", "posizioni (native), then instrument_profile per symbol"),
+    "news_for_holdings": ("it searched news for the wrapper's holdings", "posizioni (native), then news per symbol"),
 }
 
 
@@ -280,6 +284,21 @@ async def cerca_operazioni(ad: ViewAdapter, today: date, conto: str, tipo: str, 
     return fmt.table(["Data", "Conto", "Tipo", "Simbolo", "Q.tà", "Prezzo", "Importo", "Comm.", "Nota"],
                      [[m.date.isoformat(), fmt.short(c, 16), m.type, m.symbol, fmt.qty(m.quantity), fmt.qty(m.price),
                        fmt.num(m.amount, 2), fmt.num(m.fee, 2), fmt.short(m.note, 30)] for m, c in rows])
+
+
+# Operations that never required the wrapper but used it for a DEFAULT input (cash, asset classes): with the source off the default
+# comes from the native ledger, so nothing silently becomes zero and nothing asks to "link Wealthfolio".
+NATIVE_INPUTS = frozenset({"fondo_emergenza", "simula_ribilanciamento", "monte_carlo_goal"})
+
+
+async def cash_total(ad: ViewAdapter, today: date) -> float:
+    """Cash and savings of the native accounts: the default input of `fondo_emergenza`."""
+    return round(sum(a.value for a in (await ad.accounts(today)).accounts if a.kind in ("bank", "savings") and a.active), 2)
+
+
+async def class_values(ad: ViewAdapter, today: date) -> Dict[str, float]:
+    """The current allocation by class as `{label: value}`: the default input of `simula_ribilanciamento`."""
+    return {s.label: s.value for s in (await ad.allocation("class", today)).slices}
 
 
 # operation ids answered from the native ledger when the wrapper source is off (see `app.wf_client`)

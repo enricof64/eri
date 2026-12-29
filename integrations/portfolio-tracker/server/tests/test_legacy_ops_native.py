@@ -8,7 +8,6 @@ from native_fixtures import CAROL, TODAY, seed
 
 from finance_agent import app as appmod
 from finance_agent.native import legacy_ops
-from finance_agent.native.adapter import NativeAdapter
 from finance_agent.native.store import MemoryStore
 from finance_agent.view import contract as C
 
@@ -69,16 +68,36 @@ def test_obsolete_write_is_a_410_with_the_replacement(client, fake, monkeypatch)
     assert fake.calls == []
 
 
-def test_the_twin_set_and_the_obsolete_set_cover_the_21_wrapper_operations():
-    legacy = {"patrimonio", "storico_patrimonio", "conti", "posizioni", "allocazione", "rendimento", "redditi_da_investimenti",
-              "costi_e_commissioni", "obiettivi", "cerca_operazioni", "registra_operazione", "modifica_operazione",
-              "elimina_operazione", "cerca_uscita_collegata", "riclassifica_trasferimento", "cerca_trasferimenti_mancanti",
-              "aggiorna_prezzo_manuale", "imposta_fonte_prezzo", "simula_ribilanciamento", "fondo_emergenza",
-              "controlla_cassa"}
-    assert len(legacy) == 21 and legacy == set(legacy_ops.OBSOLETE) | set(legacy_ops.NATIVE_TWINS)
+def test_every_wrapper_bound_operation_is_native_or_retired_with_a_reason():
+    """Derived from the routes, not listed by hand: an operation that depends on the wrapper client must have a native twin or a
+    retirement text, so a new one cannot slip through to the bare 410."""
+    from fastapi.routing import APIRoute
+    bound = {r.operation_id for r in appmod.app.routes if isinstance(r, APIRoute) and r.operation_id
+             and appmod._depends_on(r.dependant, appmod.wf_client)}
+    assert len(bound) >= 25
+    assert bound <= set(legacy_ops.OBSOLETE) | set(legacy_ops.NATIVE_TWINS), bound - set(legacy_ops.OBSOLETE) - set(legacy_ops.NATIVE_TWINS)
+    assert set(legacy_ops.OBSOLETE) | set(legacy_ops.NATIVE_TWINS) <= bound        # nothing stale in the tables
     assert not set(legacy_ops.OBSOLETE) & set(legacy_ops.NATIVE_TWINS)
-    ids = {r.operation_id for r in appmod.app.routes if getattr(r, "operation_id", None)}
-    assert legacy <= ids                             # every name is a real operation of this server
+
+
+def test_the_twins_stay_callable_when_the_connector_is_removed():
+    """The OpenAPI document declares the 10 twins connector-optional, so brain-assist still calls them once the person's
+    wrapper connector is deleted (runbook step 5)."""
+    doc = appmod.lean_openapi()
+    ops = {op["operationId"]: op for item in doc["paths"].values() for op in item.values() if isinstance(op, dict) and "operationId" in op}
+    for name in legacy_ops.NATIVE_TWINS:
+        assert ops[name].get("x-second-brain") == {"connector": "optional"}, name
+
+
+def test_default_inputs_come_from_the_native_ledger_not_from_zero(off):
+    c, fake = off
+    t = c.get("/scenari/fondo-emergenza", headers=CAROL)
+    assert t.status_code in (200, 400) and "Wealthfolio non" not in t.text and "collega Wealthfolio" not in t.text
+    if t.status_code == 200:
+        assert "ERI Finance" in t.text
+    r = c.get("/scenari/ribilanciamento?target=Cash=100", headers=CAROL)
+    assert r.status_code == 200 and "ERI Finance" in r.text
+    assert fake.calls == []
 
 
 class _Inv:
@@ -116,7 +135,3 @@ def test_investment_twins_render_the_same_columns():
     assert "Nessuna operazione" in run(legacy_ops.cerca_operazioni(ad, TODAY, "", "SELL", None, None, "", 10))
     with pytest.raises(Exception):
         run(legacy_ops.posizioni(ad, TODAY, "nope", 5))
-
-
-def test_native_adapter_is_the_adapter_used():
-    assert issubclass(NativeAdapter, object)
