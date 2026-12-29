@@ -12523,5 +12523,10 @@
   "tab.sessioni.ledger.reason_placeholder": "Perché è fallito, in una frase breve",
   "tab.sessioni.ledger.reason_needed": "Un tentativo fallito ha bisogno di un motivo breve",
   "tab.sessioni.ledger.archive_title": "Archiviare questa voce?",
-  "tab.sessioni.ledger.archive_hint": "Gli agenti non saranno più avvisati. Lo stesso tentativo potrà essere registrato di nuovo più avanti."
+  "tab.sessioni.ledger.archive_hint": "Gli agenti non saranno più avvisati. Lo stesso tentativo potrà essere registrato di nuovo più avanti.",
+  "tab.chat.code.strip.title": "Agenti al lavoro",
+  "tab.chat.code.strip.running": "{n} in corso",
+  "tab.chat.code.strip.waiting": "{n} aspettano te",
+  "tab.chat.code.strip.queued": "{n} in coda",
+  "tab.chat.code.strip.more": "Altre {n} nell'elenco qui sotto."
 }

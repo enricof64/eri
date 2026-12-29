@@ -12375,5 +12375,10 @@
   "tab.sessioni.ledger.reason_placeholder": "Why it failed, in one short sentence",
   "tab.sessioni.ledger.reason_needed": "A failed attempt needs a short reason",
   "tab.sessioni.ledger.archive_title": "Archive this entry?",
-  "tab.sessioni.ledger.archive_hint": "Agents will no longer be warned about it. The same attempt can still be recorded again later."
+  "tab.sessioni.ledger.archive_hint": "Agents will no longer be warned about it. The same attempt can still be recorded again later.",
+  "tab.chat.code.strip.title": "Agents at work",
+  "tab.chat.code.strip.running": "{n} running",
+  "tab.chat.code.strip.waiting": "{n} waiting for you",
+  "tab.chat.code.strip.queued": "{n} queued",
+  "tab.chat.code.strip.more": "{n} more in the list below."
 }

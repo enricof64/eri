@@ -652,6 +652,11 @@
     <string name="code_status_running">Running</string>
     <string name="code_status_waiting">Waiting for approval</string>
     <string name="code_steer_hint">Add an instruction while it works…</string>
+    <string name="code_strip_title">Agents at work</string>
+    <string name="code_strip_running">%1$d running</string>
+    <string name="code_strip_waiting">%1$d waiting for you</string>
+    <string name="code_strip_queued">%1$d queued</string>
+    <string name="code_strip_more">%1$d more in the list below.</string>
     <string name="code_terminal_hide">Hide output</string>
     <string name="code_terminal_show">Show output</string>
     <string name="code_work_private_hint">Only you see it.</string>

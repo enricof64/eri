@@ -6722,6 +6722,13 @@
           "cancel": "Cancel",
           "empty": "Type the value first.",
           "error": "Could not save. Try again."
+        },
+        "strip": {
+          "title": "Agents at work",
+          "running": "{n} running",
+          "waiting": "{n} waiting for you",
+          "queued": "{n} queued",
+          "more": "{n} more in the list below."
         }
       },
       "ask": {

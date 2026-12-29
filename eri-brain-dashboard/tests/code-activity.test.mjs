@@ -81,3 +81,17 @@ test('activityView carries the headlines of a long reasoning, the newest four (S
   assert.deepEqual(C.activityView({ phase: 'thinking', since: 1, llm: {} }, 5000).lines, []);
   assert.deepEqual(C.activityView({ phase: 'queued', since: 1 }, 5000).lines, []);
 });
+
+test('stripView: active sessions only, waiting first, true counts, nothing when idle', () => {
+  const now = 1_000_000;
+  const mk = (id, status, updated, o = {}) => ({ id, status, updated, title: `Task ${id}`, ...o });
+  assert.equal(C.stripView([], now), null);
+  assert.equal(C.stripView([mk('a', 'finished', 1), mk('b', 'idle', 1)], now), null);
+  const v = C.stripView([mk('q', 'queued', 900), mk('r', 'running', 800), mk('w', 'waiting_approval', 700),
+    mk('t', 'running', 999, { origin: 'cli' }), mk('d', 'finished', 999)], now);
+  assert.deepEqual(v.tiles.map(x => x.id), ['w', 'r', 'q']);
+  assert.deepEqual([v.running, v.waiting, v.queued, v.total, v.more], [1, 1, 1, 3, 0]);
+  const many = Array.from({ length: 9 }, (_, i) => mk(`s${i}`, 'running', i));
+  const m = C.stripView(many, now, 4);
+  assert.equal(m.tiles.length, 4); assert.equal(m.more, 5); assert.equal(m.running, 9);
+});
