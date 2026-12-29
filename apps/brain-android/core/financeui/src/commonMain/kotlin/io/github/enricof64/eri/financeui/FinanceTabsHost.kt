@@ -53,7 +53,7 @@ internal fun TabsHost(session: FinanceSession, status: FinanceStatus?, scope: Fi
     Column(verticalArrangement = Arrangement.spacedBy(Space.cardGap)) {
         if (tabs.size > 1) Segmented(tabs, current, { tabLabel(it, budgetOn) }, { sel = it.name }, Modifier.fillMaxWidth())
         when (current) {
-            FinanceTab.OVERVIEW -> HomeScreen(session, onOpenAccount, extra = { NetWorthHistoryCard(session) })
+            FinanceTab.OVERVIEW -> HomeScreen(session, onOpenAccount, extra = { NetWorthHistoryCard(session); OverviewCards(session) })
             FinanceTab.CASHFLOW -> {
                 val envelopes = session.demo || status?.envelopesVisible() == true
                 if (budgetOn) BudgetZone(session, envelopes, editable = session.demo || status?.cashflowEditable() == true)

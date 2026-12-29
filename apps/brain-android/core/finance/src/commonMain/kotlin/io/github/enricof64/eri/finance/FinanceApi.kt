@@ -50,6 +50,13 @@ interface FinanceSource {
     suspend fun card(path: String, body: JsonObject): String =
         throw FinanceException(FinanceFailure.INVALID, "finance.invalid", "this source cannot write")
 
+    /**
+     * The person's own edits of their books, in the two steps of the plan edits: `POST books/prepare` (what would change, nothing written) and
+     * `POST books/write` (with the revision of the prepare). [operation] must be one of [FinanceApi.BOOKS_OPS].
+     */
+    suspend fun booksCall(write: Boolean, operation: String, args: kotlinx.serialization.json.JsonObject): String =
+        throw FinanceException(FinanceFailure.INVALID, "finance.invalid", "this source cannot write")
+
     /** One approval row of the person (`GET /v1/app/approvals/<id>`): `status`, `summary`. The id is 32 hex characters. */
     suspend fun approval(id: String): String =
         throw FinanceException(FinanceFailure.INVALID, "finance.invalid", "this source cannot write")
@@ -99,6 +106,22 @@ class FinanceApi(
         }
         return answer {
             http.post("$baseUrl/v1/finance/view/plan/${if (write) "write" else "prepare"}") {
+                bearerAuth(token)
+                contentType(ContentType.Application.Json)
+                setBody(body.toString())
+            }
+        }
+    }
+
+    /** Same shape as [planCall]: the body is exactly `{operation, args}` and the operation is checked here first. */
+    override suspend fun booksCall(write: Boolean, operation: String, args: JsonObject): String {
+        if (operation !in BOOKS_OPS) throw FinanceException(FinanceFailure.INVALID, "finance.invalid", "not a books operation")
+        val body = kotlinx.serialization.json.buildJsonObject {
+            put("operation", kotlinx.serialization.json.JsonPrimitive(operation))
+            put("args", args)
+        }
+        return answer {
+            http.post("$baseUrl/v1/finance/view/books/${if (write) "write" else "prepare"}") {
                 bearerAuth(token)
                 contentType(ContentType.Application.Json)
                 setBody(body.toString())
@@ -163,6 +186,9 @@ class FinanceApi(
             "reserve_set", "earmark_set", "goal_contribution_set", "debt_terms_set", "allocation_set", "allocation_reduce",
         )
 
+        /** The books edits of the classification screen (a subset of the proxy's list): run a check, accept or dismiss a suggestion, keep or undo an automatic one. */
+        val BOOKS_OPS: Set<String> = setOf("classify_run", "suggestion_accept", "suggestion_reject", "auto_undo", "auto_keep")
+
         /** True for a path of the contract; an account id made only of dots (`.`, `..`) is refused so it can never climb a level. */
         fun allowed(path: String): Boolean {
             if (!PATH_RX.matches(path)) return false
@@ -172,7 +198,7 @@ class FinanceApi(
 
         /** The contract's GET paths and nothing else (the account id is a plain token, so it needs no escaping). */
         val PATH_RX = Regex(
-            "^(status|native/connections|overview|net-worth|allocation|accounts|movers|goals|cashflow|categories|sankey|recurring|budget|attention|household|household/split|assets|liabilities|envelopes|subscriptions|affordability|rules|" +
+            "^(status|native/connections|books/classification|overview|net-worth|allocation|accounts|movers|goals|cashflow|categories|sankey|recurring|budget|attention|household|household/split|assets|liabilities|envelopes|subscriptions|affordability|rules|" +
                 "cashflow/(status|period|roles|transfers|recurring|occurrences|reserves|spendable|forecast|allocation|report)|" +
                 "accounts/[A-Za-z0-9_.\\-]{1,100}/(investment|bank))$",
         )

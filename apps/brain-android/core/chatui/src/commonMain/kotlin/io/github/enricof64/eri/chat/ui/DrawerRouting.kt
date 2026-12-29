@@ -28,7 +28,7 @@ data class NeedsYouCapabilities(val proposals: Boolean, val schedules: Boolean, 
 object DrawerRouting {
     /**
      * Server targets (brain-assist `needs_you.py`): approvals, conversation, agent_proposals, schedule, connector,
-     * proactive. Never a silent no-op: an unknown target or an unoffered page falls back to the web, then to a notice.
+     * proactive, crew_run, code_session, finance (the last three have no in-app page: web). Never a silent no-op: an unknown target or an unoffered page falls back to the web, then to a notice.
      */
     fun route(action: NeedsYouAction, caps: NeedsYouCapabilities, webAvailable: Boolean): NeedsYouDestination {
         val web = if (webAvailable) NeedsYouDestination.Web else NeedsYouDestination.Unavailable
@@ -41,6 +41,8 @@ object DrawerRouting {
             "approvals" -> if (webAvailable) NeedsYouDestination.Web else NeedsYouDestination.ApprovalElsewhere
             // connectors are managed on the web (no in-app page for them)
             "connector" -> web
+            // crew gates, Code sessions without a chat and bank consents are decided on the web
+            "crew_run", "code_session", "finance" -> web
             else -> web
         }
     }

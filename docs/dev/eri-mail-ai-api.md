@@ -156,6 +156,18 @@ minute per person.
 Switch: `MAIL_AI_ASK`. When unset it follows `MAIL_AI_REPLIES` (so off by default, on wherever smart replies are on); `0` or `1` decides explicitly.
 A switch that is off answers 404 `mail.feature_off`; `GET /v1/mail/ai/features` reports it as `ask`.
 
+### Translate one message (read-only)
+
+`POST /v1/mail/mailboxes/{mailbox}/messages/{mid}/ai/translate`, body `{lang?}` (a code such as `it`; default: the person's language).
+
+Answer: `{state: ready, translation, source_lang, lang, warnings, model, read_only: true, never_sent: true, usage}`; `{state: same_language, source_lang, lang}`
+when the message already looks written in `lang` (no model is asked); `{state: skipped, reason: off}` when the mailbox's AI setting is off. A link that is
+not in the original is replaced by `[link removed]`; a figure or address the original does not contain is listed in `warnings`.
+
+Read-only like `ai/ask`: no tool, no write, no cache, nothing stored; the message text is one DATA block and an instruction inside it is never obeyed.
+Same model role and cloud rule as `ai/ask`. Rate limit: 30 per minute per person. Switch: `MAIL_AI_TRANSLATE`, which follows `MAIL_AI_REPLIES` when unset;
+`GET /v1/mail/ai/features` reports it as `translate`.
+
 ### Extraction proposals (M6)
 
 Behind `MAIL_AI_EXTRACT` (off) and the mailbox setting `extraction` (a person's `off` wins). `POST .../threads/{tid}/ai/extract` finds dates, tasks and

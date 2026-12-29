@@ -8,6 +8,10 @@ get_graph_report
 get_project_doc
 get_ticket
 how_this_works
+ledger_feedback
+ledger_preflight
+ledger_record
+ledger_search
 link_ticket
 list_repos
 list_tickets

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cls_entry">Categorie</string>
+    <string name="cls_entry_hint">Categorie suggerite per i tuoi movimenti: accettale o scartale.</string>
+    <string name="cls_title">Categorie</string>
+    <string name="cls_intro">Un controllo guarda i tuoi movimenti recenti e suggerisce una categoria dalle tue regole e da ciò che hai categorizzato a mano prima. Non cambia nulla finché non accetti.</string>
+    <string name="cls_learning_on">L’apprendimento dalle tue scelte precedenti è attivo.</string>
+    <string name="cls_last_run">Ultimo controllo %1$s: %2$d movimenti esaminati, %3$d suggerimenti.</string>
+    <string name="cls_run">Controlla i miei movimenti</string>
+    <string name="cls_rules_off">La categorizzazione non è ancora attiva per te. Accendila prima dalla pagina web.</string>
+    <string name="cls_queue">Da rivedere</string>
+    <string name="cls_queue_empty">Niente da rivedere.</string>
+    <string name="cls_suggest">Suggerita: %1$s (%2$s)</string>
+    <string name="cls_accept">Accetta</string>
+    <string name="cls_dismiss">Scarta</string>
+    <string name="cls_auto">Applicate da sole</string>
+    <string name="cls_auto_hint">Corrispondenze molto sicure, categorizzate senza chiedere. Conferma o annulla ciascuna.</string>
+    <string name="cls_applied">Categoria: %1$s</string>
+    <string name="cls_keep">Conferma</string>
+    <string name="cls_undo">Annulla</string>
+    <string name="cls_unknown_merchant">Esercente sconosciuto</string>
+    <string name="cls_dismiss_msg">OK</string>
+    <string name="cls_done_ran">Controllo fatto. L’elenco è aggiornato.</string>
+    <string name="cls_done_accepted">Categoria impostata.</string>
+    <string name="cls_done_dismissed">Suggerimento scartato.</string>
+    <string name="cls_done_kept">Confermata.</string>
+    <string name="cls_done_undone">Categoria ritirata.</string>
+    <string name="cls_fail_stale">I dati sono cambiati nel frattempo. L’elenco è stato riletto: guarda e riprova.</string>
+    <string name="cls_fail_needs_card">Questa modifica si conferma dalla chat, non da questa schermata.</string>
+    <string name="cls_fail_off">Non è più disponibile. Forse è stata disattivata.</string>
+    <string name="cls_fail_invalid">Il server non ha accettato questa modifica.</string>
+    <string name="cls_fail_other">Impossibile salvare. Controlla la connessione e riprova.</string>
+</resources>
