@@ -57,8 +57,30 @@ object FinanceDemoBudgetJson {
 "basis":["spent = net outflows of the limit's categories","available = target + carried in - spent"],
 "spendable":{"spendable_month_cents":60000,"allocated_flexible_cents":65000,"remainder_cents":-5000,"source":"cashflow","estimate":true}}"""
 
+    private const val SUBSCRIPTIONS = """{"as_of":"2026-12-22","items":[
+{"sid":"s1","name":"Streaming Plus","merchant":"Streaming Plus","kind":"subscription","cadence":"monthly","amount":12.99,"yearly":155.88,"direction":"out","next_due":"2026-12-28","state":"active","tier":"active","price_history":[["2026-09-28",9.99],["2026-10-28",9.99],["2026-11-28",12.99]]},
+{"sid":"s2","name":"Gym Example","merchant":"Gym Example","kind":"subscription","cadence":"monthly","amount":29.0,"yearly":348.0,"direction":"out","next_due":"2027-01-03","state":"active","tier":"active","price_history":[["2026-10-03",29.0],["2026-11-03",29.0],["2026-12-03",29.0]]},
+{"sid":"s3","name":"Cloud Storage","merchant":"Cloud Storage","kind":"subscription","cadence":"annual","amount":59.99,"yearly":59.99,"direction":"out","next_due":"2027-03-14","state":"active","tier":"active","price_history":[["2025-03-14",59.99],["2026-03-14",59.99]]}],
+"maybe":[{"sid":"s4","name":"Music Example","merchant":"Music Example","kind":null,"cadence":"monthly","amount":10.99,"yearly":131.88,"direction":"out","next_due":"2027-01-09","state":"active","tier":"maybe","price_history":[]}],
+"events":[{"kind":"price_up","sid":"s1","basis":"Streaming Plus went from 9.99 to 12.99 on 2026-11-28."},{"kind":"renewal","sid":"s3","basis":"Cloud Storage renews on 2027-03-14."}],
+"yearly_total":563.87,"basis":"Detected from the booked payments of your accounts (transfers between your own accounts left out): same merchant, regular interval, similar amount. ERI reports facts and options; it never cancels, pauses or contacts a merchant."}"""
+
+    private const val AFFORDABILITY = """{"verdict":"tight","text":"Tight: it fits, but only 42.00 would remain above your buffer until 2026-12-31.","notices":["Possible subscriptions not counted: 1."],
+"steps":[{"term":"L","label":"liquidity","cents":210000,"basis":"balances"},{"term":"B","label":"safety buffer","cents":-100000,"basis":"your plan setting"},
+{"term":"R","label":"recurring due","cents":-42000,"basis":"2 items"},{"term":"E","label":"limits","cents":-18000,"basis":"1 limit"},{"term":"V","label":"variable","cents":-12000,"basis":"9 days"},
+{"term":"C","label":"card","cents":0,"basis":"none"},{"term":"safe","label":"safe to spend","cents":38000,"basis":"L - B - R - E - V - C"},{"term":"X","label":"the amount","cents":-30000,"basis":"what you asked"},
+{"term":"after","label":"after","cents":8000,"basis":"until 2026-12-31"}],
+"assumptions":["expected income is not counted"],"missing":[],"as_of":"2026-12-22","horizon":"2026-12-31","stale":[],"reserve":0,"after":8000,"safe_to_spend":38000,"envelope":null}"""
+
+    private const val RULES = """{"rules":[
+{"id":1,"category":"Groceries","conditions":{"any":[{"merchant":"corner market"},{"text":{"contains":"supermarket"}}]},"priority":100,"origin":"person","mode":"apply","enabled":true,"hits":42,"last_hit":"2026-12-20","matches_now":11},
+{"id":2,"category":"Transport","conditions":{"all":[{"merchant":"city transit"},{"amount":{"min":1,"max":20}}]},"priority":100,"origin":"learned","mode":"ask","enabled":true,"hits":6,"last_hit":"2026-12-12","matches_now":3},
+{"id":3,"category":"Leisure","conditions":{"text":{"contains":"cinema"}},"priority":120,"origin":"person","mode":"apply","enabled":false,"hits":0,"last_hit":null,"matches_now":0}],
+"own_categories":4,"uncategorised":7,"basis":"Order: your own category on a movement, then your rules, then learned rules, then the merchant's category. A suggestion from the model is never applied until you accept it."}"""
+
     val bodies: Map<String, String> = mapOf(
         "household/split" to SPLIT, "assets" to ASSETS, "liabilities" to LIABILITIES, "entities" to ENTITIES, "envelopes" to ENVELOPES,
+        "subscriptions" to SUBSCRIPTIONS, "affordability" to AFFORDABILITY, "rules" to RULES,
         "assets/as-flat/valuations" to valuations("as-flat", """{"id":3,"date":"2026-11-30","amount":280000.0,"currency":"EUR","source":"manual","kind":"declared","accepted":true},
 {"id":2,"date":"2025-12-01","amount":268000.0,"currency":"EUR","source":"appraisal","kind":"declared","accepted":true,"note":"bank survey"},
 {"id":1,"date":"2019-05-20","amount":250000.0,"currency":"EUR","source":"purchase","kind":"declared","accepted":true}"""),
