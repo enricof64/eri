@@ -19,6 +19,7 @@ import { t } from '../i18n.js';
 import { renderCollegaApp } from './collega-app.js';
 import { renderInterview } from './interview.js';
 import { renderPaidModels } from './paid-models.js';
+import { renderUsage } from '../settings/usage.js';
 import { renderAggiornamenti } from './aggiornamenti.js';
 import { renderFeatures } from './features.js';
 import { mountSetupChat } from '../chat/setup-chat.js';
@@ -141,6 +142,8 @@ const SECTIONS = [
   // SPEC §73: cloud models with the person's OWN API key (and those of the
   // spaces she administers). It used to be a box at the bottom of the connections.
   { id: 'mymodels',     admin: false, group: 'personale' },
+  // SPEC §1007: what the assistant used, per day, model and agent (js/settings/usage.js)
+  { id: 'usage',        admin: false, group: 'personale' },
   // SPEC §56: one's own spaces (Personal and work), members, projects, space
   // tools, the work preferences and, for whoever administers, «administrators
   // read all spaces». Only with spaces switched on: with the flag off the card is
@@ -243,6 +246,7 @@ async function renderLegacyInto(id, body) {
     else if (id === 'servizi')     await renderServizi(body);
     else if (id === 'modelli')     await renderModelli(body);
     else if (id === 'mymodels')    await renderPaidModels(body);
+    else if (id === 'usage')       await renderUsage(body);
     else if (id === 'utenti')      await renderUtenti(body);
     else if (id === 'visibilita')  await renderVisibilita(body);
     else if (id === 'accessi')     await renderAccessi(body);

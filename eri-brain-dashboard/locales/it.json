@@ -409,7 +409,8 @@
         "setup": "Chat di configurazione",
         "sicurezza": "Sicurezza di ERI Code",
         "moduli": "Moduli",
-        "trasformazioni": "Trasformazioni"
+        "trasformazioni": "Trasformazioni",
+        "usage": "Uso"
       },
       "copy_hint": "Clicca per copiare",
       "online": "online",
@@ -11273,6 +11274,12 @@
         "title": "Trasformazioni",
         "sub": "Istruzioni salvate per un documento",
         "keywords": "istruzione riassunto documento applica risultato"
+      },
+      "usage": {
+        "title": "Uso",
+        "sub": "Cosa ha usato l'assistente, per giorno, modello e agente",
+        "help": "Quante risposte, quanti token e quanta spesa a pagamento, dalle tue chat.",
+        "keywords": "uso token costo spesa budget modello agente giorno statistiche consumo"
       }
     }
   },
@@ -14954,6 +14961,72 @@
       "finance": "Finanza",
       "integrations": "Integrazioni",
       "infrastructure": "Infrastruttura"
+    }
+  },
+  "usage": {
+    "title": "Uso",
+    "off": "La pagina Uso è spenta su questo server.",
+    "error": "Non riesco a caricare l'uso. Riprova fra un minuto.",
+    "sum": {
+      "none": "Nessuna risposta negli ultimi {days} giorni.",
+      "answers": "Negli ultimi {days} giorni hai avuto {answers} risposte. Per queste i token non erano stati salvati.",
+      "tokens": "Negli ultimi {days} giorni hai avuto {answers} risposte e circa {tokens} token.",
+      "tokens_paid": "Negli ultimi {days} giorni hai avuto {answers} risposte, circa {tokens} token, e hai speso {cost} sui modelli a pagamento."
+    },
+    "kpi": {
+      "answers": "Risposte",
+      "tokens": "Token",
+      "paid": "Modelli a pagamento"
+    },
+    "not_measured": "non misurato",
+    "period": "{days} giorni",
+    "aria": {
+      "period": "Periodo",
+      "view": "Raggruppa per",
+      "scope": "L'uso di chi",
+      "metric": "Cosa mostra il grafico"
+    },
+    "view": {
+      "day": "Per giorno",
+      "model": "Per modello",
+      "agent": "Per agente"
+    },
+    "scope": {
+      "me": "Mio",
+      "system": "Tutto il server"
+    },
+    "metric": {
+      "tokens": "Token",
+      "answers": "Risposte"
+    },
+    "chart": {
+      "label": "{what} al giorno, ultimi {days} giorni",
+      "peak": "Il massimo: {day}, {value}"
+    },
+    "table": {
+      "show": "Mostra i numeri in tabella"
+    },
+    "col": {
+      "day": "Giorno"
+    },
+    "empty": "Niente da mostrare per questo periodo.",
+    "model": {
+      "default": "Modello predefinito"
+    },
+    "agent": {
+      "eri": "L'assistente stesso",
+      "month": "{tokens} token questo mese"
+    },
+    "source": {
+      "code": "ERI Code",
+      "routine": "Routine",
+      "schedule": "Pianificazioni",
+      "maps": "Mappe"
+    },
+    "partial": "I token sono stati contati per {measured} risposte locali su {total}. Le risposte più vecchie non hanno il conteggio, quindi il totale è un minimo.",
+    "note": {
+      "me": "Le tue chat con questo assistente. Non include gli altri client del server dei modelli.",
+      "system": "Le chat di tutti con questo assistente. Non include gli altri client del server dei modelli."
     }
   }
 }
