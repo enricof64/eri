@@ -31,8 +31,7 @@ import time
 from datetime import date
 from typing import Any, Dict, List, Optional, Protocol, Tuple
 
-from .finance import order_native
-from . import approvals, himalaya, job_models, mail_bot_cap, mail_profile_attach as att, mail_profiles, mail_rules, mail_text, notify
+from . import approvals, finance, himalaya, job_models, mail_bot_cap, mail_profile_attach as att, mail_profiles, mail_rules, mail_text, notify
 from .errors import ApiError
 from .lang import default_lang, person_language
 from .speaker import speaker_name
@@ -40,6 +39,11 @@ from .untrusted import wrap_untrusted
 from . import instance as _inst
 
 log = logging.getLogger("brain-assist.mail-intake")
+
+
+def _on():
+    return finance.orders()
+
 KIND = "mail_intake_tx"
 TOOL = "registra_operazione"
 KEEP_DAYS = 45
@@ -572,12 +576,12 @@ async def _order_native(person: str, order: Dict[str, Any], ev: str, lang: str, 
                         item: Dict[str, Any], sinks: Dict[str, Any]) -> List[str]:
     """The order as a PROPOSAL in the native portfolio (`MAIL_INTAKE_FINANCE_TARGET=native`): code-validated against the mail's own text,
     prepared read-only by the finance service, then one approval card on the owner's phone. Nothing is recorded here."""
-    spec, miss, unclear = order_native.validate(order, ev)
+    spec, miss, unclear = _on().validate(order, ev)
     if spec is None:
         return [tx("ask_fields", lang, missing=", ".join(miss))]
     if unclear:
         return [tx("ask_account_native", lang, accounts="")]
-    res = await (sinks.get("order_prepare") or order_native.prepare)(person, spec)
+    res = await (sinks.get("order_prepare") or _on().prepare)(person, spec)
     st = res.get("status")
     if st in ("not_native", "unavailable"):
         return [tx("no_finance", lang)]
@@ -586,18 +590,18 @@ async def _order_native(person: str, order: Dict[str, Any], ev: str, lang: str, 
     if st == "needs":
         return [tx("ask_fields", lang, missing=", ".join(str(x) for x in res.get("missing") or [])[:200])]
     if st == "already_recorded":
-        return [tx("duplicate", lang, what=order_native.describe({"activity": {"type": spec["type"], "day": spec["day"]}}, spec))]
+        return [tx("duplicate", lang, what=_on().describe({"activity": {"type": spec["type"], "day": spec["day"]}}, spec))]
     if st != "ready":
         return [tx("native_refused", lang, why=", ".join(str(x) for x in res.get("fields") or ["?"])[:80])]
     fp = str(res["fingerprint"])
-    what = order_native.describe(res, spec)
+    what = _on().describe(res, spec)
     prev = fp_state.get(fp)
     if prev is not None and now - float(prev.get("ts", 0) if isinstance(prev, dict) else prev) < approvals.ttl_s():
         return [tx("duplicate", lang, what=what)]
     if not live:
         item["would_propose"] = what
         return ["(dry run)"]
-    r = await (sinks.get("order_propose") or order_native.propose)(
+    r = await (sinks.get("order_propose") or _on().propose)(
         person, res, what, source="mail-autoreply", channel={"client": "mail"}, card_label=tx("card_label", lang, what=what[:120]),
         card_title=tx("card_title", lang), card_body=tx("card_body", lang, what=what))
     code = r.get("status")
@@ -707,7 +711,7 @@ async def try_handle(acc: himalaya.Account, env: himalaya.Envelope, msg: himalay
             lines.append("(dry run)")
         if not lines and not bad:
             lines.append(tx("nothing", lang))
-    elif kind == "order" and order_native.target() == "native":
+    elif kind == "order" and _on().target() == "native":
         lines.extend(await _order_native(person, verdict["order"], evidence_text(body, outcomes), lang, live, now, fp_state, item, sinks))
     elif kind == "order":
         ev = evidence_text(body, outcomes)

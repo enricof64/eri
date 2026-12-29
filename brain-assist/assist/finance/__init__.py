@@ -5,6 +5,7 @@ This is the PUBLIC API of the area; the rest of `assist` imports from here and f
 (`tests/test_import_cycles.py::test_area_boundaries` fails on `from .finance import view` outside the package):
 
 - `enabled()`: is the Finance view switched on in this process.
+- `orders()`: the module `order_native` that turns an order read from an e-mail into one approval card (mail intake, ERI Mail).
 - `intake_hint(principal, subject)`: how many of the person's own assets a mail subject names (mail intake).
 - `view_data(principal, view)`: one read view of the person's own Finance, for the share producer (a rendered report).
 - `bank_connections(principal)`: the person's bank feeds with their consent state (the card «Needs you»).
@@ -22,7 +23,7 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Tuple
 
-__all__ = ["enabled", "intake_hint", "view_data", "bank_connections", "register_setup_tools", "ROUTERS", "REGISTERS"]
+__all__ = ["enabled", "orders", "intake_hint", "view_data", "bank_connections", "register_setup_tools", "ROUTERS", "REGISTERS"]
 
 #: submodules of `assist` whose `router` main.py includes, in registration order (see `assist.modules.TABLE`)
 ROUTERS: Tuple[str, ...] = ("finance.source", "finance.writes", "finance.screen_writes", "finance.portfolio_switch", "finance.view")
@@ -34,6 +35,13 @@ REGISTERS: Tuple[str, ...] = ("finance.agent_tools", "finance.plan_tools", "fina
 def enabled() -> bool:
     from . import view
     return view.enabled()
+
+
+def orders() -> Any:
+    """The orders-by-mail module (`order_native`: validate, prepare, propose, state_of), loaded on first use. Mail intake and ERI Mail call it
+    through here (`finance.orders().validate(...)`), never by importing the submodule."""
+    from . import order_native as m
+    return m
 
 
 async def intake_hint(principal: Any, subject: str) -> int:

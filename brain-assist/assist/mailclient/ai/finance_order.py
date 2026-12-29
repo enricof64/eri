@@ -20,12 +20,17 @@ from typing import Any, Dict, List
 
 from ... import attachment_gate
 from ...errors import ApiError
-from ...finance import order_native as ON
+from ... import finance
 from ...untrusted import wrap_untrusted
 from .. import atext_run, backend as B, service as V
 from . import core, flags, vault
 
 log = logging.getLogger("brain-assist.mailclient.finance-order")
+
+
+def _on():
+    return finance.orders()
+
 KIND = "finance_order"
 LOCAL_ONLY = {"ai_cloud": False}
 MAX_ATTACHMENTS = 2
@@ -74,7 +79,7 @@ def status(uid: str, box: Any, mid: str) -> Dict[str, Any]:
     rec = vault.get(uid, box.id, KIND, _key(mid)) or {}
     if not rec:
         return {"state": "none"}
-    st = ON.state_of(str(rec.get("approval_id") or ""), uid) if rec.get("approval_id") else rec.get("state", "none")
+    st = _on().state_of(str(rec.get("approval_id") or ""), uid) if rec.get("approval_id") else rec.get("state", "none")
     if st == "unknown":
         st = "rejected" if rec.get("approval_id") else rec.get("state", "none")
     return {"state": st, "summary": rec.get("summary", ""), "missing": rec.get("missing", []), "approval_id": rec.get("approval_id", ""), "ts": rec.get("ts", 0)}
@@ -102,7 +107,7 @@ async def run(uid: str, box: Any, mid: str, *, chat: Any = None) -> Dict[str, An
     if data.get("kind") != "order" or not order:
         out.update(state="needs_info", missing=["an order"])
     else:
-        spec, miss, unclear = ON.validate(order, ev["text"])
+        spec, miss, unclear = _on().validate(order, ev["text"])
         if spec is None:
             out.update(state="needs_info", missing=miss)
         elif unclear:
@@ -115,7 +120,7 @@ async def run(uid: str, box: Any, mid: str, *, chat: Any = None) -> Dict[str, An
 
 
 async def _prepare_and_ask(uid: str, spec: Dict[str, str]) -> Dict[str, Any]:
-    r = await ON.prepare(uid, spec)
+    r = await _on().prepare(uid, spec)
     st = r.get("status")
     if st in ("not_native", "unavailable"):
         return {"state": "unavailable"}
@@ -127,8 +132,8 @@ async def _prepare_and_ask(uid: str, spec: Dict[str, str]) -> Dict[str, Any]:
         return {"state": "duplicate"}
     if st != "ready":
         return {"state": "needs_info", "missing": [str(x)[:40] for x in (r.get("fields") or ["order"])[:6]]}
-    what = ON.describe(r, spec)
-    card = await ON.propose(uid, r, what, source="mail-app", channel={"client": "mail"})
+    what = _on().describe(r, spec)
+    card = await _on().propose(uid, r, what, source="mail-app", channel={"client": "mail"})
     code = card.get("status")
     if code in ("created", "duplicate"):
         return {"state": "pending", "approval_id": card.get("id", ""), "summary": what}
