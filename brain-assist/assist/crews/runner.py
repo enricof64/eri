@@ -142,6 +142,9 @@ class Run:
         self.proofs: Dict[str, List[Dict[str, Any]]] = {}      # per member: evidence for the blind verifier (CREW_BLIND_VERIFIER)
         self.blind: List[Dict[str, Any]] = []
         self.cap: Any = None
+        self.stall: Any = None                                 # CREW_STALL_DETECTION: tracker + what happened
+        self.stall_info: Dict[str, Any] = {}
+        self.guidance = ""
 
     def meta(self) -> Dict[str, Any]:
         out = {"crew_id": self.crew["id"], "slots": self.slots, "round": self.round, "approved": self.approved,
@@ -152,6 +155,8 @@ class Run:
             out["stop_cause"] = self.stop_cause
         if self.blind:
             out["blind_verifier"] = self.blind
+        if self.stall_info:
+            out["stall"] = self.stall_info
         return out
 
     def _collect(self, sid: str, res: Any) -> None:
@@ -366,6 +371,8 @@ class Run:
         for rnd in range(1, f["max_rounds"] + 1):
             self.round = rnd
             task = self.goal if not notes else f"{self.goal}\n\nFix every point of the reviewer's notes below."
+            if self.guidance:
+                task += "\n\n" + self.guidance
             draft = await self.member(writer, task, self.material + ([("reviewer notes", notes)] if notes else []))
             self.material = [m for m in self.material if m[0] != writer] + [(writer, draft)]
             verdict = await self.member(reviewer, "Review the writer's latest work against the goal: " + self.goal,
@@ -378,6 +385,52 @@ class Run:
             if self.approved:
                 break
             notes = verdict
+            await self._stall_check(rnd, writer, verdict, f["max_rounds"])
+
+    async def _stall_check(self, rnd: int, writer: str, objection: str, max_rounds: int) -> None:
+        """CREW_STALL_DETECTION: the same objection N times is a stall. ONE escalation (change strategy, or ask the person),
+        then, if the same approach fails once more, the run FAILS with a report instead of spinning to its round cap."""
+        from .. import stall
+        if not stall.enabled():
+            return
+        if self.stall is None:
+            self.stall = stall.Tracker()
+        subject = f"crew:{self.crew['id']}"
+        key, n = self.stall.observe(subject, objection)
+        if not self.stall.stalled(n):
+            return
+        if self.stall.escalated:
+            self.stall_info.update(key=key, count=n, state="failed", round=rnd)
+            self._flush()
+            raise ApiError(409, "crews.stalled", stall.report(subject, key, n, self.stall_info.get("action", "strategy"), objection))
+        if rnd >= max_rounds:
+            self.stall_info = {"key": key, "count": n, "state": "detected", "action": "none", "round": rnd}
+            self._flush()
+            return                                           # no attempt left to change: the usual unapproved end
+        self.stall.escalated = True
+        action = stall.escalation()
+        self.stall_info = {"key": key, "count": n, "state": "escalated", "action": action, "round": rnd}
+        self.guidance = stall.guidance(n)
+        if action == "ask":
+            info = {"slot": writer, "output": f"Stalled: {objection[:600]}", "since": time.time(), "crew_id": self.crew["id"],
+                    "crew_name": self.crew.get("name") or "", "stall": True}
+            self.gates[writer] = {"slot": writer, "output": info["output"], "since": info["since"]}
+            self.slots[writer]["state"] = "awaiting_human"
+            self._flush()
+            await self._notify_gate(writer)
+            try:
+                res = await gate.wait(self.tid, writer, info)
+            finally:
+                self.gates.pop(writer, None)
+                self.slots[writer]["state"] = "done"
+                self._flush()
+            if res["decision"] != "approve":
+                self.stall_info["state"] = "failed"
+                raise ApiError(409, "crews.stalled", stall.report(subject, key, n, "asked the person (stopped)", objection))
+            if res.get("comment"):
+                self.guidance += "\nThe person says: " + res["comment"]
+        self.stall.reset(subject, key)
+        self._flush()
 
     async def _blind_check(self, rnd: int, writer: str, reviewer: str) -> str:
         """CREW_BLIND_VERIFIER: the verdict of a verifier that saw the goal and the evidence, never the writer's claim.
