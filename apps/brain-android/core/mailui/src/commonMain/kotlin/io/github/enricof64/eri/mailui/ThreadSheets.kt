@@ -53,7 +53,7 @@ import org.jetbrains.compose.resources.stringResource
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ThreadAskSheet(ask: AssistController, dialogue: ThreadAskController?, mailbox: String, lastMessageId: String, tone: AssistTone, onClose: () -> Unit) {
+internal fun ThreadAskSheet(ask: AssistController, dialogue: ThreadAskController?, mailbox: String, lastMessageId: String, tone: AssistTone, onDraft: (() -> Unit)? = null, onClose: () -> Unit) {
     val colors = BrainTheme.colors
     val st by ask.state.collectAsState()
     var question by remember { mutableStateOf("") }
@@ -72,6 +72,7 @@ internal fun ThreadAskSheet(ask: AssistController, dialogue: ThreadAskController
                 BrainChip(chipEmail, selected = false, onClick = { run("Summarise the newest message only, in a few short lines.", "Summarise the newest message in a few short lines.") })
                 BrainChip(chipThread, selected = false, onClick = { run("Summarise the whole conversation: who said what and where it stands now.") })
                 BrainChip(chipTodo, selected = false, onClick = { run("List what the owner has to do next, with any date or deadline mentioned.") })
+                if (onDraft != null) BrainChip(stringResource(Res.string.draft_ai_button), selected = false, onClick = { ask.dismiss(); onDraft() })
             }
             OutlinedTextField(question, { question = it.take(400) }, placeholder = { Text(stringResource(Res.string.thread_ai_prompt)) }, minLines = 1, maxLines = 4, modifier = Modifier.fillMaxWidth().padding(top = Space.sm))
             Button(onClick = { if (question.isNotBlank()) { run("Answer this question about the conversation, using only what it says: " + question.trim(), question.trim()); question = "" } }, enabled = question.isNotBlank() && st !is AssistState.Loading && dlg !is AskUi.Loading, modifier = Modifier.padding(top = Space.xs).heightIn(min = 48.dp)) {

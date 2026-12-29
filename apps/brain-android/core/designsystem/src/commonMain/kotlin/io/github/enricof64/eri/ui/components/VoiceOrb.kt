@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -60,6 +61,9 @@ enum class OrbMode { IDLE, LISTENING, THINKING, SPEAKING, ERROR }
  * without Android.
  */
 object VoiceOrbMotion {
+    /** The frame loop runs only when asked for, allowed by the host ([LocalOrbAnimationsEnabled]) and not suppressed by «reduce motion». */
+    fun runs(requested: Boolean, allowed: Boolean, reduceMotion: Boolean): Boolean = requested && allowed && !reduceMotion
+
     /**
      * The look of one mode; the drawing glides between looks.
      * [wobble] how much the level deforms the outline, [calm] the deformation
@@ -359,6 +363,12 @@ class VoiceVisuals(initial: OrbMode) {
 /** System «remove animations» = reduced motion (platform). */
 expect fun reducedMotion(): Boolean
 
+/**
+ * Whether orbs may run their frame loop. On by default in the app; unit/screenshot tests and previews provide `false` (an endless frame
+ * loop never lets a test clock go idle and costs memory). The system «reduce motion» setting is honoured on top of this ([reducedMotion]).
+ */
+val LocalOrbAnimationsEnabled = compositionLocalOf { true }
+
 /** The screen is visible to the person (Android: lifecycle at least STARTED; iOS: always, the frame clock stops by itself). */
 @Composable
 internal expect fun rememberScreenVisible(): Boolean
@@ -416,7 +426,8 @@ fun rememberVoiceVisuals(
     val input by rememberUpdatedState(inputLevel)
     val output by rememberUpdatedState(outputLevel)
     val visible = rememberScreenVisible()
-    val animate = remember(visible, animate) { animate && !reducedMotion() }
+    val allowed = LocalOrbAnimationsEnabled.current
+    val animate = remember(visible, animate, allowed) { VoiceOrbMotion.runs(animate, allowed, reducedMotion()) }
     val saver = rememberPowerSaver(visible)
     val tick = rememberHapticTick()
 
