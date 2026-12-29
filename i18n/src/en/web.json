@@ -9371,7 +9371,7 @@
   "finance.as.an.months_income": "Months with income",
   "finance.as.an.months_value": "{yes} of {all}",
   "finance.as.an.avg": "Average net per month",
-  "finance.as.an.avg_hint": "Rent minus running costs, before the loan. ERI does not add this to your monthly budget on its own: the money counts once it lands in one of your own accounts (for example by a transfer from the rental account), so the same rent is never counted twice.",
+  "finance.as.an.avg_hint": "Rent minus running costs, before the loan. It is not added to your monthly budget on its own: the money counts once it lands in one of your own accounts (for example by a transfer from the rental account), so the same rent is never counted twice.",
   "finance.as.an.financing": "Loan paid in the period",
   "finance.as.an.cash_flow": "After the loan",
   "finance.as.an.y_purchase": "Gross yield on the purchase price",
