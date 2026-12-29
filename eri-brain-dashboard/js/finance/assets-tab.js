@@ -141,7 +141,7 @@ function propertyCard(d, h) {
   const pts = vals.map(v => ({ date: v.date, value: v.amount }));
   if (pu.price && pu.date && !vals.some(v => v.date <= pu.date)) pts.unshift({ date: pu.date, value: pu.price });
   const chart = lineArea(pts, { fmt: v => h.money(v, { currency: a.currency }), label: h.t('finance.as.card.chart'), gid: 'fxas' });
-  if (chart) html += `<h3>${escHtml(h.t('finance.as.card.chart'))}</h3>${chart}`;
+  if (chart) html += `<h3>${escHtml(h.t('finance.as.card.chart'))}</h3>${String(chart)}`;
   const attrs = Object.entries(a.attributes || {});
   if (attrs.length) html += `<h3>${escHtml(h.t('finance.as.card.details'))}</h3>` + attrs.map(([k, v]) => `<div class="fx-row"><div class="fx-l"><span>${escHtml(k.replace(/_/g, ' '))}</span></div><div class="fx-r"><span class="fx-num">${escHtml(String(v))}</span></div></div>`).join('');
   if (a.notes) html += `<h3>${escHtml(h.t('finance.as.card.notes'))}</h3><p class="fx-muted">${escHtml(a.notes)}</p>`;
@@ -221,7 +221,7 @@ const kindOptions = (h, sel) => [...INCOME_KINDS, ...COST_KINDS].map(k => `<opti
 function ruleForm(h) {
   return `<div class="fx-form"><h3>${escHtml(h.t('finance.as.rule.title'))}</h3>` +
     `<label class="fx-lbl" for="fx-as-rltext">${escHtml(h.t('finance.as.rule.text'))}</label><input id="fx-as-rltext" class="fx-field" maxlength="40" autocomplete="off">` +
-    `<label class="fx-lbl" for="fx-as-rlkind">${escHtml(h.t('finance.as.rule.kind'))}</label><select id="fx-as-rlkind" class="fx-field">${kindOptions(h, 'condominium')}</select>` +
+    `<label class="fx-lbl" for="fx-as-rlkind">${escHtml(h.t('finance.as.rule.kind'))}</label><select id="fx-as-rlkind" class="fx-field">${String(kindOptions(h, 'condominium'))}</select>` +
     `<button type="button" class="fx-btn" data-fx-as-rule>${escHtml(h.t('finance.as.rule.add'))}</button></div>`;
 }
 
@@ -232,13 +232,13 @@ function txCard(t, h) {
     (pending ? `<button type="button" class="fx-btn" data-fx-as-confirm>${escHtml(h.t('finance.as.tx.confirm_all', { count: pending }))}</button>` : '') + `</div>` +
     t.transactions.slice(0, 40).map(x => `<div class="fx-row"><div class="fx-l"><span>${escHtml(x.description || DASH)}</span><span class="fx-muted">${escHtml(x.day ? h.day(x.day, 'medium') : DASH)} · ${escHtml(x.cost_kind)}</span>` +
       (x.confirmed ? '' : `<span class="fx-chip fx-chip-warn">${escHtml(h.t('finance.as.tx.unconfirmed'))}</span>`) + `</div><div class="fx-r"><span class="fx-num">${escHtml(x.amount === null || x.amount === undefined ? DASH : h.money(x.amount))}</span>` +
-      `<select class="fx-field" id="fx-as-mk-${escHtml(x.id)}" aria-label="${escHtml(h.t('finance.as.tx.mark'))}">${kindOptions(h, x.cost_kind)}</select>` +
+      `<select class="fx-field" id="fx-as-mk-${escHtml(x.id)}" aria-label="${escHtml(h.t('finance.as.tx.mark'))}">${String(kindOptions(h, x.cost_kind))}</select>` +
       `<button type="button" class="fx-btn" data-fx-as-mark="${escHtml(x.id)}">${escHtml(h.t('finance.as.tx.mark_go'))}</button></div></div>`).join('') + '</section>';
 }
 
 function ruleCard(d, h) {
   const a = d.asset;
-  return a.category === 'real_estate' && a.scope ? `<section class="fx-card">${ruleForm(h)}</section>` : '';
+  return a.category === 'real_estate' && a.scope ? `<section class="fx-card">${String(ruleForm(h))}</section>` : '';
 }
 
 function docsCard(docs, recon, h) {
