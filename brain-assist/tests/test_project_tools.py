@@ -240,7 +240,7 @@ def test_move_chat_waits_for_the_running_answer(srv, monkeypatch):
 
     async def go():
         c = ctx(text="yes", turn="t2")
-        out = call_async = await REGISTRY["project_move_chat"].handler(ctx(), {"project": PID})
+        out = await REGISTRY["project_move_chat"].handler(ctx(), {"project": PID})
         done = await REGISTRY["project_move_chat"].handler(c, {"confirm_id": confirm_id(out)})
         await asyncio.gather(*c.background)
         return done
