@@ -94,10 +94,11 @@ def cfg() -> Dict[str, Any]:
 
 # ── what is the person's own request ────────────────────────────────────────
 
-_FWD = re.compile(r"^\s*(?:-{2,}\s*(?:forwarded message|original message|messaggio inoltrato|message transf[eé]r[eé]|messaggio originale)\b|"
-                  r"begin forwarded message|inizio messaggio inoltrato|d[ée]but du message transf[eé]r[eé]|"
-                  r"(?:from|da|de)\s*:\s*.+\n\s*(?:sent|date|inviato|envoy[eé]|data)\s*:)", re.I | re.M)
-_WROTE = re.compile(r"^\s*(?:on .{5,120} wrote:|il .{5,120} ha scritto:|le .{5,120} a [eé]crit\s*:)\s*$", re.I | re.M)
+_FWD = re.compile(
+    r"^\s*(?:-{2,}\s*(?:forwarded message|original message|messaggio inoltrato|message transf[eé]r[eé]|messaggio originale)\b|"  # i18n:allow marker patterns
+    r"begin forwarded message|inizio messaggio inoltrato|d[ée]but du message transf[eé]r[eé]|"  # i18n:allow marker patterns
+    r"(?:from|da|de)\s*:\s*.+\n\s*(?:sent|date|inviato|envoy[eé]|data)\s*:)", re.I | re.M)
+_WROTE = re.compile(r"^\s*(?:on .{5,120} wrote:|il .{5,120} ha scritto:|le .{5,120} a [eé]crit\s*:)\s*$", re.I | re.M)  # i18n:allow reply-header patterns
 
 
 def split_request(body: str) -> Tuple[str, str, bool]:
