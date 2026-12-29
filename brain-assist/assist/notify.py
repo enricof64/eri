@@ -500,7 +500,7 @@ async def notify(user_id: str, payload: Dict[str, Any], channel: Optional[str] =
                  space: Optional[Dict[str, Any]] = None,
                  notification_id: Optional[str] = None,
                  fallback: bool = True, dedupe_key: Optional[str] = None,
-                 immediate: bool = False, app_fallback: bool = True) -> DeliveryResult:
+                 immediate: bool = False, app_fallback: Optional[bool] = None) -> DeliveryResult:
     """Deliver `payload` (`{title, body, deep_link?, turn_id?, type?, category?}`)
     to `user_id`.
 
@@ -520,7 +520,8 @@ async def notify(user_id: str, payload: Dict[str, Any], channel: Optional[str] =
     Automatic notifications (job/alert) are also deduplicated by content for 2 minutes.
     `immediate=True`: never held for the digest.
     `app_fallback=False`: when the chosen app has no usable registration, send nothing to Second Brain instead (each app owns its
-    notifications: ERI Mail's new-mail alert must never show up as an ERI Brain notification).
+    notifications: ERI Mail's new-mail alert must never show up as an ERI Brain notification). `None` (default) = the app's policy
+    (`notify_owner.no_fallback`: the apps that own their notifications never fall back; env `NOTIFY_NO_FALLBACK_APPS`).
     Does not raise: the outcome is always in the `DeliveryResult`."""
     cat = category or payload.get("category") or "job"
     if cat not in CATEGORIES:
@@ -600,7 +601,8 @@ async def notify(user_id: str, payload: Dict[str, Any], channel: Optional[str] =
     already = inbox.sent_devices_of(res.notification_id) if reopened else set()
 
     async def run(ch: str) -> Dict[str, Any]:
-        return await (_push_channel(uid, clean, res.app, cat, str(src), already, app_fallback) if ch == "push"
+        return await (_push_channel(uid, clean, res.app, cat, str(src), already,
+                                                 (not notify_owner.no_fallback(res.app)) if app_fallback is None else app_fallback) if ch == "push"
                       else _send_whatsapp(uid, text))
 
     if want == "both":

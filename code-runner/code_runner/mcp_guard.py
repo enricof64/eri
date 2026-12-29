@@ -47,7 +47,7 @@ DEFAULT_READ_TOOLS = frozenset({
     "affected_by", "architecture_diagram", "explain_node", "get_graph_report", "get_project_doc",
     "get_ticket", "how_this_works", "list_repos", "list_tickets", "path_between", "query_graph",
     "read_offline_doc", "recall_coding_sessions", "search_coding_sessions", "search_offline_docs",
-    "work_context", "ledger_preflight", "ledger_search",
+    "work_context", "ledger_preflight", "ledger_search", "ledger_claims",
 })
 
 _SAFE_NAME = re.compile(r"[^A-Za-z0-9_.\-]")

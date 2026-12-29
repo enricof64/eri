@@ -115,5 +115,6 @@ def test_runner_claim():
 def test_ledger_tools_stay_inside_the_sessions_project():
     new, why = chk(call("ledger_preflight", subject="file:a.py"), ["garden-app"])
     assert why == "" and json.loads(new)["params"]["arguments"]["project"] == "garden-app"
-    for tool in ("ledger_preflight", "ledger_record", "ledger_search", "ledger_feedback"):
+    for tool in ("ledger_preflight", "ledger_record", "ledger_search", "ledger_feedback", "ledger_claim", "ledger_release",
+                 "ledger_claims"):
         assert chk(call(tool, project="other-app"), ["garden-app"])[1], tool

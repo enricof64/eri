@@ -64,6 +64,7 @@
     <string name="notif_channel_other">Other</string>
     <string name="notif_channel_other_desc">Other ERI Chat notifications</string>
     <!-- notification conversation style: the user, opposite ERI -->
+    <string name="notif_mark_read">Mark read</string>
     <string name="notif_you">You</string>
     <string name="approval_card_label">Approval</string>
     <string name="approval_unlock_subtitle">%1$s asks to act on your behalf</string>

@@ -52,6 +52,7 @@
     <string name="notif_channel_other">Altro</string>
     <string name="notif_channel_other_desc">Altre notifiche di ERI Chat</string>
     <!-- notification conversation style: the user, opposite ERI -->
+    <string name="notif_mark_read">Segna letto</string>
     <string name="notif_you">Tu</string>
     <string name="approval_card_label">Approvazione</string>
     <string name="approval_unlock_subtitle">%1$s chiede di agire per conto tuo</string>
