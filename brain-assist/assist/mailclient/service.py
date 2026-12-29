@@ -181,7 +181,7 @@ def backend_for(box: Box) -> Any:
         return filemail.NULL
     if backend_factory is not None:
         return backend_factory(box.user, box.acc, box.row)
-    if box.agent_readable:
+    if getattr(box, "agent_readable", False):
         from .adapters.himalaya_agent import HimalayaReadAdapter
         return HimalayaReadAdapter(box.acc)
     key = (box.user, box.id)
