@@ -40,7 +40,7 @@ from fastapi.responses import JSONResponse, PlainTextResponse
 from fastapi.routing import APIRoute
 from pydantic import BaseModel, Field
 
-from . import accesslog, cashflow, fmt, identity, portfolio, purchases, scenari, scopes, wfmcp
+from . import accesslog, cashflow, fmt, identity, portfolio, purchases, scenari, scopes, wfmcp, wfswitch
 from .cashflow import Tx
 from .identity import Caller
 from .native import wfexport
@@ -147,6 +147,8 @@ def _open_wf(request: Request, who: Caller) -> Optional[Wealthfolio]:
 async def wf_client(request: Request, who: Caller = Depends(persona)) -> AsyncIterator[Wealthfolio]:
     """The CALLER's Wealthfolio, for this request only. Required."""
     w = _open_wf(request, who)
+    if w is None and not wfswitch.enabled():
+        raise HTTPException(410, wfswitch.SOURCE_OFF + ". This operation read that source; use the native Finance tools and views instead")
     if w is None:
         raise HTTPException(401, f"Wealthfolio non collegato per {who.user}: collegalo in Impostazioni → "
                                  "Moduli collegati → Wealthfolio (URL e password della tua istanza)")

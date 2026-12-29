@@ -173,3 +173,16 @@ def test_property_and_debts_of_the_wrapper_are_added_only_while_the_native_side_
     ad2 = NativeAdapter(store2, "carol", wrapper=FakeWf(extras=True), aliases=MemoryAliases({}))
     nw2 = run(ad2.net_worth("1M", TODAY))
     assert nw2.history[-1].net == {t.view: t.value for t in nw2.totals}["net"]
+
+
+def test_switched_off_source_never_leaves_a_silent_zero(monkeypatch):
+    """FINANCE_WEALTHFOLIO_ENABLED=0: no wrapper is passed, the accounts it used to fill have no value, and the overview names the
+    reason (never a quiet zero, never a request to the wrapper)."""
+    monkeypatch.setenv("FINANCE_WEALTHFOLIO_ENABLED", "0")
+    ad = unvalued_adapter(None, MemoryAliases({"w-a": "acc-inv", "w-b": "acc-inv2"}))
+    nw = run(ad.net_worth("1M", TODAY))
+    assert any("Wealthfolio source is off" in w and "missing" in w for w in nw.meta.warnings)
+    assert any("NOT in these totals" in w for w in nw.meta.warnings)
+    monkeypatch.setenv("FINANCE_WEALTHFOLIO_ENABLED", "1")
+    nw = run(unvalued_adapter(None, MemoryAliases({})).net_worth("1M", TODAY))
+    assert not any("source is off" in w for w in nw.meta.warnings)
