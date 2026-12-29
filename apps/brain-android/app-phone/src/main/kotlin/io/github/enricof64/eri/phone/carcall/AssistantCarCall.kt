@@ -16,6 +16,7 @@ import android.telecom.PhoneAccountHandle
 import android.telecom.TelecomManager
 import android.util.Log
 import androidx.core.content.ContextCompat
+import io.github.enricof64.eri.phone.assistantcall.AssistantCallHost
 import io.github.enricof64.eri.phone.phoneContainerOrNull
 import io.github.enricof64.eri.shared.profile.assistantName
 import io.github.enricof64.eri.phone.domain.AssistantFavourite
@@ -52,7 +53,7 @@ object AssistantCarCall {
     fun start(context: Context): Boolean {
         val ctx = context.applicationContext
         val app = ctx.phoneContainerOrNull
-        if (connection != null) { Log.i(TAG, "already in a call with the assistant"); return true }
+        if (connection != null || AssistantCallHost.current.value != null) { Log.i(TAG, "already in a call with the assistant"); return true }
         if (app == null || app.profiles.state.value.active == null ||
             ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             Log.w(TAG, "cannot start: no account or no microphone permission")
@@ -66,6 +67,11 @@ object AssistantCarCall {
             true
         }.onFailure { Log.w(TAG, "placeCall refused: ${it.javaClass.simpleName}") }.getOrDefault(false)
     }
+
+    /** The in-app call (Favourites row): the foreground service owns it, the call screen renders it. False when the service cannot start. */
+    fun startInApp(context: Context): Boolean = runCatching {
+        ContextCompat.startForegroundService(context.applicationContext, AssistantCarCallService.inAppIntent(context.applicationContext)); true
+    }.onFailure { Log.w(TAG, "in-app call service not started: ${it.javaClass.simpleName}") }.getOrDefault(false)
 
     /** Ends the call from either side (the car's hang-up, the notification, the session failing). Idempotent. */
     fun hangUp(context: Context, cause: Int = DisconnectCause.LOCAL) {
