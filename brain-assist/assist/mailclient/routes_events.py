@@ -42,8 +42,21 @@ async def mail_events(request: Request, p: Principal = Depends(require_principal
                     continue
         return out
 
+    sig_cache: Dict[str, Any] = {"at": -1e9, "sig": None}
+
+    async def signature() -> Any:
+        """(how many mailboxes, a digest of who they are): re-read at most once a minute. The digest never leaves this function."""
+        import hashlib
+        import time
+        if time.monotonic() - sig_cache["at"] > BOXES_EVERY_S:
+            boxes = await V.boxes_of(uid)
+            from .routes import _box_json
+            desc = sorted(f"{j['id']}|{j['label']}|{j['address']}|{j['owner_kind']}|{j.get('kind')}" for j in map(_box_json, boxes))
+            sig_cache.update(at=time.monotonic(), sig=(len(boxes), hashlib.sha1("\n".join(desc).encode()).hexdigest()))
+        return sig_cache["sig"]
+
     async def gone() -> bool:
         return await request.is_disconnected()
 
-    return StreamingResponse(events.stream(uid, stores, events.decode_id(last_event_id), gone=gone), media_type="text/event-stream",
+    return StreamingResponse(events.stream(uid, stores, events.decode_id(last_event_id), gone=gone, signature=signature), media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no", "Connection": "keep-alive"})

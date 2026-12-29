@@ -9252,6 +9252,13 @@
   "finance.as.asof": "as of {date}",
   "finance.as.novalue": "No valuation",
   "finance.as.stale": "Old valuation",
+  "finance.as.grp.property": "Property",
+  "finance.as.grp.investment_property": "Investment property",
+  "finance.as.grp.vehicles": "Vehicles",
+  "finance.as.grp.valuables": "Valuables",
+  "finance.as.grp.holdings": "Stakes and other",
+  "finance.as.grp.subtotal": "Subtotal ({count} valued)",
+  "finance.as.grp.no_value": "{count} without a value yet",
   "finance.as.total": "Total ({count} valued)",
   "finance.as.cat.real_estate": "Property",
   "finance.as.cat.vehicle": "Vehicle",
@@ -12247,5 +12254,11 @@
   "tab.agenti.source.crews": "crew runs",
   "tab.agenti.source.consults": "consultations",
   "tab.agenti.source.code": "code sessions",
-  "tab.agenti.source.mail": "mail agents"
+  "tab.agenti.source.mail": "mail agents",
+  "common.loading": "Loading",
+  "common.retry": "Try again",
+  "common.error_generic": "Something went wrong.",
+  "common.unsaved_changes": "You have unsaved changes",
+  "common.saving": "Saving…",
+  "common.save_failed": "Could not save: {message}"
 }

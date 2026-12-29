@@ -29,6 +29,8 @@ import io.github.enricof64.eri.finance.BeniEntity
 import io.github.enricof64.eri.finance.BeniLiability
 import io.github.enricof64.eri.finance.BeniView
 import io.github.enricof64.eri.finance.Entities
+import io.github.enricof64.eri.finance.BeniGroups
+import io.github.enricof64.eri.finance.BeniSection
 import io.github.enricof64.eri.finance.FinanceLoad
 import io.github.enricof64.eri.finance.Liabilities
 import io.github.enricof64.eri.financeui.resources.*
@@ -110,7 +112,10 @@ private fun AssetsCard(a: Assets, style: NumberStyle, onOpen: (String) -> Unit) 
         }
         Text(stringResource(Res.string.beni_total), style = BrainType.overline, color = c.t3, modifier = Modifier.padding(top = Space.sm))
         a.totals.forEach { Text(FinanceFormat.money(it.value, it.currency, style), style = BrainType.bigNumber, color = c.t1) }
-        shown.forEachIndexed { i, x -> if (i > 0) HorizontalDivider(color = c.line); AssetRow(x, style, onOpen) }
+        BeniGroups.sections(a).forEach { sec ->
+            sec.key?.let { SectionHeader(it, sec, style) }
+            sec.assets.forEachIndexed { i, x -> if (i > 0) HorizontalDivider(color = c.line); AssetRow(x, style, onOpen) }
+        }
         BasisLine(a.basis)
     }
 }
@@ -335,5 +340,24 @@ private fun EntityBlock(x: BeniEntity, style: NumberStyle) {
             x.holders.forEach { Fact(if (it.thirdParty) stringResource(Res.string.beni_holder_other) else it.holderLabel, ChartMath.percent(it.percent / 100.0, style)) }
             x.unlistedPercent?.takeIf { it > 0.0 }?.let { Fact(stringResource(Res.string.beni_holder_unlisted), ChartMath.percent(it / 100.0, style)) }
         }
+/** The title of a section with its subtotal per currency (never added across currencies) and, when some assets have no value yet, how many. */
+@Composable
+private fun SectionHeader(key: String, sec: BeniSection, style: NumberStyle) {
+    val c = BrainTheme.colors
+    val title = stringResource(
+        when (key) {
+            "property" -> Res.string.beni_group_property
+            "investment_property" -> Res.string.beni_group_investment_property
+            "vehicles" -> Res.string.beni_group_vehicles
+            "valuables" -> Res.string.beni_group_valuables
+            else -> Res.string.beni_group_holdings
+        },
+    )
+    Column(Modifier.fillMaxWidth().padding(top = Space.md)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(title, style = BrainType.overline, color = c.t3, modifier = Modifier.weight(1f))
+            Text(sec.totals.joinToString("  ") { FinanceFormat.money(it.value, it.currency, style) }, style = BrainType.body, color = c.t1, maxLines = 1)
+        }
+        if (sec.countNoValue > 0) Text(stringResource(Res.string.beni_group_no_value, sec.countNoValue.toString()), style = BrainType.meta, color = c.t3)
     }
 }

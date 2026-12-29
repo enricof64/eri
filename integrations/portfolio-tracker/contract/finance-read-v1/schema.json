@@ -515,6 +515,47 @@
    "title": "AssetDocument",
    "type": "object"
   },
+  "AssetGroup": {
+   "additionalProperties": false,
+   "description": "One section of the asset list (SPEC 922.1): its subtotals per currency are over the same assets the grand total counts, so the sections add up to `totals`.",
+   "properties": {
+    "asset_ids": {
+     "items": {
+      "type": "string"
+     },
+     "title": "Asset Ids",
+     "type": "array"
+    },
+    "count_no_value": {
+     "default": 0,
+     "title": "Count No Value",
+     "type": "integer"
+    },
+    "key": {
+     "enum": [
+      "property",
+      "investment_property",
+      "vehicles",
+      "valuables",
+      "holdings"
+     ],
+     "title": "Key",
+     "type": "string"
+    },
+    "totals": {
+     "items": {
+      "$ref": "#/$defs/AssetTotal"
+     },
+     "title": "Totals",
+     "type": "array"
+    }
+   },
+   "required": [
+    "key"
+   ],
+   "title": "AssetGroup",
+   "type": "object"
+  },
   "AssetLinks": {
    "additionalProperties": false,
    "description": "What an asset is linked to (SPEC 922.2): ids only; the screens resolve them. A link to something the caller cannot read is absent.",
@@ -3998,6 +4039,21 @@
     },
     "basis": {
      "$ref": "#/$defs/TotalBasis"
+    },
+    "groups": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/$defs/AssetGroup"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Groups"
     },
     "meta": {
      "$ref": "#/$defs/Meta"

@@ -59,12 +59,16 @@
     <string name="channel_reminders_desc">I promemoria dei tuoi task</string>
     <string name="notif_settings_title">Notifiche</string>
     <string name="notif_settings_toggle">Notifiche delle liste condivise in ERI Task</string>
-    <string name="notif_settings_body">Le modifiche degli altri alle liste con «Avvisami» attivo. Spente: arrivano in ERI Brain.</string>
+    <string name="notif_settings_body">Le modifiche degli altri alle liste con «Avvisami» attivo. Spente: a questo telefono non arriva nulla; ERI Task ricontrolla quando lo apri.</string>
     <string name="notif_settings_no_distributor">Installa un distributore UnifiedPush (l\'app ntfy) per ricevere le notifiche.</string>
     <string name="notif_settings_error">Registrazione non riuscita: %1$s</string>
     <string name="notif_settings_ok">Attive su questo telefono.</string>
     <string name="notif_settings_pending">Registro questo telefono…</string>
     <string name="notif_settings_denied">Le notifiche di ERI Task sono bloccate: consentile nelle impostazioni di Android.</string>
+    <string name="notif_group_summary">Attività delle liste condivise</string>
+    <string name="notif_settings_channel_shared">Suono e silenzio: liste condivise</string>
+    <string name="notif_settings_channel_reminders">Suono e silenzio: promemoria</string>
+    <string name="notif_settings_quiet">Ore di silenzio: il server trattiene gli avvisi e ne manda uno riepilogativo; vale anche Non disturbare di Android.</string>
     <string name="notif_settings_system">Impostazioni notifiche di Android</string>
     <!-- Liste dal pannello laterale, lista della spesa di Mealie (SPEC §36.10) -->
     <!-- redesign v1 (handoff «ERI Task») -->

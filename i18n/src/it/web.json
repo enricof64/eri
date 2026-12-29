@@ -9392,6 +9392,13 @@
   "finance.as.asof": "al {date}",
   "finance.as.novalue": "Nessuna valutazione",
   "finance.as.stale": "Valutazione vecchia",
+  "finance.as.grp.property": "Immobili",
+  "finance.as.grp.investment_property": "Investimenti immobiliari",
+  "finance.as.grp.vehicles": "Veicoli",
+  "finance.as.grp.valuables": "Oggetti di valore",
+  "finance.as.grp.holdings": "Partecipazioni e altro",
+  "finance.as.grp.subtotal": "Subtotale ({count} con valore)",
+  "finance.as.grp.no_value": "{count} senza valore",
   "finance.as.total": "Totale ({count} valutati)",
   "finance.as.cat.real_estate": "Immobile",
   "finance.as.cat.vehicle": "Veicolo",
@@ -12395,5 +12402,11 @@
   "tab.agenti.source.crews": "squadre in corso",
   "tab.agenti.source.consults": "consulenze",
   "tab.agenti.source.code": "sessioni di codice",
-  "tab.agenti.source.mail": "agenti di posta"
+  "tab.agenti.source.mail": "agenti di posta",
+  "common.loading": "Caricamento",
+  "common.retry": "Riprova",
+  "common.error_generic": "Qualcosa è andato storto.",
+  "common.unsaved_changes": "Hai modifiche non salvate",
+  "common.saving": "Salvataggio…",
+  "common.save_failed": "Salvataggio non riuscito: {message}"
 }

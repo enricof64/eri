@@ -30,6 +30,10 @@ object FinanceDemoBudgetJson {
 {"id":"as-watch","name":"Steel watch","category":"watch","currency":"EUR","status":"held","value":3200.0,"value_as_of":"2026-09-15","value_kind":"declared","stale":false,"owners":[{"person":"Alice","share_percent":100.0}],"my_share_percent":100.0},
 {"id":"as-studio","name":"Studio Nova stake","category":"equity_stake","currency":"EUR","status":"held","value":25000.0,"value_as_of":"2026-12-01","value_kind":"declared","stale":false,"owners":[{"person":"Alice","share_percent":100.0}],"my_share_percent":100.0,"value_total":25000.0,"stake":{"entity_id":"en-studio","entity_name":"Studio Nova","stake_percent":25.0,"units":250.0,"cost_basis":20000.0,"valuation_method":"stake_value","shareholders_summary":"3 holders, 10% not listed"}}],
 "totals":[{"currency":"EUR","value":177700.0,"count":4}],
+"groups":[{"key":"property","asset_ids":["as-flat"],"totals":[{"currency":"EUR","value":140000.0,"count":1}],"count_no_value":0},
+{"key":"vehicles","asset_ids":["as-car"],"totals":[{"currency":"EUR","value":9500.0,"count":1}],"count_no_value":0},
+{"key":"valuables","asset_ids":["as-watch"],"totals":[{"currency":"EUR","value":3200.0,"count":1}],"count_no_value":0},
+{"key":"holdings","asset_ids":["as-studio"],"totals":[{"currency":"EUR","value":25000.0,"count":1}],"count_no_value":0}],
 "basis":{"includes":["my share of each asset"],"excludes":["assets sold or archived","estimates not yet accepted"],"source":"declared values","as_of":"2026-12-22","note":""}}"""
 
     private const val LIABILITIES = """{$META,

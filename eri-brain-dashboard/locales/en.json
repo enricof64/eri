@@ -10351,7 +10351,13 @@
     "copy": "Copy",
     "open_settings": "Open Settings",
     "save": "Save",
-    "link": "Link"
+    "link": "Link",
+    "loading": "Loading",
+    "retry": "Try again",
+    "error_generic": "Something went wrong.",
+    "unsaved_changes": "You have unsaved changes",
+    "saving": "Saving…",
+    "save_failed": "Could not save: {message}"
   },
   "topbar": {
     "oggi": {
@@ -11565,6 +11571,15 @@
       "asof": "as of {date}",
       "novalue": "No valuation",
       "stale": "Old valuation",
+      "grp": {
+        "property": "Property",
+        "investment_property": "Investment property",
+        "vehicles": "Vehicles",
+        "valuables": "Valuables",
+        "holdings": "Stakes and other",
+        "subtotal": "Subtotal ({count} valued)",
+        "no_value": "{count} without a value yet"
+      },
       "total": "Total ({count} valued)",
       "cat": {
         "real_estate": "Property",

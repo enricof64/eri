@@ -19,7 +19,7 @@ from typing import Any, AsyncIterator, Dict, List, Optional, Tuple
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict
 
-from .. import cashflow
+from .. import cashflow, wfswitch
 from ..identity import Caller
 from ..wealthfolio import Wealthfolio
 from . import bank, engine, household
@@ -68,6 +68,8 @@ async def _wf(request: Request, who: Caller = Depends(_caller)) -> AsyncIterator
 
 
 def _adapter(w: Optional[Wealthfolio]) -> ViewAdapter:
+    if w is None and not wfswitch.enabled():
+        raise HTTPException(410, wfswitch.SOURCE_OFF)
     if w is None:
         raise HTTPException(401, "Wealthfolio is not linked for this person: link it in Settings → Connected modules")
     return WealthfolioAdapter(ReadOnlyWealthfolio(w))
@@ -89,7 +91,8 @@ def _provider(request: Request, who: Caller, w: Optional[Wealthfolio]) -> ViewAd
                              portfolio=portfolio_source(request),      # None unless FINANCE_PORTFOLIO_ENABLED (SPEC 942)
                              assets=_assets_nw(request),              # None unless FINANCE_ASSETS_ENABLED (SPEC 922)
                              wrapper=w,                               # the person's Wealthfolio: its investments until the portfolio is native
-                             aliases=_alias_source())
+                             aliases=_alias_source(),
+                             anchors=_anchor_source())              # typed anchors for a feed with no balance (computed balance)
     return _adapter(w)
 
 
@@ -99,6 +102,15 @@ def _alias_source():
         from ..native.feedstore import alias_source_from_env
         return alias_source_from_env()
     except Exception:  # noqa: BLE001 - no DSN configured: no aliases
+        return None
+
+
+def _anchor_source():
+    """The reader of `finance.balance_anchor`; None without a DSN (then no balance is ever computed)."""
+    try:
+        from ..native.balance_anchor import anchor_source_from_env
+        return anchor_source_from_env()
+    except Exception:  # noqa: BLE001
         return None
 
 

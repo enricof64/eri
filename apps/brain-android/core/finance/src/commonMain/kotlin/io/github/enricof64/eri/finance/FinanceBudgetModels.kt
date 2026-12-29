@@ -250,6 +250,8 @@ data class Assets(
     val assets: List<BeniAsset> = emptyList(),
     val totals: List<AssetTotal> = emptyList(),
     val basis: TotalBasis = TotalBasis(),
+    /** The sections the server drew (property, investment property, vehicles, valuables, stakes and other); null = an older server, the flat list. */
+    val groups: List<AssetGroup>? = null,
 )
 
 @Serializable
