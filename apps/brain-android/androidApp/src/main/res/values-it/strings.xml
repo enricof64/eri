@@ -82,8 +82,8 @@
     <string name="wake_battery_text">Android può fermare la parola di attivazione per risparmiare energia. Consentire all’app di restare attiva in secondo piano lo rende molto meno probabile. Non cambia nulla finché non tocchi.</string>
     <string name="wake_battery_button">Consenti esecuzione in secondo piano</string>
     <string name="wake_battery_done">L’esecuzione in secondo piano è consentita per questa app.</string>
-    <string name="wake_saver_title">Ascolto a risparmio energetico</string>
-    <string name="wake_saver_text">Usa il modello della parola di attivazione solo quando sente parlare. Risparmia batteria; una voce molto bassa potrebbe essere persa più spesso. L’ascolto si ferma sempre durante le chiamate e mentre un’altra app registra.</string>
+    <string name="wake_saver_title">Ascolto a risparmio energetico (consigliato)</string>
+    <string name="wake_saver_text">Usa il modello della parola di attivazione solo quando sente parlare. L’ascolto sempre attivo può costare una quota non trascurabile di batteria ogni ora (stima su un telefono). Una voce molto bassa potrebbe essere persa più spesso. L’ascolto si ferma sempre durante le chiamate e mentre un’altra app registra.</string>
     <string name="ch_download_name">Download dei modelli</string>
     <string name="ch_download_desc">Avanzamento dei modelli offline (voce, modello sul telefono)</string>
     <string name="download_preparing">Download in preparazione…</string>

@@ -89,8 +89,8 @@
     <string name="wake_battery_text">Android may stop the wake word to save power. Allowing this app to run in the background makes that much less likely. Nothing changes unless you tap.</string>
     <string name="wake_battery_button">Allow background running</string>
     <string name="wake_battery_done">Background running is allowed for this app.</string>
-    <string name="wake_saver_title">Battery saver listening</string>
-    <string name="wake_saver_text">Runs the wake-word model only when it hears speech. Saves battery; a very quiet voice may be missed more often. Listening always pauses during calls and while another app records.</string>
+    <string name="wake_saver_title">Battery saver listening (recommended)</string>
+    <string name="wake_saver_text">Runs the wake-word model only when it hears speech. Always-on listening can cost a noticeable share of the battery every hour (an estimate on one phone). A very quiet voice may be missed more often. Listening always pauses during calls and while another app records.</string>
     <string name="ch_download_name">Model downloads</string>
     <string name="ch_download_desc">Progress of offline models (voice, on-phone model)</string>
     <string name="download_preparing">Preparing download…</string>

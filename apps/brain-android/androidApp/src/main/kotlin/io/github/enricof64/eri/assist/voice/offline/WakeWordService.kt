@@ -144,8 +144,11 @@ class WakeWordService : Service() {
             if (shouldPause(am, ownSession = -1)) { pauseWhileBusy(am); continue }
             val rate = 16_000
             val frame = ShortArray(512)
+            // One blocking read fills BATCH frames (128 ms): the thread wakes 8 times a second instead of 31. The model
+            // still gets 32 ms frames one by one, so detection is identical; only the first sample waits up to 96 ms more.
+            val batch = ShortArray(frame.size * BATCH_FRAMES)
             val min = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
-            val rec = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(min, frame.size * 2 * 16))
+            val rec = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(min, batch.size * 2 * 4))
             if (rec.state != AudioRecord.STATE_INITIALIZED) {
                 rec.release()
                 Log.w(TAG, "wake word: microphone not available (another app may hold it), retry in 5 s")
@@ -162,17 +165,23 @@ class WakeWordService : Service() {
                 kws.reset()
                 var sinceCheck = 0
                 while (running && !heard) {
-                    if (++sinceCheck >= 31) {
+                    sinceCheck += BATCH_FRAMES
+                    if (sinceCheck >= 31) {
                         sinceCheck = 0
                         if (shouldPause(am, rec.audioSessionId)) break // about once a second
                     }
                     var off = 0
-                    while (off < frame.size) {
-                        val n = rec.read(frame, off, frame.size - off)
+                    while (off < batch.size) {
+                        val n = rec.read(batch, off, batch.size - off)
                         if (n < 0) throw IllegalStateException("AudioRecord.read=$n")
                         off += n
                     }
-                    heard = try { kws.accept(frame) } catch (e: Exception) { throw ModelFailure(e) }
+                    var f = 0
+                    while (f < BATCH_FRAMES && !heard) {
+                        System.arraycopy(batch, f * frame.size, frame, 0, frame.size)
+                        heard = try { kws.accept(frame) } catch (e: Exception) { throw ModelFailure(e) }
+                        f++
+                    }
                     if (probing) {
                         probing = false
                         prefs.edit().remove(PROBE_KEY).apply()
@@ -299,6 +308,7 @@ class WakeWordService : Service() {
         private const val ACTION_STOP = "io.github.enricof64.eri.WAKE_WORD_STOP"
         private const val ACTION_REACTIVATE = "io.github.enricof64.eri.WAKE_WORD_REACTIVATE"
         private const val PROBE_KEY = "kws_in_prova"
+        private const val BATCH_FRAMES = 4
 
         /**
          * Starts the service. [explicit] = the person asked (toggle, button): it also clears a crash-guard
