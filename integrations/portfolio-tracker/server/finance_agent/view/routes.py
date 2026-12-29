@@ -377,10 +377,11 @@ async def sankey(request: Request, dal: str = Query(""), al: str = Query(""), am
 async def recurring(request: Request, ambito: str = Query("tutti"), who: Caller = Depends(_caller)):
     A = _A()
     t = A.oggi()
-    txs, stats, _ = await _txs(request, who, A._month_start(t, 12), t, ambito)
+    txs, stats, _ = await _txs(request, who, A._month_start(t, 12), t, ambito, attributed=False)     # the share is cut per payment below, never twice
     meta = _bank_meta(t)
     meta.warnings.extend(_note(stats))
-    return bank.recurring_view(meta, txs, t)
+    from . import recurring_shares
+    return bank.recurring_view(meta, txs, t, await recurring_shares.load(request, who.user, t))
 
 
 _YEAR_MONTH = "^((19|20)\\d{2}-(0[1-9]|1[0-2]))?$"       # a real month of a sane year: anything else is a 422, never a 500

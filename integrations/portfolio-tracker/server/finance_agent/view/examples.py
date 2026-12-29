@@ -188,8 +188,8 @@ def _recurring() -> C.Recurring:
     return C.Recurring(meta=_meta(), yearly_active=1260, items=[
         C.RecurringItem(merchant="Streaming service", category="Subscriptions", cadence="monthly", amount=13.5, fixed=True,
                         yearly=162, count=18, last=date(2026, 12, 8), next=date(2027, 1, 8)),
-        C.RecurringItem(merchant="Gym", category="Leisure", cadence="monthly", amount=35, fixed=True, yearly=420, count=24,
-                        last=date(2026, 12, 2), next=date(2027, 1, 2), joint=True),
+        C.RecurringItem(merchant="Gym", category="Leisure", cadence="monthly", amount=17.5, fixed=True, yearly=210, count=24,
+                        last=date(2026, 12, 2), next=date(2027, 1, 2), joint=True, total_amount=35, total_yearly=420, share_percent=50),
         C.RecurringItem(merchant="Old magazine", category="Subscriptions", cadence="yearly", amount=60, fixed=True,
                         yearly=60, count=3, last=date(2025, 5, 4), active=False)])
 

@@ -366,6 +366,10 @@ class RecurringItem(_M):
     next: Optional[date] = None
     active: bool = True
     joint: bool = False
+    # SPEC 1010.1, optional: with a share, `amount` and `yearly` above are the viewer's part and these carry the full payment
+    total_amount: Optional[float] = None
+    total_yearly: Optional[float] = None
+    share_percent: Optional[float] = None
 
 
 class Recurring(_M):

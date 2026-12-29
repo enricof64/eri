@@ -74,6 +74,24 @@ def _add_months(d: date, n: int, anchor_day: int) -> date:
     return date(y, m, min(anchor_day, calendar.monthrange(y, m)[1]))
 
 
+_MONTHS = {"monthly": 1, "bimonthly": 2, "quarterly": 3, "semiannual": 6, "annual": 12}
+
+
+def roll_due(next_due: Optional[date], last_seen: Optional[date], cadence: str, cadence_days: int, today: date) -> Tuple[Optional[date], Optional[date]]:
+    """(due, expected_on) for the «next payments» list (SPEC 1010.3), after detection and without touching it. A due date already in the PAST is moved
+    forward by whole periods of its own cadence until it is today or later; `expected_on` is then the date the payment was expected and not seen
+    (None when nothing was rolled). The detector's own `next_due` is left alone: it feeds `late` events and the golden vectors."""
+    if next_due is None or next_due >= today:
+        return next_due, None
+    anchor = max(next_due.day, last_seen.day if last_seen else 0)
+    cur, k = next_due, 0
+    months = _MONTHS.get(cadence)
+    while cur < today and k < 1000:
+        k += 1
+        cur = _add_months(next_due, months * k, anchor) if months else cur + timedelta(days=max(1, cadence_days))
+    return cur, next_due
+
+
 def cluster_amounts(rows: Sequence[Tuple[date, int, str]]) -> List[List[Tuple[date, int, str]]]:
     """1-D clusters: a payment joins the cluster when it lies within 8% of the cluster median. Clusters whose date ranges do NOT overlap
     (a price step: all of B after all of A) are merged into one stream; interleaved clusters stay separate (one processor, two services)."""

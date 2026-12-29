@@ -101,7 +101,7 @@ async def _due_items(request, who: Caller, txs: List[PlanTx], today: date) -> Li
     from ..plan import ops_rules, read_subs  # noqa: F401  (registers the 'subs' store)
     try:
         st = await runtime.store(request, "subs", registry.FACTORIES["subs"])
-        v = await read_subs.subscriptions_view(st, who.user, txs, today, with_flags=False)
+        v = await read_subs.subscriptions_view(st, who.user, txs, today, with_flags=False, roll_dates=False)
     except Exception:  # noqa: BLE001 - a store that is down leaves the answer to say «no recurring payments known»
         return []
     return [af.DueItem(date.fromisoformat(r["next_due"]), cents(r["amount"]), r["state"], "out", r["name"])

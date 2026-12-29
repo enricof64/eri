@@ -115,12 +115,34 @@ def sankey_view(meta: Meta, txs: Sequence[Tx], start: date, end: date, today: da
                   basis=basis(today, "when the period spent more than it earned the gap enters from a deficit node"))
 
 
-def recurring_view(meta: Meta, txs: Sequence[Tx], today: date) -> Recurring:
+_FREQ_EN = {"settimanale": ("weekly", 7), "mensile": ("monthly", 30), "bimestrale": ("bimonthly", 61), "trimestrale": ("quarterly", 91),
+            "semestrale": ("semiannual", 182), "annuale": ("annual", 365)}
+
+
+def recurring_view(meta: Meta, txs: Sequence[Tx], today: date, shares: Optional[dict] = None) -> Recurring:
+    """`shares` (SPEC 1010.1): `{"resolver": Resolver | None, "loans": [...]}`. With it the amounts of a payment on a shared account or a loan are the
+    viewer's share and `total_*` keep the full amount; without it every figure is what it always was. The merchant is shown as a readable label and a
+    due date already past is moved forward by the cadence (SPEC 1010.3); the detector is not touched."""
+    from ..plan import recurring_share, subscriptions as S
+    from ..plan.merchants import clean_label
     rec = cashflow.recurring(list(txs), today)
-    items = [RecurringItem(merchant=r["esercente"], category=r["categoria"], cadence=r["frequenza"],
-                           amount=round(r["importo"], 2), fixed=bool(r["fisso"]), yearly=round(r["annuo"], 2),
-                           count=int(r["volte"]), last=r["ultimo"], next=r["prossimo"] if r["attivo"] else None,
-                           active=bool(r["attivo"]), joint=bool(r["cointestato"])) for r in rec]
+    rows = []
+    for r in rec:
+        cad, days = _FREQ_EN.get(r["frequenza"], (r["frequenza"], 30))
+        nxt = r["prossimo"] if r["attivo"] else None
+        if nxt is not None:
+            nxt, _was = S.roll_due(nxt, r["ultimo"], cad, days, today)
+        rows.append({"merchant": clean_label(r["esercente"]), "category": r["categoria"], "cadence": r["frequenza"], "cad_en": cad, "amount": r["importo"],
+                     "fixed": bool(r["fisso"]), "yearly": r["annuo"], "count": int(r["volte"]), "last": r["ultimo"], "next": nxt,
+                     "active": bool(r["attivo"]), "joint": bool(r["cointestato"]), "direction": "out", "account_id": r.get("conto", "")})
+    if shares:
+        shared = recurring_share.apply_shares([dict(x, cadence=x["cad_en"]) for x in rows], "", today, shares.get("resolver"), shares.get("loans", ()))
+        rows = [dict(x, **{k: sh[k] for k in ("amount", "yearly", "total_amount", "total_yearly", "share_percent")}) for x, sh in zip(rows, shared)]
+    items = [RecurringItem(merchant=x["merchant"], category=x["category"], cadence=x["cadence"], amount=round(x["amount"], 2), fixed=x["fixed"],
+                           yearly=round(x["yearly"], 2), count=x["count"], last=x["last"], next=x["next"], active=x["active"], joint=x["joint"],
+                           total_amount=round(x["total_amount"], 2) if "total_amount" in x else None,
+                           total_yearly=round(x["total_yearly"], 2) if "total_yearly" in x else None,
+                           share_percent=x.get("share_percent")) for x in rows]
     return Recurring(meta=meta, items=items, yearly_active=round(sum(i.yearly for i in items if i.active), 2))
 
 
