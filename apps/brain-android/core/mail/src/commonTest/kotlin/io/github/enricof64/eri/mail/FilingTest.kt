@@ -58,7 +58,7 @@ class FilingTest {
         assertEquals(2, ready.rows.size); assertEquals("f-ins", ready.rows[0].choice.folder)
         assertTrue(f.filingApprovals.isEmpty())
         c.save("m1", "a1"); advanceUntilIdle()
-        assertEquals(listOf(Triple("p-a1", "f-ins", false)), f.filingApprovals)
+        assertEquals(listOf<Triple<String, String?, Boolean>>(Triple("p-a1", "f-ins", false)), f.filingApprovals.toList())
         val rows = (c.state.value["m1"] as FilingUi.Ready).rows
         assertTrue(rows[0].saved); assertEquals(FilingRowStatus.Idle, rows[1].status)
     }
@@ -69,7 +69,7 @@ class FilingTest {
         assertTrue((c.state.value["m1"] as FilingUi.Ready).rows.all { it.choice.toSort })
         c.choose("m1", "a2", FilingChoice(folder = "d-health", label = "Health"))
         c.saveAll("m1"); advanceUntilIdle()
-        assertEquals(listOf(Triple("p-a1", null, true), Triple("p-a2", "d-health", false)), f.filingApprovals)
+        assertEquals(listOf<Triple<String, String?, Boolean>>(Triple("p-a1", null, true), Triple("p-a2", "d-health", false)), f.filingApprovals.toList())
         assertTrue((c.state.value["m1"] as FilingUi.Ready).rows.all { it.saved })
         c.saveAll("m1"); advanceUntilIdle()
         assertEquals(2, f.filingApprovals.size, "a saved row is never saved twice")
