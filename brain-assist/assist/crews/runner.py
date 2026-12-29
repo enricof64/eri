@@ -133,10 +133,30 @@ class Run:
         self.human_ok: Dict[str, bool] = {}
         self.approved: Optional[bool] = None
         self.by_id = {s["id"]: s for s in [crew["lead"], *crew["slots"]]}
+        self.proofs: Dict[str, List[Dict[str, Any]]] = {}      # per member: evidence for the blind verifier (CREW_BLIND_VERIFIER)
+        self.blind: List[Dict[str, Any]] = []
+        self.cap: Any = None
 
     def meta(self) -> Dict[str, Any]:
-        return {"crew_id": self.crew["id"], "slots": self.slots, "round": self.round, "approved": self.approved,
-                "gate": next(iter(self.gates.values()), None), "gates": list(self.gates.values())}
+        m = {"crew_id": self.crew["id"], "slots": self.slots, "round": self.round, "approved": self.approved,
+             "gate": next(iter(self.gates.values()), None), "gates": list(self.gates.values())}
+        if self.blind:
+            m["blind_verifier"] = self.blind
+        return m
+
+    def _collect(self, sid: str, res: Any) -> None:
+        """Evidence of a chat member for the blind verifier: its tool steps (text, NOT machine signals)."""
+        from .. import blind_verify
+        if blind_verify.mode() == "off":
+            return
+        tag = "".join(ch for ch in sid if ch.isalnum() or ch in "_-")[:20] or "m"
+        out = []
+        for i, st in enumerate(getattr(res, "steps", None) or []):
+            if isinstance(st, dict) and st.get("kind") == "tool":
+                e = blind_verify.evidence(f"step:{tag}.{i}", str(st.get("text") or st.get("result") or st.get("name") or ""))
+                if e:
+                    out.append(e)
+        self.proofs[sid] = out[:blind_verify.EVIDENCE_MAX]
 
     def _flush(self) -> None:
         if self.save is not None:
@@ -186,6 +206,7 @@ class Run:
         self.steps += max(1, n)
         if self.meter is not None:
             self.meter.add(sid, res, max(1, n))
+        self._collect(sid, res)
         self._flush()
         if not out:
             st["state"] = "failed"
@@ -259,7 +280,14 @@ class Run:
             try:
                 if slot["kind"] == "coding":
                     from . import code_slot
-                    out = await code_slot.run(self.p, self.crew, slot, text)
+                    proofs: List[Dict[str, Any]] = []
+                    try:
+                        from .. import blind_verify
+                        kw = {"proofs": proofs} if blind_verify.mode() != "off" else {}
+                        out = await code_slot.run(self.p, self.crew, slot, text, **kw)
+                    finally:
+                        if proofs:
+                            self.proofs[sid] = proofs
                 else:
                     from . import remote_slot
                     out = await remote_slot.run(self.p, slot, text, model.effective(self.crew, slot),
@@ -307,9 +335,33 @@ class Run:
                                         self.material)
             self.material = [m for m in self.material if m[0] != reviewer] + [(reviewer, verdict)]
             self.approved = verdict.lstrip().upper().startswith(APPROVED) or bool(self.human_ok.get(reviewer))
+            extra = await self._blind_check(rnd, writer, reviewer)
+            if extra and self.approved and not self.human_ok.get(reviewer):
+                self.approved, verdict = False, "CHANGES (blind verifier): " + extra       # `on` only; never against a person's approval
             if self.approved:
                 break
             notes = verdict
+
+    async def _blind_check(self, rnd: int, writer: str, reviewer: str) -> str:
+        """CREW_BLIND_VERIFIER: the verdict of a verifier that saw the goal and the evidence, never the writer's claim.
+        `shadow` records it next to the reviewer's and changes nothing; `on` returns the issues of a REJECTION (else ''). A person's
+        approval is never overridden and nothing here closes anything."""
+        from .. import blind_verify
+        mode = blind_verify.mode()
+        if mode == "off":
+            return ""
+        if self.cap is None:
+            self.cap = blind_verify.Cap()
+        res = await blind_verify.verify(self.goal, self.proofs.get(writer) or [], self.cap)
+        if self.meter is not None and res.get("tokens"):
+            self.meter.extra("blind_verifier", int(res["tokens"]))
+        self.blind.append({"round": rnd, "mode": mode, "verdict": res["verdict"], "by": res["by"], "refs": res["refs"],
+                           "issues": res["issues"], "trust": res["trust"], "tokens": res.get("tokens", 0),
+                           "reviewer_approved": bool(self.approved)})
+        self._flush()
+        if mode == "on" and res["verdict"] == "rejected":
+            return "; ".join(res["issues"])[:600] or "the evidence does not show the goal is met"
+        return ""
 
     def _direct_note(self) -> str:
         """What the person wrote to members directly, so the lead knows (SPEC §854.13): read from the job's meta at the end."""

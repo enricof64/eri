@@ -72,6 +72,11 @@ class Meter:
         self.prompt, self.completion, self.steps = self.prompt + p, self.completion + c, self.steps + max(0, steps)
         self.ledger.append({"slot": slot, "tokens": p + c, "steps": steps})
 
+    def extra(self, slot: str, tokens: int) -> None:
+        """Tokens of a helper call that is not a member (the blind verifier): counted against the cap."""
+        self.completion += max(0, int(tokens))
+        self.ledger.append({"slot": slot, "tokens": int(tokens), "steps": 0})
+
     def steps_only(self, slot: str, steps: int) -> None:
         """A member that reports no tokens (coding or remote slot)."""
         self.steps += max(0, steps)
