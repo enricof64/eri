@@ -479,6 +479,15 @@ async def agent_transition(ref: str, body: Dict[str, Any] = Body(...), agent: Ag
     if st is None:
         raise ApiError(422, "tickets.bad_status", "unknown status: " + ", ".join(s["id"] for s in wf))
     op = "close" if st["category"] in _FINAL else "transition"
+    if op == "close":
+        from .. import blind_verify
+        bm = blind_verify.mode()
+        ev = body.get("evidence") if isinstance(body.get("evidence"), list) else []
+        line = blind_verify.ticket_note(bm, True, [str(x) for x in ev])
+        if bm == "shadow":                  # CREW_BLIND_VERIFIER=shadow: only record what `on` would do
+            log.info("blind verifier (shadow): %s move to final would be proposed, evidence refs=%d", t.get("key"), len(ev))
+        if line is not None:                # `on`: a model never closes a ticket; a person does, with the references beside it
+            return await _propose_done(agent, t, wf, st, (str(body.get("note") or "") + " " + line).strip())
     if op == "close" and proposed_done_enabled():
         return await _propose_done(agent, t, wf, st, str(body.get("note") or ""))
     return await _write(agent, [op], "PATCH", _sp(agent, "tickets", t["id"]),

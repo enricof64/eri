@@ -229,6 +229,8 @@ def metrics_text() -> str:
                   [({"model": a}, now - c["at"]) for a, c in sorted(_GEN.items())]))
     from . import tool_archive
     m.extend(tool_archive.metrics())      # SPEC §927 phase 1: empty unless TOOL_ARCHIVE=shadow
+    from . import llm_telemetry
+    m.extend(llm_telemetry.metrics())     # empty unless LLM_CONTEXT_TELEMETRY=1
     return prom.render(m)
 
 

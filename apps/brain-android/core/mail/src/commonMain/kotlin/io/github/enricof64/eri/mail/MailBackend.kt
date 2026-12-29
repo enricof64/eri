@@ -151,4 +151,17 @@ interface MailBackend {
         throw MailError(MailErrorKind.REFUSED, "mail.write_unsupported")
     /** `POST /mailboxes/{m}/actions/{undo_id}/undo`. */
     suspend fun undoActions(mailbox: String, undoId: String) { throw MailError(MailErrorKind.REFUSED, "mail.write_unsupported") }
+
+    // ── attachments into ERI Files (SPEC 941.3.8; every default is «this backend has none») ──
+
+    /** `GET /v1/mail/filing`: is «save in ERI Files» on for this server. */
+    suspend fun filingAvailable(): Boolean = false
+    /** `POST .../messages/{id}/filing`: one proposal per useful attachment. It proposes only; nothing is saved. */
+    suspend fun filingPropose(mailbox: String, messageId: String): FilingProposals? = null
+    /** `GET /v1/mail/filing/tree`: the folders the person can write to, for «Another folder». */
+    suspend fun filingTree(): FilingTree? = null
+    /** `POST .../filing/{pid}/approve`: the person's tap. [folder] is a folder id; [toSort] saves into the «To sort» folder instead. */
+    suspend fun filingApprove(mailbox: String, proposalId: String, nonce: String, folder: String?, toSort: Boolean): FilingItem? = null
+    /** `POST .../filing/{pid}/undo`: the saved file goes to the Files trash. */
+    suspend fun filingUndo(mailbox: String, proposalId: String, nonce: String): FilingItem? = null
 }

@@ -240,6 +240,19 @@ class NativeMailBackend(serverUrl: String, private val token: String, private va
     override suspend fun inviteAnswer(mailbox: String, messageId: String, response: InviteResponse, organizerConfirmed: Boolean): ComposeAnswer =
         postJson(ComposeAnswer.serializer(), buildJsonObject { put("response", response.wire); if (organizerConfirmed) put("organizer_confirmed", true) }, "mailboxes", mailbox, "messages", messageId, "invite", "answer")
 
+    override suspend fun filingAvailable(): Boolean = try { get(FilingStatus.serializer(), "filing").available } catch (e: MailError) { false }
+
+    override suspend fun filingPropose(mailbox: String, messageId: String): FilingProposals =
+        postJson(FilingProposals.serializer(), buildJsonObject { }, "mailboxes", mailbox, "messages", messageId, "filing")
+
+    override suspend fun filingTree(): FilingTree = get(FilingTree.serializer(), "filing", "tree")
+
+    override suspend fun filingApprove(mailbox: String, proposalId: String, nonce: String, folder: String?, toSort: Boolean): FilingItem =
+        postJson(FilingItem.serializer(), buildJsonObject { put("nonce", nonce); if (toSort) put("to_sort", true) else if (folder != null) put("folder", folder) }, "mailboxes", mailbox, "filing", proposalId, "approve")
+
+    override suspend fun filingUndo(mailbox: String, proposalId: String, nonce: String): FilingItem =
+        postJson(FilingItem.serializer(), buildJsonObject { put("nonce", nonce) }, "mailboxes", mailbox, "filing", proposalId, "undo")
+
     override suspend fun aiFeatures(): AiFeatures = get(AiFeatures.serializer(), "ai", "features")
 
     override suspend fun threadSummary(mailbox: String, threadId: String, run: Boolean, force: Boolean): SummaryAnswer =

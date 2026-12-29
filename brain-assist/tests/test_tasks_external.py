@@ -3,7 +3,7 @@
 Tasks.org/DAVx5, Apple Reminders) — detected with WebDAV sync, told apart
 from ERI's own writes, attributed through Nextcloud's Activity app (or «da
 un'altra app»), notified like ERI's own changes — and ERI Task's own push
-registration (`app="tasks"`), with Second Brain as the fallback.
+registration (`app="tasks"`); with none, nothing is sent (no Second Brain fallback).
 
 Same fictional household as test_tasks_shared.py (`home` in conftest.py:
 fake Nextcloud, no network).
@@ -255,7 +255,7 @@ def _reg(user, app, ep):
             "updated": 1, "created": 1, **({"app": app} if app else {})}
 
 
-def test_shared_list_push_goes_to_eri_task_with_fallback(client, home, fake, tmp_path):
+def test_shared_list_push_goes_to_eri_task_and_never_to_second_brain(client, home, fake, tmp_path):
     seen = []
     fake.routes["POST ntfy.example.com/upalicetasks"] = lambda r: (seen.append(json.loads(r.content)), httpx.Response(200))[1]
     _regs(tmp_path, _reg("alice", None, "upalice"), _reg("alice", "tasks", "upalicetasks"),
@@ -267,9 +267,9 @@ def test_shared_list_push_goes_to_eri_task_with_fallback(client, home, fake, tmp
     assert seen[0]["deep_link"].startswith(f"brain://tasks/list/{casa['key']}/task/")
     sent = shared._rows("SELECT * FROM task_notify_sent WHERE recipient='alice'")[0]
     assert sent["ok"] == 1
-    # Bob has only Second Brain: fallback
+    # Bob has only Second Brain: ERI Task owns these alerts, so nothing is shown in ERI Brain instead
     client.post(f"/v1/tasks/lists/{casa['id']}/tasks", headers=A, json={"title": "Pane"})
-    assert len(home.pushes["bob"]) == 1 and home.pushes["bob"][0]["app"] == "brain"
+    assert home.pushes["bob"] == []
     # own route only: Dave's ERI Task registration never receives Casa's news
     assert not [c for c in fake.calls if c.url.path == "/updavetasks"]
 

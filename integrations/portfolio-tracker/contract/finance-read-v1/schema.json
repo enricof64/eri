@@ -86,6 +86,14 @@
      "title": "Name",
      "type": "string"
     },
+    "tags": {
+     "default": [],
+     "items": {
+      "type": "string"
+     },
+     "title": "Tags",
+     "type": "array"
+    },
     "value": {
      "title": "Value",
      "type": "number"

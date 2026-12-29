@@ -13,7 +13,7 @@ object ChatSettings {
 
     /** Links (kind "personal" or "space"), in server order. */
     fun links(items: List<Integration>): List<Integration> =
-        items.filter { it.kind == "personal" || it.kind == "space" }
+        items.filter { it.kind == "personal" || it.kind == "space" || it.kind == "bank" }
 
     /** Server functions (kind "addon"), in server order. */
     fun serverFunctions(items: List<Integration>): List<Integration> =
@@ -26,6 +26,14 @@ object ChatSettings {
         IntegrationState.OFF -> Res.string.integration_state_off
         IntegrationState.PROVIDED_BY_SERVER -> Res.string.integration_state_provided_by_server
         IntegrationState.UNAVAILABLE -> Res.string.integration_state_unavailable
+    }
+
+    /** [Integration.lastOkAt] (or the check time while it works) as epoch seconds; null when absent or not a date. */
+    fun updatedEpoch(item: Integration): Double? {
+        val iso = item.lastOkAt ?: item.checkedAt.takeIf {
+            item.state == IntegrationState.CONNECTED || item.state == IntegrationState.PROVIDED_BY_SERVER
+        } ?: return null
+        return runCatching { kotlin.time.Instant.parse(iso).toEpochMilliseconds() / 1000.0 }.getOrNull()
     }
 
     /** String resource id for an integration reason code, or null to show the server message. */
@@ -48,6 +56,13 @@ object ChatSettings {
         "probe_ok" -> Res.string.integration_reason_probe_ok
         "probe_failed" -> Res.string.integration_reason_probe_failed
         "default" -> Res.string.integration_reason_default
+        "needs_reauth" -> Res.string.integration_reason_needs_reauth
+        "sync_errors" -> Res.string.integration_reason_sync_errors
+        "consent_expired" -> Res.string.integration_reason_consent_expired
+        "consent_expiring" -> Res.string.integration_reason_consent_expiring
+        "bank_error" -> Res.string.integration_reason_bank_error
+        "bank_stale" -> Res.string.integration_reason_bank_stale
+        "bank_paused" -> Res.string.integration_reason_bank_paused
         else -> null  // missing_fields and unknown codes: show server message
     }
 

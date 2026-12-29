@@ -708,6 +708,29 @@ def test_the_cli_creates_lists_chooses_and_maps_instruments(be, on):
     assert run(be.store.instrument(DAVE, chosen["instrument"])) is None
 
 
+def test_the_cli_corrects_a_date_voids_and_restores_one_activity(be, on):
+    out = []
+    ok = lambda argv: run(CLI.run(argv, store=be.store, out=out.append))
+
+    async def prep():
+        await with_inst(be)
+        return (await E.create_activity(be.store, CAROL, args()))["activity_id"]
+    aid = run(prep())
+    assert ok(["activity", "correct", "--person", CAROL, "--activity-id", aid]) == CLI.EXIT_REFUSED       # nothing to change
+    assert ok(["activity", "correct", "--person", CAROL, "--activity-id", aid, "--day", "nope"]) == CLI.EXIT_REFUSED
+    assert ok(["activity", "correct", "--person", DAVE, "--activity-id", aid, "--day", "2026-01-02"]) == CLI.EXIT_REFUSED   # not dave's
+    assert ok(["activity", "correct", "--person", CAROL, "--activity-id", aid, "--day", "2026-01-02", "--dry-run"]) == CLI.EXIT_OK
+    assert json.loads(out[-1])["dry_run"] is True and len(run(be.store.activities(CAROL))) == 1             # dry run wrote nothing
+    assert ok(["activity", "correct", "--person", CAROL, "--activity-id", aid, "--day", "2026-01-02"]) == CLI.EXIT_OK
+    new = json.loads(out[-1])["activity_id"]
+    live = lots_effective(run(be.store.activities(CAROL)))
+    assert [x.id for x in live] == [new] and live[0].day == date(2026, 1, 2) and live[0].quantity == run(be.store.activity(CAROL, aid)).quantity
+    assert ok(["activity", "void", "--person", CAROL, "--activity-id", new]) == CLI.EXIT_OK                 # undo = void the NEW row
+    assert [x.id for x in lots_effective(run(be.store.activities(CAROL)))] == [aid]
+    assert ok(["activity", "restore", "--person", CAROL, "--activity-id", new]) == CLI.EXIT_OK
+    assert [x.id for x in lots_effective(run(be.store.activities(CAROL)))] == [new]
+
+
 def test_the_cli_applies_the_schema_before_it_does_anything(be, on):
     out = []
     run(CLI.run(["recompute", "--person", CAROL], store=be.store, out=out.append))

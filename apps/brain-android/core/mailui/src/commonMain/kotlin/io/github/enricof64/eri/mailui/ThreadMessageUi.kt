@@ -212,6 +212,7 @@ internal fun MessageCard(
             if (m.attachments.isNotEmpty()) {
                 Text(stringResource(Res.string.thread_attachments), style = BrainType.label, color = colors.t2, modifier = Modifier.padding(top = Space.md))
                 m.attachments.forEach { a -> AttachmentRow(a, env, c, mailbox, m.id) }
+                FilingAction(c, mailbox, m.id)
             }
         }
     }
