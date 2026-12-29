@@ -122,6 +122,26 @@ def time_weighted(series: Sequence[SnapshotDay], start: Optional[date] = None, e
     return _engine.twr(chain.points), chain
 
 
+def time_weighted_flow_at_start(series: Sequence[SnapshotDay], start: Optional[date] = None, end: Optional[date] = None) -> Optional[float]:
+    """The same chain as `time_weighted` (same points, same gap rule) under the OTHER timing convention: a day's external flow
+    arrives at the START of the day, so the day's return is `V_t / (V_{t-1} + F_t) - 1`, where the engine's (the published figure) is
+    `(V_t - F_t) / V_{t-1} - 1`. The two agree when flows are small against the value; they part when a large flow lands on a day whose
+    closing value is not the cost of what came in (a purchase valued below cost on its first day is charged to the SMALL opening base
+    in the end-of-day convention and to the enlarged base in this one). It exists for the parity check against a tool that uses this
+    convention, and for nothing else: the figure the app shows stays the engine's. None when the chain has fewer than two points or a
+    base is not positive."""
+    pts = chain_points(series, start, end).points
+    if len(pts) < 2:
+        return None
+    factor = 1.0
+    for (_, prev, _), (_, value, flow) in zip(pts, pts[1:]):
+        base = prev + flow
+        if base <= 0:
+            return None
+        factor *= value / base
+    return factor - 1.0
+
+
 def money_weighted(series: Sequence[SnapshotDay], start: date, end: date) -> Tuple[Optional[float], Optional[float]]:
     """(annualised XIRR or None, modified Dietz or None) over [start, end]. The opening value counts as paid in at `start`."""
     rows = _rows(series, start, end)

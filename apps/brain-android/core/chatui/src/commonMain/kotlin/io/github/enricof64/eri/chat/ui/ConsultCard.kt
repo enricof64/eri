@@ -108,6 +108,10 @@ fun ConsultCard(step: ChatStep, key: String) {
                 if (model.question.isNotEmpty()) {
                     Text(model.question, style = BrainType.bodySmall.copy(fontSize = 12.sp), color = c.t1, maxLines = 3, overflow = TextOverflow.Ellipsis)
                 }
+                if (model.answerHead.isNotEmpty()) {
+                    Text(model.answerHead, style = BrainType.bodySmall.copy(fontSize = 12.sp), color = c.t1, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+                model.why?.let { WhyLine(it) }
             }
             if (running) {
                 CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 1.5.dp, color = c.t3)
@@ -142,6 +146,16 @@ private fun stateColor(state: ConsultCardModel.State, c: io.github.enricof64.eri
 }
 
 /** The state pill of an agent chip: a dot in the state's colour and one word. */
+/** «Why this agent»: one muted line; shown only for a reason the server named. */
+@Composable
+private fun WhyLine(why: ConsultCardModel.Why) {
+    Text(stringResource(when (why) {
+        ConsultCardModel.Why.KEYWORD -> Res.string.consult_why_keyword
+        ConsultCardModel.Why.MODEL_CHOICE -> Res.string.consult_why_model_choice
+        ConsultCardModel.Why.USER_PICKED -> Res.string.consult_why_user_picked
+    }), style = BrainType.bodySmall.copy(fontSize = 11.sp), color = BrainTheme.colors.t3, fontStyle = FontStyle.Italic)
+}
+
 @Composable
 private fun StateChip(state: ConsultCardModel.State) {
     val c = BrainTheme.colors
@@ -233,6 +247,7 @@ private fun ConsultPanel(model: ConsultCardModel, onDismiss: () -> Unit) {
                 val ms = StepTimeline.duration(model.elapsedMs)
                 if (ms.isNotEmpty()) Text(ms, style = BrainType.mono.copy(fontSize = 11.sp), color = c.t3)
             }
+            model.why?.let { WhyLine(it) }
             Text(stringResource(Res.string.consult_panel_thinking), style = BrainType.overline, color = c.t3)
             SelectionContainer {
                 Text(model.think.ifEmpty { stringResource(Res.string.consult_panel_no_thought) },

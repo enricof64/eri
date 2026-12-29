@@ -703,6 +703,15 @@
     <string name="integration_reason_token_unchecked">Token salvato, non ancora verificato</string>
     <string name="integration_reason_tool_error">Ultima chiamata non riuscita</string>
     <string name="integration_reason_tools_ok">Attivo</string>
+    <string name="integration_reason_needs_reauth">Da ricollegare: il fornitore non permette più di leggere questo account</string>
+    <string name="integration_reason_sync_errors">Alcuni calendari non si sincronizzano</string>
+    <string name="integration_reason_consent_expired">Il consenso della banca è scaduto: ricollega la banca</string>
+    <string name="integration_reason_consent_expiring">Il consenso della banca scade presto</string>
+    <string name="integration_reason_bank_error">Ultima sincronizzazione non riuscita</string>
+    <string name="integration_reason_bank_stale">Nessun dato nuovo da alcuni giorni</string>
+    <string name="integration_reason_bank_paused">Sincronizzazione in pausa</string>
+    <string name="integration_updated">Aggiornato %1$s</string>
+    <string name="integration_reconnect_web">Ricollega sul web ›</string>
     <string name="integration_state_connected">Collegato</string>
     <string name="integration_state_needs_action">Da sistemare</string>
     <string name="integration_state_off">Spento</string>
@@ -759,6 +768,9 @@
     <string name="consult_state_waiting">In attesa</string>
     <string name="consult_state_done">Fatto</string>
     <string name="consult_state_failed">Non riuscito</string>
+    <string name="consult_why_keyword">Interpellato perché le tue parole corrispondono alle sue parole chiave</string>
+    <string name="consult_why_model_choice">Scelto in automatico per la tua richiesta</string>
+    <string name="consult_why_user_picked">Hai chiesto tu questo agente</string>
     <plurals name="consult_group">
         <item quantity="one">%1$d specialista</item>
         <item quantity="other">%1$d specialisti</item>

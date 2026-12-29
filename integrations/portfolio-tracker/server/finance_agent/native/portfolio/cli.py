@@ -7,6 +7,7 @@
     python -m finance_agent.native.portfolio.cli recompute --person NAME [--account ID] [--full]
     python -m finance_agent.native.portfolio.cli instrument add|waiting|choose|map --person NAME ...
     python -m finance_agent.native.portfolio.cli instrument scale --person NAME --instrument ID --value percent|raw|NUMBER
+    python -m finance_agent.native.portfolio.cli instrument venue --person NAME --instrument ID --mic MIC [--apply]   (re-key the listing, its prices and coverage; dry run by default; undo = run it again with the old MIC)
     python -m finance_agent.native.portfolio.cli instrument classify --person NAME [--apply] [--redo-auto]   (rule proposals; dry run by default)
     python -m finance_agent.native.portfolio.cli instrument set-class --person NAME --instrument ID [--kind K] [--asset-class C]   (the person's choice)
     python -m finance_agent.native.portfolio.cli activity correct --person NAME --activity-id ID [--day D] [--quantity Q] [--unit-price P] [--fee F] [--dry-run]
@@ -32,7 +33,7 @@ from ..store import StoreError, dsn_from_env
 from . import importer_roles as ir
 from .pricesync import PriceSync, build_pricing_registry
 from .recompute import recompute_account, recompute_person
-from .store import PgMarketLedger, PgPortfolioStore, PortfolioStore, portfolio_enabled
+from .store import PgMarketLedger, PgPortfolioStore, PortfolioError, PortfolioStore, portfolio_enabled
 from .types import ActivityType
 
 EXIT_OK, EXIT_LOOK, EXIT_REFUSED = 0, 1, 2
@@ -55,7 +56,7 @@ def _parser() -> argparse.ArgumentParser:
     i.add_argument("--plan-id", default="")
     i.add_argument("--accept-doubtful", default="", help="comma separated fingerprints of doubtful rows to import anyway")
     n = sub.add_parser("instrument", help="create an instrument, list what waits for a decision, choose a listing, map an identifier")
-    n.add_argument("action", choices=("add", "waiting", "choose", "map", "scale", "classify", "set-class"))
+    n.add_argument("action", choices=("add", "waiting", "choose", "map", "scale", "classify", "set-class", "venue"))
     n.add_argument("--person", required=True)
     n.add_argument("--currency", default="")
     n.add_argument("--ticker", default="")
@@ -64,7 +65,7 @@ def _parser() -> argparse.ArgumentParser:
     n.add_argument("--name", default="")
     n.add_argument("--kind", default="", help="add: the kind (else proposed from the name); set-class: the person's choice")
     n.add_argument("--asset-class", default="", help="set-class: equity | bond | cash | commodity | crypto | real_estate | mixed | other")
-    n.add_argument("--apply", action="store_true", help="classify: store the proposals (default is a dry run); a manual choice is never touched")
+    n.add_argument("--apply", action="store_true", help="classify, venue: store the change (default is a dry run); a manual choice is never touched")
     n.add_argument("--redo-auto", action="store_true", help="classify: also re-propose what a rule classified before")
     n.add_argument("--manual", action="store_true", help="priced by hand: no provider is ever asked")
     n.add_argument("--scheme", default="", help="choose/map: isin | ticker | figi | wealthfolio | provider:<id>")
@@ -266,6 +267,16 @@ async def _instrument(store: PortfolioStore, a: argparse.Namespace, out: Callabl
     if a.action == "set-class":
         i = await ins.set_class(store, a.person, a.instrument, kind=a.kind, asset_class=a.asset_class)
         out(json.dumps({"instrument": i.id, "kind": i.kind, "asset_class": i.asset_class, "class_source": i.class_source}))
+        return EXIT_OK
+    if a.action == "venue":
+        try:
+            p = await ins.set_venue(store, a.person, a.instrument, a.mic, apply=a.apply)
+        except PortfolioError as e:
+            out(f"refused: {str(e)[:160]}")
+            return EXIT_REFUSED
+        out(json.dumps({"instrument": p.instrument, "from": p.old_mic, "to": p.new_mic, "listing_from": p.old_listing,
+                        "listing_to": p.new_listing, "prices": p.prices, "coverage": p.coverage,
+                        "applied": bool(a.apply and p.changes), "moved": p.moved}, sort_keys=True))
         return EXIT_OK
     if a.action == "scale":
         i = await ins.set_quote_scale(store, a.person, a.instrument, ins.parse_scale(a.value))

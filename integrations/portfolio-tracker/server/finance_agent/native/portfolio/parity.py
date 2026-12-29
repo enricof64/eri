@@ -83,7 +83,9 @@ CAVEATS: Dict[str, List[str]] = {
     "positions": ["quantities and cash are compared at the run day only, not at several past dates: Wealthfolio gives no past holdings"],
     "cost": ["the number of lots per position is not compared: Wealthfolio's holdings give none"],
     "income": ["compared with the sum of Wealthfolio's dividend and interest activities (what the wrapper screens show), not with an engine of its own"],
-    "performance": ["only the account totals Wealthfolio states are compared; a figure it does not give is listed as not comparable"],
+    "performance": ["only the account totals Wealthfolio states are compared; a figure it does not give is listed as not comparable",
+                    "the time-weighted return is compared with the flow-at-start-of-day convention Wealthfolio uses; the native figure shown in "
+                    "the app puts a flow at the end of its day, so after a large deposit or purchase the two can differ by design"],
 }
 
 
@@ -782,7 +784,12 @@ async def _performance(cx: Context, scope: Optional[str], handle: str, series: L
         if wp is None:
             cx.skip("performance", handle, f"Wealthfolio gives no {code} return for this scope")
             continue
-        for name, w, n, tol in (("twr", wp.twr, perf.twr, cx.tol.twr), ("mwr", wp.irr, perf.mwr_annualised, cx.tol.mwr)):
+        # Wealthfolio's time-weighted return puts a day's external flow at the START of the day; the native engine (the figure the app
+        # shows) puts it at the END. They are the same chain under two timing conventions, so the like-for-like figure is compared (a
+        # difference that remains is then a real one) and the convention is said in the report.
+        twr_like = perf_inputs.time_weighted_flow_at_start(series, perf.start, cx.to)
+        for name, w, n, tol in (("twr", wp.twr, twr_like if twr_like is not None else perf.twr, cx.tol.twr),
+                                ("mwr", wp.irr, perf.mwr_annualised, cx.tol.mwr)):
             if w is None or n is None:
                 continue
             cx.did("performance")
