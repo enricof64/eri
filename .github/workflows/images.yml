@@ -214,6 +214,9 @@ jobs:
               testa=$(sed -n 's/^pr_head_sha=//p' <<<"$out")
               img="${PREFISSO}/${nome}"
               sorgente="${img}:sha-${testa:0:7}"
+              # `|| dig=""`: GitHub runs `bash -e`, and with pipefail a missing
+              # source (inspect fails) would kill the whole plan job instead of
+              # falling through to the build below.
               # The source must carry provenance + SBOM attestations (digest
               # based, see image-attested.sh); an image published before they
               # existed, or whose `attest` job failed, is rebuilt instead.
@@ -222,7 +225,7 @@ jobs:
               # wraps it in a manifest list, a different digest than the attested
               # one -> the check below fails, the image is rebuilt and its push
               # hits `unknown blob` on the tags the wrapper already moved.
-              dig=$(docker buildx imagetools inspect "$sorgente" --format '{{json .Manifest}}' 2>/dev/null | jq -r '.digest // empty')
+              dig=$(docker buildx imagetools inspect "$sorgente" --format '{{json .Manifest}}' 2>/dev/null | jq -r '.digest // empty') || dig=""
               if [ -n "$dig" ] && RETRIES=3 .github/scripts/image-attested.sh "$dig" >/dev/null 2>&1 &&
                  docker buildx imagetools create --prefer-index=false -t "${img}:sha-${MAIN_BREVE}" -t "${img}:dev" "$sorgente" &&
                  [ "$(docker buildx imagetools inspect "${img}:sha-${MAIN_BREVE}" --format '{{json .Manifest}}' | jq -r '.digest')" = "$dig" ]; then
