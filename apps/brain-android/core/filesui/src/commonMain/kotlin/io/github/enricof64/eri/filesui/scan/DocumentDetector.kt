@@ -7,16 +7,55 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * Finds the sheet in a picture, on-device and without any library: shrink, grey, blur, Sobel gradient, thin the ridges,
+ * Something that finds the sheet in a picture. [detect] answers the four corners as fractions of the frame (see [Quad]), or null
+ * when nothing convincing is found (the caller then offers the whole frame). Two implementations: [SobelDocumentDetector], plain
+ * Kotlin that runs everywhere (JVM tests, desktop, iOS, phones without the native engine), and the OpenCV one in `androidMain`
+ * (module `:core:scanengine`). The screens only ever talk to this interface; see [DocumentDetectors] for how one is chosen.
+ */
+interface DocumentDetector {
+    /** Short label for logs and the quality report. */
+    val name: String
+
+    fun detect(frame: PixelImage): Quad?
+}
+
+/**
+ * [primary] answers; when it throws (the native library missing or failing on this phone), [fallback] answers instead. A null
+ * answer from [primary] is an answer, not a failure: it is not second-guessed by the weaker detector.
+ */
+class FallbackDocumentDetector(private val primary: DocumentDetector, private val fallback: DocumentDetector) : DocumentDetector {
+    override val name: String get() = "${primary.name}+${fallback.name}"
+
+    override fun detect(frame: PixelImage): Quad? = try { primary.detect(frame) } catch (_: Throwable) { fallback.detect(frame) }
+}
+
+/** The detector the screens use. A platform may install a better one at start-up; until then the pure-Kotlin one answers. */
+object DocumentDetectors {
+    private var installed: DocumentDetector? = null
+
+    /** The pure-Kotlin detector: always there, the reference for the tests. */
+    val pure: DocumentDetector get() = SobelDocumentDetector
+
+    fun install(detector: DocumentDetector?) { installed = detector }
+
+    fun current(): DocumentDetector = installed ?: SobelDocumentDetector
+}
+
+/**
+ * The pure-Kotlin detector. Finds the sheet in a picture, on-device and without any library: shrink, grey, blur, Sobel gradient, thin the ridges,
  * keep the strong ones (the threshold follows the picture's own noise), group them into connected edge sets, take the
  * convex hull of each set, cut it down to the largest quadrilateral and score it by how much of its outline is really backed
  * by edge pixels. The best-scoring quad wins; when nothing convincing is found the answer is null (the caller then
  * offers the whole frame). No part of this allocates more than a few small arrays of the shrunk picture.
  */
-object DocumentDetector {
+object SobelDocumentDetector : DocumentDetector {
     const val WORK_SIDE = 320
     private const val MIN_AREA = 0.08
     private const val MAX_AREA = 0.995
+
+    override val name: String get() = "sobel"
+
+    override fun detect(frame: PixelImage): Quad? = detect(frame.toGray())
 
     fun detect(src: GrayImage): Quad? {
         val g = src.shrunk(WORK_SIDE)

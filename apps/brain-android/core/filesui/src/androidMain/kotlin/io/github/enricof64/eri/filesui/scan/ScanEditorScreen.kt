@@ -65,7 +65,9 @@ import io.github.enricof64.eri.filesui.resources.docscan_auto_edges
 import io.github.enricof64.eri.filesui.resources.docscan_delete
 import io.github.enricof64.eri.filesui.resources.docscan_done
 import io.github.enricof64.eri.filesui.resources.docscan_earlier
+import io.github.enricof64.eri.filesui.resources.docscan_filter_auto
 import io.github.enricof64.eri.filesui.resources.docscan_filter_bw
+import io.github.enricof64.eri.filesui.resources.docscan_check_corners
 import io.github.enricof64.eri.filesui.resources.docscan_filter_enhanced
 import io.github.enricof64.eri.filesui.resources.docscan_filter_gray
 import io.github.enricof64.eri.filesui.resources.docscan_filter_original
@@ -120,25 +122,27 @@ internal fun ScanEditorScreen(
         }
         Box(Modifier.weight(1f).fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
             if (page != null) {
-                if (!look) CropPane(store, page, { session.replace(i, it).let(onSession) }) else LookPane(store, page)
+                if (!look) CropPane(store, page, { session.replace(i, it.copy(needsCheck = false)).let(onSession) }) else LookPane(store, page)
             }
         }
         if (page != null) {
             if (!look) {
+                if (page.needsCheck) Text(stringResource(Res.string.docscan_check_corners), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 12.dp))
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton({
                         scope.launch {
-                            val q = withContext(Dispatchers.IO) { rotateTo(ScanBitmaps.detectCorners(store.file(page).absolutePath), page.quarterTurns) }
-                            onSession(session.replace(i, page.copy(quad = q)))
+                            val d = withContext(Dispatchers.IO) { ScanBitmaps.detectPage(store.file(page).absolutePath) }
+                            onSession(session.replace(i, page.copy(quad = rotateTo(d.quad, page.quarterTurns), needsCheck = d.needsCheck)))
                         }
                     }) { Text(stringResource(Res.string.docscan_auto_edges)) }
-                    TextButton({ onSession(session.replace(i, page.copy(quad = Quad.fullFrame()))) }) { Text(stringResource(Res.string.docscan_whole)) }
+                    TextButton({ onSession(session.replace(i, page.copy(quad = Quad.fullFrame(), needsCheck = false))) }) { Text(stringResource(Res.string.docscan_whole)) }
                 }
             } else {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for ((f, label) in listOf(
                         ScanFilter.ORIGINAL to Res.string.docscan_filter_original, ScanFilter.ENHANCED to Res.string.docscan_filter_enhanced,
-                        ScanFilter.GRAYSCALE to Res.string.docscan_filter_gray, ScanFilter.BLACK_WHITE to Res.string.docscan_filter_bw)) {
+                        ScanFilter.GRAYSCALE to Res.string.docscan_filter_gray, ScanFilter.BLACK_WHITE to Res.string.docscan_filter_bw,
+                        ScanFilter.AUTO to Res.string.docscan_filter_auto)) {
                         FilterChip(page.filter == f, { onSession(session.replace(i, page.copy(filter = f))) }, { Text(stringResource(label)) })
                     }
                 }

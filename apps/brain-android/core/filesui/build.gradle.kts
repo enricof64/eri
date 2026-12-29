@@ -42,6 +42,8 @@ kotlin {
             implementation(libs.camera.camera2)
             implementation(libs.camera.lifecycle)
             implementation(libs.camera.view)
+            // The OpenCV detector behind `DocumentDetector` (Android only; the pure-Kotlin detector in commonMain is the fallback).
+            implementation(project(":core:scanengine"))
         }
         getByName("androidUnitTest").dependencies {
             implementation(libs.robolectric)

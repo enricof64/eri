@@ -31,6 +31,9 @@ android {
 
     defaultConfig {
         applicationId = filesApplicationId
+        // The document scanner's OpenCV (:core:scanengine) ships native libraries for four ABIs: keep the one real phones use.
+        // Emulators on x86_64 get no OpenCV and fall back to the pure-Kotlin detector (docs/dev/eri-files-scanner.md).
+        ndk { abiFilters += "arm64-v8a" }
         resValue("string", "app_name", filesAppName)
         buildConfigField("String", "DEFAULT_SERVER_URL", quoted(defaultServerUrl))
     }

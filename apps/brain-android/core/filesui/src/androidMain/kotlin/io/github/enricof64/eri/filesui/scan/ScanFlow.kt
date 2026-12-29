@@ -105,6 +105,8 @@ internal fun rememberDocumentScanFlow(destinationLabel: String? = null, onScanne
     var saving by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     val lock = remember { Mutex() }
+    // load the native detector now, off the main thread: the first live frame should not wait for it
+    LaunchedEffect(Unit) { withContext(Dispatchers.IO) { ScanEngine.detector } }
     val prefix = stringResource(Res.string.scan_file_prefix)
 
     val version = remember { longArrayOf(0L) }
@@ -112,11 +114,11 @@ internal fun rememberDocumentScanFlow(destinationLabel: String? = null, onScanne
     fun finish() { stage = Stage.CLOSED; naming = false; retake = -1; session = ScanSession(); selected = 0; scope.launch(Dispatchers.IO) { store.clear() } }
 
     /** A photo file arrived (camera or gallery): find the sheet, then append the page or replace the retaken one. */
-    fun arrived(file: File): Job {
+    fun arrived(file: File, live: Quad? = null): Job {
         return scope.launch {
             lock.withLock {
-                val q = withContext(Dispatchers.IO) { ScanBitmaps.detectCorners(file.absolutePath) }
-                val page = ScanPage(file.name, q)
+                val d = withContext(Dispatchers.IO) { ScanBitmaps.detectPage(file.absolutePath, live) }
+                val page = ScanPage(file.name, d.quad, needsCheck = d.needsCheck)
                 val r = retake
                 if (r in session.pages.indices) {
                     update(session.replace(r, page)); selected = r; retake = -1; stage = Stage.EDITOR
@@ -164,7 +166,7 @@ internal fun rememberDocumentScanFlow(destinationLabel: String? = null, onScanne
                 Stage.CAMERA -> if (granted) ScanCameraScreen(
                     pageCount = session.pages.size,
                     newFile = { store.newPageFile() },
-                    onCaptured = { arrived(it) },
+                    onCaptured = { f, live -> arrived(f, live) },
                     onGallery = { gallery.launch("image/*") },
                     onDone = { retake = -1; stage = Stage.EDITOR },
                     onClose = { if (session.pages.isEmpty()) finish() else { retake = -1; stage = Stage.EDITOR } },

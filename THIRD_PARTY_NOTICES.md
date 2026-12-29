@@ -36,6 +36,7 @@ Python licence fails the check until someone decides about it.
 | `apps/eri-cli/core/src/checkpoints.ts` | [Pi](https://github.com/earendil-works/pi) example `git-checkpoint.ts` | MIT | The idea of a git snapshot per turn to restore code state; the implementation is rewritten on a temporary index and private refs | the Pi licence text already shipped (`apps/eri-cli/cli/third-party/pi-LICENSE`) |
 | `apps/eri-cli/core/src/worktools.ts` | Pi (`@earendil-works/pi-coding-agent`) examples `todo.ts` and `question.ts`, earendil-works | MIT | The shape of a todo tool whose state lives in tool-result details (restored on resume) and of a question tool with options, rewritten for ERI (JSON-schema parameters, widget, no-terminal behaviour, ERI texts) | Pi's MIT text in `apps/eri-cli/cli/third-party/pi-LICENSE`, shown by `eri about --license` |
 | `apps/eri-cli/core/src/subagents.ts`, `apps/eri-cli/core/agents/*.md` | [Pi](https://github.com/earendil-works/pi) (`examples/extensions/subagent`) by Mario Zechner, Earendil Works | MIT | The design of the `subagent` extension (child process in JSON mode, agents as markdown with frontmatter) and the role texts of scout/planner/reviewer, rewritten around ERI's permissions | `apps/eri-cli/cli/third-party/pi-LICENSE` (also `eri about --license`) |
+| `apps/brain-android/core/scanengine/src/` (sheet detection, refinement, plausibility gate, deskew, white balance and shadow removal, sharpness, lens picker, quad IoU and score) | [OpenScan](https://github.com/alexeygrigorev/openscan) by Alexey Grigorev, through the fork `enricof64/Scan` | Apache-2.0 | The scanning engine code, repackaged: package and module layout changed, the fork's app, database, network and learned-detector code left out, deskew corners filled white | Per-file header (SPDX, copyright, "modified" note), `apps/brain-android/core/scanengine/NOTICE.md`, full text in `LICENSES/Apache-2.0.txt` |
 
 Checked and **not** derived from upstream code (so no notice is required; the
 projects are credited in [CREDITS.md](CREDITS.md)):
@@ -384,6 +385,7 @@ All Apache-2.0 unless noted.
 | `org.unifiedpush.android:connector` ([UnifiedPush](https://unifiedpush.org/)) | Apache-2.0 |
 | `com.journeyapps:zxing-android-embedded` (with ZXing core) | Apache-2.0 |
 | `org.osmdroid:osmdroid-android` | Apache-2.0 |
+| `org.opencv:opencv` 5.0.0.1 (OpenCV for Android; the document scanner of ERI Files, `:core:scanengine`; only the `arm64-v8a` library reaches the ERI Files APK) | Apache-2.0 |
 | `dev.rikka.shizuku:api`, `dev.rikka.shizuku:provider` ([Shizuku-API](https://github.com/RikkaApps/Shizuku-API), ERI Phone's experimental call recording) | Apache-2.0 |
 | `com.google.ai.edge.litertlm:litertlm-android` ([LiteRT-LM](https://github.com/google-ai-edge/LiteRT-LM)) | Apache-2.0 |
 | `com.github.gkonovalov.android-vad:silero` ([android-vad](https://github.com/gkonovalov/android-vad)), with ONNX Runtime | MIT |

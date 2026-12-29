@@ -30,6 +30,8 @@ android-vad = "2.0.10"
 osmdroid = "6.1.20"
 # P3 «Occhi»: videochiamata a turni (CameraX, Apache-2.0, niente GMS)
 camerax = "1.6.2"
+# OpenCV for Android (Apache-2.0): the document scanner engine of ERI Files (:core:scanengine). 16 kB page-size ready native libs.
+opencv = "5.0.0.1"
 # P4 «Locale»: modello sul telefono (Google AI Edge LiteRT-LM, Apache-2.0, Google Maven)
 litertlm = "0.18.0"
 # P4 voce offline: estrazione dei pacchetti .tar.bz2 dei modelli (Apache-2.0).
@@ -101,6 +103,7 @@ osmdroid-android = { module = "org.osmdroid:osmdroid-android", version.ref = "os
 camera-camera2 = { module = "androidx.camera:camera-camera2", version.ref = "camerax" }
 camera-lifecycle = { module = "androidx.camera:camera-lifecycle", version.ref = "camerax" }
 camera-view = { module = "androidx.camera:camera-view", version.ref = "camerax" }
+opencv = { module = "org.opencv:opencv", version.ref = "opencv" }
 litertlm-android = { module = "com.google.ai.edge.litertlm:litertlm-android", version.ref = "litertlm" }
 commons-compress = { module = "org.apache.commons:commons-compress", version.ref = "commons-compress" }
 androidx-car-app = { module = "androidx.car.app:app", version.ref = "car-app" }
