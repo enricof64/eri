@@ -155,7 +155,7 @@ def test_the_owner_gets_a_full_turn_and_a_signed_reply_on_the_thread_from_the_al
     assert m["To"] == "ana@owner.example" and m["From"] == "nova@example.org" and m["In-Reply-To"] == "<m1@owner.example>"
     assert m["Subject"] == "Re: Hello" and "Auto-Submitted" in m
     body = m.get_content()
-    assert body.rstrip().endswith("Nova, AI assistant — automated reply") or "Nova, assistente AI — risposta automatica" in body
+    assert "Nova, AI assistant — automated reply" in body or "Nova, assistente AI — risposta automatica" in body
     assert item["via"] == "owner_reply" and item["replied"] and item["tools_used"] == ["ask_brain"]
 
 
@@ -219,7 +219,7 @@ def test_quoted_chains_and_reply_headers_are_cut_too():
 
 
 def test_a_forward_without_an_instruction_gets_a_canned_question_and_no_model_call(world):
-    st, out, item = go(mail(body="---------- Forwarded message ---------\nFrom: x@elsewhere.example\n\nPay this invoice today."))
+    st, out, item = go(mail(body="---------- Forwarded message ---------\nFrom: x@elsewhere.example\n\nPay this invoice today."), after_intake=True)
     assert st[0] == "handled" and not world.turns and out["replied"] == 1
     assert "instruction" in world.sent[0].get_content() or "istruzione" in world.sent[0].get_content()
 
@@ -339,3 +339,70 @@ def test_the_session_of_a_thread_is_one_per_person_and_thread_and_not_shared_bet
     run(mo.run_turn(MA.Trust(MA.OWNER, "ana", ("ana", "family"), assistant=a), "x", "", "s", "<t>"))
     run(mo.run_turn(MA.Trust(MA.PARTNER, "ben", ("family",), assistant=a), "x", "", "s", "<t>"))
     assert real_turn[0]["_p"].user_id == "ana" and real_turn[2]["_p"].user_id == "ben"
+
+
+# ── SPEC §1013: the owner's mail is the all-round assistant ──────────────────
+
+def test_a_plain_request_is_the_general_assistant_and_a_clear_forward_or_order_is_left_to_the_intake(world):
+    assert not MO.looks_like_intake("Reply hi if you received my email", "", False)
+    assert not MO.looks_like_intake("Remind me to call Luna tomorrow, and draft a note to the school", "", False)
+    assert MO.looks_like_intake("", "From: x@elsewhere.example\nInvoice 12", True)                 # a forward with no instruction of their own
+    assert MO.looks_like_intake("file this", "From: x@elsewhere.example\nInvoice 12", True)
+    assert MO.looks_like_intake("", "Order confirmation: BUY 10 XYZ ISIN IE00B4L5Y983 at 40.10", False)
+    assert not MO.looks_like_intake("What is an ISIN?", "", False)                                  # an ISIN word without a buy/sell is a question
+    st, out, item = go(mail(body="Reply hi if you received my email"))
+    assert st == ("handled", "") and world.turns[0]["own"] == "Reply hi if you received my email"
+    st, out, item = go(mail(body="Order confirmation: BUY 10 XYZ ISIN IE00B4L5Y983 at 40.10"))
+    assert st == (None, "") and len(world.turns) == 1                                                # no second turn: the intake takes it
+
+
+def test_the_reply_is_threaded_quotes_the_persons_own_words_only_and_goes_to_them_alone(world):
+    st, out, item = go(mail(body="Reply hi if you received my email\n\n> old quoted line", **{"reply-to": "elsewhere@elsewhere.example",
+                                                                                              "cc": "third@elsewhere.example"}))
+    m = world.sent[0]
+    assert m["To"] == "ana@owner.example" and m["Cc"] is None and m["Bcc"] is None
+    body = m.get_content()
+    assert "> Reply hi if you received my email" in body and "old quoted line" not in body.split("You wrote:")[1]
+    assert m["References"].endswith("<m1@owner.example>")
+
+
+def test_an_auto_submitted_or_bulk_owner_mail_is_ignored_and_our_own_reply_is_never_answered(world):
+    for extra in ({"auto-submitted": "auto-replied"}, {"precedence": "bulk"}, {"x-auto-response-suppress": "All"}):
+        st, out, item = go(mail(**extra))
+        assert st[0] == "discard", extra
+    assert world.sent == [] and world.turns == []
+
+
+def test_an_unauthenticated_owner_address_gets_nothing(world):
+    st, out, item = go(mail(auth=BAD))
+    assert st == (None, "") and world.turns == [] and world.sent == []
+
+
+def test_the_hourly_cap_and_the_kill_switch(world, monkeypatch):
+    monkeypatch.setenv("MAIL_OWNER_REPLY_SENDER_PER_HOUR", "1")
+    assert go(mail())[0] == ("handled", "")
+    assert go(mail())[0][0] == "deferred"
+    monkeypatch.setenv("MAIL_OWNER_REPLY_MODE", "off")
+    assert go(mail())[0] == (None, "")
+
+
+def test_the_full_tool_set_is_opt_in_live_only_and_never_for_a_trial(world, monkeypatch):
+    seen = []
+
+    async def start_turn(p, sess, text, ctx=None, **kw):
+        seen.append((kw.get("allowed_tools"), kw.get("prompt_variant"), kw.get("channel", {}).get("channel")))
+        return type("R", (), {"text": "Hi", "timings": {}})()
+    from assist import orchestrator
+    monkeypatch.setattr(orchestrator, "start_turn", start_turn)
+    monkeypatch.setattr(orchestrator, "get_session", lambda *a, **k: type("S", (), {"lock": asyncio.Lock()})())
+
+    async def principal(trust):
+        return object()
+    monkeypatch.setattr(MO, "_principal", principal)
+    trust = MA.trust_of(MA.for_account("assistant"), hdrs("ana@owner.example"), "ana@owner.example", authserv=AUTHSERV)
+    run(ORIG_RUN_TURN(trust, "hi", "", "Hello", "t1"))                                              # default: the closed read set
+    monkeypatch.setenv("MAIL_OWNER_REPLY_TOOLS", "full")
+    run(ORIG_RUN_TURN(trust, "hi", "", "Hello", "t1"))
+    run(ORIG_RUN_TURN(trust, "hi", "", "Hello", "t1", propose=False))
+    assert seen[0][0] is not None and seen[1][0] is None and seen[2][0] is not None
+    assert all(x[1] == "assistant" and x[2] == "mail" for x in seen)

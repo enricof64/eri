@@ -72,6 +72,11 @@ def mode() -> str:
     return m if m == "dry_run" else "off"
 
 
+def full_tools() -> bool:
+    """`MAIL_OWNER_REPLY_TOOLS=full`: the owner's turn gets the whole tool set, as on WhatsApp (SPEC §1013.2). Default `read`."""
+    return (_inst.getenv("MAIL_OWNER_REPLY_TOOLS", "read") or "read").strip().lower() == "full"
+
+
 def server_selectors() -> List[str]:
     """`MAIL_OWNER_REPLY_SERVERS`: the tool-server selectors (`mcp:<slug>`, `oapi:<slug>`) the OWNER's turns may use; every one of their calls that is
     not a read asks the phone for approval (a card). Empty by default: nothing but the built-in read tools."""
@@ -117,6 +122,24 @@ def split_request(body: str) -> Tuple[str, str, bool]:
     own, rest = text[:cut], text[cut:]
     own = re.split(r"\n--\s*\n", own)[0]                                   # the person's signature is not a request
     return own.strip(), rest.strip(), fwd
+
+
+_ISIN = re.compile(r"\b[A-Z]{2}[A-Z0-9]{9}\d\b")
+_ORDER_WORD = re.compile(r"\b(?:buy|bought|sell|sold|dividend|purchase|order confirmation|acquisto|acquistato|vendita|venduto|dividendo|ordine eseguito|"  # i18n:allow marker patterns
+                         r"achat|vente|dividende|ordre ex[eé]cut[eé])\b", re.I)
+_FILE_VERB = re.compile(r"^\s*(?:please\s+)?(?:file|archive|store|archivia|archiviare|metti in archivio|classe|archiver)\b", re.I)  # i18n:allow marker patterns
+
+
+def looks_like_intake(own: str, rest: str, fwd: bool) -> bool:
+    """True only when the mail CLEARLY is a document to file or a broker order (SPEC §1013.1); everything else is the general assistant.
+    A forward with no instruction of the person's own, a «file this» over a forward, or an ISIN together with a buy/sell/dividend word."""
+    words = len(re.findall(r"\w+", own))
+    if fwd and words < 2:
+        return True
+    if fwd and _FILE_VERB.match(own or ""):
+        return True
+    ev = f"{own}\n{rest}"
+    return bool(_ISIN.search(ev) and _ORDER_WORD.search(ev))
 
 
 def _lang(text: str) -> str:
@@ -184,14 +207,17 @@ async def run_turn(trust: MA.Trust, own: str, data: str, subject: str, thread_ke
     # `mcp:finance`), only to a level whose policy allows servers, and never in a trial (a draft opens no approval card on the phone).
     selectors = server_selectors() if (pol["servers"] and propose) else []
     tools = list(egress.unattended_tools(pol["tools"], selectors, where="mail owner reply")) + selectors
+    # SPEC §1013.2: the owner's live turn is the SAME turn as on WhatsApp (whole tool set, prompt variant `assistant`); a trial and any
+    # other level keep the closed set. Writes still go through the approval card: a mail is not an interactive channel.
+    full = bool(trust.level == MA.OWNER and propose and full_tools())
     p = await _principal(trust)
     sid = "mail-" + hashlib.sha256(f"{trust.person}|{a.account if a else ''}|{thread_key}".encode()).hexdigest()[:32]
     sess = orchestrator.get_session(p, sid, ttl=6 * 3600)
     channel = {"channel": "mail", "client": "mail", "role": trust.level, "mail_owner_reply": True}
     async with sess.lock:
         res = await asyncio.wait_for(orchestrator.start_turn(
-            p, sess, text, {"channel_note": "E-mail: " + trust.level}, allowed_tools=tuple(tools), channel=channel, client="mail",
-            agent_servers=False), timeout=TURN_TIMEOUT_S)
+            p, sess, text, {"channel_note": "E-mail: " + trust.level}, allowed_tools=None if full else tuple(tools), channel=channel, client="mail",
+            prompt_variant="assistant", agent_servers=False), timeout=TURN_TIMEOUT_S)
     out = (res.text or "").strip()
     used = [t.get("name") for t in (res.timings or {}).get("tools") or [] if t.get("name")]
     LAST["tools"] = used
@@ -202,7 +228,7 @@ async def run_turn(trust: MA.Trust, own: str, data: str, subject: str, thread_ke
 # ── the handler, called by the autoreply run for every mail ─────────────────
 
 async def handle(acc: himalaya.Account, env: himalaya.Envelope, msg: himalaya.Message, *, dry: bool, out: Dict[str, Any],
-                 item: Dict[str, Any], authserv: str, never: Tuple[str, ...] = ()) -> Tuple[Optional[str], str]:
+                 item: Dict[str, Any], authserv: str, never: Tuple[str, ...] = (), after_intake: bool = False) -> Tuple[Optional[str], str]:
     """(status, reason): `None` = not mine (the caller goes on as before), `handled` / `discard` mark the mail seen, `deferred` does not."""
     c = cfg()
     if c["mode"] == "off":
@@ -216,6 +242,10 @@ async def handle(acc: himalaya.Account, env: himalaya.Envelope, msg: himalaya.Me
         return None, ""                                    # the secretary decides what a stranger gets (and discards a failed authentication)
     if msg.attachments:
         return None, ""                                    # a mail with attachments is a document for the intake, never a conversation
+    if trust.level == MA.OWNER and not after_intake:
+        o, r, f = split_request(mail_text.body_text(msg.body)[:12000])
+        if looks_like_intake(o, r, f):
+            return None, ""                                # clearly a document or an order: the intake (it hands back what it cannot tell)
     own_addrs = mail_intake.own_without_owners() + tuple(x for x in (acc.email.lower(),) if x) + himalaya.autoreply_aliases() + never
     why = mail_rules.automated_reason(h, own_addrs)
     if why:
@@ -262,7 +292,7 @@ async def handle(acc: himalaya.Account, env: himalaya.Envelope, msg: himalaya.Me
     if withheld:
         reply += {"it": "\n\n(Una parte del messaggio citato sembrava rivolta a me e l'ho ignorata.)", "fr": "\n\n(Une partie du message cité s'adressait à moi : je l'ai ignorée.)",
                   "en": "\n\n(A part of the quoted message looked aimed at me and I ignored it.)"}[lang]
-    reply = sign(_plain(reply), MA.name_of(a))
+    reply = sign(_plain(reply), MA.name_of(a)) + _quote(own, h)
     subj = mail_rules.strip_ctrl(env.subject, 200) or "(no subject)"
     subj = subj if re.match(r"^\s*(re|r)\s*:", subj, re.I) else f"Re: {subj}"
     item.update(reply_text=reply, reply_mode="owner")
@@ -289,6 +319,16 @@ async def handle(acc: himalaya.Account, env: himalaya.Envelope, msg: himalaya.Me
     state.setdefault("sent", {}).setdefault(sender, []).append(now)
     _save(c["state"], state)
     return "handled", ""
+
+
+def _quote(own: str, h: Dict[str, str]) -> str:
+    """The person's own words, quoted under the reply (never the forwarded or quoted part: that is untrusted data)."""
+    lines = [ln for ln in _plain(own)[:1500].splitlines()]
+    if not any(x.strip() for x in lines):
+        return ""
+    when = mail_rules.strip_ctrl(h.get("date", ""), 60)
+    head = f"On {when}, you wrote:" if when else "You wrote:"
+    return "\n\n" + head + "\n" + "\n".join("> " + ln for ln in lines)
 
 
 _BIDI = "".join(chr(c) for c in (0x202A, 0x202B, 0x202C, 0x202D, 0x202E, 0x2066, 0x2067, 0x2068, 0x2069))

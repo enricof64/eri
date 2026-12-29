@@ -80,3 +80,17 @@ def test_the_profile_run_routes_it_too_the_way_the_install_runs_the_assistant_ma
     mr_run()
     assert turns == [("owner", "What is on tomorrow?", True)] and len(w.sent) == 1 and w.sent[0]["To"] == "alice@alice.example"
     assert w.models                                                           # the stranger was left to the profile (its own model call)
+
+
+def test_a_plain_request_never_gets_the_document_or_order_question_even_when_the_intake_cannot_tell(w, turns):
+    w.add(1, body="---------- Forwarded message ---------\nFrom: x@elsewhere.example\n\nlunch on friday?")
+    w.verdict = {"kind": "unclear", "question": "", "order": {}}
+    r = go(w)
+    text = w.sent[0].get_content()
+    assert "document" not in text.lower() and "order" not in text.lower() and r["replied"] == 1   # the general assistant took it (canned: no instruction)
+
+
+def test_a_forwarded_document_goes_to_the_intake_and_is_filed(w, turns):
+    w.add(1, body="---------- Forwarded message ---------\nFrom: x@elsewhere.example\n\nInvoice 12, total 40.00")
+    go(w)
+    assert turns == [] and len(w.models) == 1 and w.pl.uploads

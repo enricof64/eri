@@ -47,3 +47,10 @@ is written). Back it up first, so the rollback is a restore.
 
 Restore the profile from the backup. The mailbox is then covered by a profile again and the secretary stops. If anything sent to an own or
 alias address, or one complaint arrives, or the canned-receipt share passes 20 percent, roll back first and investigate after.
+
+## One address, three modes (an assistant mailbox that also has an owner)
+
+For an address whose profile is `notify_only` (strangers get no reply): *off* = leave `MAIL_AUTOREPLY_MODE` at anything but `live`;
+*notify_only* = keep the profile with `reply_mode: notify_only`; *reply* = back up the profiles file, delete that address's profile, keep
+`MAIL_AUTOREPLY_MODE=live` and the tight caps of step 7. The owner's own mail on the same address is unaffected (it goes to the assistant,
+SPEC 1013). Rollback: restore the profile.
