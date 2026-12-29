@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MPL-2.0
 """A/B of the wake-word speech gate on the REAL keyword model (sherpa-onnx), with synthetic audio.
 
 Python port of `EnergyVad` + `GatedWakeWord` (core/assist .../GatedWakeWord.kt): keep the two in step.
