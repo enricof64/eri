@@ -340,6 +340,9 @@ private fun EntityBlock(x: BeniEntity, style: NumberStyle) {
             x.holders.forEach { Fact(if (it.thirdParty) stringResource(Res.string.beni_holder_other) else it.holderLabel, ChartMath.percent(it.percent / 100.0, style)) }
             x.unlistedPercent?.takeIf { it > 0.0 }?.let { Fact(stringResource(Res.string.beni_holder_unlisted), ChartMath.percent(it / 100.0, style)) }
         }
+    }
+}
+
 /** The title of a section with its subtotal per currency (never added across currencies) and, when some assets have no value yet, how many. */
 @Composable
 private fun SectionHeader(key: String, sec: BeniSection, style: NumberStyle) {
