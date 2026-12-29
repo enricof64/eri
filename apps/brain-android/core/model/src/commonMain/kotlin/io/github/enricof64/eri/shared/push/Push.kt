@@ -214,6 +214,8 @@ object PushApp {
     const val MAIL = "mail"
     /** ERI Phone: the assistant's incoming call (SPEC 1006); the server only rings registrations of this app. */
     const val PHONE = "phone"
+    /** ERI Finance: budget, tax-deadline and sync alerts (a kind and a count, never a figure). */
+    const val FINANCE = "finance"
 }
 
 /**

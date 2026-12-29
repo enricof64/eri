@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="channel_budget">Avvisi di budget</string>
+    <string name="channel_budget_desc">Un budget è vicino al limite o lo ha superato</string>
+    <string name="channel_tax">Scadenze fiscali</string>
+    <string name="channel_tax_desc">Si avvicina una scadenza fiscale</string>
+    <string name="channel_sync">Problemi di sincronizzazione</string>
+    <string name="channel_sync_desc">Un conto non si è potuto aggiornare</string>
+    <string name="notif_budget_title">Budget</string>
+    <string name="notif_tax_title">Scadenza fiscale</string>
+    <string name="notif_sync_title">Conti</string>
+    <string name="notif_generic">Apri ERI Finance per vederlo</string>
+    <plurals name="notif_count">
+        <item quantity="one">%d voce da controllare</item>
+        <item quantity="other">%d voci da controllare</item>
+    </plurals>
+</resources>

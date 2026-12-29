@@ -4,6 +4,8 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- offline / online: the offline banner (normal permission, no prompt) -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- the alerts (a kind and a count, never a figure); asked when they are switched on (API 33+) -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- "Use the ERI Brain profile": the same-key share the other apps use to get the ERI sign-in without pasting it again -->
     <queries>
@@ -41,5 +43,14 @@
                 <data android:scheme="eri" android:host="oauth" android:path="/callback/finance" />
             </intent-filter>
         </activity>
+
+        <!-- UnifiedPush: ERI Finance's own endpoints and messages (instance = profile id); the distributor's PUSH_EVENT, nothing else -->
+        <service
+            android:name=".push.FinancePushService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="org.unifiedpush.android.connector.PUSH_EVENT" />
+            </intent-filter>
+        </service>
     </application>
 </manifest>

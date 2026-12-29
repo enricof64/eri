@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- app_name comes from build.gradle.kts (resValue). Alerts carry a kind and a count, never a figure. -->
+    <string name="channel_budget">Budget alerts</string>
+    <string name="channel_budget_desc">A budget is close to its limit or over it</string>
+    <string name="channel_tax">Tax deadlines</string>
+    <string name="channel_tax_desc">A tax deadline is coming up</string>
+    <string name="channel_sync">Sync problems</string>
+    <string name="channel_sync_desc">An account could not be refreshed</string>
+    <string name="notif_budget_title">Budget</string>
+    <string name="notif_tax_title">Tax deadline</string>
+    <string name="notif_sync_title">Accounts</string>
+    <string name="notif_generic">Open ERI Finance to see it</string>
+    <plurals name="notif_count">
+        <item quantity="one">%d item needs a look</item>
+        <item quantity="other">%d items need a look</item>
+    </plurals>
+</resources>

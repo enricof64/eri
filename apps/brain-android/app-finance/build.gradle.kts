@@ -61,6 +61,8 @@ android {
 dependencies {
     implementation(project(":core:financeui"))
     implementation(project(":core:finance"))
+    // the alerts (budget, tax deadline, sync problem): the shared UnifiedPush registration
+    implementation(project(":core:push"))
     implementation(project(":core:onboarding"))
     implementation(project(":core:designsystem"))
     implementation(project(":core:network"))
