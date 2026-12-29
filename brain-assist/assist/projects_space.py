@@ -7,7 +7,9 @@ agent sees of them.
 * **Acting as the person.** Every read and every link the assistant makes goes to the Files server with the service credential PLUS
   `X-Eri-Act-As` and the person's own scopes: the server then judges the request as that person on a few routes (SPEC 1012.7). A link
   grants nothing and the agent sees a linked folder only where the server says the person may read it.
-* **Migration.** `python -m assist.projects_space --person P --dry-run|--apply [--exclude-space NAME ...]`.
+* **Migration.** `python -m assist.projects_space --person P --dry-run|--apply [--space ID ...] [--exclude-space NAME|ID ...] [--counts-only]`.
+  By default EVERY space of the person is walked (their personal space and the work spaces they manage); every folder goes to
+  `projects-<person>`. Members of a shared project get a folder grant (the reconciler), reported as `members to grant`.
 
 Off unless `PROJECT_FILES_SPACE=1` and a Files URL (`PROJECT_FILES_URL`, else the filing one) and token (`PROJECT_FILES_TOKEN`) are set.
 Nothing here ever logs or returns the token.
@@ -60,6 +62,20 @@ def _token(env: Optional[Dict[str, str]] = None) -> str:
 def excluded_spaces(extra: Iterable[str] = ()) -> List[str]:
     raw = os.environ.get("PROJECT_FILES_SPACE_EXCLUDE", "")
     return sorted({s.strip().lower() for s in list(raw.split(",")) + list(extra) if s and s.strip()})
+
+
+def space_scope(space: Dict[str, Any], person: str) -> str:
+    """The Files scope that owns the project folder: ALWAYS the person who provisions it, for a work space too. Putting a work space's
+    folders under the work space's own scope would show every project folder to every holder of that scope (members who reach only
+    some projects included); under the person's scope only the person sees them, and the project's members get a folder grant each
+    (SPEC 1001.4 reconciler, role mapped from the project role), which ends when they leave the project."""
+    return person
+
+
+def space_excluded(space: Dict[str, Any], exclude: Iterable[str]) -> bool:
+    """`exclude` entries match a space by id, name or scope id, case-insensitively."""
+    ex = {str(x).strip().lower() for x in exclude if str(x).strip()}
+    return bool({str(space.get(k) or "").strip().lower() for k in ("id", "name", "scope_id")} & ex)
 
 
 def make_ref(space: str, uid: str) -> str:
@@ -205,6 +221,8 @@ class Step:
     actions: List[str] = field(default_factory=list)
     skipped: str = ""
     ref: str = ""
+    space: str = ""
+    grants: int = 0
 
     def line(self) -> str:
         return f"{self.name} ({self.project}): " + (f"skip: {self.skipped}" if self.skipped else "; ".join(self.actions) or "nothing to do")
@@ -223,21 +241,55 @@ def projects_space_name(scope: str) -> str:
     return f"projects-{t}" if t else ""
 
 
+async def _grants(st: Step, brain_api: Any, space: Dict[str, Any], person: str, pid: str, *, apply: bool, new_ref: bool,
+                  have_ref: bool) -> None:
+    """How many members OTHER than the person get (or would get) a grant on the project folder, from the Brain's reconciler. Counts only.
+    A project with no folder yet is estimated from its roster; one just linked was already reconciled by the link hook, so its roster
+    count is the number done. A Brain without the route, or with the storage flag off, reports 0 grants."""
+    fn = getattr(brain_api, "project_storage_sync", None)
+    if fn is None:
+        return
+    try:
+        r = await fn(space.get("id") or f"personal:{person}", pid, person, dry_run=not apply)
+    except ApiError:
+        return
+    if not isinstance(r, dict):
+        return
+    n = int(r.get("added") or 0) + int(r.get("changed") or 0)
+    if (not have_ref and not apply) or (apply and new_ref and r.get("enabled")):
+        n = int(r.get("eligible") or 0)
+    if not r.get("enabled") and apply:
+        n = 0
+    if n > 0:
+        st.grants = n
+        st.actions.append("grant project members")
+
+
 async def provision(client: Optional[FilesClient], person: str, project: Dict[str, Any], history_store: Any,
-                    brain_api: Any, *, apply: bool, exclude: Iterable[str] = (), cap: int = 5) -> Step:
-    """One project of the person's own personal space. `apply=False` only describes."""
+                    brain_api: Any, *, apply: bool, exclude: Iterable[str] = (), cap: int = 5,
+                    space: Optional[Dict[str, Any]] = None) -> Step:
+    """One project of one of the person's spaces (`space`: `{id, kind, name, scope_id}`; default their personal space). `apply=False`
+    only describes."""
+    space = space or {"id": f"personal:{person}", "kind": "personal"}
     pid, name = str(project.get("id") or ""), str(project.get("name") or "")
-    st = Step(pid, name)
-    sname = projects_space_name(person)
+    st = Step(pid, name, space=str(space.get("id") or ""))
+    scope = space_scope(space, person)
+    sname = projects_space_name(scope)
     if not sname:
         st.skipped = "no valid scope"
         return st
     if str(project.get("status") or "active") == "archived":
         st.skipped = "archived"
         return st
+    if space_excluded(space, exclude):
+        st.skipped = "excluded space"
+        return st
     if {str(project.get("space_id") or "").lower(), str(project.get("space") or "").lower(), str(project.get("slug") or "").lower()} & set(
             s.lower() for s in exclude):
         st.skipped = "excluded space"
+        return st
+    if str(space.get("kind") or "personal") != "personal" and (str(space.get("role") or "") or "owner").lower() not in ("owner", "admin"):
+        st.skipped = "not a manager of the space"
         return st
     ref = _files_ref(project.get("links") or [], sname)
     st.ref = ref or ""
@@ -246,7 +298,9 @@ async def provision(client: Optional[FilesClient], person: str, project: Dict[st
         isinstance(f, dict) and f.get("provider") == PROVIDER and str(f.get("path", "")).startswith(sname + ":")
         for f in (hist.get("knowledge_folders") or []))
     if ref and have_kf:
-        st.skipped = "already provisioned"
+        await _grants(st, brain_api, space, person, pid, apply=apply, new_ref=False, have_ref=True)
+        if not st.grants:
+            st.skipped = "already provisioned"
         return st
     if not ref:
         st.actions.append("create folder and add files_ref")
@@ -258,16 +312,18 @@ async def provision(client: Optional[FilesClient], person: str, project: Dict[st
         else:
             st.actions.append("add knowledge folder")
     if not apply:
+        await _grants(st, brain_api, space, person, pid, apply=False, new_ref=not ref, have_ref=bool(ref))
         return st
     if client is None:
         st.skipped = "Files is not configured"
         return st
-    res = await client.ensure(person, pid, name)
+    new_ref = not ref
+    res = await client.ensure(scope, pid, name)
     ref = make_ref(res["space"], res["id"])
     st.ref = ref
     if not _files_ref(project.get("links") or [], sname):
         try:
-            await brain_api.set_project_link(project.get("space_id") or f"personal:{person}", pid, person, {"kind": "files_ref", "ref": ref})
+            await brain_api.set_project_link(project.get("space_id") or space.get("id") or f"personal:{person}", pid, person, {"kind": "files_ref", "ref": ref})
         except ApiError as e:
             code = getattr(e, "upstream_code", "") or e.code or ""
             if code == "project.storage_refs_off":
@@ -278,39 +334,87 @@ async def provision(client: Optional[FilesClient], person: str, project: Dict[st
         kfs = [f for f in (hist.get("knowledge_folders") or []) if isinstance(f, dict)]
         if len(kfs) < cap:
             history_store.update_project(hist["id"], {"knowledge_folders": kfs + [{"provider": PROVIDER, "path": ref}]})
+    await _grants(st, brain_api, space, person, pid, apply=True, new_ref=new_ref, have_ref=True)
     return st
 
 
-async def migrate(person: str, *, apply: bool, exclude: Iterable[str] = (), only: Optional[str] = None) -> List[Step]:
+async def person_space_list(person: str, only: Iterable[str] = ()) -> List[Dict[str, Any]]:
+    """The spaces to walk: the personal one first, then the active work spaces the person belongs to. `only` (ids) narrows it; an id the
+    person does not reach raises ValueError (nothing is invented)."""
+    from . import brain
+    rows = [{"id": f"personal:{person}", "kind": "personal", "name": "personal"}]
+    for s in await brain.person_spaces(person):
+        if (s or {}).get("id") and s["id"] != rows[0]["id"] and str(s.get("status") or "active") == "active":
+            rows.append({"id": str(s["id"]), "kind": str(s.get("kind") or "work"), "name": str(s.get("name") or ""),
+                         "scope_id": str(s.get("scope_id") or ""), "role": str(s.get("role") or "")})
+    want = [str(x).strip() for x in only if str(x).strip()]
+    if want:
+        known = {r["id"].lower(): r for r in rows}
+        missing = [w for w in want if w.lower() not in known]
+        if missing:
+            raise ValueError(f"{len(missing)} space id(s) not among the person's spaces")
+        rows = [known[w.lower()] for w in dict.fromkeys(w.lower() for w in want)]
+    return rows
+
+
+async def migrate(person: str, *, apply: bool, exclude: Iterable[str] = (), only: Optional[str] = None,
+                  spaces: Iterable[str] = ()) -> List[Step]:
     from . import brain
     from .history import service as history
     client = FilesClient() if apply else None
-    rows = await brain.space_projects(f"personal:{person}", person)
     out: List[Step] = []
-    for p in rows:
-        if only and only not in (p.get("id"), p.get("slug"), p.get("name")):
-            continue
-        out.append(await provision(client, person, p, history.store(), brain, apply=apply, exclude=exclude))
+    for sp in await person_space_list(person, spaces):
+        if space_excluded(sp, exclude):
+            continue                                   # an excluded space is not even read
+        for p in await brain.space_projects(sp["id"], person):
+            if only and only not in (p.get("id"), p.get("slug"), p.get("name")):
+                continue
+            out.append(await provision(client, person, p, history.store(), brain, apply=apply, exclude=exclude, space=sp))
     return out
+
+
+def counts(steps: Iterable[Step]) -> Dict[str, int]:
+    """Number of projects per action or skip reason: no project name, id or space name."""
+    c: Dict[str, int] = {}
+    for s in steps:
+        for k in ([f"skip: {s.skipped}"] if s.skipped else s.actions or ["nothing to do"]):
+            c[k] = c.get(k, 0) + 1
+        if s.grants:
+            c["members to grant (total)"] = c.get("members to grant (total)", 0) + s.grants
+    return dict(sorted(c.items()))
 
 
 def main(argv: Optional[List[str]] = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m assist.projects_space",
                                  description="Create the Projects folders of a person's projects in ERI Files (SPEC 1012).")
-    ap.add_argument("--person", required=True, help="the person's user id (their own personal space is migrated)")
+    ap.add_argument("--person", required=True, help="the person's user id (all their spaces are migrated unless --space narrows it)")
     g = ap.add_mutually_exclusive_group(required=True)
     g.add_argument("--dry-run", action="store_true", help="print what would be done and change nothing")
     g.add_argument("--apply", action="store_true", help="do it (idempotent, safe to repeat)")
-    ap.add_argument("--exclude-space", action="append", default=[], metavar="NAME",
-                    help="never provision projects of this space (repeatable; also PROJECT_FILES_SPACE_EXCLUDE, comma list)")
+    ap.add_argument("--space", action="append", default=[], metavar="ID",
+                    help="only this space id (repeatable; `personal:<person>` or a work space id). Default: every space of the person")
+    ap.add_argument("--exclude-space", action="append", default=[], metavar="NAME|ID",
+                    help="never provision projects of this space, matched by name, id or scope id, case-insensitive "
+                         "(repeatable; also PROJECT_FILES_SPACE_EXCLUDE, comma list)")
+    ap.add_argument("--counts-only", action="store_true",
+                    help="print only the number of projects per action (no project or space names): the safe output to paste or log")
     ap.add_argument("--project", help="only this project (id, slug or name)")
     a = ap.parse_args(argv)
     if a.apply and not enabled():
         print("PROJECT_FILES_SPACE is off or the Files URL / token are missing: nothing done.", file=sys.stderr)
         return 2
-    steps = asyncio.run(migrate(a.person.strip().lower(), apply=a.apply, exclude=excluded_spaces(a.exclude_space), only=a.project))
-    for s in steps:
-        print(s.line())
+    try:
+        steps = asyncio.run(migrate(a.person.strip().lower(), apply=a.apply, exclude=excluded_spaces(a.exclude_space), only=a.project,
+                                    spaces=a.space))
+    except ValueError as e:
+        print(str(e), file=sys.stderr)
+        return 2
+    if a.counts_only:
+        for k, n in counts(steps).items():
+            print(f"{n:5d}  {k}")
+    else:
+        for s in steps:
+            print(s.line())
     print(f"{len(steps)} project(s); {'applied' if a.apply else 'dry run, nothing changed'}.")
     return 0
 

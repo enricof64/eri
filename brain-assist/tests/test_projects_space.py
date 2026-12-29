@@ -168,8 +168,14 @@ class FakeHistory:
 
 
 class FakeBrain:
-    def __init__(self, exists=False, off=False):
-        self.links, self.exists, self.off = [], exists, off
+    def __init__(self, exists=False, off=False, sync=None):
+        self.links, self.exists, self.off, self.sync, self.synced = [], exists, off, sync, []
+
+    async def project_storage_sync(self, sid, pid, uid, dry_run=True):
+        self.synced.append((sid, pid, dry_run))
+        if self.sync is None:
+            raise ApiError(404, "x", "no route")
+        return dict(self.sync)
 
     async def set_project_link(self, sid, pid, uid, body):
         if self.off:
@@ -236,8 +242,12 @@ def test_exclusions_come_from_the_environment_too(monkeypatch):
 
 def test_cli_dry_run_prints_and_apply_refuses_when_off(monkeypatch, capsys):
     async def rows(sid, uid):
-        return [PROJECT]
+        return [PROJECT] if sid == "personal:alice" else []
+
+    async def none(uid):
+        return []
     monkeypatch.setattr(brain, "space_projects", rows)
+    monkeypatch.setattr(brain, "person_spaces", none)
     from assist.history import service as history
     monkeypatch.setattr(history, "store", lambda: FakeHistory())
     monkeypatch.delenv("PROJECT_FILES_SPACE", raising=False)
@@ -245,6 +255,116 @@ def test_cli_dry_run_prints_and_apply_refuses_when_off(monkeypatch, capsys):
     out = capsys.readouterr().out
     assert "Garden" in out and "dry run, nothing changed" in out
     assert ps.main(["--person", "alice", "--apply"]) == 2
+
+
+# ── every space of the person ────────────────────────────────────────────────
+
+WS, WS2, WS3 = "ws_01JNOVA000000000000000000A", "ws_01JNOVA000000000000000000B", "ws_01JNOVA000000000000000000C"
+SPACES = [{"id": WS, "kind": "work", "name": "Studio Nova", "scope_id": "w-nova1", "status": "active", "role": "owner"},
+          {"id": WS2, "kind": "work", "name": "Archive Luna", "scope_id": "w-luna2", "status": "active"},
+          {"id": WS3, "kind": "work", "name": "Old", "scope_id": "w-old3", "status": "archived"}]
+ROWS = {"personal:alice": [{"id": "pr_p1", "name": "Garden", "status": "active", "links": []}],
+        WS: [{"id": "pr_w1", "name": "Launch", "status": "active", "links": []},
+             {"id": "pr_w2", "name": "Retired", "status": "archived", "links": []},
+             {"id": "pr_w3", "name": "Done", "status": "active",
+              "links": [{"kind": "files_ref", "ref": f"projects-alice:{UID}"}]}],
+        WS2: [{"id": "pr_x1", "name": "Hidden", "status": "active", "links": []}]}
+
+
+@pytest.fixture
+def spaces_env(monkeypatch):
+    seen = []
+
+    async def rows(sid, uid):
+        seen.append(sid)
+        return [dict(p) for p in ROWS.get(sid, [])]
+
+    async def spaces(uid):
+        return [dict(s) for s in SPACES]
+    monkeypatch.setattr(brain, "space_projects", rows)
+    monkeypatch.setattr(brain, "person_spaces", spaces)
+
+    async def sync(sid, pid, uid, dry_run=True):
+        return {"enabled": True, "eligible": 1 if pid == "pr_w1" else 0, "added": 0, "changed": 0}
+    monkeypatch.setattr(brain, "project_storage_sync", sync)
+    from assist.history import service as history
+    monkeypatch.setattr(history, "store", lambda: FakeHistory([{"provider": PROVIDER_FILES, "path": f"projects-alice:{UID}"}]))
+    return seen
+
+
+PROVIDER_FILES = "files"
+
+
+def test_default_walks_every_active_space_and_skips_excluded_and_archived(spaces_env):
+    steps = run(ps.migrate("alice", apply=False, exclude=ps.excluded_spaces(["archive LUNA"])))
+    assert spaces_env == ["personal:alice", WS], "the excluded (by name) and the archived space are never read"
+    by = {s.project: s for s in steps}
+    assert by["pr_p1"].actions[0].startswith("create folder") and by["pr_w1"].space == WS
+    assert by["pr_w2"].skipped == "archived" and by["pr_w3"].skipped == "already provisioned"
+    assert ps.counts(steps) == {"create folder and add files_ref": 2, "grant project members": 1, "members to grant (total)": 1,
+                                "skip: already provisioned": 1, "skip: archived": 1}
+
+
+def test_space_option_narrows_and_unknown_id_is_refused(spaces_env):
+    steps = run(ps.migrate("alice", apply=False, spaces=[WS.lower()]))
+    assert {s.space for s in steps} == {WS}
+    with pytest.raises(ValueError):
+        run(ps.migrate("alice", apply=False, spaces=["ws_01JOTHER"]))
+
+
+def test_exclusion_matches_id_name_or_scope():
+    sp = SPACES[0]
+    assert all(ps.space_excluded(sp, [x]) for x in (WS, "studio nova", "W-NOVA1"))
+    assert not ps.space_excluded(sp, ["other"])
+
+
+def test_apply_in_a_work_space_uses_its_scope_and_its_own_space_id():
+    f, h, b = FakeFiles(), FakeHistory(), FakeBrain()
+    st = run(ps.provision(f.client(), "alice", ROWS[WS][0], h, b, apply=True, space=SPACES[0]))
+    assert f.ensured["pr_w1"]["scope"] == "alice", "the folder is the person's: the work space's scope would show it to every holder"
+    assert b.links[0][0] == WS and b.links[0][3]["ref"] == f"projects-alice:{UID}"
+    assert st.space == WS
+    # somebody who is only a member of the work space provisions nothing into their own space
+    st2 = run(ps.provision(f.client(), "alice", ROWS[WS][0], h, b, apply=True, space={**SPACES[0], "role": "member"}))
+    assert st2.skipped == "not a manager of the space" and len(f.ensured) == 1
+
+
+def test_a_shared_project_counts_the_members_who_get_a_grant():
+    """Nova owns the project, Luna and a guest are in it: the migration reports how many people get a folder grant, never who."""
+    sync = {"enabled": True, "eligible": 2, "added": 2, "changed": 0, "removed": 0, "pending": 0, "conflicts": 0}
+    # dry run, no folder yet: estimated from the roster
+    b = FakeBrain(sync=sync)
+    st = run(ps.provision(None, "nova", ROWS[WS][0], FakeHistory(), b, apply=False, space=SPACES[0]))
+    assert st.grants == 2 and "grant project members" in st.actions and b.synced == [(WS, "pr_w1", True)]
+    # dry run, folder already there and Luna already granted: nothing to do
+    done = {**ROWS[WS][2]}
+    b2 = FakeBrain(sync={**sync, "added": 0})
+    h2 = FakeHistory([{"provider": "files", "path": f"projects-nova:{UID}"}])
+    done["links"] = [{"kind": "files_ref", "ref": f"projects-nova:{UID}"}]
+    assert run(ps.provision(None, "nova", done, h2, b2, apply=False, space=SPACES[0])).skipped == "already provisioned"
+    # an already provisioned project whose members were never granted is NOT skipped
+    b3 = FakeBrain(sync={**sync, "added": 1})
+    st3 = run(ps.provision(None, "nova", done, h2, b3, apply=False, space=SPACES[0]))
+    assert st3.grants == 1 and not st3.skipped
+    # apply of one still unprovisioned: the link hook has granted them, the roster count is what is reported
+    f, b4 = FakeFiles(), FakeBrain(sync={**sync, "added": 0})
+    st4 = run(ps.provision(f.client(), "alice", ROWS[WS][0], FakeHistory(), b4, apply=True, space=SPACES[0]))
+    assert st4.grants == 2 and b4.synced[-1][2] is False
+    assert ps.counts([st, st3, st4])["members to grant (total)"] == 5
+    # the Brain without the route, or with the storage flag off, grants nobody and nothing breaks
+    assert run(ps.provision(None, "nova", ROWS[WS][0], FakeHistory(), FakeBrain(), apply=False, space=SPACES[0])).grants == 0
+    off = FakeBrain(sync={**sync, "enabled": False})
+    assert run(ps.provision(f.client(), "alice", ROWS[WS][0], FakeHistory(), off, apply=True, space=SPACES[0])).grants == 0
+
+
+def test_cli_counts_only_prints_no_names(spaces_env, monkeypatch, capsys):
+    monkeypatch.delenv("PROJECT_FILES_SPACE", raising=False)
+    assert ps.main(["--person", "alice", "--dry-run", "--counts-only"]) == 0
+    out = capsys.readouterr().out
+    assert "create folder and add files_ref" in out and "dry run" in out
+    for secret in ("Garden", "Launch", "Hidden", "Studio", "pr_w1", WS):
+        assert secret not in out
+    assert ps.main(["--person", "alice", "--dry-run", "--space", "ws_unknown"]) == 2
 
 
 # ── the tool ─────────────────────────────────────────────────────────────────
