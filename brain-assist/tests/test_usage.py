@@ -119,3 +119,11 @@ def test_history_recorder_stores_the_turn_tokens(client, world):
     assert svc.record_turn(b, sess, "q", "a", [], timings={"total": 10, "llm": llm}) is not None
     assert _get(client, group="model")["total"]["local_in"] == 42
     assert _get(client, group="model")["total"]["local_cached"] == 30
+
+
+def test_agent_view_names_the_agent_and_shows_its_month_counter(client, world):
+    from assist.agents import service as agents
+    a = agents.store().create("alice", {"name": "Chef Luna", "visibility": "private", "tools": None})
+    _answer("alice", "local-a", {"in": 5, "out": 5, "cached": 0}, agent=a["id"])
+    row = {r["key"]: r for r in _get(client, group="agent")["rows"]}[a["id"]]
+    assert row["label"] == "Chef Luna" and row["month_tokens"] == 0 and row["runs_today"] == 0

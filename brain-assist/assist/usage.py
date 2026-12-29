@@ -146,21 +146,8 @@ def _agent_key(source: str, ref: str, conv_agent: Dict[str, str]) -> str:
 
 def _agent_labels(keys: List[str]) -> Dict[str, Dict[str, Any]]:
     """name + month counters of the agents in `keys` (an agent deleted since is just its id)."""
-    out: Dict[str, Dict[str, Any]] = {}
-    try:
-        from .agents import caps, service as agents
-        st, now = agents.store(), time.time()
-        for k in keys:
-            if k == NO_AGENT or k.startswith("source:"):
-                continue
-            a = st.get(k)
-            if a is None:
-                continue
-            u = caps.usage_of(a.get("meta"), now)
-            out[k] = {"name": a.get("name") or k, "month_tokens": u["month_tokens"], "runs_today": u["runs_today"]}
-    except Exception:  # noqa: BLE001 - the counters are a nicety, the table does not need them
-        log.warning("usage: agent names not read", exc_info=True)
-    return out
+    from .agents import usage_counters
+    return usage_counters.labels(k for k in keys if k != NO_AGENT and not k.startswith("source:"))
 
 
 def compute(st: Any, owner: Optional[str], days: int, group: str, tz_name: Optional[str], now: float) -> Dict[str, Any]:
