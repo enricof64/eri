@@ -144,11 +144,12 @@ def test_the_formerly_cyclic_modules_import_cold():
 # ---------------------------------------------------------------------------------------------------------------------
 AREA_MAY_IMPORT = {
     # the declared edges: approvals (cards and executors), mcp_client (the per-person connector), attachment_bridge (the
-    # statement upload), tools / tools.files (an agent tool's file helper, function-level)
+    # statement upload), tools / tools.files (an agent tool's file helper, function-level), internal (`require_internal`, the
+    # service-to-service guard of the ask layer's routes)
     "finance": {"assist.auth", "assist.authz", "assist.errors", "assist.http", "assist.spaces", "assist.tool_core",
                           "assist.secret_card", "assist.approvals", "assist.attachment_bridge", "assist.mcp_client", "assist.mcp_client.broker",
                           "assist.mcp_client.registry", "assist.mcp_client.store", "assist.mcp_client.userconn",
-                          "assist.tools", "assist.tools.files"},
+                          "assist.tools", "assist.tools.files", "assist.internal"},
     # voice is the assist WebSocket too, so it reaches the turn machinery; narrowing this is the next stage.
     # call_greeting: the spoken opening of a call (it reads the person's chat prefs itself, so the area does not import them);
     # ratelimit: the per-person voice/dictation limiter (SPEC 909); ops_devices: the device capability check for approvals;
