@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: MPL-2.0
+# ruff: noqa: F811
 """The owner reply inside the real autoreply run: who is routed where. Reuses the intake test world (fake mailbox, fake model, fake sinks)."""
 import json
 

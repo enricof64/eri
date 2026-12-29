@@ -291,8 +291,11 @@ async def handle(acc: himalaya.Account, env: himalaya.Envelope, msg: himalaya.Me
     return "handled", ""
 
 
+_BIDI = "".join(chr(c) for c in (0x202A, 0x202B, 0x202C, 0x202D, 0x202E, 0x2066, 0x2067, 0x2068, 0x2069))
+
+
 def _plain(s: str) -> str:
-    return "".join(ch for ch in (s or "")[:6000] if ch in "\n\t" or (ord(ch) >= 32 and not 0x7F <= ord(ch) <= 0x9F and ch not in "‪‫‬‭‮⁦⁧⁨⁩"))
+    return "".join(ch for ch in (s or "")[:6000] if ch in "\n\t" or (ord(ch) >= 32 and not 0x7F <= ord(ch) <= 0x9F and ch not in _BIDI))
 
 
 def _thread_key(h: Dict[str, str], env: himalaya.Envelope) -> str:
