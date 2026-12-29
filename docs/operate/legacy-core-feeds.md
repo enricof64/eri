@@ -30,7 +30,8 @@ The finance layer of `/v1/ask` (and `ask_brain`) asks brain-assist (`/v1/interna
 person's own identity) for the net worth and accounts of ERI Finance. Only when ERI Finance is not configured for that person
 and the legacy feed is served does it call the old wrapper directly. `FINANCE_WEALTHFOLIO_ENABLED=0` on the core API
 (the same switch as the finance service, see `finance-wrapper-source-off.md`) turns the finance feed off whatever
-`ERI_LEGACY_FEEDS` says: no route and no layer of the core API contacts the wrapper. Documents already indexed from it stay.
+`ERI_LEGACY_FEEDS` says: no route and no layer of the core API contacts the wrapper. Documents already indexed from it stay. brain-assist honours the same switch: the app's classic finance section (`/v1/app/finance`)
+answers 404 `finance.source_off` and calls nothing.
 
 Location is not part of the switch: `/v1/location/*` and the `where_am_i` / `where_was_i` MCP tools
 stay in the core and are fed by a phone or Dawarich source. Without a source they answer with a plain

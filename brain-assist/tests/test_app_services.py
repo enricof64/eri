@@ -104,6 +104,15 @@ def test_finance_not_configured_is_404(client, fake):
     assert r.status_code == 404 and r.json()["error"]["code"] == "finance.not_configured"
 
 
+def test_finance_wrapper_switched_off_says_so_and_calls_nothing(client, fake, monkeypatch):
+    monkeypatch.setenv("FINANCE_WEALTHFOLIO_ENABLED", "0")
+    h = _tok(fake)
+    _wealthfolio(fake)
+    r = client.get("/v1/app/finance", headers=h)
+    assert r.status_code == 404 and r.json()["error"]["code"] == "finance.source_off"
+    assert not any("finance" in p or "connections/wealthfolio" in p for p in fake.paths())
+
+
 def test_net_worth_series_downsample_keeps_last():
     pts = [{"date": f"2026-01-{i:02d}", "value": i} for i in range(1, 32)]
     out = services_app._downsample(pts, 10)
