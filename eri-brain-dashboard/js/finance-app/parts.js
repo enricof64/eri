@@ -73,3 +73,11 @@ export function chartWidth(ctx, full = false) {
   const col = W >= 900 && !full ? (W - 16) / 2 : W;
   return Math.round(Math.max(260, Math.min(1100, col - 34)));
 }
+
+const KIND_KEY = { bank: 'finance.app.acc.kind.bank', savings: 'finance.app.acc.kind.savings', investment: 'finance.app.acc.kind.investment', loan: 'finance.app.acc.kind.loan', other: 'finance.app.acc.kind.other' };
+const TAG_KEY = { shared: 'finance.app.acc.tag.shared', card: 'finance.app.acc.tag.card', rental: 'finance.app.acc.tag.rental' };
+
+/** The type of an account and its badges (shared, card, rental) as short words, in the language of the screen. */
+export function accountTypeWords(h, a) {
+  return [h.t(KIND_KEY[a.kind] || KIND_KEY.other), ...(a.tags || []).filter(t => TAG_KEY[t]).map(t => h.t(TAG_KEY[t]))];
+}
