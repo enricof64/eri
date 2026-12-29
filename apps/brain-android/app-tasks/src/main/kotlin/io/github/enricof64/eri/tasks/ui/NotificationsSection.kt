@@ -31,6 +31,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.enricof64.eri.tasks.R
 import io.github.enricof64.eri.tasks.push.TasksNotifier
+import io.github.enricof64.eri.tasks.push.TasksPushChannel
 import io.github.enricof64.eri.tasks.push.TasksPushManager
 import io.github.enricof64.eri.ui.components.SectionCard
 import io.github.enricof64.eri.ui.theme.BrainColors
@@ -81,6 +82,20 @@ fun NotificationsSection() {
                 else -> null
             }
             status?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            if (st.enabled) {
+                listOf(
+                    TasksPushChannel.SHARED to R.string.notif_settings_channel_shared,
+                    TasksPushChannel.REMINDERS to R.string.notif_settings_channel_reminders,
+                ).forEach { (ch, label) ->
+                    TextButton(onClick = {
+                        context.startActivity(Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                            .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                            .putExtra(Settings.EXTRA_CHANNEL_ID, ch.id))
+                    }) { Text(stringResource(label)) }
+                }
+                Text(stringResource(R.string.notif_settings_quiet), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             if (st.enabled || denied) TextButton(onClick = {
                 context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                     .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))

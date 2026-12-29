@@ -3,6 +3,7 @@ package io.github.enricof64.eri.tasks
 
 import android.Manifest
 import android.app.Application
+import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
@@ -39,7 +40,7 @@ class CheckinNotificationTest {
             """{"type":"reminder","title":"Promemoria","body":"Prendi la pastiglia","deep_link":"brain://checkin/ck1","notification_id":"n1","checkin":{"id":"ck1","actions":[{"id":"yes","label":"Sì"},{"id":"snooze","label":"Rimanda 15 min"}]}}""",
         )!!
         TasksNotifier.show(context, msg, "p1", "Alice")
-        val n = shadowOf(nm).allNotifications.single()
+        val n = shadowOf(nm).allNotifications.single { it.flags and Notification.FLAG_GROUP_SUMMARY == 0 }
         assertEquals(listOf("Sì", "Rimanda 15 min"), n.actions.map { it.title.toString() })
         val intents = n.actions.map { shadowOf(it.actionIntent).savedIntent }
         assertTrue(intents.all { it.component?.className?.endsWith("CheckinActionReceiver") == true })
@@ -52,6 +53,6 @@ class CheckinNotificationTest {
     @Test fun aPlainSharedListNotificationHasNoButtons() {
         val msg = PushMessage.parse("""{"type":"system","title":"Lista «Casa»","body":"Bob ha aggiunto «Latte»","deep_link":"brain://tasks/list/k1"}""")!!
         TasksNotifier.show(context, msg, "p1", "Alice")
-        assertEquals(0, shadowOf(nm).allNotifications.single().actions?.size ?: 0)
+        assertEquals(0, shadowOf(nm).allNotifications.single { it.flags and Notification.FLAG_GROUP_SUMMARY == 0 }.actions?.size ?: 0)
     }
 }
