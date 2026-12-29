@@ -141,6 +141,9 @@
     <string name="accounts_shown_body">Scegli dove si possono salvare i nuovi contatti</string>
     <string name="accounts_shown_default">Predefinito</string>
     <!-- «Mostra l'assistente come contatto (per l'auto)»: opzionale; %1$s è sempre il nome dell'assistente -->
+    <string name="assistant_call_ongoing">Chiamata in corso</string>
+    <string name="assistant_call_lost_title">Chiamata con %1$s terminata</string>
+    <string name="assistant_call_lost_body">La connessione è caduta e non è stato possibile ripristinarla.</string>
     <string name="assistant_car_channel">Chiamata con l\'assistente</string>
     <string name="assistant_car_setup_title">Completa la configurazione delle chiamate in auto con %1$s</string>
     <string name="assistant_car_setup_body">Apri l\'app: accedi, consenti il microfono e la configurazione delle chiamate.</string>

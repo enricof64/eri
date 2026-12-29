@@ -151,6 +151,9 @@
     <string name="accounts_shown_body">Choose where new contacts can be saved</string>
     <string name="accounts_shown_default">Default</string>
     <!-- «Show the assistant as a contact (for the car)»: opt-in; %1$s is always the assistant's own name -->
+    <string name="assistant_call_ongoing">Call in progress</string>
+    <string name="assistant_call_lost_title">Call with %1$s ended</string>
+    <string name="assistant_call_lost_body">The connection was lost and could not be restored.</string>
     <string name="assistant_car_channel">Call with the assistant</string>
     <string name="assistant_car_setup_title">Finish setting up car calls with %1$s</string>
     <string name="assistant_car_setup_body">Open the app: sign in, allow the microphone and the call setup.</string>
