@@ -25,19 +25,30 @@ object FinanceDemoBudgetJson {
 
     private const val ASSETS = """{$META,
 "assets":[
-{"id":"as-flat","name":"Flat","category":"real_estate","currency":"EUR","status":"held","value":140000.0,"value_as_of":"2026-11-30","value_kind":"declared","stale":false,"owners":[{"person":"Alice","share_percent":50.0},{"person":"Bob","share_percent":50.0}],"my_share_percent":50.0,"debt":60000.0,"equity":80000.0},
+{"id":"as-flat","name":"Flat","category":"real_estate","currency":"EUR","status":"held","value":140000.0,"value_as_of":"2026-11-30","value_kind":"declared","stale":false,"owners":[{"person":"Alice","share_percent":50.0},{"person":"Bob","share_percent":50.0}],"my_share_percent":50.0,"debt":60000.0,"equity":80000.0,"value_source":"manual","value_total":280000.0,"ltv":42.9,"review_interval_days":365,"purchase":{"price":250000.0,"date":"2019-05-20","fees":18000.0,"down_payment":50000.0},"links":{"liabilities":["li-mortgage"],"accounts":[],"documents":[],"projects":[]}},
 {"id":"as-car","name":"City car","category":"vehicle","currency":"EUR","status":"held","value":9500.0,"value_as_of":"2026-06-02","value_kind":"estimate","stale":true,"stale_days":203,"owners":[{"person":"Alice","share_percent":100.0}],"my_share_percent":100.0},
-{"id":"as-watch","name":"Steel watch","category":"watch","currency":"EUR","status":"held","value":3200.0,"value_as_of":"2026-09-15","value_kind":"declared","stale":false,"owners":[{"person":"Alice","share_percent":100.0}],"my_share_percent":100.0}],
-"totals":[{"currency":"EUR","value":152700.0,"count":3}],
+{"id":"as-watch","name":"Steel watch","category":"watch","currency":"EUR","status":"held","value":3200.0,"value_as_of":"2026-09-15","value_kind":"declared","stale":false,"owners":[{"person":"Alice","share_percent":100.0}],"my_share_percent":100.0},
+{"id":"as-studio","name":"Studio Nova stake","category":"equity_stake","currency":"EUR","status":"held","value":25000.0,"value_as_of":"2026-12-01","value_kind":"declared","stale":false,"owners":[{"person":"Alice","share_percent":100.0}],"my_share_percent":100.0,"value_total":25000.0,"stake":{"entity_id":"en-studio","entity_name":"Studio Nova","stake_percent":25.0,"units":250.0,"cost_basis":20000.0,"valuation_method":"stake_value","shareholders_summary":"3 holders, 10% not listed"}}],
+"totals":[{"currency":"EUR","value":177700.0,"count":4}],
 "groups":[{"key":"property","asset_ids":["as-flat"],"totals":[{"currency":"EUR","value":140000.0,"count":1}],"count_no_value":0},
 {"key":"vehicles","asset_ids":["as-car"],"totals":[{"currency":"EUR","value":9500.0,"count":1}],"count_no_value":0},
-{"key":"valuables","asset_ids":["as-watch"],"totals":[{"currency":"EUR","value":3200.0,"count":1}],"count_no_value":0}],
+{"key":"valuables","asset_ids":["as-watch"],"totals":[{"currency":"EUR","value":3200.0,"count":1}],"count_no_value":0},
+{"key":"holdings","asset_ids":["as-studio"],"totals":[{"currency":"EUR","value":25000.0,"count":1}],"count_no_value":0}],
 "basis":{"includes":["my share of each asset"],"excludes":["assets sold or archived","estimates not yet accepted"],"source":"declared values","as_of":"2026-12-22","note":""}}"""
 
     private const val LIABILITIES = """{$META,
-"liabilities":[{"id":"li-mortgage","name":"Mortgage","currency":"EUR","principal_residual":120000.0,"residual_as_of":"2026-12-01","stale":false,"next_due":"2027-01-05"}],
+"liabilities":[{"id":"li-mortgage","name":"Mortgage","currency":"EUR","principal_residual":120000.0,"residual_as_of":"2026-12-01","stale":false,"next_due":"2027-01-05","source":"manual","principal_initial":200000.0,"rate_annual":2.4,"rate_kind":"fixed","instalment":950.0,"instalment_every":"month","maturity_date":"2041-05-05","asset_ids":["as-flat"]}],
 "totals":[{"currency":"EUR","value":120000.0,"count":1}],
 "basis":{"includes":["what is still owed"],"excludes":[],"source":"declared","as_of":"2026-12-22","note":""}}"""
+
+    private const val ENTITIES = """{$META,
+"entities":[{"id":"en-studio","name":"Studio Nova","kind":"company","currency":"EUR","status":"active","role":"member","accepted":true,"equity":100000.0,"equity_as_of":"2026-12-01",
+"register":[{"holder_label":"Me","kind":"me","percent":25.0,"units":250.0,"as_of":"2026-12-01","third_party":false},{"holder_label":"Alice","kind":"eri_member","percent":40.0,"third_party":false},{"holder_label":"Other holder","kind":"external","percent":25.0,"third_party":true}],
+"unlisted_percent":10.0,"members":["Alice","Bob"]}],
+"basis":{"includes":["Studio Nova"],"excludes":["the content of any entity (counted through a stake)"],"source":"ERI entities","as_of":"2026-12-22","note":""}}"""
+
+    private fun valuations(id: String, rows: String) = """{$META,"asset_id":"$id","valuations":[$rows],
+"basis":{"includes":["manual (2026-11-30)"],"excludes":[],"source":"demo","as_of":"2026-12-22","note":"a manual value dated after an estimate always wins"}}"""
 
     private const val ENVELOPES = """{"month":"2026-12","envelopes":[
 {"id":"e1","name":"Groceries","kind":"flexible","target":500.0,"carried_in":0.0,"spent":412.5,"available":87.5,"pace":0.12,"projected":560.0,"remaining_ratio":0.175},
@@ -68,7 +79,13 @@ object FinanceDemoBudgetJson {
 "own_categories":4,"uncategorised":7,"basis":"Order: your own category on a movement, then your rules, then learned rules, then the merchant's category. A suggestion from the model is never applied until you accept it."}"""
 
     val bodies: Map<String, String> = mapOf(
-        "household/split" to SPLIT, "assets" to ASSETS, "liabilities" to LIABILITIES, "envelopes" to ENVELOPES,
+        "household/split" to SPLIT, "assets" to ASSETS, "liabilities" to LIABILITIES, "entities" to ENTITIES, "envelopes" to ENVELOPES,
         "subscriptions" to SUBSCRIPTIONS, "affordability" to AFFORDABILITY, "rules" to RULES,
+        "assets/as-flat/valuations" to valuations("as-flat", """{"id":3,"date":"2026-11-30","amount":280000.0,"currency":"EUR","source":"manual","kind":"declared","accepted":true},
+{"id":2,"date":"2025-12-01","amount":268000.0,"currency":"EUR","source":"appraisal","kind":"declared","accepted":true,"note":"bank survey"},
+{"id":1,"date":"2019-05-20","amount":250000.0,"currency":"EUR","source":"purchase","kind":"declared","accepted":true}"""),
+        "assets/as-car/valuations" to valuations("as-car", """{"id":5,"date":"2026-06-02","amount":9500.0,"currency":"EUR","source":"provider:demo","kind":"estimate","accepted":true,"low":8800.0,"high":10200.0,"method":"market comparison"}"""),
+        "assets/as-watch/valuations" to valuations("as-watch", """{"id":6,"date":"2026-09-15","amount":3200.0,"currency":"EUR","source":"manual","kind":"declared","accepted":true}"""),
+        "assets/as-studio/valuations" to valuations("as-studio", """{"id":7,"date":"2026-12-01","amount":25000.0,"currency":"EUR","source":"manual","kind":"declared","accepted":true}"""),
     )
 }
