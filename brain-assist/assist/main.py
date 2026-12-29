@@ -75,6 +75,7 @@ from .tasks.internal_api import router as tasks_internal_router
 from .items.routes import router as items_router, internal as items_internal_router
 from .agents import router as agents_router
 from .agents.roster_routes import router as agents_roster_router
+from .agents.activity_routes import router as agents_activity_router
 from .crews.routes import router as crews_router
 from .graph_refresh import router as graph_refresh_router
 from .approval_policy_settings import router as approval_policy_router
@@ -450,6 +451,7 @@ app.include_router(safety_router)          # the person's safety settings (SPEC 
 app.include_router(graph_refresh_router)   # a graph refresh after an approval (SPEC §854.14)
 app.include_router(crews_router)           # agent crews (SPEC §854), CREWS flag
 app.include_router(agents_roster_router)  # agent roster and home channel (SPEC §425): BEFORE `/v1/agents/{id}`
+app.include_router(agents_activity_router)  # who-does-what list, off unless AGENTS_ACTIVITY: BEFORE `/v1/agents/{id}`
 app.include_router(agents_router)       # custom agents (SPEC §17)
 app.include_router(agent_tool_modes_router)  # per-agent tool authorisation: allow / ask / deny (SPEC §891)
 app.include_router(agent_notes_router)  # an agent's scratchpad notes: view, edit, undo (SPEC §422)
