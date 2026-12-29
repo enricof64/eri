@@ -100,7 +100,11 @@ class FakeMailBackend(private val nowMs: () -> Long = { 1_798_000_000_000L }, se
         )
     }
 
-    override suspend fun mailboxes(): List<MailboxInfo> { check(); return mailboxList.toList() }
+    var mailboxCalls = 0
+    /** Tests: what the server's event stream says. */
+    val serverEvents = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 8)
+    override fun mailboxEvents(): kotlinx.coroutines.flow.Flow<Unit> = serverEvents
+    override suspend fun mailboxes(): List<MailboxInfo> { check(); mailboxCalls++; return mailboxList.toList() }
 
     override suspend fun inbox(filter: InboxFilter, cursor: String?, limit: Int): InboxPage {
         check(); inboxCalls++

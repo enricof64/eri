@@ -18,7 +18,7 @@ from fastapi import APIRouter, Depends, Query
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
-from .. import attachment_files as af, mailboxes
+from .. import attachment_files as af, himalaya, mailboxes
 from .. import attachment_gate, mail_attachments, mail_card, share_card
 from ..auth import Principal, require_principal
 from ..errors import ApiError
@@ -55,6 +55,26 @@ def copy_modes(box: V.Box) -> List[str]:
     return ["live", "index", "full"]
 
 
+def _is_default_name(name: str) -> bool:
+    from .. import assistant_identity
+    return assistant_identity.is_default(name)
+
+
+def _identity(box: V.Box) -> Optional[Dict[str, Any]]:
+    """How the assistant's own mailbox is presented: its NAME (the instance's assistant name, from config) and, as the address people
+    see, its first alias when the server has one. The mailbox itself keeps its real address (`box.address`: triage, sent-by-owner and
+    the store read it); only what is displayed changes. None for every other mailbox and for an install that has neither a name nor an
+    alias to show."""
+    if not box.is_agent or box.acc.name.lower() != himalaya.autoreply_account():
+        return None
+    from .. import assistant_identity
+    name = assistant_identity.name_for(box.user)
+    aliases = list(himalaya.autoreply_aliases())
+    if assistant_identity.is_default(name) and not aliases:
+        return None
+    return {"name": name, "address": aliases[0] if aliases else box.address, "aliases": aliases, "primary": box.address}
+
+
 def _box_json(box: V.Box) -> Dict[str, Any]:
     mode, why = V.mode_of(box)
     sett = cfg.get(box.user, box.id)
@@ -77,6 +97,11 @@ def _box_json(box: V.Box) -> Dict[str, Any]:
         "usage": {"messages": 0}}
     if box.is_agent:
         out["agent"] = {"label": box.label}
+        ident = _identity(box)
+        if ident is not None:                                                     # presentation only: the app shows what the server says
+            out["identity"] = ident
+            out["label"] = ident["name"] if not _is_default_name(ident["name"]) else out["label"]
+            out["address"] = ident["address"]
     return out
 
 

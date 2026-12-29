@@ -13,10 +13,15 @@ import io.ktor.client.request.header
 import io.ktor.client.request.parameter
 import io.ktor.client.request.patch
 import io.ktor.client.request.post
+import io.ktor.client.request.prepareGet
 import io.ktor.client.request.put
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
+import io.ktor.client.statement.bodyAsChannel
 import io.ktor.client.statement.bodyAsText
+import io.ktor.utils.io.readUTF8Line
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import io.ktor.http.ContentType
 import io.ktor.http.appendPathSegments
 import io.ktor.http.contentType
@@ -35,6 +40,22 @@ class NativeMailBackend(serverUrl: String, private val token: String, private va
     private val base: String = normalizeServerUrl(serverUrl)
 
     override suspend fun mailboxes(): List<MailboxInfo> = get(MailboxesAnswer.serializer(), "mailboxes").mailboxes
+
+    /** The server-sent stream of `/v1/mail/events`, read line by line; only `mailboxes_changed` is passed on (counts only on the wire). A server with events off answers 404: the flow just ends. */
+    override fun mailboxEvents(): Flow<Unit> = flow {
+        http.prepareGet(base) { bearer(); header("Accept", "text/event-stream"); url { appendPathSegments("v1", "mail", "events") } }.execute { resp ->
+            if (!resp.status.isSuccess()) return@execute
+            val ch = resp.bodyAsChannel()
+            var event = ""
+            while (true) {
+                val line = ch.readUTF8Line() ?: break
+                when {
+                    line.startsWith("event:") -> event = line.removePrefix("event:").trim()
+                    line.isEmpty() -> { if (event == "mailboxes_changed") emit(Unit); event = "" }
+                }
+            }
+        }
+    }
 
     override suspend fun inbox(filter: InboxFilter, cursor: String?, limit: Int): InboxPage =
         call(InboxPage.serializer(), { http.get(base) {

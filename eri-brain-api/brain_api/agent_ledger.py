@@ -16,13 +16,14 @@ from __future__ import annotations
 import os
 from typing import List, Optional
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from brain_core import agent_ledger as core
+from brain_core import agent_ledger_auto as auto
 
 from .capture import _is_service, _rate, fence, redact, sanitize_text
-from .identity import _actor, norm_user, require_writable_user
+from .identity import _actor, norm_user, require_service, require_writable_user
 from .safelog import safe_trace
 from .store import get_pg_conn
 
@@ -34,6 +35,11 @@ _OFF = ("", "0", "false", "no", "off")
 
 def enabled() -> bool:
     return (os.getenv("AGENT_LEDGER_ENABLED") or "").strip().lower() not in _OFF
+
+
+def auto_enabled() -> bool:
+    """The machine-signal door (`/v1/ledger/machine`): a second switch, off unless AGENT_LEDGER_AUTO_ENABLED."""
+    return (os.getenv("AGENT_LEDGER_AUTO_ENABLED") or "").strip().lower() not in _OFF
 
 
 def _gate() -> None:
@@ -131,6 +137,14 @@ class FeedbackRequest(BaseModel):
     agent: str = ""
 
 
+class MachineRequest(BaseModel):
+    """A structured outcome from platform code (see `brain_core.agent_ledger_auto`). There is no `trust`, no
+    `confidence`, no free-text field: the server derives the outcome, the approach and the evidence."""
+    user_id: str = ""
+    project: str
+    signal: dict = Field(default_factory=dict)
+
+
 class ClaimRequest(BaseModel):
     project: str
     subject: str = ""
@@ -167,6 +181,37 @@ def ledger_record(req: RecordRequest, request: Request):
                run_id=_txt(req.run_id, 128), fingerprint=_txt(req.fingerprint, 64), agent=_txt(req.agent, 64),
                trust="agent_reported")
     return {k: out[k] for k in ("id", "created", "repeat_count", "support", "confidence", "trust")}
+
+
+@router.post("/v1/ledger/machine", status_code=201)
+def ledger_machine(req: MachineRequest, request: Request, _svc=Depends(require_service)):
+    """Record outcomes the PLATFORM observed (a check's exit code, a CI conclusion, a merged or closed pull request,
+    a failed crew step) with `trust=machine_verified`. Service credential only: a person's token or an agent's
+    tool can never reach it, and no MCP tool points here. The signal is structured data; the outcome, the approach
+    identity and the evidence are derived from it by code."""
+    _gate()
+    if not auto_enabled():
+        raise HTTPException(503, "automatic ledger recording is off (AGENT_LEDGER_AUTO_ENABLED)",
+                            headers={"X-Error-Code": "ledger.auto_disabled"})
+    slug = _project_access(req.project)
+    owner = _owner(req.user_id, True)
+    _rate(request, "ledger", RATE_PER_MIN, owner, "ledger", True)
+    if len(str(req.signal)) > 4000:
+        raise HTTPException(413, "signal too large", headers={"X-Error-Code": "ledger.bad_signal"})
+    try:
+        recs = auto.signal_records(req.signal)
+    except core.LedgerError as e:
+        raise _err(e)
+    done = []
+    for r in recs:
+        out = _run(core.record, owner=owner, scope=slug, subject=_txt(r["subject"], core.MAX_SUBJECT_KEY + 8),
+                   outcome=r["outcome"], approach=_txt(r["approach"], core.MAX_APPROACH),
+                   reason=_txt(r.get("reason", ""), core.MAX_REASON), evidence=r["evidence"],
+                   method=_txt(r.get("method", ""), 80), target=_txt(r.get("target", ""), 200),
+                   args=_txt(r.get("args", ""), 200), run_id=_txt(r["evidence"][0] if r["evidence"] else "", 128),
+                   fingerprint=_txt(r.get("fingerprint", ""), 64), agent="eri-platform", trust="machine_verified")
+        done.append({k: out[k] for k in ("id", "created", "counted", "repeat_count", "confidence")})
+    return {"recorded": len(done), "entries": done}
 
 
 @router.get("/v1/ledger/search")

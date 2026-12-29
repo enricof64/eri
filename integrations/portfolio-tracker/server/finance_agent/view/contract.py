@@ -666,11 +666,20 @@ class AssetTotal(_M):
     count: int
 
 
+class AssetGroup(_M):
+    """One section of the asset list (SPEC 922.1): its subtotals per currency are over the same assets the grand total counts, so the sections add up to `totals`."""
+    key: Literal["property", "investment_property", "vehicles", "valuables", "holdings"]
+    asset_ids: List[str] = Field(default_factory=list)       # the assets of the section, in list order (all statuses; the subtotals count `held` ones with a value)
+    totals: List[AssetTotal] = Field(default_factory=list)   # one per currency: never mixed
+    count_no_value: int = 0                                  # held assets of the section with no accepted value (in no subtotal)
+
+
 class Assets(_M):
     meta: Meta
     assets: List[Asset]
     totals: List[AssetTotal]                  # one per currency: never mixed
     basis: TotalBasis
+    groups: Optional[List[AssetGroup]] = None   # additive inside v1: absent on an older server, a client then draws the flat list
 
 
 class AssetDetail(_M):

@@ -35,7 +35,19 @@ data class Integration(
     val note: String?,
     /** The MCP template a native integration covers (`github`, `home-assistant`…); null = none. */
     val template: String? = null,
-)
+    /** Card contract (additive on the server): the stable code to translate; empty on an older server, then [reason] is the code. */
+    val reasonCode: String = "",
+    /** When it was last seen working (ISO), or null when the server does not know. */
+    val lastOkAt: String? = null,
+    /** What the person can do about it: `reconnect`, `retry`, `configure` (ids only; the destination is [webPath]). */
+    val actions: List<String> = emptyList(),
+) {
+    /** The code a client translates: the new field, else the old one. */
+    val code: String get() = reasonCode.ifEmpty { reason }
+
+    /** The card offers a way to link it again (an expired consent, a rejected token, a broken link). */
+    val canReconnect: Boolean get() = "reconnect" in actions
+}
 
 data class Integrations(
     val version: Int,
@@ -43,6 +55,8 @@ data class Integrations(
     val items: List<Integration>,
     val errors: List<String>,
 )
+
+private val KNOWN_ACTIONS = setOf("reconnect", "retry", "configure")
 
 object IntegrationsParser {
     fun parse(root: JsonObject): Integrations {
@@ -67,6 +81,11 @@ object IntegrationsParser {
             val checkedAt = o.str("checked_at")
             val note = o.str("note")
             val template = o.str("template")?.takeIf { it.isNotBlank() }
+            val reasonCode = o.str("reason_code") ?: ""
+            val lastOkAt = o.str("last_ok_at")?.takeIf { it.isNotBlank() }
+            val actions = (o["actions"] as? JsonArray)?.mapNotNull { a ->
+                (a as? JsonObject)?.str("id")?.takeIf { it in KNOWN_ACTIONS }
+            }.orEmpty()
 
             items += Integration(
                 id = id,
@@ -82,6 +101,9 @@ object IntegrationsParser {
                 checkedAt = checkedAt,
                 note = note,
                 template = template,
+                reasonCode = reasonCode,
+                lastOkAt = lastOkAt,
+                actions = actions,
             )
         }
 
@@ -124,7 +146,7 @@ object IntegrationsUi {
     /**
      * Groups for the screen, in this order, empty groups dropped:
      * "Account personali" = kind personal; "Servizi del server" = kind server or space;
-     * "Strumenti per agenti" = kind tool_server; "Funzioni del server" = kind addon.
+     * "Strumenti per agenti" = kind tool_server; "Conti bancari" = kind bank; "Funzioni del server" = kind addon.
      */
     fun groups(items: List<Integration>): List<Pair<String, List<Integration>>> {
         val groups = mutableListOf<Pair<String, List<Integration>>>()
@@ -137,6 +159,9 @@ object IntegrationsUi {
 
         val toolServer = items.filter { it.kind == "tool_server" }
         if (toolServer.isNotEmpty()) groups += "Strumenti per agenti" to toolServer
+
+        val bank = items.filter { it.kind == "bank" }
+        if (bank.isNotEmpty()) groups += "Conti bancari" to bank
 
         val addon = items.filter { it.kind == "addon" }
         if (addon.isNotEmpty()) groups += "Funzioni del server" to addon
