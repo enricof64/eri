@@ -770,6 +770,16 @@ async def send_raw(acc: Account, msg: EmailMessage, *, confirmed_by_user: bool =
         raise
 
 
+async def save_assistant_draft(acc: Account, msg: EmailMessage) -> None:
+    """The assistant's OWN mailbox only: file a reply it has prepared in its Drafts folder, where its person can read it in ERI Mail.
+    Nothing is sent. Not a person's draft (`save_draft` needs their click): this one is refused for every mailbox but the assistant's."""
+    if not is_autoreply(acc):
+        raise MailError(f"bozza dell'assistente: {acc.name} non e' la casella dell'assistente")
+    raw = bytes(msg)
+    await run(["message", "save", "--account", acc.name, "--folder", "drafts"], stdin=raw,
+              json_out=False, timeout=_send_timeout(len(raw)), acc=acc)
+
+
 async def save_draft(acc: Account, msg: EmailMessage, authority: Optional[SendAuthority]) -> None:
     """Append the message to the mailbox's Drafts folder (nothing is sent). Same
     proof as a send: it is the person's click that asks for it."""

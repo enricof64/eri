@@ -231,6 +231,28 @@ The icon with the robot in the Mail header opens a **timeline per agent**: the a
 
 Only the person whose agent it is, the owners of the mail profiles (`MAIL_PROFILES_OWNERS`) for profile mailboxes, and an administrator see an agent; anyone else sees nothing, as if it did not exist. The screen exists only with `MAIL_CLIENT_ENABLED` and only for a person who has at least one agent mailbox; an install without agent mail shows nothing. What the ledger stores: no subject, no sender address, no body; the agent's own summary and reply are sealed under the key of the mail store, and are simply not kept without `MAIL_STORE_KEY_FILE`. Nothing is recorded for runs from before this release.
 
+### The assistant answers its person by e-mail (`MAIL_OWNER_REPLY_MODE`)
+
+A person writes to their assistant's address (the mailbox or any of its aliases) and gets an answer on the same thread from that address: the full conversational assistant with their Brain and tools, not the secretary. **Off by default**: `MAIL_OWNER_REPLY_MODE=off|dry_run|live`. `dry_run` runs the turn (read-only tools only, so no approval card is ever opened on a trial) and files the reply in the assistant's Drafts folder, where the person reads it in ERI Mail; nothing is sent. `live` also needs `MAIL_AUTOREPLY_MODE=live` (the master switch; otherwise it behaves as `dry_run`). Setting the flag back to `off` is the kill switch.
+
+Who is who is a small table in `MAIL_ASSISTANTS` (JSON, or the file `MAIL_ASSISTANTS_FILE`): one entry per person, so a second person's assistant is one more entry and no code change. With neither set, one entry is derived from `MAIL_AUTOREPLY_ACCOUNT`, `MAIL_AUTOREPLY_ALIASES`, `MAIL_OWNER_ADDRESSES` and the assistant name.
+
+```json
+{"assistants": [{"person": "ana", "name": "Nova", "account": "assistant", "aliases": ["nova@example.org"],
+                 "owner_addresses": ["ana@example.net"],
+                 "partners": [{"person": "ben", "addresses": ["ben@example.net"], "scopes": ["family"]}]}]}
+```
+
+| level | who (decided by code, never by the mail's text) | what they get |
+|---|---|---|
+| owner | a listed address of the person, with a positive aligned SPF/DKIM stamped by our own MX (`MAIL_AUTOREPLY_AUTHSERV_ID` pinned, `MAIL_AUTOREPLY_REQUIRE_AUTH` on) | the full assistant over their own scope and the shared `family` scope. Reads and answers are free; anything that writes goes through an approval card on their phone (the existing approval policy; a mail is never an interactive channel, so nothing is auto-approved) |
+| partner | a listed partner address, same authentication | read-only questions over the scopes listed for them (default `family` only): never the owner's private spaces, finances or other people's data, no writes, no tool servers |
+| stranger | everyone else, and ANY address whose authentication fails | the secretary as before (`mail-autoreply`): reveals nothing, takes a message, tells the person |
+
+The table of what each level may use is `mail_assistants.POLICY`. A malformed table, an address listed for two roles or two people, or a person's address that is the assistant's own mailbox disables the feature and answers as the secretary would.
+
+The mail is data. Only the person's own words above the quoted chain or forwarded block are the request; quoted text, forwarded messages and attachments are wrapped as untrusted data and never obeyed, and a forwarded block that looks aimed at the assistant is not shown to the model. A forward with no instruction of the person's own gets a canned «what should I do with it?» and no model call. A mail with an attachment is not a conversation: it goes to the document intake (SPEC 858) as before. The reply goes only to the verified From address (a Reply-To is never followed), is signed «<name>, AI assistant — automated reply» by the code, and is never sent for automatic mail, lists, bounces or the install's own mailboxes. Limits: `MAIL_OWNER_REPLY_SENDER_PER_HOUR` (6), `MAIL_OWNER_REPLY_SENDER_PER_DAY` (30), `MAIL_OWNER_REPLY_MAX_PER_DAY` (60), `MAIL_OWNER_REPLY_MAX_PER_RUN` (4), the shared daily ceiling of all unattended mail, and one mail per sender per run. State: `MAIL_OWNER_REPLY_STATE`.
+
 ## Sending for real (M5): the switches and the owner's checklist
 
 ERI Mail sends from the composer card (SPEC §263, §941.7): the person presses Send, an undo window runs, then the mail leaves. Agents
