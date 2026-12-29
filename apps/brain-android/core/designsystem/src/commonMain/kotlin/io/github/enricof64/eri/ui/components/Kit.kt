@@ -125,6 +125,7 @@ fun BrainListRow(
     trailing: (@Composable () -> Unit)? = null,
     divider: Boolean = true,
     onClick: (() -> Unit)? = null,
+    metaMaxLines: Int = 1,
 ) {
     val c = BrainTheme.colors
     Column(modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)) {
@@ -136,7 +137,7 @@ fun BrainListRow(
             leading?.invoke()
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(title, style = BrainType.body.copy(fontSize = BrainType.body.fontSize * 1.033f), color = c.t1)
-                if (meta != null) Text(meta, style = BrainType.meta, color = c.t3, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (meta != null) Text(meta, style = BrainType.meta, color = c.t3, maxLines = metaMaxLines, overflow = TextOverflow.Ellipsis)
             }
             trailing?.invoke()
         }

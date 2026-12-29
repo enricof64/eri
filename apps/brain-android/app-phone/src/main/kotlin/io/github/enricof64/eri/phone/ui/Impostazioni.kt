@@ -33,6 +33,9 @@ import androidx.compose.material.icons.rounded.SignalCellularAlt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -143,7 +146,7 @@ fun ImpostazioniScreen(
     dataSaver: String = "auto",
     onAssistantCalls: (Boolean) -> Unit = {},
     onAssistantCard: (Boolean) -> Unit = {},
-    onDataSaver: () -> Unit = {},
+    onDataSaver: (String) -> Unit = {},
     /** Video-call defaults (link lifetime, E2EE, recording): the card is drawn only when the server offers video calls. */
     videoCapability: io.github.enricof64.eri.shared.video.VideoCapability = io.github.enricof64.eri.shared.video.VideoCapability.OFF,
     modifier: Modifier = Modifier,
@@ -152,6 +155,7 @@ fun ImpostazioniScreen(
     val c = BrainTheme.colors
     var confirmRole by rememberSaveable { mutableStateOf(false) }
     var editingReplies by rememberSaveable { mutableStateOf(false) }
+    var showWeakLink by rememberSaveable { mutableStateOf(false) }
     var showLimits by rememberSaveable { mutableStateOf(false) }
     var showPrivacy by rememberSaveable { mutableStateOf(false) }
 
@@ -232,8 +236,8 @@ fun ImpostazioniScreen(
                 )
                 ChevronRow(
                     icon = Icons.Rounded.GraphicEq, title = stringResource(R.string.data_saver_title),
-                    subtitle = stringResource(R.string.data_saver_body, stringResource(when (dataSaver) { "on" -> R.string.data_saver_on; "off" -> R.string.data_saver_off; else -> R.string.data_saver_auto })),
-                    divider = true, onClick = onDataSaver,
+                    subtitle = stringResource(when (dataSaver) { "on" -> R.string.data_saver_sub_on; "off" -> R.string.data_saver_sub_off; else -> R.string.data_saver_sub_auto }),
+                    divider = true, onClick = { showWeakLink = true }, subtitleLines = 3,
                 )
                 ToggleRow(
                     icon = Icons.Rounded.Search, title = stringResource(Res.string.spam_title), subtitle = stringResource(Res.string.spam_body),
@@ -409,6 +413,35 @@ fun ImpostazioniScreen(
             },
         )
     }
+    if (showWeakLink) AlertDialog(
+        onDismissRequest = { showWeakLink = false },
+        confirmButton = { TextButton({ showWeakLink = false }) { Text(stringResource(Res.string.close)) } },
+        title = { Text(stringResource(R.string.data_saver_title)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(stringResource(R.string.data_saver_body), style = BrainType.meta, color = BrainTheme.colors.t2)
+                Spacer(Modifier.height(8.dp))
+                listOf(
+                    Triple("auto", R.string.data_saver_opt_auto, R.string.data_saver_opt_auto_desc),
+                    Triple("on", R.string.data_saver_opt_on, R.string.data_saver_opt_on_desc),
+                    Triple("off", R.string.data_saver_opt_off, R.string.data_saver_opt_off_desc),
+                ).forEach { (key, label, desc) ->
+                    Row(
+                        Modifier.fillMaxWidth().selectable(selected = dataSaver == key, role = Role.RadioButton) { onDataSaver(key); showWeakLink = false }
+                            .padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        RadioButton(selected = dataSaver == key, onClick = null)
+                        Spacer(Modifier.width(12.dp))
+                        Column {
+                            Text(stringResource(label), style = BrainType.label, color = BrainTheme.colors.t1)
+                            Text(stringResource(desc), style = BrainType.meta, color = BrainTheme.colors.t3)
+                        }
+                    }
+                }
+            }
+        },
+    )
     if (showLimits) AlertDialog(
         onDismissRequest = { showLimits = false },
         confirmButton = { TextButton({ showLimits = false }) { Text(stringResource(Res.string.ok)) } },
@@ -483,10 +516,10 @@ private fun ToggleRow(
 }
 
 @Composable
-private fun ChevronRow(icon: ImageVector, title: String, subtitle: String? = null, divider: Boolean, onClick: () -> Unit) {
+private fun ChevronRow(icon: ImageVector, title: String, subtitle: String? = null, divider: Boolean, onClick: () -> Unit, subtitleLines: Int = 1) {
     val c = BrainTheme.colors
     BrainListRow(
-        title = title, meta = subtitle, divider = divider, onClick = onClick,
+        title = title, meta = subtitle, divider = divider, onClick = onClick, metaMaxLines = subtitleLines,
         leading = { RowIcon(icon) },
         trailing = { Icon(Icons.Rounded.ChevronRight, null, tint = c.t3, modifier = Modifier.size(20.dp)) },
     )

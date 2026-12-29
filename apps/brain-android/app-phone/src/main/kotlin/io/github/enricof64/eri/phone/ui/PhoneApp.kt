@@ -168,8 +168,10 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
     fun switchTab(t: Tab) { tab = t; open = null; selectedRecentId = null; selectedContactId = null }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    var showPerms by rememberSaveable { mutableStateOf(false) }
     var granted by remember { mutableStateOf(PERMISSIONS.associateWith { app.provider.has(it) }) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        PermissionStatus.markAsked(ctx, PERMISSIONS.toList())
         granted = PERMISSIONS.associateWith { p -> app.provider.has(p) }
         vm.reload()
     }
@@ -211,6 +213,7 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
             dismissButton = { TextButton(onClick = { explainPermissions = false }) { Text(stringResource(R.string.perm_intro_not_now)) } },
         )
     }
+    if (showPerms) PermissionsDialog(onDismiss = { showPerms = false }, onChanged = { granted = PERMISSIONS.associateWith { app.provider.has(it) }; vm.reload() })
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         installed = vm.installedWhatsApps()
         hasClone = io.github.enricof64.eri.phone.data.WhatsAppClone.find(ctx) != null
@@ -487,7 +490,7 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
                         BackHandler { settings = false }
                         SettingsHeader(stringResource(Res.string.open_settings)) { settings = false }
                         EriScreen(app, vm, ui.connected, isDefault, assistantName, onConnect, onPreview = { settings = false; preview = (previewName to "+00 000 000 000") },
-                            onPermissions = { ask.launch(PERMISSIONS) })
+                            onPermissions = { showPerms = true })
                         return@Column
                     }
                     Header(stringResource(when (tab) {
@@ -846,11 +849,7 @@ private fun EriScreen(
             // starring the synced card needs the address book; without it the card still syncs, just not starred
             if (on) cardPermLauncher.launch(arrayOf(Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS)) else carSync()
         },
-        onDataSaver = { app.assistantCalls.setDataSaver(when (saver) {
-            io.github.enricof64.eri.shared.net.lowdata.DataSaver.AUTO -> io.github.enricof64.eri.shared.net.lowdata.DataSaver.ON
-            io.github.enricof64.eri.shared.net.lowdata.DataSaver.ON -> io.github.enricof64.eri.shared.net.lowdata.DataSaver.OFF
-            io.github.enricof64.eri.shared.net.lowdata.DataSaver.OFF -> io.github.enricof64.eri.shared.net.lowdata.DataSaver.AUTO
-        }) },
+        onDataSaver = { v -> app.assistantCalls.setDataSaver(io.github.enricof64.eri.shared.net.lowdata.DataSaver.parse(v)) },
         carOn = carOn, carName = AssistantFavourite.displayName(assistantName),
         carAvailable = io.github.enricof64.eri.phone.carcall.AssistantCarSync.redirectionRoleAvailable(ctx),
         onCarChange = { on ->

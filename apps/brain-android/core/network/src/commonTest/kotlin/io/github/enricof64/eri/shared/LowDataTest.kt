@@ -33,6 +33,26 @@ class LowDataTest {
     private val wifi = LinkInfo(cellular = false, metered = false, roaming = false)
     private val mobile = LinkInfo(cellular = true, metered = true, roaming = false)
 
+    @Test fun weakLinkIsLowOnAutoOnly() {
+        val weakWifi = wifi.copy(weak = true)
+        assertEquals("low", VoiceProfilePolicy.choose(DataSaver.AUTO, weakWifi, true))
+        assertEquals("standard", VoiceProfilePolicy.choose(DataSaver.OFF, weakWifi, true))
+        assertEquals("standard", VoiceProfilePolicy.choose(DataSaver.AUTO, weakWifi, codecsOk = false))
+    }
+
+    @Test fun weakDetection() {
+        assertTrue(LinkInfo.isWeak(validated = false, downstreamKbps = 50_000))
+        assertTrue(LinkInfo.isWeak(validated = true, downstreamKbps = 400))
+        assertFalse(LinkInfo.isWeak(validated = true, downstreamKbps = 20_000))
+        assertFalse(LinkInfo.isWeak(validated = true, downstreamKbps = 0))
+    }
+
+    @Test fun savedChoiceRoundTrips() {
+        DataSaver.entries.forEach { assertEquals(it, DataSaver.parse(it.name.lowercase())) }
+        assertEquals(DataSaver.AUTO, DataSaver.parse("junk"))
+        assertEquals(DataSaver.AUTO, DataSaver.parse(null))
+    }
+
     @Test fun autoIsLowOnMobileMeteredAndRoamingOnly() {
         assertEquals("standard", VoiceProfilePolicy.choose(DataSaver.AUTO, wifi, true))
         assertEquals("low", VoiceProfilePolicy.choose(DataSaver.AUTO, mobile, true))
