@@ -185,7 +185,7 @@ class FinanceRepository(
      * («the data changed since the request»), and a person who approves plan changes from the chat arrives as 409 `finance.no_bank_accounts`. Both are read here
      * from the status and the detail; a proxy that sends 409 or 403 with their own codes is understood too.
      */
-    private fun editFailure(e: FinanceException): EditFailure = when {
+    internal fun editFailure(e: FinanceException): EditFailure = when {
         e.detail.startsWith("the data changed") || e.code == "finance.stale" || (e.status == 409 && e.code != "finance.no_bank_accounts" && e.code != "finance.not_native") -> EditFailure.Stale
         e.code == "finance.no_bank_accounts" || (e.status == 403 && e.code != "finance.personal_only") -> EditFailure.NeedsCard
         e.code == "finance.personal_only" || e.status == 404 -> EditFailure.Off
