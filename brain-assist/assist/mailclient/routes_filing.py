@@ -6,6 +6,7 @@ person's OWN short-lived session, so what it refuses to them it refuses here."""
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import hmac
 import logging
 import os
@@ -56,7 +57,7 @@ async def _files_guard(coro):
 
 def _view(doc: Dict[str, Any]) -> Dict[str, Any]:
     return {"id": doc["id"], "state": doc["state"], "nonce": doc.get("nonce"), "attachment": doc["attachment"], "suggestions": doc.get("suggestions", []),
-            "sensitive": doc.get("sensitive", "none"), "classifier": doc.get("classifier", "ok"), "saved": doc.get("saved")}
+            "sensitive": doc.get("sensitive", "none"), "classifier": doc.get("classifier", "ok"), "saved": ({k: v for k, v in doc["saved"].items() if k != "sha256"} if doc.get("saved") else None)}
 
 
 @router.get("/filing")
@@ -198,6 +199,7 @@ class ActIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     nonce: str = Field(..., max_length=80)
     folder: Optional[str] = Field(None, max_length=80)
+    to_sort: bool = False        # no folder chosen: the «To sort» folder of the person's own space, where the filing agent proposes the place
 
 
 async def _prop(uid: str, mailbox: str, pid: str, nonce: str):
@@ -211,13 +213,33 @@ async def _prop(uid: str, mailbox: str, pid: str, nonce: str):
     return box, st, doc
 
 
+async def _inbox_folder(uid: str, port: F.FilesPort, tree: F.Tree) -> Optional[F.Folder]:
+    """The `inbox` role folder of the person's own space (the policy says which; nothing is created and no name is assumed), or None."""
+    from ..filing import proposer as PR
+    try:
+        ctx = await PR.load_context(port, uid, with_samples=False)
+    except (F.FilesError, ApiError):
+        return None
+    own = [sp.name for sp in ctx.spaces if sp.own and sp.name in ctx.inbox]
+    return tree.by_uid(ctx.inbox[own[0]]) if own else None
+
+
+async def _origin(port: F.FilesPort, space: str, item: str, box: V.Box, mid: str) -> None:
+    """Best effort: sender, date and subject on the saved file's document card (the owner's choice, SPEC §941.3.8). A failure never undoes the save."""
+    try:
+        m = await V._message(box, mid)
+        await port.doc_patch(space, item, F.origin_fields(m.envelope))
+    except Exception:  # noqa: BLE001
+        log.info("mail filing: origin note not written")
+
+
 @router.post("/mailboxes/{mailbox}/filing/{pid}/approve")
 async def approve(mailbox: str, pid: str, req: ActIn, request: Request, p: Principal = Depends(require_principal)):
     """THE person's tap: save the attachment into the chosen folder (one of the suggestions, or any folder they can write)."""
     uid = _person(p)
     _on()
     _rate(uid, "filing", 20)
-    if not req.folder:
+    if not req.folder and not req.to_sort:
         raise ApiError(422, "mail.filing_folder", "choose a folder")
     box, st, doc = await _prop(uid, mailbox, pid, req.nonce)
     lock = _LOCKS.setdefault(f"{uid}|{mailbox}|{pid}", asyncio.Lock())
@@ -227,7 +249,12 @@ async def approve(mailbox: str, pid: str, req: ActIn, request: Request, p: Princ
             return _view(doc)                                         # a second tap is the same file
         port = _port(request, p)
         tree = await _files_guard(F.load_tree(uid, port, force=True))            # the tree as it is now, writable spaces only
-        folder = tree.by_uid(req.folder)
+        if req.to_sort:
+            folder = await _inbox_folder(uid, port, tree)
+            if folder is None:
+                raise ApiError(409, "mail.filing_no_inbox", "there is no «To sort» folder to save into: choose a folder")
+        else:
+            folder = tree.by_uid(req.folder)
         prefs = await asyncio.to_thread(F.load_prefs, uid)
         if folder is None:
             raise ApiError(409, "mail.filing_folder_gone", "that folder is not there or you cannot write to it: refresh the proposals")
@@ -243,15 +270,25 @@ async def approve(mailbox: str, pid: str, req: ActIn, request: Request, p: Princ
         if v.verdict != "delivered":
             raise ApiError(422, "mail.attachment_blocked", "this attachment was not let through: " + (v.reason or v.verdict)[:60])
         name = F.safe_name(_a.name)
+        sha = hashlib.sha256(data).hexdigest()
         listing = await _files_guard(port.children(folder.space, folder.uid))
-        same = [i for i in listing.get("items") or [] if not i.get("is_dir") and str(i.get("name", "")).casefold() == name.casefold()]
+        items = listing.get("items") or []
+        same = [i for i in items if not i.get("is_dir") and str(i.get("name", "")).casefold() == name.casefold()]
+        twin = await asyncio.to_thread(F.Proposals(st).saved_with, sha, folder.uid)       # the same bytes saved from another message
+        here = twin and next((i for i in items if i.get("id") == twin.get("id") and not i.get("is_dir")), None)
+        fresh = False
         if same and int(same[0].get("size") or -1) == len(data):
             saved = {"id": same[0].get("id"), "name": same[0].get("name")}      # a lost answer last time: the file is there already
+        elif here is not None:
+            saved = {"id": here.get("id"), "name": here.get("name"), "adopted": True}   # the same content is in this folder already: not a second copy
         else:
-            name = F.unique_name(name, [str(i.get("name", "")) for i in listing.get("items") or []])
+            name = F.unique_name(name, [str(i.get("name", "")) for i in items])
             res = await _files_guard(port.put(folder.space, folder.uid, name, data, F.op_id(mailbox, doc["mid"], att_id, folder.uid)))
             saved = {"id": res.get("id"), "name": name}
-        saved.update(space=folder.space, folder=folder.uid, at=int(time.time()))
+            fresh = True
+        if fresh and saved.get("id"):
+            await _origin(port, folder.space, str(saved["id"]), box, doc["mid"])
+        saved.update(space=folder.space, folder=folder.uid, at=int(time.time()), sha256=sha, to_sort=bool(req.to_sort))
         doc2 = {k: v for k, v in doc.items() if k not in ("id", "state", "mid", "aid")}
         doc2["saved"] = saved
         await asyncio.to_thread(F.Proposals(st).set_state, pid, "saved", doc2)
@@ -286,7 +323,7 @@ async def undo(mailbox: str, pid: str, req: ActIn, request: Request, p: Principa
     port = _port(request, p)
     listing = await _files_guard(port.children(s["space"], s["folder"]))
     here = next((i for i in listing.get("items") or [] if str(i.get("name", "")) == s["name"] and (not s.get("id") or i.get("id") == s["id"])), None)
-    if here is not None:                                          # the file the person replaced or already removed is not touched
+    if here is not None and not s.get("adopted"):               # the file the person replaced or already removed is not touched; one another proposal saved is not ours to delete
         await _files_guard(port.delete(s["space"], s["folder"], s["name"], F.op_id(mailbox, doc["mid"], doc["aid"], "undo-" + s["folder"])))
     doc2 = {k: v for k, v in doc.items() if k not in ("id", "state", "mid", "aid", "saved")}
     await asyncio.to_thread(F.Proposals(st).set_state, pid, "undone", doc2)
