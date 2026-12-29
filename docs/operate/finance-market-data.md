@@ -213,3 +213,21 @@ questions do not repeat requests. A test fails if a request carries a Wealthfoli
 - Historical VaR, stress and Monte Carlo are models of the past; the tool texts say so.
 - `tax_wrapper_info` was drafted by an AI from official sources and is NOT yet reviewed by a tax
   professional; entries flagged `verify` change often. Review `data/tax_wrappers.json` and bump `last_reviewed`.
+
+## Instrument kinds and asset classes
+
+Every instrument has a `kind` (the wrapper: `equity` = a single share, `bond`, `etf`, `fund`, `cash_equivalent` = a money-market fund,
+`crypto`, `metal`, `manual`) and an `asset_class` (what it is exposed to: `equity`, `bond`, `cash`, `commodity`, `crypto`,
+`real_estate`, `mixed`, `other`). A new instrument gets both from a provider's quote type when the provider states one, otherwise from
+deterministic rules on the name (`native/portfolio/taxonomy.py`; no model). `class_source` records who chose: empty = never
+classified, `auto` = a rule, `manual` = the person. A `manual` choice is never changed by an import, a rule or a reclassify run.
+The allocation «by type» shows one slice per kind; a money-market fund is counted with the cash balances as liquidity.
+
+```
+python -m finance_agent.native.portfolio.cli instrument classify  --person NAME [--apply] [--redo-auto]   # dry run unless --apply
+python -m finance_agent.native.portfolio.cli instrument set-class --person NAME --instrument ID [--kind K] [--asset-class C]
+```
+
+Migration `native/schema_portfolio_class.sql` (idempotent, additive: `class_source text NOT NULL DEFAULT ''`, applied with the
+portfolio schema); rollback `schema_portfolio_class_rollback.sql` (roll the code back first). Reading falls back to the rules for
+rows whose `class_source` is empty, so screens are right before the first `classify --apply`.

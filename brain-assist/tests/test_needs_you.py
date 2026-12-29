@@ -48,6 +48,12 @@ def env(fake, tmp_path, monkeypatch):
         return notify.DeliveryResult(user_id="x", category="job", requested="push", delivered=True, notification_id="n")
     monkeypatch.setattr(notify, "notify", quiet)
     needs_you._SEEN.clear()
+    needs_you._PUSHED.clear()
+    from assist import integrations                       # the real list reads the registry and the Code store
+
+    async def no_integrations(user_id=None, p=None):
+        return {"items": []}
+    monkeypatch.setattr(integrations, "list_integrations", no_integrations)
     approvals._BATCH_CALLS.clear()
     return {"tmp": tmp_path}
 
@@ -487,3 +493,120 @@ def test_an_approval_in_an_archived_conversation_still_opens_it(client, env):
     assert not st.list_conversations("erin", ids=[c["id"]])        # archived: hidden from the default list
     row = ask_approval(ERIN, "Still waiting", conv=c["id"])
     assert _items(client)[f"ap:{row['id']}"]["action"]["id"] == c["id"]
+
+
+# ── more sources: crew gates, Code sessions, bank consent, own integrations (2026-12-29) ──────────────────
+
+def test_a_crew_gate_lists_for_its_owner_only_and_leaves_when_answered(env, monkeypatch):
+    from assist import bgtasks
+    from assist.crews import gate
+    monkeypatch.setenv("CREWS", "1")
+    monkeypatch.setenv("BG_STORE", str(env["tmp"] / "bg.sqlite"))
+    row = bgtasks.insert_followed(ERIN, "ship it", bgtasks.ORIGIN_CREW, "running", None, {})
+    key = (row["id"], "reviewer")
+    gate._INFO[key] = {"slot": "reviewer", "since": NOW - 30, "crew_id": "c1", "crew_name": "Nova crew"}
+    try:
+        mine = view(ERIN)["items"]
+        assert [i["kind"] for i in mine] == ["crew_gate"]
+        assert mine[0]["id"] == f"cg:{row['id']}:reviewer"
+        assert mine[0]["title"] == "Nova crew: reviewer is waiting for your review"
+        assert mine[0]["action"] == {"type": "open", "target": "crew_run", "id": row["id"]}
+        assert view(CLEO)["items"] == []                       # someone else's run is never listed
+        monkeypatch.delenv("CREWS")
+        assert view(ERIN)["items"] == []                       # crews off: no source
+        monkeypatch.setenv("CREWS", "1")
+    finally:
+        gate._INFO.pop(key, None)
+    assert view(ERIN)["items"] == []                           # answered or timed out: gone
+
+
+def test_a_code_session_waiting_for_approval_lists_its_chat(env, monkeypatch):
+    from assist.code import session_store
+    monkeypatch.setenv("CODE_STORE", str(env["tmp"] / "code.sqlite"))
+    assert view(ERIN)["items"] == [] and not (env["tmp"] / "code.sqlite").exists()   # looking never creates the store
+    conv = history.store().create_conversation("erin", "app", title="Nova chat")["id"]
+    session_store.insert("s1", ERIN, "direct", "/work/nova", "Fix the Nova importer", "m", None, "waiting_approval", conv)
+    session_store.insert("s2", ERIN, "direct", "/work/luna", "Running one", "m", None, "running", None)
+    session_store.insert("s3", CLEO, "direct", "/work/luna", "Cleo's session", "m", None, "waiting_approval", None)
+    it = view(ERIN)["items"]
+    assert [(i["kind"], i["id"]) for i in it] == [("code_waiting", "cw:s1")]
+    assert it[0]["title"] == "Code session waiting for your approval: Fix the Nova importer"
+    assert it[0]["action"]["target"] == "conversation" and it[0]["action"]["id"] == conv
+    assert [i["id"] for i in view(CLEO)["items"]] == ["cw:s3"]
+    assert view(CLEO)["items"][0]["action"] == {"type": "open", "target": "code_session", "id": "s3"}
+
+
+def test_bank_consent_expiring_and_expired_only(env, monkeypatch):
+    from assist.finance import view as fview
+    monkeypatch.setenv("FINANCE_VIEW_ENABLED", "1")
+    calls = []
+
+    async def fake_call(p, path, params, **kw):
+        calls.append(path)
+        return {"connections": [
+            {"ref": "aaaaaaaaaaaa", "bank": "Nova Bank", "consent": {"state": "expiring", "days_left": 5}},
+            {"ref": "bbbbbbbbbbbb", "bank": "Luna Credit", "consent": {"state": "expired"}},
+            {"ref": "cccccccccccc", "bank": "Fine Bank", "consent": {"state": "ok"}},
+            {"ref": "dddddddddddd", "bank": "No state"}]}
+    monkeypatch.setattr(fview, "_call", fake_call)
+    v = view(ERIN, lg="en")
+    got = {i["id"]: i for i in v["items"]}
+    assert set(got) == {"bk:aaaaaaaaaaaa", "bk:bbbbbbbbbbbb"} and calls == ["native/connections"]
+    assert got["bk:aaaaaaaaaaaa"]["title"] == "The consent for «Nova Bank» is about to expire"
+    assert got["bk:bbbbbbbbbbbb"]["title"].endswith("has expired: link the bank again")
+    assert got["bk:aaaaaaaaaaaa"]["action"]["target"] == "finance"
+    monkeypatch.delenv("FINANCE_VIEW_ENABLED")
+    assert view(ERIN)["items"] == []                            # finance off: no source, no call
+    # a failing read says so, never «nothing waiting»
+    monkeypatch.setenv("FINANCE_VIEW_ENABLED", "1")
+
+    async def boom(*a, **k):
+        raise RuntimeError("down")
+    monkeypatch.setattr(fview, "_call", boom)
+    assert view(ERIN)["degraded"] == ["bank"]
+
+
+def test_own_integrations_needing_action_become_connector_items(env, monkeypatch):
+    from assist import integrations
+
+    async def fake_list(user_id=None, p=None):
+        def it(id, name, kind, state, reason):
+            return {"id": id, "name": name, "kind": kind, "state": state, "reason": reason}
+        return {"items": [it("google", "Nova calendars", "personal", "needs_action", "needs_reauth"),
+                          it("forge:3", "Luna forge token", "personal", "needs_action", "token_failed"),
+                          it("notes", "Notes import", "personal", "needs_action", "ingest_error"),
+                          it("paperless", "Server thing", "server", "needs_action", "missing_fields"),
+                          it("tool:x", "A tool", "tool_server", "needs_action", "tool_error"),
+                          it("github_connect", "GitHub", "personal", "connected", "registry")]}
+    monkeypatch.setattr(integrations, "list_integrations", fake_list)
+    it = {i["id"]: i for i in view(ERIN)["items"]}
+    assert set(it) == {"cn:i-google", "cn:i-forge:3", "cn:i-notes"}
+    assert all(i["kind"] == "connector" and i["severity"] == "warning" for i in it.values())
+    assert it["cn:i-google"]["title"] == "«Nova calendars» needs to be reconnected"
+    assert it["cn:i-notes"]["title"] == "«Notes import» is not updating: check the connection"
+
+
+def test_push_rate_limit_per_item_for_a_day(env, monkeypatch):
+    sent = []
+
+    async def rec(uid, payload, channel=None, **kw):
+        sent.append(payload["title"])
+        return notify.DeliveryResult(user_id=uid, category="alert", requested="push", delivered=True, notification_id="n")
+    monkeypatch.setattr(notify, "notify", rec)
+    monkeypatch.setenv("NEEDS_YOU_PUSH", "1")
+    needs_you._PUSHED.clear()
+    bank = {"count": 1, "items": [{"id": "bk:aaaaaaaaaaaa", "kind": "bank_consent", "title": "Bank consent"}]}
+    crew = {"count": 1, "items": [{"id": "cg:1:x", "kind": "crew_gate", "title": "Crew gate"}]}
+    nothing = {"count": 0, "items": []}
+
+    def run(v):
+        return asyncio.run(needs_you.maybe_push(ERIN, v))
+    assert run(nothing) is False                                # first sight records zero
+    assert run(bank) is True and sent == ["Bank consent"]
+    assert run(nothing) is False
+    assert run(bank) is False and len(sent) == 1                # flapped back within a day: not again
+    assert run(nothing) is False
+    needs_you._PUSHED[("erin", "bk:aaaaaaaaaaaa")] -= 2 * needs_you.DAY
+    assert run(bank) is True and len(sent) == 2                 # a day later it may
+    assert run(nothing) is False
+    assert run(crew) is False and len(sent) == 2                # crew gates and Code sessions notify at the source

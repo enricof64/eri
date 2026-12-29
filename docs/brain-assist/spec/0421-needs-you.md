@@ -17,6 +17,10 @@ ONE card per person that lists what is waiting for that person, **computed on ev
 | `connector` | `mcp_servers.last_error` (`mcp.blocked`, 401/403, `mcp.secret`, `mcp_oauth.*`) and an OAuth row `needs_reauth` | only who may manage connectors (`MCP_OWNERS`/`MAIL_OWNERS`, a space: its manager) |
 | `draft` | proactive events whose `action.state = pending` (reply draft, reminder; `fix` and `event` are left out) | the event's person |
 | `digest` | today's proactive events in `digest` not yet sent: ONE line with the count | the person |
+| `crew_gate` | a crew run paused on its human gate (`crews.gate.open_all`, in memory: it leaves when answered, timed out or on a restart), the run's own owner in the same space; `action.target` `crew_run` (id = run). Never pushed from here: the crew runner already notifies | the run's owner |
+| `code_waiting` | ERI Code sessions with status `waiting_approval` that the person sees (`session_store.list_visible`); `conversation` when the session has a chat, else `code_session`. Never pushed from here: the Code approvals already notify | the session's owner (a space: its members, by project) |
+| `bank_consent` | ERI Finance `native/connections` with consent `expiring` or `expired` (personal space, finance on, not a service token); `action.target` `finance`. Bank name only, no account data. Pushed | the person |
+| `connector` (more) | also the person's OWN connections from `/v1/integrations` in `needs_action` for a reason only she can fix: `needs_reauth`, `broken`, `token_failed`, `sync_errors`, `ingest_error` (personal space). Tool servers and server-level problems are not listed here | the person |
 | `proposed_done` | reserved for W3 (agent tickets proposed done); registers in `needs_you.COLLECTORS` | the ticket's reporter |
 
 A source without a read path for the caller is simply absent. A source that fails or exceeds its **1.5 s** budget is reported in `degraded` (collector names) and never as «nothing waiting»; the other items stay. A work-space principal sees approvals, proposals and failed schedules of THAT space (and its connectors if it manages the space); never the personal ones. A service token (`all`) is refused (`needs_you.person_only`).
@@ -35,13 +39,13 @@ Titles are built from labels the person already saw, on one line, clipped to 120
 404 needs_you.disabled
 ```
 
-`kind` ∈ `approval, ask, agent_proposal, failed_run, connector, draft, digest, proposed_done`; `severity` ∈ `info, normal, warning`; `id` is `<prefix>:<source id>` and stable, so a client merges by id and the card updates in place. Order: what blocks first (approval, ask, failed run, connector, proposal, draft, digest), then oldest first. At most `NEEDS_YOU_MAX_ITEMS` (default and ceiling 12) items; `count` is the true number. `action.target` is where the client opens (`approvals`, `conversation`, `agent_proposals`, `schedule`, `connector`, `proactive`).
+`kind` ∈ `approval, ask, agent_proposal, failed_run, connector, draft, digest, proposed_done, crew_gate, code_waiting, bank_consent`; `severity` ∈ `info, normal, warning`; `id` is `<prefix>:<source id>` and stable, so a client merges by id and the card updates in place. Order: what blocks first (approval, ask, failed run, connector, proposal, draft, digest), then oldest first. At most `NEEDS_YOU_MAX_ITEMS` (default and ceiling 12) items; `count` is the true number. `action.target` is where the client opens (`approvals`, `conversation`, `agent_proposals`, `schedule`, `connector`, `proactive`, `crew_run`, `code_session`, `finance`). The new sources report in `degraded` as `crew_gates`, `code_sessions`, `bank`, `integrations`. Async sources (bank, integrations) run on the event loop within the same 1.5 s budget.
 
 ### 421.4 Brief and push
 
 `NEEDS_YOU_BRIEF=1`: the morning brief gets `facts["serve_a_te"]` (at most 6 titles) only when non-empty, one line is appended to the brief prompt to quote them as «waiting for you» and not invent others, and the full brief and the LLM-down fallback carry a «Serve a te» block. `proposte_di_agenti_in_attesa` stays; `serve_a_te` is the superset and the model is told not to repeat. With the flag off the facts, the prompt and the posted brief are byte for byte what they were.
 
-`NEEDS_YOU_PUSH=1` (last to switch on): one `alert` notification when the count of `approval`/`failed_run`/`connector` items goes from 0 to more than 0 **while the server is up**. The first read after a restart only records the state (no repeat), the card itself is silent, a work space never pushes. The state is process memory, not a store.
+`NEEDS_YOU_PUSH=1` (last to switch on): one `alert` notification when the count of `approval`/`failed_run`/`connector`/`bank_consent` items goes from 0 to more than 0 **while the server is up**, and only for an item that has not already pushed in the last 24 h (process memory). The first read after a restart only records the state (no repeat), the card itself is silent, a work space never pushes. The state is process memory, not a store.
 
 ### 421.5 Clients
 

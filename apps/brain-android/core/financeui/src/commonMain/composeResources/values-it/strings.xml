@@ -178,4 +178,28 @@
     <string name="conn_failed">Non è stato possibile inviare la richiesta. Controlla la connessione e riprova.</string>
     <string name="conn_off">Questo non è attivo su questo server.</string>
     <string name="conn_dismiss">OK</string>
+    <!-- schede della panoramica: attenzione, allocazione, obiettivi, movimenti -->
+    <string name="attention_title">Richiede attenzione</string>
+    <string name="attention_since">Dal %1$s</string>
+    <string name="sev_info">Info</string>
+    <string name="sev_warn">Avviso</string>
+    <string name="sev_alert">Allarme</string>
+    <string name="alloc_title">Allocazione</string>
+    <string name="alloc_dim_class">Classe</string>
+    <string name="alloc_dim_type">Tipo</string>
+    <string name="alloc_dim_asset">Titolo</string>
+    <string name="alloc_total">Totale</string>
+    <string name="alloc_other">Altro</string>
+    <string name="alloc_none">Nessuna allocazione disponibile per ora.</string>
+    <string name="alloc_desc">Allocazione per %1$s: %2$s</string>
+    <string name="alloc_coverage">Copre il %1$s del tuo denaro; il resto non si è potuto classificare.</string>
+    <string name="goals_title">Obiettivi</string>
+    <string name="goal_of">%1$s su %2$s</string>
+    <string name="goal_achieved">Raggiunto</string>
+    <string name="goal_on_track">In linea</string>
+    <string name="goal_behind">In ritardo</string>
+    <string name="goal_by">Entro il %1$s</string>
+    <string name="movers_title">Variazioni</string>
+    <string name="movers_best">Migliori</string>
+    <string name="movers_worst">Peggiori</string>
 </resources>

@@ -37,8 +37,16 @@ PROBE_TIMEOUT_S = 2.0
 _PROBES: Dict[str, Tuple[float, bool, float]] = {}   # name -> (expires monotonic, ok, checked epoch)
 
 SECTION = {"settings.links": "collegamenti", "settings.connectors": "servizi",
-           "settings.models": "modelli",
+           "settings.models": "modelli", "finance.connections": "collegamenti",
            "settings.github_app": "collegamenti", "settings.spaces": "spazi"}
+# Card contract (additive, SPEC §107): `reason_code` is the stable code a client translates (the Italian `message`
+# stays as the fallback for old clients); `actions` say what the person can do about the card.
+RECONNECT_REASONS = frozenset({"needs_reauth", "broken", "token_failed", "consent_expired", "consent_expiring"})
+RETRY_REASONS = frozenset({"ingest_error", "sync_errors", "tool_error", "probe_failed", "bank_error", "bank_stale"})
+OK_STATES = ("connected", "provided_by_server")
+BANKS_TTL_S = 60.0
+BANKS_TIMEOUT_S = 4.0
+_BANKS: Dict[str, Tuple[float, List[Dict[str, Any]]]] = {}   # user -> (expires monotonic, bank rows)
 TEMPLATE_OF = {"home_assistant": "home-assistant", "paperless": "paperless"}
 NOTE_GITHUB = ("«Connetti GitHub» (GitHub App) dà a ERI Chat la lettura dei tuoi repository; "
                "il token GitHub o Forgejo serve a ERI Code e a Lavoro.")
@@ -49,6 +57,7 @@ NOT_INSTALLED = ("unavailable", "not_installed", "Non disponibile su questo serv
 
 def reset_cache() -> None:
     _PROBES.clear()
+    _BANKS.clear()
 
 
 def _iso(x: Any) -> Optional[str]:
@@ -59,17 +68,41 @@ def _iso(x: Any) -> Optional[str]:
 
 def _item(id: str, name: str, kind: str, st: Tuple[str, str, str], route: str, *,
           focus: str = "", provided_by: str = "", used_by: Any = (), verified: bool = True,
-          checked_at: Any = None, note: str = "", template: str = "") -> Dict[str, Any]:
+          checked_at: Any = None, note: str = "", template: str = "", last_ok: Any = None,
+          reason_args: Optional[Dict[str, Any]] = None, error_code: str = "",
+          web_override: Optional[str] = None) -> Dict[str, Any]:
     web = None
     if route == "settings.tools":
         web = "/?studio=tools" + (f"&focus={quote(focus, safe='')}" if focus else "")
     elif route != "server.env":
         web = f"/?settings={SECTION[route]}" + (f"&focus={quote(focus, safe='')}" if focus else "")
+    if web_override:
+        web = web_override
     state, reason, message = st
+    checked = _iso(checked_at)
+    # last time it was seen working: the check time while it works, otherwise only what a source says explicitly
+    ok_at = _iso(last_ok) or (checked if state in OK_STATES else None)
     return {"id": id, "name": name, "kind": kind, "state": state, "reason": reason, "message": message,
+            "reason_code": reason, "reason_args": reason_args or {},
+            "error": ({"code": error_code or reason, "hint_key": f"tab.sistema.int.reason.{reason}"}
+                      if state == "needs_action" else None),
+            "last_ok_at": ok_at, "actions": _actions(state, reason, route, web),
             "configure_at": {"route": route, "web": web}, "provided_by": provided_by,
-            "used_by": list(used_by), "verified": verified, "checked_at": _iso(checked_at), "note": note,
+            "used_by": list(used_by), "verified": verified, "checked_at": checked, "note": note,
             "template": template or None}
+
+
+def _actions(state: str, reason: str, route: str, web: Optional[str]) -> List[Dict[str, Any]]:
+    """What the person can do about a card: `reconnect` (go to the place that re-links it), `retry` (look again,
+    no destination) and `configure` (open its settings). Server-environment items have no `configure`."""
+    out: List[Dict[str, Any]] = []
+    if state == "needs_action" and reason in RECONNECT_REASONS:
+        out.append({"id": "reconnect", "route": route, "web": web})
+    elif state == "needs_action" and reason in RETRY_REASONS:
+        out.append({"id": "retry", "route": None, "web": None})
+    if route != "server.env":
+        out.append({"id": "configure", "route": route, "web": web})
+    return out
 
 
 # ── A. connectors of the catalog (eri-brain-api /v1/internal/integrations) ───────
@@ -127,8 +160,18 @@ def _connectors(data: Dict[str, Any], uid: str) -> List[Dict[str, Any]]:
         out.append(_item(c["key"], c.get("label") or c["key"], "personal" if per_user else "server", st,
                          route, focus=c["key"], provided_by=src, used_by=c.get("consumers") or (),
                          verified=verified, checked_at=(c.get("ingest") or {}).get("last_completed_at"),
-                         template=tmpl))
+                         template=tmpl, reason_args=_connector_args(c, st[1], by_key)))
     return out
+
+
+def _connector_args(c: Dict[str, Any], reason: str, by_key: Dict[str, Dict[str, Any]]) -> Dict[str, Any]:
+    """Values a translated sentence needs (field names, the connector whose credentials are reused): never a secret."""
+    if reason == "missing_fields":
+        return {"fields": [str(x) for x in c.get("missing") or []]}
+    if reason == "reuses":
+        o = by_key.get(c.get("reuses") or "") or {}
+        return {"name": str(o.get("label") or o.get("key") or "")}
+    return {}
 
 
 # ── B. GitHub: the App (ERI Chat) and the person's «Connetti GitHub» ────────
@@ -175,6 +218,58 @@ def _google(data: Dict[str, Any]) -> List[Dict[str, Any]]:
                   provided_by="registry", used_by=("eri-brain-api",))]
 
 
+# ── B3. bank feeds of ERI Finance (read-only; the detailed card stays in the Finance page) ──
+# The sentences below are English fallbacks: clients translate `reason_code` from their catalogues.
+def _bank_item(c: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    ref = str(c.get("ref") or "")
+    if not ref:
+        return None
+    consent = c.get("consent") if isinstance(c.get("consent"), dict) else {}
+    err = c.get("last_error") if isinstance(c.get("last_error"), dict) else {}
+    err_code = str(err.get("code") or "")[:40]
+    args: Dict[str, Any] = {}
+    if consent.get("state") == "expired" or err_code == "consent_expired":
+        st = ("needs_action", "consent_expired", "The bank's consent has ended: link the bank again")
+    elif consent.get("state") == "expiring":
+        st = ("needs_action", "consent_expiring", "The bank's consent ends soon")
+        args = {"days": max(0, int(consent.get("days_left") or 0))}
+    elif err_code:
+        st = ("needs_action", "bank_error", "The last sync failed")
+    elif c.get("stale"):
+        st = ("needs_action", "bank_stale", "No new data for several days")
+    elif c.get("paused"):
+        st = ("connected", "bank_paused", "Sync paused")
+    else:
+        st = ("connected", "registry", "Collegato")
+    # the same Finance page the apps already open; `finance` is the dashboard section id
+    return _item(f"bank:{ref}", str(c.get("bank") or c.get("institution_id") or "Bank")[:80], "bank", st,
+                 "finance.connections", provided_by="finance", used_by=("eri-finance",),
+                 checked_at=c.get("last_ok_at"), last_ok=c.get("last_ok_at"), reason_args=args,
+                 error_code=err_code, web_override="/?tab=finanza")
+
+
+async def _banks(p: Principal, uid: str) -> List[Dict[str, Any]]:
+    """The caller's own bank feeds, from the finance service's read contract. Cached for a minute and bounded in
+    time: a slow or absent finance service must never slow `/v1/integrations`. Not linked / off / not registered = no rows."""
+    from . import finance           # the area's public API (tests/test_import_cycles.py)
+    if not finance.enabled() or uid != p.user_id:
+        return []
+    now = time.monotonic()
+    hit = _BANKS.get(uid)
+    if hit and hit[0] > now:
+        return hit[1]
+    try:
+        d = await asyncio.wait_for(finance.view_data(p, "native/connections"), BANKS_TIMEOUT_S)
+    except ApiError as e:
+        if e.status_code in (404, 409, 501):
+            _BANKS[uid] = (now + BANKS_TTL_S, [])
+            return []
+        raise
+    rows = [it for it in (_bank_item(c) for c in d.get("connections") or [] if isinstance(c, dict)) if it]
+    _BANKS[uid] = (now + BANKS_TTL_S, rows)
+    return rows
+
+
 # ── C. forge tokens (ERI Code, Lavoro) ──────────────────────────────────────
 def _forge(r: Dict[str, Any], prefix: str, kind: str, route: str, focus: str) -> Dict[str, Any]:
     github = r.get("provider") == "github"
@@ -189,6 +284,7 @@ def _forge(r: Dict[str, Any], prefix: str, kind: str, route: str, focus: str) ->
     tmpl = "github" if github else ""
     return _item(f"{prefix}:{r['id']}", name, kind, st, route, focus=focus, provided_by="forge",
                  used_by=("eri-code", "work"), verified=verified, checked_at=check.get("checked"),
+                 last_ok=check.get("checked") if check.get("ok") else None,
                  note=NOTE_GITHUB if github else "", template=tmpl)
 
 
@@ -212,7 +308,7 @@ def _tools(uid: str) -> List[Dict[str, Any]]:
         seen = s.get("last_ok_at") or s.get("tools_fetched_at")
         out.append(_item(f"tool:{s['slug']}", s.get("name") or s["slug"], "tool_server", st, "settings.tools",
                          focus=s["slug"], provided_by="registry", used_by=("eri-chat",),
-                         verified=bool(seen), checked_at=seen))
+                         verified=bool(seen), checked_at=seen, last_ok=s.get("last_ok_at")))
     return out
 
 
@@ -310,6 +406,10 @@ async def list_integrations(user_id: Optional[str] = None, p: Principal = Depend
             items += part()
         except Exception:  # noqa: BLE001 - see the docstring
             errors.append(name)
+    try:
+        items += await _banks(p, uid)
+    except Exception:  # noqa: BLE001 - a missing finance service is not an error of the list; a broken one is named
+        errors.append("banks")
     try:
         items += await _addons()
     except Exception:  # noqa: BLE001
