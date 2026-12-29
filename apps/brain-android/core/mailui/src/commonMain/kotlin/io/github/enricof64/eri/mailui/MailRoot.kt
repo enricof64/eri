@@ -61,6 +61,9 @@ fun MailRoot(env: MailAppEnv, session: MailSession, onLeave: () -> Unit, initial
     val composer = session.compose
     LaunchedEffect(session) { c.start() }
     LaunchedEffect(session, env) { env.refreshSignal.collect { c.refresh() } }
+    // the server's list of mailboxes is the truth: while the app is open it is read again now and then (a short cache spares the server),
+    // so an address or alias added or removed on the server appears or goes without an app update
+    LaunchedEffect(session) { while (true) { kotlinx.coroutines.delay(60_000L); c.refreshMailboxes() } }
     val inbox by c.inbox.collectAsState()
     val thread by c.thread.collectAsState()
     val search by c.search.collectAsState()
@@ -183,7 +186,7 @@ fun MailRoot(env: MailAppEnv, session: MailSession, onLeave: () -> Unit, initial
         }
         val openSaved: (io.github.enricof64.eri.mail.SavedSearch) -> Unit = { s -> c.runSearch(s.text, true); c.close(); screen = MailScreen.SEARCH; scope.launch { drawer.close() } }
         val drawerContent: @Composable (Modifier) -> Unit = { m ->
-            MailDrawer(inbox, select, onSettings = { screen = MailScreen.SETTINGS; c.close(); scope.launch { drawer.close() } }, modifier = m,
+            MailDrawer(inbox, select, nowMs = env.nowMs, onSettings = { screen = MailScreen.SETTINGS; c.close(); scope.launch { drawer.close() } }, modifier = m,
                 extras = extrasState, onSavedSearch = openSaved, onManageSaved = { managingSaved = it })
         }
         if (wide) Row(Modifier.fillMaxSize()) {

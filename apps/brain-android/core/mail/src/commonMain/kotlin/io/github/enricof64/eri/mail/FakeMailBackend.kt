@@ -100,7 +100,8 @@ class FakeMailBackend(private val nowMs: () -> Long = { 1_798_000_000_000L }, se
         )
     }
 
-    override suspend fun mailboxes(): List<MailboxInfo> { check(); return mailboxList.toList() }
+    var mailboxCalls = 0
+    override suspend fun mailboxes(): List<MailboxInfo> { check(); mailboxCalls++; return mailboxList.toList() }
 
     override suspend fun inbox(filter: InboxFilter, cursor: String?, limit: Int): InboxPage {
         check(); inboxCalls++

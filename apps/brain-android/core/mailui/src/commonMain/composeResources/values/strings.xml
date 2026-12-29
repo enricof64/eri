@@ -154,6 +154,8 @@
     <string name="drawer_accounts">Accounts</string>
     <string name="drawer_agents">AI agent mailboxes</string>
     <string name="drawer_agents_hint">Read only. These belong to your AI agents.</string>
+    <string name="drawer_updated_now">Mailboxes updated just now</string>
+    <string name="drawer_updated_min">Mailboxes updated %1$d min ago</string>
     <string name="folder_inbox">Inbox</string>
     <string name="folder_drafts">Drafts</string>
     <string name="folder_sent">Sent</string>
