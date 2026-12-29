@@ -517,4 +517,22 @@
     <string name="queue_cancel">Cancel</string>
     <string name="queue_retry">Try again</string>
     <string name="translate_cut">The message is long: only the first part was translated.</string>
+    <string name="filing_save">Save in ERI Files</string>
+    <string name="filing_title">Save in ERI Files</string>
+    <string name="filing_intro">ERI suggests a folder for each file. Nothing is saved until you tap Save.</string>
+    <string name="filing_loading">Looking for the right folders…</string>
+    <string name="filing_failed">Could not prepare the files (%1$s).</string>
+    <string name="filing_none">No attachment of this message can be saved.</string>
+    <string name="filing_skipped">Some attachments are not offered: they are not documents.</string>
+    <string name="filing_to_sort">To sort</string>
+    <string name="filing_other">Another folder</string>
+    <string name="filing_save_one">Save</string>
+    <string name="filing_save_all">Save all</string>
+    <string name="filing_saving">Saving…</string>
+    <string name="filing_saved_in">Saved in %1$s</string>
+    <string name="filing_saved_sort">Saved in To sort. ERI will propose the right place.</string>
+    <string name="filing_saved_twin">The same file was already there: no second copy.</string>
+    <string name="filing_undo">Undo</string>
+    <string name="filing_row_failed">Not saved (%1$s).</string>
+    <string name="filing_close">Close</string>
 </resources>
