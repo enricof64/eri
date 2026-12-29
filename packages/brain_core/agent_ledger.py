@@ -223,13 +223,24 @@ def record(conn, *, owner: str, scope_kind: str = "project", scope: str, subject
                     (sid, akey, outcome, owner, scope_kind, scope))
         row = cur.fetchone()
         ttl = f"{TTL_DAYS[outcome]} days"
+        new_refs = 0
         if row:
             eid = row[0]
-            cur.execute("""UPDATE agent_ledger_entry SET repeat_count = repeat_count + 1,
-                               repeat_shown = repeat_shown + CASE WHEN last_shown_at IS NOT NULL THEN 1 ELSE 0 END,
-                               last_seen_at = now(), expires_at = now() + %s::interval,
-                               code_fingerprint = CASE WHEN %s <> '' THEN %s ELSE code_fingerprint END
-                           WHERE id = %s""", (ttl, fp, fp, eid))
+            # A repeat counts only when it brings a reference this entry has not seen: a replayed event (a watcher
+            # that fires twice, a poll loop, a retry) adds nothing, so it cannot inflate `repeat_count` or the
+            # "same failure again" counter. The evidence primary key is what tells the two apart.
+            for k, i in refs:
+                cur.execute("""INSERT INTO agent_ledger_evidence (entry_id, source_kind, source_id) VALUES (%s,%s,%s)
+                               ON CONFLICT DO NOTHING""", (eid, k, i))
+                new_refs += cur.rowcount
+            if new_refs:
+                cur.execute("""UPDATE agent_ledger_entry SET repeat_count = repeat_count + 1,
+                                   repeat_shown = repeat_shown + CASE WHEN last_shown_at IS NOT NULL THEN 1 ELSE 0 END,
+                                   last_seen_at = now(), expires_at = now() + %s::interval,
+                                   code_fingerprint = CASE WHEN %s <> '' THEN %s ELSE code_fingerprint END,
+                                   trust = CASE WHEN %s = 'machine_verified' AND trust = 'agent_reported'
+                                                THEN 'machine_verified' ELSE trust END
+                               WHERE id = %s""", (ttl, fp, fp, trust, eid))
             created = False
         else:
             if live >= MAX_LIVE_PER_SCOPE or today >= MAX_NEW_PER_DAY:
@@ -241,9 +252,10 @@ def record(conn, *, owner: str, scope_kind: str = "project", scope: str, subject
                          confidence(trust, 1, 0), _flat(agent)[:64], _flat(run_id)[:128], fp, ttl))
             eid = cur.fetchone()[0]
             created = True
-        for k, i in refs:
-            cur.execute("""INSERT INTO agent_ledger_evidence (entry_id, source_kind, source_id) VALUES (%s,%s,%s)
-                           ON CONFLICT DO NOTHING""", (eid, k, i))
+            for k, i in refs:
+                cur.execute("""INSERT INTO agent_ledger_evidence (entry_id, source_kind, source_id) VALUES (%s,%s,%s)
+                               ON CONFLICT DO NOTHING""", (eid, k, i))
+                new_refs += cur.rowcount
         if created and outcome in ("worked", "failed"):
             opposite = "failed" if outcome == "worked" else "worked"
             cur.execute("""SELECT id, code_fingerprint FROM agent_ledger_entry
@@ -264,11 +276,12 @@ def record(conn, *, owner: str, scope_kind: str = "project", scope: str, subject
                        FROM agent_ledger_entry WHERE id = %s""", (eid, eid))
         rc, support = cur.fetchone()
     return {"id": eid, "created": created, "repeat_count": int(rc), "support": int(support), "confidence": conf,
-            "trust": trust, "approach_key": akey}
+            "trust": trust, "approach_key": akey, "counted": bool(created or new_refs)}
 
 
 def _public(r: Sequence[Any], current_fp: str = "") -> Dict[str, Any]:
-    (eid, skind, skey, outcome, approach, reason, trust, conf, rc, rshown, contra, seen, fp, support) = r
+    (eid, skind, skey, outcome, approach, reason, trust, conf, rc, rshown, contra, seen, fp, support, latest_fp) = r
+    current_fp = current_fp or latest_fp or ""
     return {"id": int(eid), "subject": f"{skind}:{skey}", "outcome": outcome, "approach": approach, "reason": reason,
             "trust": trust, "confidence": float(conf), "times": int(rc), "repeated_after_warning": int(rshown),
             "contradicted": int(contra) > 0, "support": int(support),
@@ -278,7 +291,10 @@ def _public(r: Sequence[Any], current_fp: str = "") -> Dict[str, Any]:
 
 _COLS = """e.id, s.kind, s.key, e.outcome, e.approach, e.reason, e.trust, e.confidence, e.repeat_count, e.repeat_shown,
            e.contradictions, e.last_seen_at, e.code_fingerprint,
-           (SELECT count(*) FROM agent_ledger_evidence v WHERE v.entry_id = e.id)"""
+           (SELECT count(*) FROM agent_ledger_evidence v WHERE v.entry_id = e.id),
+           (SELECT l.code_fingerprint FROM agent_ledger_entry l
+             WHERE l.subject_id = e.subject_id AND l.code_fingerprint <> '' AND l.withdrawn_at IS NULL
+             ORDER BY l.last_seen_at DESC, l.id DESC LIMIT 1)"""
 _LIVE = "e.withdrawn_at IS NULL AND e.expires_at > now()"
 
 

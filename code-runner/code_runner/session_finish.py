@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import os
 import shutil
 import uuid
@@ -18,6 +19,8 @@ from .session_common import (
 from .session_model import (
     Session,
 )
+
+log = logging.getLogger("code-runner.finish")
 
 
 class FinishMixin:
@@ -119,7 +122,13 @@ class FinishMixin:
         finally:
             sess.checking = False
         out = {"ok": r["rc"] == 0, "rc": r["rc"], "output": (r["out"] + r["err"])[-3000:]}
-        await self.emit(sess, {"type": "check", **out})
+        ev: Dict[str, Any] = {"type": "check", **out, "command": str(sess.check)[:200]}
+        try:
+            # additive, for the agent ledger: which files the check ran against and their content fingerprints
+            ev["files"] = await asyncio.to_thread(workspace.changed_blob_ids, sess.ws, 3)
+        except Exception:  # noqa: BLE001 - a fingerprint never fails a check
+            log.debug("session %s: no file fingerprints for the check event", sess.id, exc_info=True)
+        await self.emit(sess, ev)
         return out
 
     async def _session_forge(self, sess: Session) -> "forges.Forge":

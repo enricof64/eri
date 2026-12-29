@@ -171,6 +171,14 @@ class Run:
             except Exception:  # noqa: BLE001 - progress is a convenience, never a failure
                 log.warning("crew progress not saved", exc_info=True)
 
+    def _ledger_failure(self, sid: str, code: str) -> None:
+        """A step ended with an error code: a machine signal for the agent ledger (off by default, best effort)."""
+        try:
+            from .. import ledger_auto
+            ledger_auto.crew_step_failed(self.p, self.crew, sid, code, self.tid)
+        except Exception:  # noqa: BLE001
+            log.debug("crew: ledger signal not sent", exc_info=True)
+
     async def _do_member(self, sid: str, task: str, material: List[Tuple[str, str]]) -> str:
         from .. import orchestrator
         slot, a = self.by_id[sid], self.agents.get(sid)
@@ -205,11 +213,13 @@ class Run:
                     if attempt >= c["retries"] or not consult.transient(e):
                         st["state"] = "failed"
                         self._flush()
+                        self._ledger_failure(sid, getattr(e, "code", "") or "crews.member_error")
                         raise
                     await asyncio.sleep(delays[min(attempt, len(delays) - 1)])
                 except asyncio.TimeoutError:
                     st["state"] = "failed"
                     self._flush()
+                    self._ledger_failure(sid, "crews.member_timeout")
                     raise ApiError(504, "crews.member_timeout", f"{sid} did not finish in time")
         out = (getattr(res, "text", "") or "").strip()[:OUT_CHARS]
         n = sum(1 for s in (getattr(res, "steps", None) or []) if s.get("kind") == "tool")
@@ -221,6 +231,7 @@ class Run:
         self._flush()
         if not out:
             st["state"] = "failed"
+            self._ledger_failure(sid, "crews.member_empty")
             raise ApiError(502, "crews.member_empty", f"{sid} returned nothing")
         return out
 
@@ -303,9 +314,11 @@ class Run:
                     from . import remote_slot
                     out = await remote_slot.run(self.p, slot, text, model.effective(self.crew, slot),
                                                 ref=f"crew={self.crew['id']} run={self.tid}")
-            except BaseException:
+            except BaseException as e:
                 st["state"] = "failed"
                 self._flush()
+                if not isinstance(e, asyncio.CancelledError):
+                    self._ledger_failure(sid, getattr(e, "code", "") or "crews.member_error")
                 raise
         out = (out or "").strip()[:OUT_CHARS]
         st.update(state="done" if out else "failed", text=out, steps=st["steps"] + 1)
@@ -314,6 +327,7 @@ class Run:
             self.meter.steps_only(sid, 1)
         self._flush()
         if not out:
+            self._ledger_failure(sid, "crews.member_empty")
             raise ApiError(502, "crews.member_empty", f"{sid} returned nothing")
         return out
 

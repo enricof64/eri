@@ -62,8 +62,10 @@ def test_duplicate_adds_evidence_not_a_row_and_replay_does_not_inflate(conn):
     a = rec(conn)
     b = rec(conn, approach="Run the migration TWICE!", evidence=("commit:abc1234", "pr:12"))
     assert b["id"] == a["id"] and not b["created"] and b["repeat_count"] == 2 and b["support"] == 2
-    c = rec(conn, evidence=("pr:12",))                       # the same proof again
-    assert c["support"] == 2 and c["repeat_count"] == 3
+    c = rec(conn, evidence=("pr:12",))                       # the same proof again: a replay, counts for nothing
+    assert c["support"] == 2 and c["repeat_count"] == 2 and c["counted"] is False
+    d = rec(conn, evidence=("pr:13",))                       # a new proof: a real repeat
+    assert d["support"] == 3 and d["repeat_count"] == 3 and d["counted"] is True
     with conn.cursor() as cur:
         cur.execute("SELECT count(*) FROM agent_ledger_entry")
         assert cur.fetchone()[0] == 1
@@ -80,11 +82,11 @@ def test_method_target_args_decide_identity_not_the_wording(conn):
 def test_same_failure_again_counter_counts_repeats_after_the_warning(conn):
     rec(conn)
     L.preflight(conn, owner="alice", scope="nova", subject="file:src/app/db.py")        # shows it
-    rec(conn)                                                                            # fails again
+    rec(conn, evidence=("commit:abc1235",))                                              # fails again
     s = L.stats(conn, owner="alice", scope="nova")
     assert s["failed_entries"] == 1 and s["same_failure_again"] == 1 and s["same_failure_again_after_warning"] == 1
     other = rec(conn, subject="file:src/app/other.py")
-    rec(conn, subject="file:src/app/other.py")              # repeated, never shown
+    rec(conn, subject="file:src/app/other.py", evidence=("commit:abc1235",))              # repeated, never shown
     s = L.stats(conn, owner="alice", scope="nova")
     assert s["same_failure_again"] == 2 and s["same_failure_again_after_warning"] == 1 and other["created"]
 
@@ -172,3 +174,54 @@ def test_every_read_statement_filters_the_scope_before_ranking():
         body = inspect.getsource(fn)
         assert "e.owner = %s AND e.scope_kind = %s AND e.scope_key = %s" in body, fn.__name__
         assert body.index("e.owner = %s") < (body.index("ORDER BY") if "ORDER BY" in body else 10**9)
+
+
+# ── automatic recording: machine signals (phase 2) ─────────────────────────────────────────────
+
+def mrec(conn, **kw):
+    base = dict(owner="alice", scope="nova", subject="file:src/app/db.py", outcome="failed", approach="check: pytest",
+                reason="the check exited with code 1", evidence=["run:s1-4"], method="check", target="pytest",
+                trust="machine_verified")
+    return L.record(conn, **{**base, **kw})
+
+
+def test_a_replayed_machine_event_changes_no_counter(conn):
+    a = mrec(conn)
+    assert a["created"] and a["trust"] == "machine_verified" and a["confidence"] == 0.7
+    L.preflight(conn, owner="alice", scope="nova", subject="file:src/app/db.py")        # shown once
+    for _ in range(3):                                       # the watcher fires again, the poll loop runs again, a retry
+        r = mrec(conn)
+        assert r["id"] == a["id"] and r["counted"] is False and r["repeat_count"] == 1
+    s = L.stats(conn, owner="alice", scope="nova")
+    assert s["same_failure_again"] == 0 and s["same_failure_again_after_warning"] == 0
+    r = mrec(conn, evidence=["run:s2-9"])    # a NEW run that fails the same way is a real repeat
+    assert r["counted"] is True and r["repeat_count"] == 2
+    s = L.stats(conn, owner="alice", scope="nova")
+    assert s["same_failure_again"] == 1 and s["same_failure_again_after_warning"] == 1
+
+
+def test_a_machine_signal_upgrades_an_agents_own_report(conn):
+    a = rec(conn, approach="check: pytest", method="check", target="pytest")
+    assert a["trust"] == "agent_reported" and a["confidence"] == 0.4
+    m = mrec(conn, evidence=["run:s7-1"])
+    assert m["id"] == a["id"] and m["trust"] == "machine_verified"
+    pre = L.preflight(conn, owner="alice", scope="nova", subject="file:src/app/db.py", mark_shown=False)
+    assert pre["entries"][0]["trust"] == "machine_verified" and pre["entries"][0]["confidence"] >= 0.7
+
+
+def test_code_changes_mark_older_entries_stale_without_being_told(conn):
+    mrec(conn, approach="check: pytest", fingerprint="aaaa1111")
+    mrec(conn, subject="file:src/app/db.py", method="check", target="ruff", approach="check: ruff", evidence=["run:s3-1"],
+         fingerprint="bbbb2222")
+    pre = L.preflight(conn, owner="alice", scope="nova", subject="file:src/app/db.py", mark_shown=False)
+    by = {e["approach"]: e for e in pre["entries"]}
+    assert by["check: pytest"]["stale"] is True and by["check: ruff"]["stale"] is False
+    pre = L.preflight(conn, owner="alice", scope="nova", subject="file:src/app/db.py", fingerprint="bbbb2222", mark_shown=False)
+    assert {e["approach"]: e["stale"] for e in pre["entries"]} == {"check: pytest": True, "check: ruff": False}
+
+
+def test_a_check_that_later_passes_at_new_code_withdraws_the_failure(conn):
+    f = mrec(conn, fingerprint="aaaa1111")
+    w = mrec(conn, outcome="worked", reason="", evidence=["run:s8-2"], fingerprint="cccc3333")
+    pre = L.preflight(conn, owner="alice", scope="nova", subject="file:src/app/db.py", mark_shown=False)
+    assert [e["outcome"] for e in pre["entries"]] == ["worked"] and w["id"] != f["id"]
