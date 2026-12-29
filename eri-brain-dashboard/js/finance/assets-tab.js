@@ -15,7 +15,9 @@ import { lineArea } from './charts.js';
 const DASH = '—';
 const CATS = ['real_estate', 'vehicle', 'watch', 'precious_metal', 'art', 'collection', 'jewellery', 'business', 'other', 'equity_stake'];
 const ADD_CATS = CATS.filter(c => c !== 'equity_stake');   // a stake is added from the participations card (SPEC 926), never as a plain asset
-const SUBTYPES = ['residence_primary', 'residence_secondary', 'rental', 'land', 'other'];
+const SUBTYPES = ['residence_primary', 'residence_secondary', 'rental', 'for_sale', 'land', 'other'];
+const RENT_MODES = ['fixed', 'short_term', 'mixed'];
+const INCOME_KINDS = ['rent', 'rent_short'];
 const COST_KINDS = ['condominium', 'property_tax', 'insurance', 'maintenance', 'utilities', 'mortgage_interest', 'mortgage_principal', 'agency_fee', 'other'];
 
 /** The ERI store answers: the rich screens apply. */
@@ -146,6 +148,61 @@ function propertyCard(d, h) {
   return html + '</section>';
 }
 
+/**
+ * «Use of the property»: residence, let, for sale. A let property is an investment: the form takes how it is let (fixed rent, short-term stays or both),
+ * since when, the account that receives the income and the words that platform payouts carry. Saving it proposes the matching movements; nothing counts until
+ * the person confirms it (the movements list below). Only for a real-estate asset the person has in the ERI store.
+ */
+function registerCard(d, h) {
+  const a = d.asset;
+  if (a.category !== 'real_estate' || !a.scope) return '';
+  const r = a.rental || {};
+  const opt = (v, label, sel) => `<option value="${escHtml(v)}"${sel ? ' selected' : ''}>${escHtml(label)}</option>`;
+  const accts = ((d.accounts && d.accounts.accounts) || []);
+  const linked = (a.links && a.links.accounts) || [];
+  const cur = r.rent_account || linked[0] || '';
+  const kw = (r.income_keywords || []).join(', ');
+  const let_ = a.subtype === 'rental';
+  return `<section class="fx-card"><div class="fx-grp"><h2>${escHtml(h.t('finance.as.reg.title'))}</h2></div><div class="fx-form">` +
+    `<label class="fx-lbl" for="fx-as-ruse">${escHtml(h.t('finance.as.reg.use'))}</label><select id="fx-as-ruse" class="fx-field">${String(opt('', DASH, !a.subtype))}${String(SUBTYPES.map(c => opt(c, h.t(`finance.as.sub.${c}`), c === a.subtype)).join(''))}</select>` +
+    `<p class="fx-hint">${escHtml(h.t('finance.as.reg.invest_hint'))}</p>` +
+    `<label class="fx-lbl" for="fx-as-rmode">${escHtml(h.t('finance.as.reg.howlet'))}</label><select id="fx-as-rmode" class="fx-field">${String(RENT_MODES.map(m => opt(m, h.t(`finance.as.reg.mode.${m}`), m === (r.mode || 'fixed'))).join(''))}</select>` +
+    `<label class="fx-lbl" for="fx-as-rsince">${escHtml(h.t('finance.as.reg.since'))}</label><input id="fx-as-rsince" class="fx-field" type="date" value="${escHtml(r.lease_start || '')}">` +
+    `<label class="fx-lbl" for="fx-as-rrent">${escHtml(h.t('finance.as.reg.rent'))}</label><input id="fx-as-rrent" class="fx-field" type="number" min="0" step="0.01" inputmode="decimal" value="${escHtml(r.rent_expected_monthly === undefined ? '' : String(r.rent_expected_monthly))}">` +
+    `<label class="fx-lbl" for="fx-as-rday">${escHtml(h.t('finance.as.reg.day'))}</label><input id="fx-as-rday" class="fx-field" type="number" min="1" max="31" inputmode="numeric" value="${escHtml(r.rent_day === undefined ? '' : String(r.rent_day))}">` +
+    `<label class="fx-lbl" for="fx-as-racct">${escHtml(h.t('finance.as.reg.account'))}</label><select id="fx-as-racct" class="fx-field">${String(opt('', h.t('finance.as.reg.no_account'), !cur))}${String(accts.map(x => opt(x.id, x.name, x.id === cur)).join(''))}</select>` +
+    `<label class="fx-lbl" for="fx-as-rkw">${escHtml(h.t('finance.as.reg.keywords'))}</label><input id="fx-as-rkw" class="fx-field" maxlength="400" autocomplete="off" value="${escHtml(kw)}">` +
+    `<p class="fx-hint">${escHtml(h.t('finance.as.reg.keywords_hint'))}</p>` +
+    `<button type="button" class="fx-btn" data-fx-as-reg="${let_ ? 'let' : 'plain'}">${escHtml(h.t('finance.as.reg.save'))}</button></div></section>`;
+}
+
+/** The ordered writes that register a use: the block first, then the keyword rules (short-term income), then the account (the rest of its credits is fixed rent). */
+export function registerOps(assetId, form) {
+  const ops = [];
+  const sub = form.use || '';
+  const args = { asset: assetId, subtype: sub };
+  const mode = form.mode || 'fixed';
+  if (sub === 'rental') {
+    const rental = { mode };
+    if (form.since) rental.lease_start = form.since;
+    if (form.rent !== '' && form.rent !== undefined && form.rent !== null) rental.rent_expected_monthly = form.rent;
+    if (form.day) rental.rent_day = form.day;
+    if (form.account) rental.rent_account = form.account;
+    const kws = String(form.keywords || '').split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
+    if (kws.length) rental.income_keywords = kws;
+    args.rental = rental;
+    ops.push(['asset_update', args]);
+    if (form.account) {
+      if (mode !== 'fixed') for (const k of kws) ops.push(['asset_rule_set', { asset: assetId, account: form.account, contains: k, cost_kind: 'rent_short' }]);
+      ops.push(['asset_account_default', { asset: assetId, account: form.account, cost_kind: mode === 'short_term' ? 'rent_short' : 'rent' }]);
+    }
+  } else {
+    args.rental = null;
+    ops.push(['asset_update', args]);
+  }
+  return ops;
+}
+
 function profitCard(p, a, h) {
   if (!p) return '';
   const warnHtml = (p.meta.warnings || []).map(w => `<p class="fx-hint">${escHtml(w)}</p>`).join('');
@@ -159,13 +216,29 @@ function profitCard(p, a, h) {
     `<p class="fx-hint">${escHtml(h.t('finance.as.tx.counted', { yes: p.n_confirmed, no: p.n_unconfirmed }))}</p>${warnHtml}${String(basisHtml(p.basis, h))}</section>`;
 }
 
+const kindOptions = (h, sel) => [...INCOME_KINDS, ...COST_KINDS].map(k => `<option value="${escHtml(k)}"${k === sel ? ' selected' : ''}>${escHtml(h.t(`finance.as.ck.${k}`))}</option>`).join('');
+
+function ruleForm(h) {
+  return `<div class="fx-form"><h3>${escHtml(h.t('finance.as.rule.title'))}</h3>` +
+    `<label class="fx-lbl" for="fx-as-rltext">${escHtml(h.t('finance.as.rule.text'))}</label><input id="fx-as-rltext" class="fx-field" maxlength="40" autocomplete="off">` +
+    `<label class="fx-lbl" for="fx-as-rlkind">${escHtml(h.t('finance.as.rule.kind'))}</label><select id="fx-as-rlkind" class="fx-field">${kindOptions(h, 'condominium')}</select>` +
+    `<button type="button" class="fx-btn" data-fx-as-rule>${escHtml(h.t('finance.as.rule.add'))}</button></div>`;
+}
+
 function txCard(t, h) {
   if (!t || !t.transactions.length) return '';
   const pending = t.transactions.filter(x => !x.confirmed).length;
   return `<section class="fx-card"><div class="fx-grp"><h2>${escHtml(h.t('finance.as.tx.title'))}</h2>` +
     (pending ? `<button type="button" class="fx-btn" data-fx-as-confirm>${escHtml(h.t('finance.as.tx.confirm_all', { count: pending }))}</button>` : '') + `</div>` +
     t.transactions.slice(0, 40).map(x => `<div class="fx-row"><div class="fx-l"><span>${escHtml(x.description || DASH)}</span><span class="fx-muted">${escHtml(x.day ? h.day(x.day, 'medium') : DASH)} · ${escHtml(x.cost_kind)}</span>` +
-      (x.confirmed ? '' : `<span class="fx-chip fx-chip-warn">${escHtml(h.t('finance.as.tx.unconfirmed'))}</span>`) + `</div><div class="fx-r"><span class="fx-num">${escHtml(x.amount === null || x.amount === undefined ? DASH : h.money(x.amount))}</span></div></div>`).join('') + '</section>';
+      (x.confirmed ? '' : `<span class="fx-chip fx-chip-warn">${escHtml(h.t('finance.as.tx.unconfirmed'))}</span>`) + `</div><div class="fx-r"><span class="fx-num">${escHtml(x.amount === null || x.amount === undefined ? DASH : h.money(x.amount))}</span>` +
+      `<select class="fx-field" id="fx-as-mk-${escHtml(x.id)}" aria-label="${escHtml(h.t('finance.as.tx.mark'))}">${kindOptions(h, x.cost_kind)}</select>` +
+      `<button type="button" class="fx-btn" data-fx-as-mark="${escHtml(x.id)}">${escHtml(h.t('finance.as.tx.mark_go'))}</button></div></div>`).join('') + '</section>';
+}
+
+function ruleCard(d, h) {
+  const a = d.asset;
+  return a.category === 'real_estate' && a.scope ? `<section class="fx-card">${ruleForm(h)}</section>` : '';
 }
 
 function docsCard(docs, recon, h) {
@@ -229,9 +302,9 @@ export function renderDetail(d, st, h) {
       (v.kind === 'estimate' ? `<span class="fx-chip">${escHtml(h.t('finance.as.kind.estimate'))}</span>` : '') + (v.accepted ? '' : `<span class="fx-chip fx-chip-warn">${escHtml(h.t('finance.as.estimate.pending'))}</span>`) +
       `</div><div class="fx-r"><span class="fx-num">${escHtml(h.money(v.amount, { currency: v.currency }))}</span></div></div>`).join('') + basisHtml(d.valuations.basis, h) + '</section>';
   }
-  html += propertyCard(d, h);
+  html += registerCard(d, h) + propertyCard(d, h);
   if (a.subtype === 'rental') html += profitCard(d.profitability, a, h);
-  html += (a.scope ? '' : attachCard(a, h)) + (a.scope ? estimatesCard(d.providers, h) : '') + txCard(d.transactions, h) + docsCard(d.documents, d.reconciliation, h);
+  html += (a.scope ? '' : attachCard(a, h)) + (a.scope ? estimatesCard(d.providers, h) : '') + txCard(d.transactions, h) + ruleCard(d, h) + docsCard(d.documents, d.reconciliation, h);
   return html;
 }
 
@@ -260,12 +333,23 @@ export function createAssetsTab({ client, st, h, get, reload }) {
     }
     await reload();
   }
+  /** Several writes in order; the first refusal stops the rest, one repaint at the end. */
+  async function writeMany(ops, okMessage) {
+    try {
+      for (const [operation, args] of ops) await client.post('assets/write', { operation, args });
+      say(okMessage || h.t('finance.as.saved'));
+    } catch (e) {
+      say(e && e.status === 409 ? h.t('finance.as.moved') : (e && e.message) || h.t('finance.as.failed'));
+    }
+    await reload();
+  }
   async function loadExtra(id) {
     const safe = async (name, params) => { try { return await get(name, params); } catch (e) { if (e && e.name === 'AbortError') throw e; return null; } };
     const base = `assets/${encodeURIComponent(id)}`;
     const asset = (await get(base)).asset;
     const out = { asset, valuations: await safe(`${base}/valuations`), liabilities: await safe('liabilities'), profitability: null, transactions: await safe(`${base}/transactions`),
       documents: await safe(`${base}/documents`), reconciliation: null };
+    out.accounts = asset.scope && asset.category === 'real_estate' ? await safe('accounts') : null;
     out.providers = asset.scope ? await safe('assets/providers', { category: asset.category, asset: id }) : null;
     if (asset.subtype === 'rental') out.profitability = await safe(`${base}/profitability`);
     if (out.documents && out.documents.documents.length) out.reconciliation = await safe('assets/reconciliation', { asset: id });
@@ -287,6 +371,13 @@ export function createAssetsTab({ client, st, h, get, reload }) {
       write('asset_create', args);
     }
     else if (q('[data-fx-as-setvalue]')) { const args = { asset: st.as.open, amount: val('fx-as-amt') }; if (val('fx-as-vdate')) args.date = val('fx-as-vdate'); if (val('fx-as-vnote').trim()) args.note = val('fx-as-vnote').trim(); write('asset_set_value', args); }
+    else if (q('[data-fx-as-reg]')) {
+      const num = id => val(id).trim();
+      writeMany(registerOps(st.as.open, { use: val('fx-as-ruse'), mode: val('fx-as-rmode'), since: val('fx-as-rsince'), rent: num('fx-as-rrent'), day: num('fx-as-rday'),
+        account: val('fx-as-racct'), keywords: val('fx-as-rkw') }), h.t('finance.as.reg.proposed'));
+    }
+    else if ((n = q('[data-fx-as-mark]'))) write('asset_link_transaction', { asset: st.as.open, transactions: [n.dataset.fxAsMark], cost_kind: val(`fx-as-mk-${n.dataset.fxAsMark}`) });
+    else if (q('[data-fx-as-rule]')) write('asset_rule_set', { asset: st.as.open, contains: val('fx-as-rltext').trim(), cost_kind: val('fx-as-rlkind') });
     else if ((n = q('[data-fx-as-accept]'))) write('asset_accept_estimate', { asset: st.as.open, valuation_id: Number(n.dataset.fxAsAccept) });
     else if ((n = q('[data-fx-as-ignore]'))) write('asset_ignore_estimate', { asset: st.as.open, valuation_id: Number(n.dataset.fxAsIgnore) });
     else if ((n = q('[data-fx-as-attach]'))) {
@@ -301,5 +392,5 @@ export function createAssetsTab({ client, st, h, get, reload }) {
     else return false;
     return true;
   }
-  return { handle, loadExtra, write, COST_KINDS };
+  return { handle, loadExtra, write, writeMany, COST_KINDS };
 }

@@ -80,3 +80,13 @@ def test_each_co_owner_sees_their_share_of_the_linked_loan():
 ])
 def test_gain_since_purchase_is_the_whole_gain_times_my_share(value, price, share, want):
     assert calc.gain(value, price, share) == want
+
+
+def test_the_rental_block_takes_the_registration_fields_and_refuses_the_rest():
+    from finance_agent.assets import model as M
+    r = M.clean_rental({"mode": "mixed", "rent_day": "5", "income_keywords": ["Booking Payout", "booking payout", "air host"], "activity_id": 3, "rent_expected_monthly": 700})
+    assert r == {"rent_expected_monthly": 700.0, "mode": "mixed", "rent_day": 5, "income_keywords": ["booking payout", "air host"], "activity_id": 3}
+    for bad in ({"mode": "weekly"}, {"rent_day": 0}, {"rent_day": 32}, {"income_keywords": ["ab"]}, {"income_keywords": ["x" * 41]}, {"income_keywords": "booking"},
+                {"activity_id": 0}, {"unknown": 1}):
+        with pytest.raises(ValueError):
+            M.clean_rental(bad)
