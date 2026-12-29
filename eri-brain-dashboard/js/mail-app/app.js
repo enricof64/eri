@@ -14,7 +14,8 @@ import { loadPrefs, savePref, nextTheme } from './prefs.js';
 import { toRows, filterRows, groupByDay, emptySel, selToggle, selRange, selAll, step, bulkOps, whyNot, applyLocal, rowKey } from './model.js';
 import { keyAction, WRITE_ACTIONS } from './keys.js';
 import { shellHtml, toolsHtml, mountPalette } from './shell.js';
-import { accountBarHtml, viewStripHtml, groupsHtml, bulkHtml } from './list.js';
+import { accountBarHtml, viewStripHtml, groupsHtml, bulkHtml, auditFilterHtml } from './list.js';
+import { auditMatches } from '../mail/agents-model.js';
 import { healthBarHtml } from './health.js';
 import { syncTargets, syncIds, worst, lastSyncOf, syncBarHtml, syncStatusHtml, indexBannerHtml, indexProgress, pullDistance, pullState } from './sync.js';
 import { emptyReadingHtml, readingHtml, linkPopHtml } from './reading.js';
@@ -62,6 +63,7 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
   const S = { accounts: [], rows: [], next: null, failed: [], route: parseRoute(nav.get()), account: '', view: 'all', unread: false,
     sel: emptySel(), active: '', thread: null, open: new Set(), viewMode: {}, remote: { once: new Set(), always: new Set() }, seen: new Set(), pendingLink: null, invites: {}, search: { text: '', rows: [], searched: false, loading: false, error: false, ms: null, scope: '', saved: [], errors: [], next: null }, loading: true, error: '', syncing: false, syncResult: null, bulkMenu: false, query: '', listSig: '', lastUndo: null, caps: source.capabilities() };
   let sseq = 0;
+  S.audit = { list: {}, thread: null, filter: '' };
   let settingsCtl = null, agentsCtl = null, boxesCtl = null, filingCtl = null;
   S.explain = null;
   let seq = 0, abort = null, legacy = null, seqKeys = '', toastTimer = 0;
@@ -90,7 +92,8 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
   const cards = createCards({ source, repaint: () => paintReading() });
   const sigs = createSignals({ source, repaint: () => paintReading() });
   const acct = id => S.accounts.find(a => a.id === id);
-  const visible = () => filterRows(S.rows, { account: S.account, view: S.view, unread: S.unread });
+  const isAgentBox = () => { const a = acct(S.account); return !!(a && a.owner_kind === 'agent'); };
+  const visible = () => filterRows(S.rows, { account: S.account, view: S.view, unread: S.unread }).filter(r => !isAgentBox() || auditMatches(S.audit.list[r.id], S.audit.filter));
   const order = () => visible().map(r => r.key);
   const isListRoute = () => !['search', 'settings', 'agents', 'new-senders', 'legacy', 'snoozed'].includes(S.route.name);
   const hidden = () => !!prefs.hidden;
@@ -186,7 +189,7 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
     } else {
       const now = new Date();
       bodyHtml = groupsHtml(h, groupByDay(rows, now), { of: r => ({ account: acct(r.mailbox), active: r.key === S.active, open: S.route.id && r.key === `${S.route.mailbox}/${S.route.id}`,
-        selected: S.sel.keys.has(r.key), hidden: hidden(), why: whyNot(S.accounts, [r]), lang, now }) });
+        selected: S.sel.keys.has(r.key), hidden: hidden(), why: whyNot(S.accounts, [r]), lang, now, audit: isAgentBox() ? S.audit.list[r.id] : null }) });
     }
     const failedNote = S.failed.length ? `<p class="ma-note" role="status">${escHtml(t('mail.app.partial', { n: S.failed.length }))}</p>` : '';
     const moreHtml = S.next ? `<button type="button" class="ma-btn ma-more" data-act="more">${escHtml(t('mail.app.more'))}</button>` : '';
@@ -194,7 +197,7 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
     return `<div class="ma-pullhint" id="ma-pullhint" aria-hidden="true">${String(icon('sync'))}<span class="ma-pulltxt"></span></div>` + syncBarHtml(h, syncView()) +
       bannerHtml + accountBarHtml(h, S.accounts, S.account) + healthBarHtml(h, S.accounts, { hidden: hidden() }) +
       `<div id="ma-indexbar">${String(indexBannerHtml(h, syncTargets(S.accounts, S.account), lang))}</div>` + viewStripHtml(h, S.view, S.accounts) +
-      `<div class="ma-listtools"><button type="button" class="ma-pill" data-act="unread" aria-pressed="${String(S.unread)}">${escHtml(t('mail.app.unread_only'))}</button></div>` +
+      (isAgentBox() ? auditFilterHtml(h, S.audit.filter) : '') + `<div class="ma-listtools"><button type="button" class="ma-pill" data-act="unread" aria-pressed="${String(S.unread)}">${escHtml(t('mail.app.unread_only'))}</button></div>` +
       (S.sel.keys.size ? bulkHtml(h, S.sel.keys.size, why, { snooze: !!S.caps.snooze, menu: S.bulkMenu }) : '') + failedNote + `<div class="ma-listbody" aria-busy="${String(S.loading)}">${bodyHtml}</div>${moreHtml}`;
   }
 
@@ -224,7 +227,7 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
     if (S.thread && S.thread.error) { read.innerHTML = errorHtml(h, S.thread.error); return; }
     if (S.thread) {
       const keep = read.scrollTop;
-      read.innerHTML = readingHtml(h, S.thread, { explain: S.explain, open: S.open, hidden: hidden(), lang, now: new Date(), viewMode: S.viewMode, remote: S.remote, caps: S.caps, invites: S.invites, answers: answers.state, signals: sigs.found, unsubs: unsubs.state, cards: cards.cards, htmlUrl: (m, id) => source.htmlUrl(m, id) });
+      read.innerHTML = readingHtml(h, S.thread, { explain: S.explain, open: S.open, hidden: hidden(), lang, now: new Date(), viewMode: S.viewMode, remote: S.remote, caps: S.caps, invites: S.invites, answers: answers.state, signals: sigs.found, unsubs: unsubs.state, cards: cards.cards, audit: S.audit.thread, htmlUrl: (m, id) => source.htmlUrl(m, id) });
       read.scrollTop = keep;
       if (S.caps.filing && source.filing) { if (!filingCtl) filingCtl = createFiling(read, { source, h, toast, hidden, auto: true }); filingCtl.mount(); }
     }
@@ -252,6 +255,7 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
       else S.rows = fresh;
       S.next = d.next || null; S.failed = d.failed || [];
       for (const r of S.rows) { const s = siteOf(addrHost(r.from && r.from.addr)); if (s) S.seen.add(s); }
+      if (!append) loadAudit(signal);
     } catch (e) {
       if (e && e.name === 'AbortError') return false;
       S.error = errorKind(e);
@@ -259,6 +263,32 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
     S.loading = false;
     S.listSig = `${S.route.name}|${S.account}|${S.unread}`;
     return true;
+  }
+
+  /** What the agent did with each received message of an agent's mailbox (the chip and the filter of the list). Best effort: an older server has no such route. */
+  async function loadAudit(signal) {
+    S.audit.list = {};
+    if (!isAgentBox() || !source.agentAudit) return;
+    try { const d = await source.agentAudit.list(S.account, { signal }); S.audit.list = (d && d.audit) || {}; paintList(); } catch { /* the list stays as it is */ }
+  }
+
+  async function loadThreadAudit(mailbox, tid, mine) {
+    S.audit.thread = null;
+    const a = acct(mailbox);
+    if (!a || a.owner_kind !== 'agent' || !source.agentAudit || !tid) return;
+    try { const d = await source.agentAudit.thread(mailbox, tid, { signal: abort && abort.signal }); if (mine === seq) { S.audit.thread = (d && d.audit) || null; paintReading(); } } catch { /* no panel */ }
+  }
+
+  async function setAllOpen(open) {
+    const th = S.thread;
+    if (!th || th === 'loading' || th.error || !th.messages) return;
+    if (!open) { S.open = new Set(); paintReading(); return; }
+    S.open = new Set(th.messages.map(m => m.id));
+    paintReading();
+    await Promise.all(th.messages.filter(m => typeof m.text !== 'string').map(async m => {
+      try { Object.assign(m, await source.message(th.mailbox, m.id, {}, { signal: abort && abort.signal })); } catch { m.text = ''; }
+    }));
+    paintReading();
   }
 
   async function explainMessage() {
@@ -290,6 +320,8 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
       const th = await source.thread(mailbox, id, { quotes }, { signal: abort && abort.signal });
       if (mine !== seq) return;
       S.thread = th;
+      S.open = new Set();
+      loadThreadAudit(mailbox, id, mine);
       loadInvites(th);
       cards.load(th, !!S.caps.contacts);
       sigs.load(th, !!S.caps.signals);
@@ -524,6 +556,8 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
     }
     const risky = el.closest('[data-risky]');
     if (risky) { if (!win.confirm(t('mail.app.read.risky_confirm', { name: risky.dataset.risky }))) { e.preventDefault(); return; } risky.setAttribute('href', `${risky.getAttribute('href')}${risky.getAttribute('href').includes('?') ? '&' : '?'}confirm=true`); return; }
+    if (el.dataset.auditFilter !== undefined) { S.audit.filter = el.dataset.auditFilter; paintList(); return; }
+    if (el.dataset.auditOpen) { expand(el.dataset.auditOpen); return; }
     if (el.dataset.expand) { if (S.open.has(el.dataset.expand) && el.getAttribute('aria-expanded') === 'true') { S.open = new Set([...S.open].filter(x => x !== el.dataset.expand)); paintReading(); } else expand(el.dataset.expand); return; }
     if (answers.click(el, S.thread)) return;
     if (unsubs.click(el, S.thread)) return;
@@ -587,6 +621,7 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
     else if (a === 'search-more') runSearch({ append: true });
     else if (a === 'retry-search') runSearch();
     else if (a === 'unread') { S.unread = !S.unread; reload(); }
+    else if (a === 'thread-expand') { const th = S.thread; const last = th && th.messages ? th.messages.length - 1 : -1; const all = !!th && !!th.messages && th.messages.every((m, i) => i === last || S.open.has(m.id)); setAllOpen(!all); }
     else if (a === 'reset-filters') { S.account = ''; S.view = 'all'; S.unread = false; reload(); }
     else if (a === 'back') nav.set(routeHref(S.route.name));
     else if (a === 'compose') writeFrom('new');

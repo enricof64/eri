@@ -17,7 +17,7 @@ from datetime import timezone
 from typing import Any, AsyncIterator, Dict, List, Optional, Tuple
 
 from ... import himalaya
-from .. import backend as B
+from .. import backend as B, threads as T
 from . import mime as M
 
 _ROLES = (("inbox", "inbox"), ("sent", "sent"), ("draft", "drafts"), ("trash", "trash"), ("deleted", "trash"), ("junk", "spam"),
@@ -27,6 +27,12 @@ _ID = re.compile(r"^h\.([0-9a-f]{8})\.([0-9]{1,12})$")
 
 def _fid(name: str) -> str:
     return hashlib.sha1(name.encode("utf-8", "replace")).hexdigest()[:8]
+
+
+def thread_key(subject: str, from_addr: str) -> str:
+    """The conversation key of an INBOX mail: its subject without reply prefixes + its sender. The assistant's mailbox keeps no Message-ID index
+    (it is read live through himalaya, which lists no headers), so this is the grouping: a bare «Invoice» from two strangers never joins."""
+    return "hs." + hashlib.sha1(f"{T.norm_subject(subject)}|{(from_addr or '').lower()}".encode("utf-8", "replace")).hexdigest()[:14]
 
 
 def _role(name: str) -> str:
@@ -43,6 +49,9 @@ def _iso(value: str) -> str:
         return d.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S+00:00")
     except ValueError:
         return M.iso_date(value)
+
+
+_THREAD_MAX = 12
 
 
 class HimalayaReadAdapter:
@@ -71,7 +80,8 @@ class HimalayaReadAdapter:
 
     def _env(self, e: himalaya.Envelope, folder: str) -> B.Envelope:
         mid = f"h.{_fid(folder)}.{e.id}"
-        return B.Envelope(id=mid, thread_id=mid, from_name=e.from_name, from_addr=e.from_addr, subject=e.subject, date=_iso(e.date),
+        sent = _role(folder) in ("sent", "drafts")
+        return B.Envelope(id=mid, thread_id=mid if sent else thread_key(e.subject, e.from_addr), from_name=e.from_name, from_addr=e.from_addr, subject=e.subject, date=_iso(e.date),
                           seen=e.seen, flagged="flagged" in e.flags, has_attachment=e.has_attachment, containers=[folder])
 
     async def list(self, scope: B.Scope, cursor: Optional[str], limit: int) -> B.Page:
@@ -110,7 +120,37 @@ class HimalayaReadAdapter:
         return B.Message(env, m.body, None, atts, dict(h), {})
 
     async def thread(self, thread_id: str) -> List[B.Envelope]:
-        return [(await self.message(thread_id)).envelope]
+        """One conversation: the INBOX mails with this key and, in the sent folders, the replies (`Re:` + the same subject) that went to the same
+        correspondent. Oldest first, at most `_THREAD_MAX`. An id of one mail (a sent one, or an older client) is a conversation of one."""
+        if not thread_id.startswith("hs."):
+            m = await self.message(thread_id)
+            return await self.thread(m.envelope.thread_id) if m.envelope.thread_id.startswith("hs.") else [m.envelope]
+        names = await self._names()
+        inbox = next((n for n in names if n.upper() == "INBOX"), None)
+        if inbox is None:
+            raise B.MailError("mail.not_found", "no such conversation")
+        mine = [e for e in await himalaya.list_envelopes(self.acc, folder=inbox, page_size=100) if thread_key(e.subject, e.from_addr) == thread_id]
+        if not mine:
+            raise B.MailError("mail.not_found", "no such conversation")
+        subject = T.norm_subject(mine[0].subject)
+        sender = mine[0].from_addr.lower()
+        ids = [f"h.{_fid(inbox)}.{e.id}" for e in mine[:_THREAD_MAX]]
+        for n in names:
+            if _role(n) != "sent":
+                continue
+            for e in await himalaya.list_envelopes(self.acc, folder=n, page_size=100):
+                if len(ids) >= _THREAD_MAX or not T.is_reply_subject(e.subject) or T.norm_subject(e.subject) != subject:
+                    continue
+                try:
+                    to = (await himalaya.read_message(self.acc, e.id, folder=n)).headers.get("to", "").lower()
+                except himalaya.MailError:
+                    continue
+                if not to or sender in to:                       # a server that does not give the recipient: the subject match stands
+                    ids.append(f"h.{_fid(n)}.{e.id}")
+        envs = [(await self.message(i)).envelope for i in ids]
+        for e in envs:
+            e.thread_id = thread_id
+        return sorted(envs, key=lambda e: e.date)
 
     async def raw(self, mid: str) -> bytes:
         raise B.MailError("mail.unsupported", "the assistant's mailbox has no raw view")

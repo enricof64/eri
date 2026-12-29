@@ -13811,7 +13811,9 @@
         "risky_confirm": "«{name}» can run programs. Download it anyway?",
         "extract_title": "{assistantName} found {n} things in this conversation",
         "extract_note": "Nothing is saved until you choose to send it to the Brain.",
-        "extract_soon": "Sending this to the Brain arrives in a later release."
+        "extract_soon": "Sending this to the Brain arrives in a later release.",
+        "expand_all": "Expand all",
+        "collapse_all": "Collapse all"
       },
       "empty": {
         "title": "Nothing here yet",
@@ -14519,7 +14521,79 @@
         "open_mailbox": "Open the mailbox (read only)",
         "banner": "You are looking at the agent mailbox \"{name}\". It is read only: nothing here can be moved, deleted or sent.",
         "back": "Back to my mailboxes",
-        "more": "Show more"
+        "more": "Show more",
+        "audit": {
+          "analysed": "Read",
+          "answered": "What it answered",
+          "asked": "What it was about",
+          "class": "Seen as: {k}",
+          "decision": {
+            "deferred": "Postponed",
+            "drafted": "Reply written, waiting for you",
+            "escalated": "Left for you",
+            "failed": "Failed",
+            "filed": "Filed",
+            "ignored": "Ignored",
+            "notified": "Told the owner",
+            "proposed": "Proposed an action",
+            "received": "Nothing to do",
+            "replied": "Replied",
+            "task": "Made a task",
+            "unseen": "Not looked at yet",
+            "would": "Would have acted (dry run)"
+          },
+          "needs_you": "Needs you",
+          "open_reply": "Open the reply",
+          "reason": {
+            "already_seen": "Already handled before.",
+            "automated": "Automatic or bulk mail.",
+            "blocked_sender": "The sender is on the block list.",
+            "deferred": "Postponed to the next run.",
+            "drafted": "A reply was written and waits for approval.",
+            "dry_run": "Dry run: shows what would have happened.",
+            "error": "Something failed while handling it.",
+            "filed": "Filed the document.",
+            "held_for_review": "Not sure who this is: held for you.",
+            "no_action": "Nothing needed doing.",
+            "no_question": "No question or request.",
+            "not_allowed": "The sender is not on the allow list.",
+            "notified": "Told the owner about it.",
+            "other": "Set aside by the mailbox rules.",
+            "prompt_injection": "The text tried to give orders to the assistant.",
+            "proposed": "Proposed an action for approval.",
+            "question": "A question was asked.",
+            "rate_limit": "A sending limit was reached.",
+            "recently_answered": "Answered a short time ago.",
+            "replied": "Answered the sender.",
+            "sender_rate_limit": "Too many replies to this sender today.",
+            "sender_unverified": "The sender could not be verified.",
+            "spam": "Looked like unsolicited bulk mail.",
+            "task": "Made a task from it."
+          },
+          "spam": {
+            "clean": "Not spam",
+            "spam": "Looks like spam",
+            "suspect": "Suspicious",
+            "unverified": "Not verified"
+          },
+          "title": "What the agent did",
+          "trust": {
+            "blocked": "Blocked sender",
+            "owner": "From the owner",
+            "trusted": "Trusted sender",
+            "unknown": "Unknown sender"
+          },
+          "unseen": "Not looked at yet",
+          "why": "Why"
+        },
+        "audit_filter": {
+          "all": "All",
+          "ignored": "Ignored",
+          "needs_you": "Needs you",
+          "not_replied": "Not replied",
+          "replied": "Replied"
+        },
+        "audit_filter_label": "What the agent did"
       },
       "explain": {
         "title": "Why did {assistantName} do this?",
