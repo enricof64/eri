@@ -1099,7 +1099,7 @@ async def run_call(cid: str) -> Dict[str, Any]:
         body = summary["summary"] + ("\nTocca per vedere o annullare." if act_id or jid else "")
         res = await notify.notify(uid, {"title": ntitle, "body": body, "deep_link": f"brain://calls/{cid}",
                                         "turn_id": f"call-{cid}"}, category="message",
-                                  source="calls")
+                                  source="calls", app_fallback=False)
         _exec("UPDATE calls SET delivery=? WHERE id=?", (json.dumps(res.as_dict()), cid))
     except Exception as e:  # noqa: BLE001 — a failed call must be retried or reported, not lost
         err = f"{e.code}: {e.message}" if isinstance(e, ApiError) else f"{type(e).__name__}: {e}"[:300]
@@ -1116,7 +1116,7 @@ async def run_call(cid: str) -> Dict[str, Any]:
             await notify.notify(uid, {"title": t("call_failed"),
                                       "body": f"{row.get('filename')}: {err[:200]}",
                                       "deep_link": f"brain://calls/{cid}"}, category="job",
-                                      source="calls")
+                                      source="calls", app_fallback=False)
     return get(cid) or {}
 
 
