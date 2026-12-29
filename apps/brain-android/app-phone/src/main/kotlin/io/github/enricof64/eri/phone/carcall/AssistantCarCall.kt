@@ -34,6 +34,8 @@ object AssistantCarCall {
     private val ADDRESS: Uri = Uri.fromParts(SCHEME, "assistant", null)
 
     @Volatile internal var connection: AssistantConnection? = null
+    /** True while a call placed from the in-app call screen waits for Telecom: if Telecom refuses it, the call falls back to the plain in-app service. */
+    @Volatile internal var screenStarted = false
 
     fun handle(context: Context): PhoneAccountHandle =
         PhoneAccountHandle(ComponentName(context, AssistantConnectionService::class.java), ACCOUNT_ID)
@@ -50,17 +52,18 @@ object AssistantCarCall {
     }.onFailure { Log.w(TAG, "phone account not registered: ${it.javaClass.simpleName}") }.getOrDefault(false)
 
     /** Places the call. False (and a notification) when it cannot be: no account, no microphone permission, a call already running. */
-    fun start(context: Context): Boolean {
+    fun start(context: Context, fromScreen: Boolean = false): Boolean {
         val ctx = context.applicationContext
         val app = ctx.phoneContainerOrNull
         if (connection != null || AssistantCallHost.current.value != null) { Log.i(TAG, "already in a call with the assistant"); return true }
         if (app == null || app.profiles.state.value.active == null ||
             ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             Log.w(TAG, "cannot start: no account or no microphone permission")
-            AssistantCarNotifications.needsSetup(ctx, label(ctx))
+            if (!fromScreen) AssistantCarNotifications.needsSetup(ctx, label(ctx))
             return false
         }
-        if (!register(ctx)) { AssistantCarNotifications.needsSetup(ctx, label(ctx)); return false }
+        if (!register(ctx)) { if (!fromScreen) AssistantCarNotifications.needsSetup(ctx, label(ctx)); return false }
+        screenStarted = fromScreen
         return runCatching {
             val extras = Bundle().apply { putParcelable(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, handle(ctx)) }
             ctx.getSystemService(TelecomManager::class.java).placeCall(ADDRESS, extras)
@@ -121,6 +124,7 @@ class AssistantConnectionService : ConnectionService() {
     override fun onCreateOutgoingConnection(connectionManagerPhoneAccount: PhoneAccountHandle?, request: ConnectionRequest?): Connection {
         val ctx = applicationContext
         if (AssistantCarCall.connection != null) return Connection.createFailedConnection(DisconnectCause(DisconnectCause.BUSY))
+        AssistantCarCall.screenStarted = false
         val c = AssistantConnection(ctx)
         c.setDialing()
         AssistantCarCall.onConnection(ctx, c)
@@ -141,6 +145,7 @@ class AssistantConnectionService : ConnectionService() {
 
     override fun onCreateOutgoingConnectionFailed(connectionManagerPhoneAccount: PhoneAccountHandle?, request: ConnectionRequest?) {
         Log.w("EriCarCall", "Telecom refused the call")
+        if (AssistantCarCall.screenStarted) { AssistantCarCall.screenStarted = false; AssistantCarCall.startInApp(applicationContext); return }
         AssistantCarNotifications.needsSetup(applicationContext, AssistantFavourite.displayName(applicationContext.phoneContainerOrNull?.profiles?.assistantName()))
     }
 }
