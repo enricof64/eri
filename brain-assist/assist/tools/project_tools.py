@@ -23,7 +23,7 @@ import logging
 import time
 import uuid
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from .. import brain, idempotency, mail_rules, spaces
 from ..errors import ApiError
@@ -40,7 +40,7 @@ FACES: Tuple[str, ...] = ("code", "product", "business_plan", "client", "researc
 LINK_KINDS: Tuple[str, ...] = ("repo", "code_path", "graph_repo", "chat_folder", "journal_slug", "siyuan_doc",
                                "nextcloud_folder", "calendar", "agent_scope", "tracker", "note_folder",
                                "finance_asset", "files_ref", "notes_ref", "wiki_ref")
-NAMES = ("project_list", "project_create", "project_set_faces", "project_move_chat", "project_link")
+NAMES = ("project_list", "project_create", "project_set_faces", "project_move_chat", "project_link", "project_link_folder")
 OFF = "Projects are not turned on on this server."
 
 
@@ -431,6 +431,95 @@ async def _link(ctx: ToolContext, args: Dict[str, Any]) -> str:
                   f"Link {kind} «{ref[:200]}» to the project «{proj.get('name')}» ({_space_label(sp)}).")
 
 
+# ── project_link_folder (SPEC 1011.7) ───────────────────────────────────────
+
+FILES_OFF = "The Projects space of ERI Files is not turned on on this server."
+
+
+async def _walk(files: Any, act: Any, space: str, path: str) -> Any:
+    """`(uid, shown path)` of a folder reached by names from the root of one of the person's Files spaces, or a sentence."""
+    from .. import projects_space as ps
+    parent: Optional[str] = None
+    shown = []
+    for seg in [x for x in path.replace("\\", "/").split("/") if x.strip()]:
+        try:
+            kids = await files.tree(act, space, parent)
+        except ps.FilesProblem:
+            return "Not done: ERI Files did not answer, or you cannot open that folder."
+        hit = [k for k in kids if k.get("is_dir") and str(k.get("name", "")).strip().lower() == seg.strip().lower()]
+        if len(hit) != 1:
+            return f"Not done: no single folder «{seg[:60]}» in «{'/'.join(shown) or space}»."
+        parent, shown = str(hit[0]["id"]), shown + [str(hit[0]["name"])]
+    if parent is None:
+        return "Not done: name a folder inside the space, not the whole space."
+    return parent, "/".join(shown)
+
+
+async def _link_folder(ctx: ToolContext, args: Dict[str, Any]) -> str:
+    from .. import projects_space as ps
+    if not available() or not ps.enabled():
+        return FILES_OFF
+    act = ps.act_for(ctx.principal)
+    if act is None:
+        return "Not done: linking a folder is only possible in the person's own chat, not in a work-space or shared one."
+    files = ps.FilesClient()
+    if args.get("confirm_id"):
+        d = _take(ctx, "project_link_folder", str(args["confirm_id"]))
+        if isinstance(d, str):
+            return d
+        f = d.fields
+        try:
+            from .. import brain
+            from ..history import service as history
+            step = await ps.provision(files, act.person, f["project_row"], history.store(), brain, apply=True)
+            ref = ps.parse_ref(step.ref) if step.ref else None
+            if ref is None:
+                return "Not done: the project has no folder in ERI Files yet and it could not be created."
+            await files.add_link(act, ref[0], ref[1], f["space"], f["target"], f["label"], allow_shared=bool(f["shared"]))
+        except ps.FilesProblem as e:
+            if e.code in ("exists",):
+                return "That folder is already linked to the project."
+            if e.code in ("would_loop", "already_inside"):
+                return "Not done: that folder contains, or is already inside, the project's folder."
+            if e.code == "too_many_links":
+                return "Not done: the project's folder already has the most links it can hold."
+            return "Not done: ERI Files refused (the folder does not exist, or you cannot read it or write the project's folder)."
+        except ApiError as e:
+            return _plain(e, "link a folder to this project")
+        report(source="projects", results=1)
+        return f"Linked the folder «{f['shown']}» into the project «{f['name']}» (a link: nothing was moved or copied)."
+    found = await _find(ctx, str(args.get("project") or ""))
+    if isinstance(found, str):
+        return found
+    sp, proj = found
+    if sp.get("kind") != "personal":
+        return "Not done: the Projects space holds the projects of the person's own space only."
+    space, folder = str(args.get("space") or "").strip().lower(), str(args.get("folder") or "").strip()
+    try:
+        mine = await files.spaces(act)
+    except ps.FilesProblem:
+        return "Not done: ERI Files did not answer."
+    if not space and "/" in folder:
+        head, _, rest = folder.partition("/")
+        if head.strip().lower() in {str(x.get("name")) for x in mine}:
+            space, folder = head.strip().lower(), rest
+    row = next((x for x in mine if x.get("name") == space and x.get("kind") != "projects"), None)
+    if row is None:
+        names = ", ".join(str(x.get("name")) for x in mine if x.get("kind") != "projects")
+        return f"Not done: say which Files space the folder is in. Yours: {names or 'none'}."
+    got = await _walk(files, act, space, folder)
+    if isinstance(got, str):
+        return got
+    uid, shown = got
+    label = " ".join(str(args.get("label") or "").split())[:80] or shown.rsplit("/", 1)[-1]
+    shared = not row.get("manage")
+    text = (f"Add a LINK to the folder «{space}/{shown}» inside the project «{proj.get('name')}». Nothing is moved or copied, and "
+            "the link gives nobody access to that folder."
+            + (" This folder is shared with you, not yours." if shared else ""))
+    return _draft(ctx, "project_link_folder", {"project_row": {**proj, "space_id": sp["id"]}, "name": str(proj.get("name") or ""),
+                                              "space": space, "target": uid, "shown": f"{space}/{shown}", "label": label, "shared": shared}, text)
+
+
 # ── registration ────────────────────────────────────────────────────────────
 
 _CID = {"type": "string", "description": "only after the user's yes to the summary of the first call"}
@@ -476,6 +565,15 @@ TOOLS = [
                    "role": {"type": "string", "enum": ["primary", "mirror"]}, "confirm_id": _CID},
                 "required": ["project", "kind", "ref"]},
                _link, timeout_s=60, idem_fields=("project", "kind", "ref"), **_W),
+    ServerTool("project_link_folder",
+               "Link a folder of the person's ERI Files (any of their spaces) into a project's own Files folder, so it shows up "
+               "there without being moved or copied. space: the Files space; folder: the path inside it (A/B). label is optional. "
+               "A link never gives anybody access. " + _TWO_STEP,
+               {"type": "object", "properties": {
+                   "project": _PROJECT, "space": {"type": "string"}, "folder": {"type": "string"}, "label": {"type": "string"},
+                   "confirm_id": _CID},
+                "required": ["project", "folder"]},
+               _link_folder, timeout_s=60, idem_fields=("project", "space", "folder"), **_W),
 ]
 
 for _t in TOOLS:

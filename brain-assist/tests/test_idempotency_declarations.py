@@ -32,6 +32,7 @@ KEY = {
     "project_set_faces": "changes a project's faces and seeds its template (draft + confirm_id)",
     "project_move_chat": "files this chat in a project (draft + confirm_id)",
     "project_link": "links a resource to a project (draft + confirm_id)",
+    "project_link_folder": "links an ERI Files folder into a project's Files folder (draft + confirm_id; a link, nothing moved)",
     "journal_note": "writes a journal entry",
     "paperless_upload": "uploads a document to Paperless",
     "nextcloud_upload": "uploads a file to Nextcloud",

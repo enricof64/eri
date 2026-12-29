@@ -375,6 +375,7 @@ pub fn act_as_route_ok(method: &axum::http::Method, path: &str) -> bool {
     let seg: Vec<&str> = path.trim_matches('/').split('/').collect();
     let read = method == Method::GET;
     match seg.as_slice() {
+        ["v1", "files", "spaces"] => read,
         ["v1", "files", _, "tree"] => read,
         ["v1", "files", _, "items", _] | ["v1", "files", _, "items", _, "content"] => read,
         ["v1", "files", _, "items", _, "links"] => read || method == Method::POST,

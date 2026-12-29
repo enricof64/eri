@@ -50,7 +50,9 @@ log = logging.getLogger("brain-assist.project_folders")
 
 PROVIDER = "nextcloud"
 LOCAL = local.PROVIDER
-PROVIDERS = (PROVIDER, LOCAL)
+FILES = "files"              # an ERI Files folder, `<space>:<item uid>` (SPEC 1011): the project's own folder in the Projects space
+PROVIDERS = (PROVIDER, LOCAL, FILES)
+FILES_REF = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}:[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$")
 TOOL_NAME = "project_files"
 READ_CHARS = 3500                      # per tool call; `offset` continues
 LIST_MAX = 100                         # entries per tool listing
@@ -192,6 +194,13 @@ def normalize_folders(raw: Any) -> List[Dict[str, str]]:
         prov = str(item.get("provider") or PROVIDER).strip().lower()
         if prov not in PROVIDERS:
             raise _invalid(f"unknown provider: {prov[:20]}")
+        if prov == FILES:
+            ref = str(item.get("path") or "").strip().lower()
+            if not FILES_REF.match(ref):
+                raise _invalid("an ERI Files folder is <space>:<folder id>")
+            if not any(f["path"] == ref and f["provider"] == prov for f in out):
+                out.append({"provider": prov, "path": ref})
+            continue
         path = normalize_path(item.get("path"))
         if prov == LOCAL and path == "/":
             raise _invalid("a server folder must be inside one of its roots")
@@ -672,6 +681,7 @@ class TurnFolders:
     citations: List[Dict[str, Any]] = field(default_factory=list)     # retrieved
     read: List[Dict[str, Any]] = field(default_factory=list)          # read by the tool
     scopes: List[str] = field(default_factory=list)                   # readable RAG owners
+    files: List[Dict[str, str]] = field(default_factory=list)         # ERI Files folders (SPEC 1011): listed as the person, no RAG
 
     @property
     def nc_folders(self) -> List[Dict[str, str]]:
@@ -742,13 +752,14 @@ async def for_turn(project_id: Optional[str], viewer: Optional[str] = None,
         seen = {(f["provider"], f["path"]) for f in extra}
         folders = extra + [f for f in folders if (f["provider"], f["path"]) not in seen]
     all_folders = folders
-    if not all_folders:
+    files_entries = [f for f in folders_of(scope) if f.get("provider") == FILES]
+    if not all_folders and not files_entries:
         return None
     src = source_owner(scope.get("owner"), person, space_scope)
     conf = space_conf or (await conf_for(src)
                           if any(f["provider"] == PROVIDER for f in all_folders) else None)
     return TurnFolders((pr or {}).get("id") or scope["id"], scope["owner"],
-                       (pr or {}).get("name") or "", all_folders, conf)
+                       (pr or {}).get("name") or "", all_folders, conf, files=files_entries)
 
 
 def tool_allowed(ctx: ToolContext) -> bool:
@@ -1005,6 +1016,26 @@ async def _tool_search(tf: TurnFolders, scope: Optional[Tuple[Dict[str, str], st
             + ("\n[results truncated: narrow path or query]" if cut else ""))
 
 
+async def _files_listing(ctx: ToolContext, tf: TurnFolders, action: str) -> str:
+    """The project's ERI Files folder and the folders it links (SPEC 1011.7), listed AS THE PERSON: the Files server judges every read, so a
+    linked folder the person may not read is not even named. A turn that is not a plain person's turn (a work space, a shared folder, an agent
+    token, the service credential) sees nothing of it. List only: reading the files themselves is not offered yet."""
+    from . import projects_space as ps
+    if action != "list":
+        return "ERI Files folders can be listed, not read, from here yet."
+    act = ps.act_for(ctx.principal)
+    if act is None or not ps.enabled():
+        report(source=ps.PROVIDER, err="files.not_available")
+        return "The project's ERI Files folder is not available in this kind of conversation."
+    try:
+        text = await ps.agent_view(ps.FilesClient(), act, tf.files)
+    except ps.FilesProblem:
+        report(source=ps.PROVIDER, err="files.error")
+        return "ERI Files did not answer."
+    report(source=ps.PROVIDER, results=1)
+    return wrap_untrusted("project folders (ERI Files)", text)
+
+
 async def _project_files(ctx: ToolContext, args: Dict[str, Any]) -> str:
     tf: Optional[TurnFolders] = getattr(ctx, "project", None)
     if tf is None:
@@ -1013,6 +1044,8 @@ async def _project_files(ctx: ToolContext, args: Dict[str, Any]) -> str:
         return "Project folders are not accessible from this profile."
     action = str(args.get("action") or "list").strip().lower()
     raw_path = str(args.get("path") or "")
+    if tf.files and (not tf.folders or raw_path.strip().lower().startswith("files:")):
+        return await _files_listing(ctx, tf, action)
     hit = _resolve_tool_path(tf, raw_path)
     if hit is None:
         return ("Path outside project folders: "
