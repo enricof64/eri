@@ -13,6 +13,7 @@ Each worker is started in the service lifespan. Setting its switch to `0` keeps 
 | Variable | Default | What it does |
 |---|---|---|
 | `APPROVALS_SWEEP` | `1` | The approvals sweeper (expires and closes pending approvals). Only `0`, `false` or `no` turn it off. |
+| `NOTIFY_NO_FALLBACK_APPS` | `mail,tasks` | Comma-separated apps that own their notifications: when one of them has no usable push registration, its alert is NOT shown in ERI Brain instead (see `docs/dev/notifications-per-app.md`). An empty value turns the policy off. Add `chat` only when every phone has ERI Chat registered, since ERI Chat also carries the briefing, the news and approvals. Ignored under `NOTIFY_OWNERSHIP=legacy`. |
 | `CALLS_WORKER` | `1` | The worker that processes recorded calls. Only `0`, `false` or `no` turn it off. |
 | `CALLS_STORE` | `/data/calls.sqlite` | SQLite file with the call summaries. |
 | `CALLS_RAW_STORE` | `calls-raw.sqlite` under the raw data folder | SQLite file with the raw call transcripts. Kept apart from the summaries because everything raw is left out of the file backups. |
