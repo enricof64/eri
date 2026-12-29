@@ -34,4 +34,16 @@ mailboxes or a reply of ourselves. Idempotent per message id (the run marks ever
 one mail per sender per run. Kill switch: `MAIL_OWNER_REPLY_MODE=off|dry_run|live` (default `off`; `live` also needs `MAIL_AUTOREPLY_MODE=live`).
 `dry_run` files the reply in the assistant's Drafts folder and sends nothing.
 
+### 1013.4 Third parties write to the same address
+
+A sender who is not the owner (and not a listed partner), or whose authentication fails the owner check, is a stranger and stays with the
+existing secretary, which is the SAME persona as WhatsApp for non-owners (`prompt.secretary_persona`): it introduces itself as the owner's AI
+assistant, is helpful, takes a message, passes a meeting proposal on (it books nothing), reveals nothing private, and the owner is notified.
+Guarantees in code, not in the prompt: the model gets no tools and no Brain data, the mail is a wrapped untrusted block, an injection-looking
+mail never reaches the model, the reply goes only to the From address, is signed by the code, is never sent for automatic mail
+(`Auto-Submitted`, `Precedence`, `noreply`, bounces, lists, our own addresses) or for a failed SPF/DKIM check, and per-sender and global caps hold.
+The code defaults are unchanged and safe. Operator switch for an address whose profile is `notify_only` (nothing is answered): *off* = master
+switch `MAIL_AUTOREPLY_MODE` not `live`; *notify_only* = keep the profile (reply_mode `notify_only`); *reply* = delete that address's profile so
+the single-address secretary takes the mailbox (a disabled profile still holds it). See `docs/operate/mail-secretary-switch-on.md`.
+
 *Not verified:* against a real mailbox and a real model (tests use fakes).
