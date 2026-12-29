@@ -17,6 +17,9 @@ from assist.mcp_client import broker, openapi, registry
 FIN = Path(__file__).resolve().parents[2] / "integrations" / "portfolio-tracker"
 PRESET = json.loads((FIN / "agent" / "eri-finance.json").read_text(encoding="utf-8"))
 WRITES = {"registra_operazione", "imposta_fonte_prezzo", "aggiorna_prezzo_manuale", "modifica_operazione", "elimina_operazione", "riclassifica_trasferimento"}
+# reads with a native twin: answered from the native ledger when the wrapper source is off, so declared connector-optional
+NATIVE_TWINS = {"patrimonio", "storico_patrimonio", "conti", "posizioni", "allocazione", "rendimento",
+                "redditi_da_investimenti", "costi_e_commissioni", "obiettivi", "cerca_operazioni"}
 WEALTHFOLIO = {"patrimonio", "storico_patrimonio", "conti", "posizioni", "allocazione", "rendimento",
                "redditi_da_investimenti", "costi_e_commissioni", "obiettivi", "cerca_operazioni",
                "registra_operazione", "imposta_fonte_prezzo", "aggiorna_prezzo_manuale", "modifica_operazione", "elimina_operazione",
@@ -66,7 +69,7 @@ def test_finance_openapi_document_is_read_by_eri():
         assert op["annotations"]["readOnlyHint"] == (name not in WRITES), name
         t = registry.clean_tool(op)
         # cash flow and arithmetic do not need the caller's Wealthfolio
-        assert (t.get("connector") == "optional") == (name not in WEALTHFOLIO), name
+        assert (t.get("connector") == "optional") == (name not in WEALTHFOLIO or name in NATIVE_TWINS), name
         raw = op["inputSchema"].get("properties", {})
         props = t["input_schema"]["properties"]
         assert set(props) == set(raw), name
