@@ -35,6 +35,7 @@ class FakeFiles:
         self.files = {}        # folder uid -> {name: (id, bytes)}
         self.log = []
         self.fail = None
+        self.fail_patch = False
 
     async def spaces(self):
         self.log.append("spaces")
@@ -54,6 +55,11 @@ class FakeFiles:
             raise F.FilesError("files_conflict")
         self.files[folder][name] = (f"file-{len(self.log)}", data)
         return {"id": self.files[folder][name][0]}
+
+    async def doc_patch(self, space, uid, fields):
+        self.log.append(("doc_patch", space, uid, fields))
+        if self.fail_patch:
+            raise F.FilesError("files_error")
 
     async def delete(self, space, folder, name, op_id):
         self.log.append(("delete", space, folder, name))
@@ -174,6 +180,59 @@ def test_a_lost_answer_is_adopted_not_duplicated_and_a_name_clash_gets_a_suffix(
     r = post(client, f"/mailboxes/{IM.name}/filing/{item['id']}/approve", {"nonce": item["nonce"], "folder": item["suggestions"][0]["uid"]})
     assert r.status_code == 200 and r.json()["saved"]["name"] == "policy (2).pdf"
     assert world.files["d-ins"]["policy.pdf"][1] == b"different bytes"                                  # nothing was overwritten
+
+
+def test_the_origin_of_the_mail_goes_on_the_saved_file_card_and_a_failure_does_not_undo_the_save(client, world):
+    item = propose(client)["items"][0]
+    r = post(client, f"/mailboxes/{IM.name}/filing/{item['id']}/approve", {"nonce": item["nonce"], "folder": item["suggestions"][0]["uid"]})
+    assert r.status_code == 200 and "sha256" not in json.dumps(r.json())
+    patches = [c for c in world.log if isinstance(c, tuple) and c[0] == "doc_patch"]
+    assert len(patches) == 1 and patches[0][1] == "erin-docs" and patches[0][2] == r.json()["saved"]["id"]
+    assert "Your home insurance" in patches[0][3]["summary"] and len(patches[0][3]["summary"]) <= 500
+    post(client, f"/mailboxes/{IM.name}/filing/{item['id']}/undo", {"nonce": item["nonce"]})
+    world.fail_patch = True
+    item = propose(client)["items"][0]
+    r = post(client, f"/mailboxes/{IM.name}/filing/{item['id']}/approve", {"nonce": item["nonce"], "folder": item["suggestions"][0]["uid"]})
+    assert r.status_code == 200 and r.json()["state"] == "saved"
+
+
+def test_to_sort_saves_into_the_inbox_role_folder_of_the_own_space_or_says_there_is_none(client, world, monkeypatch):
+    from assist.filing import proposer as PR
+    item = propose(client)["items"][0]
+    base = f"/mailboxes/{IM.name}/filing/{item['id']}/approve"
+
+    class Ctx:
+        spaces = [type("Sp", (), {"name": "erin-docs", "own": True})()]
+        inbox = {}
+
+    async def none(port, person, *a, **k):
+        return Ctx()
+    monkeypatch.setattr(PR, "load_context", none)
+    r = post(client, base, {"nonce": item["nonce"], "to_sort": True})
+    assert r.status_code == 409 and r.json()["error"]["code"] == "mail.filing_no_inbox" and not world.files.get("d-health")
+    Ctx.inbox = {"erin-docs": "d-health"}
+    r = post(client, base, {"nonce": item["nonce"], "to_sort": True})
+    assert r.status_code == 200 and r.json()["saved"]["to_sort"] is True and r.json()["saved"]["folder"] == "d-health"
+    assert world.files["d-health"]["policy.pdf"][1] == PDF
+    again = post(client, base, {"nonce": item["nonce"], "to_sort": True})
+    assert again.json()["saved"] == r.json()["saved"] and len([c for c in world.log if isinstance(c, tuple) and c[0] == "put"]) == 1
+
+
+def test_the_same_content_saved_from_another_message_into_the_same_folder_is_not_a_second_copy(client, world, ab):     # noqa: F811
+    item = propose(client)["items"][0]
+    folder = item["suggestions"][0]["uid"]
+    r = post(client, f"/mailboxes/{IM.name}/filing/{item['id']}/approve", {"nonce": item["nonce"], "folder": folder})
+    assert r.status_code == 200
+    ab.put("f:301", "policy-copy.pdf", PDF, subject="Same document again")
+    get(client, f"/mailboxes/{IM.name}/messages")
+    settle(client)
+    r2 = post(client, f"/mailboxes/{IM.name}/messages/f:301/filing")
+    it2 = [i for i in r2.json()["items"]][0]
+    ok = post(client, f"/mailboxes/{IM.name}/filing/{it2['id']}/approve", {"nonce": it2["nonce"], "folder": folder})
+    assert ok.status_code == 200 and ok.json()["saved"]["id"] == r.json()["saved"]["id"] and ok.json()["saved"]["adopted"] is True
+    assert len([c for c in world.log if isinstance(c, tuple) and c[0] == "put"]) == 1
+    undo = post(client, f"/mailboxes/{IM.name}/filing/{it2['id']}/undo", {"nonce": it2["nonce"]})
+    assert undo.status_code == 200 and "policy.pdf" in world.files["d-ins"]            # undoing the twin leaves the file the first proposal saved
 
 
 def test_refusals_unknown_folder_unwritable_space_bad_nonce_gate_off_blocked_file(client, world, monkeypatch):
@@ -324,3 +383,23 @@ def test_the_files_client_speaks_the_native_api_with_the_session_token_only():
     assert json.loads(seen[3].content)["ops"][0] == {"op": "delete", "path": "a b.pdf", "root": "u1", "op_id": "op2"}
     with pytest.raises(F.FilesError):
         F.HttpFilesPort("ftp://x", "t")
+
+
+def test_nothing_is_proposed_from_junk_or_bulk_mail_and_decorative_pictures_are_skipped(client, world, monkeypatch):
+    monkeypatch.setattr(V, "verdict_of", lambda env, box: ("newsletter", 0.9, "list_header", 1))
+    got = propose(client)
+    assert got["items"] == [] and {s["reason"] for s in got["skipped"]} == {"junk_mail"}
+    assert not any(isinstance(c, tuple) and c[0] == "put" for c in world.log)
+    for label in ("spam", "promotions", "phishing_suspected"):
+        monkeypatch.setattr(V, "verdict_of", lambda env, box, _l=label: (_l, 0.9, "x", 1))
+        assert propose(client)["items"] == []
+    monkeypatch.setattr(V, "verdict_of", lambda env, box: ("fyi", 0.9, "known", 1))
+    assert len(propose(client)["items"]) == 1                   # an ordinary message from a known person still gets its proposal
+    from types import SimpleNamespace as NS
+    assert F.message_relevance(NS(list_id="<news.example.org>"), "fyi") == "bulk_mail"
+    assert F.message_relevance(NS(list_id=""), "updates") is None            # a receipt or a bill is an «update»: it stays eligible
+    big = 80 * 1024
+    for name in ("logo.png", "Signature-2.jpg", "image003.png", "linkedin_icon.png", "banner.jpg"):
+        assert F.is_useful(NS(name=name, size=big)) == "decorative_image", name
+    assert F.is_useful(NS(name="scan of the lease.jpg", size=big)) is None
+    assert F.is_useful(NS(name="invite.ics", size=900)) == "not_a_document" and F.is_useful(NS(name="card.vcf", size=900)) == "not_a_document"

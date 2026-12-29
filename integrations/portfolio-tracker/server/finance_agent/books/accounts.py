@@ -38,7 +38,7 @@ def _joint(a: StoredAccount) -> bool:
 
 
 def _flags_rev(a: StoredAccount, flags: Any) -> str:
-    return digest(a.id, a.name, a.kind, a.active, flags)
+    return digest(a.id, a.name, a.kind, a.active, flags) if not a.institution else digest(a.id, a.name, a.kind, a.active, flags, a.institution)
 
 
 # ── create ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -75,14 +75,19 @@ async def _p_create(ctx: BooksCtx, person: str, a: Dict[str, Any]) -> Prepared:
                     "come from statement files." if not exists else "That account is already there: nothing changes.")
 
 
+def new_account(person: str, a: Dict[str, Any]) -> StoredAccount:
+    """The account `account_create` stores for arguments already checked by `_v_create` (the operator CLI builds its loans the same way)."""
+    bal = float(a["balance"]) if a.get("balance") is not None else None
+    return StoredAccount(id=_acc_id(person, a["name"], a["kind"], a["currency"]), person=person, name=a["name"], kind=a["kind"],
+                         currency=a["currency"], tipo="personale", titolari=(person,), manual=True, balance=bal)
+
+
 async def _e_create(ctx: BooksCtx, person: str, a: Dict[str, Any]) -> str:
     nat = await ctx.get("native")
-    aid = _acc_id(person, a["name"], a["kind"], a["currency"])
+    acc = new_account(person, a)
+    aid = acc.id
     if any(x.id == aid for x in await nat.accounts(person)):
         return "That account is already there: nothing changed."
-    bal = float(a["balance"]) if a.get("balance") is not None else None
-    acc = StoredAccount(id=aid, person=person, name=a["name"], kind=a["kind"], currency=a["currency"], tipo="personale",
-                        titolari=(person,), manual=True, balance=bal)
     await nat.save_account(acc)
     if a["kind"] == "investment":
         from ..native.portfolio.store import PortfolioAccount
@@ -94,10 +99,12 @@ async def _e_create(ctx: BooksCtx, person: str, a: Dict[str, Any]) -> str:
 # ── update ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 def _v_update(a: Dict[str, Any]) -> Dict[str, Any]:
-    only(a, ("account_id", "name", "kind", "is_card", "liquidity_role"), "account_update")
+    only(a, ("account_id", "name", "kind", "is_card", "liquidity_role", "institution"), "account_update")
     out: Dict[str, Any] = {"account_id": text(a.get("account_id"), 100, "account_id")}
     if "name" in a:
         out["name"] = text(a["name"], 60, "name")
+    if "institution" in a:
+        out["institution"] = text(a["institution"], 60, "institution", empty=True)
     if "kind" in a:
         if a["kind"] not in EDIT_KINDS:
             raise OpError("kind is one of " + ", ".join(EDIT_KINDS))
@@ -136,14 +143,15 @@ async def _e_update(ctx: BooksCtx, person: str, a: Dict[str, Any]) -> str:
     if _joint(acc):
         raise OpError("a joint account is changed by the operator, not from here")
     flags = await _state(ctx, person, acc)
-    new = replace(acc, name=a.get("name", acc.name), kind=a.get("kind", acc.kind) if acc.kind in EDIT_KINDS else acc.kind)
+    new = replace(acc, name=a.get("name", acc.name), kind=a.get("kind", acc.kind) if acc.kind in EDIT_KINDS else acc.kind,
+                  institution=a.get("institution", acc.institution))
     if "kind" in a and acc.kind not in EDIT_KINDS and a["kind"] != acc.kind:
         raise OpError("this account's kind is fixed by what it holds")
     want = (a.get("is_card", flags[0]), a.get("liquidity_role", flags[1]))
-    if (new.name, new.kind) == (acc.name, acc.kind) and want == flags:
+    if (new.name, new.kind, new.institution) == (acc.name, acc.kind, acc.institution) and want == flags:
         return "It was already like that."
     need_rev(a, _flags_rev(acc, flags))
-    if (new.name, new.kind) != (acc.name, acc.kind):
+    if (new.name, new.kind, new.institution) != (acc.name, acc.kind, acc.institution):
         await (await ctx.get("native")).save_account(new)
     if want != flags:
         if not await (await ctx.get("security")).set_flags(person, acc.id, a.get("is_card"), a.get("liquidity_role")):

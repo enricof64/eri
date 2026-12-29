@@ -186,3 +186,42 @@ python -m finance_agent.assets.wf_liability revert  --person P --revert-file rev
 Same rules as the assets command: preview is the default, commit needs the preview's number and writes the revert list first, a rerun adds nothing,
 an existing account is never overwritten, the wrapper id is never stored. The balance is stored as a negative number (a debt). `revert` switches the
 migrated accounts off (the store cannot delete an account); a full rollback is the dump taken before the run.
+
+### A loan shared between two people, and loan insurance
+
+The native model keeps one `loan` account per person: a loan owed by two people is recorded as one account for each, holding that person's share
+(for an equal split, half the balance and half the instalment each). The operator creates a person's loan account, without going through the app:
+
+```
+python -m finance_agent.native.accounts_cli loan create --person P --name "Example Home Loan" --opening-balance 1000.00 [--currency EUR] [--dry-run]
+```
+
+It applies unless `--dry-run`, runs the same checks and builds the same account id as the app's `account_create` with kind `loan`, so repeating it
+changes nothing. The opening balance is the amount still owed; it is stored negative whatever sign is typed. One audit line is written (operation and
+account id, never an amount). The output lists ids and counts only. Fill the terms afterwards with `accounts_cli terms`.
+
+Loan insurance is optional and kept apart from principal and interest: a short list of monthly amounts, each in force from a date until the next one.
+Set it with the `insurance` key of `asset_liability_terms` (an empty list clears it) or, for the operator, in the `terms` plan file:
+
+```
+{"instalment": 400.00, "instalment_every": "month",
+ "insurance": [{"from": "2020-01-01", "monthly": 15.00}, {"from": "2026-03-21", "monthly": 18.00}]}
+```
+
+`terms` fills the insurance only while the loan has none. The liability read shows `insurance_monthly` (the amount in force today) and `insurance_steps`
+next to the instalment. The forecast and the spendable plan count the instalment plus the insurance in force at the next due date as the monthly outflow,
+and the spendable debt rows carry `insurance_cents` separately; the payoff projection keeps using the instalment alone, because insurance does not repay
+principal. The steps live in the new table `finance.liability_insurance` (`schema_liability_insurance.sql`, additive and idempotent, applied by the assets
+and goals stores; rollback `schema_liability_insurance_rollback.sql`). A server without the table behaves as before.
+
+## Readable account names and institutions
+
+Imported accounts can arrive with a placeholder name and no institution. The person edits both in the app (`account_update`, fields
+`name` and `institution`). For a batch the operator uses `python -m finance_agent.native.accounts_cli list|set --person NAME
+[--account ID --name N --institution I] [--apply]`: a dry run unless `--apply`, a name is replaced only while it is a placeholder
+(`Account`, `Conto`, ...) and an institution only while empty, unless `--force-name` / `--force-institution`. The Accounts and Net worth
+screens (web and app) group accounts by institution, biggest first, and show each account's type.
+
+Batch set-up of names, joint/card flags and a rental account: `accounts_cli plan --person NAME --plan-file F.json --revert-file R.json [--apply]`
+(file shape in the module docstring; the previous values are written to the revert file before the first write; `revert --apply` restores
+them). The account lists show `shared`, `card` and `rental` badges (`tags` of the accounts read).

@@ -12,7 +12,8 @@ import kotlinx.serialization.Serializable
 
 /** `GET /v1/mail/ai/features`: which AI pieces the operator switched on. The phone uses [replies] and [ask] (questions about a conversation). */
 @Serializable
-data class AiFeatures(val replies: Boolean = false, val ask: Boolean = false, val extract: Boolean = false, val translate: Boolean = false)
+data class AiFeatures(val replies: Boolean = false, val ask: Boolean = false, val extract: Boolean = false, val translate: Boolean = false,
+                      @SerialName("finance_order") val financeOrder: Boolean = false)
 
 /** One earlier turn of a dialogue about a conversation. [role] is `user` or `assistant`. */
 data class AskTurn(val role: String, val text: String)

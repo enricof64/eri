@@ -7,7 +7,7 @@ from typing import Any, Dict, Tuple
 
 from .. import bgtasks, spaces
 from ..errors import ApiError
-from . import runner, store
+from . import budget as _budget, runner, store
 
 
 async def run_job(tid: str, row: Dict[str, Any], p: Any) -> Tuple[str, int]:
@@ -31,5 +31,7 @@ async def run_job(tid: str, row: Dict[str, Any], p: Any) -> Tuple[str, int]:
             cur = {}
         bgtasks.save_meta(tid, {**meta, **cur, **base, **progress}, steps)
 
+    # a requeued run (the process died) takes back what the first attempt spent: the totals are not reset by a restart
+    meter = _budget.Meter().restore(meta.get("spend"))
     return await runner.run(p, crew, str(meta.get("goal") or ""), tid, save=save,
-                            conversation_id=row.get("conversation_id"), client=str(meta.get("client") or ""))
+                            conversation_id=row.get("conversation_id"), client=str(meta.get("client") or ""), meter=meter)

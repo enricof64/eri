@@ -103,8 +103,10 @@ def preflight(p: Any, crew: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
     return agents
 
 
-def _brief(task: str, role: str, material: List[Tuple[str, str]]) -> str:
+def _brief(task: str, role: str, material: List[Tuple[str, str]], ledger: str = "") -> str:
     parts = [task.strip()]
+    if ledger:
+        parts.append(ledger)             # the agent ledger's data block (delimited, unverified), see ledger_context
     if role:
         parts.append("Your part in this crew: " + role)
     if material:
@@ -117,8 +119,10 @@ def _brief(task: str, role: str, material: List[Tuple[str, str]]) -> str:
 class Run:
     def __init__(self, p: Any, crew: Dict[str, Any], goal: str, agents: Dict[str, Dict[str, Any]], tid: str,
                  save: Optional[Save] = None, conversation_id: Optional[str] = None, client: str = "",
-                 meter: Optional["_budget.Meter"] = None):
+                 meter: Optional["_budget.Meter"] = None, unattended: bool = False):
         self.p, self.crew, self.goal, self.agents, self.tid = p, crew, goal, agents, tid
+        self.unattended = unattended             # started by a schedule, nobody present: the emergency stop applies
+        self.stop_cause = ""                     # why the flow was cut short but the lead still answered (see stop_cause.py)
         self.meter = meter                       # SPEC §896: only a scheduled run with a budget has one
         self.save, self.conv, self.client = save, conversation_id, client
         self.sem = asyncio.Semaphore(max_parallel(crew))
@@ -133,10 +137,36 @@ class Run:
         self.human_ok: Dict[str, bool] = {}
         self.approved: Optional[bool] = None
         self.by_id = {s["id"]: s for s in [crew["lead"], *crew["slots"]]}
+        self._ledger: Optional[str] = None
+        self._ledger_lock = asyncio.Lock()
+        self.proofs: Dict[str, List[Dict[str, Any]]] = {}      # per member: evidence for the blind verifier (CREW_BLIND_VERIFIER)
+        self.blind: List[Dict[str, Any]] = []
+        self.cap: Any = None
 
     def meta(self) -> Dict[str, Any]:
-        return {"crew_id": self.crew["id"], "slots": self.slots, "round": self.round, "approved": self.approved,
-                "gate": next(iter(self.gates.values()), None), "gates": list(self.gates.values())}
+        out = {"crew_id": self.crew["id"], "slots": self.slots, "round": self.round, "approved": self.approved,
+               "gate": next(iter(self.gates.values()), None), "gates": list(self.gates.values())}
+        if self.meter is not None:
+            out["spend"] = self.meter.snapshot()  # survives a restart: a requeued run starts from it, not from zero
+        if self.stop_cause:
+            out["stop_cause"] = self.stop_cause
+        if self.blind:
+            out["blind_verifier"] = self.blind
+        return out
+
+    def _collect(self, sid: str, res: Any) -> None:
+        """Evidence of a chat member for the blind verifier: its tool steps (text, NOT machine signals)."""
+        from .. import blind_verify
+        if blind_verify.mode() == "off":
+            return
+        tag = "".join(ch for ch in sid if ch.isalnum() or ch in "_-")[:20] or "m"
+        out = []
+        for i, st in enumerate(getattr(res, "steps", None) or []):
+            if isinstance(st, dict) and st.get("kind") == "tool":
+                e = blind_verify.evidence(f"step:{tag}.{i}", str(st.get("text") or st.get("result") or st.get("name") or ""))
+                if e:
+                    out.append(e)
+        self.proofs[sid] = out[:blind_verify.EVIDENCE_MAX]
 
     def _flush(self) -> None:
         if self.save is not None:
@@ -145,14 +175,35 @@ class Run:
             except Exception:  # noqa: BLE001 - progress is a convenience, never a failure
                 log.warning("crew progress not saved", exc_info=True)
 
+    def _ledger_failure(self, sid: str, code: str) -> None:
+        """A step ended with an error code: a machine signal for the agent ledger (off by default, best effort)."""
+        try:
+            from .. import ledger_auto
+            ledger_auto.crew_step_failed(self.p, self.crew, sid, code, self.tid)
+        except Exception:  # noqa: BLE001
+            log.debug("crew: ledger signal not sent", exc_info=True)
+
+    async def _ledger_text(self) -> str:
+        """What the agent ledger already knows about the goal, asked once per run (off unless LEDGER_CONTEXT)."""
+        async with self._ledger_lock:
+            if self._ledger is None:
+                from .. import ledger_context
+                self._ledger = await ledger_context.crew_block(self.p, self.crew, self.goal)
+            return self._ledger
+
     async def _do_member(self, sid: str, task: str, material: List[Tuple[str, str]]) -> str:
         from .. import orchestrator
         slot, a = self.by_id[sid], self.agents.get(sid)
         st = self.slots[sid]
+        if self.unattended:
+            from .. import unattended_stop
+            why = unattended_stop.refusal()
+            if why:
+                raise ApiError(409, "crews.kill_switch", why + "; the run was stopped before the next member")
         if self.meter is not None:
-            self.meter.check()                   # SPEC §896: a reached cap stops the run before the next member starts
+            self.meter.check(lead=sid == "lead")  # SPEC §896: a reached cap stops the run before the next member starts
         c = consult.cfg()
-        text = _brief(task, slot.get("role") or "", material)
+        text = _brief(task, slot.get("role") or "", material, await self._ledger_text())
         if slot["kind"] != "chat":
             return await self.outside(sid, slot, a, text)
         async with self.sem:
@@ -174,11 +225,13 @@ class Run:
                     if attempt >= c["retries"] or not consult.transient(e):
                         st["state"] = "failed"
                         self._flush()
+                        self._ledger_failure(sid, getattr(e, "code", "") or "crews.member_error")
                         raise
                     await asyncio.sleep(delays[min(attempt, len(delays) - 1)])
                 except asyncio.TimeoutError:
                     st["state"] = "failed"
                     self._flush()
+                    self._ledger_failure(sid, "crews.member_timeout")
                     raise ApiError(504, "crews.member_timeout", f"{sid} did not finish in time")
         out = (getattr(res, "text", "") or "").strip()[:OUT_CHARS]
         n = sum(1 for s in (getattr(res, "steps", None) or []) if s.get("kind") == "tool")
@@ -186,9 +239,11 @@ class Run:
         self.steps += max(1, n)
         if self.meter is not None:
             self.meter.add(sid, res, max(1, n))
+        self._collect(sid, res)
         self._flush()
         if not out:
             st["state"] = "failed"
+            self._ledger_failure(sid, "crews.member_empty")
             raise ApiError(502, "crews.member_empty", f"{sid} returned nothing")
         return out
 
@@ -259,14 +314,23 @@ class Run:
             try:
                 if slot["kind"] == "coding":
                     from . import code_slot
-                    out = await code_slot.run(self.p, self.crew, slot, text)
+                    proofs: List[Dict[str, Any]] = []
+                    try:
+                        from .. import blind_verify
+                        kw = {"proofs": proofs} if blind_verify.mode() != "off" else {}
+                        out = await code_slot.run(self.p, self.crew, slot, text, **kw)
+                    finally:
+                        if proofs:
+                            self.proofs[sid] = proofs
                 else:
                     from . import remote_slot
                     out = await remote_slot.run(self.p, slot, text, model.effective(self.crew, slot),
                                                 ref=f"crew={self.crew['id']} run={self.tid}")
-            except BaseException:
+            except BaseException as e:
                 st["state"] = "failed"
                 self._flush()
+                if not isinstance(e, asyncio.CancelledError):
+                    self._ledger_failure(sid, getattr(e, "code", "") or "crews.member_error")
                 raise
         out = (out or "").strip()[:OUT_CHARS]
         st.update(state="done" if out else "failed", text=out, steps=st["steps"] + 1)
@@ -275,6 +339,7 @@ class Run:
             self.meter.steps_only(sid, 1)
         self._flush()
         if not out:
+            self._ledger_failure(sid, "crews.member_empty")
             raise ApiError(502, "crews.member_empty", f"{sid} returned nothing")
         return out
 
@@ -307,9 +372,33 @@ class Run:
                                         self.material)
             self.material = [m for m in self.material if m[0] != reviewer] + [(reviewer, verdict)]
             self.approved = verdict.lstrip().upper().startswith(APPROVED) or bool(self.human_ok.get(reviewer))
+            extra = await self._blind_check(rnd, writer, reviewer)
+            if extra and self.approved and not self.human_ok.get(reviewer):
+                self.approved, verdict = False, "CHANGES (blind verifier): " + extra       # `on` only; never against a person's approval
             if self.approved:
                 break
             notes = verdict
+
+    async def _blind_check(self, rnd: int, writer: str, reviewer: str) -> str:
+        """CREW_BLIND_VERIFIER: the verdict of a verifier that saw the goal and the evidence, never the writer's claim.
+        `shadow` records it next to the reviewer's and changes nothing; `on` returns the issues of a REJECTION (else ''). A person's
+        approval is never overridden and nothing here closes anything."""
+        from .. import blind_verify
+        mode = blind_verify.mode()
+        if mode == "off":
+            return ""
+        if self.cap is None:
+            self.cap = blind_verify.Cap()
+        res = await blind_verify.verify(self.goal, self.proofs.get(writer) or [], self.cap)
+        if self.meter is not None and res.get("tokens"):
+            self.meter.extra("blind_verifier", int(res["tokens"]))
+        self.blind.append({"round": rnd, "mode": mode, "verdict": res["verdict"], "by": res["by"], "refs": res["refs"],
+                           "issues": res["issues"], "trust": res["trust"], "tokens": res.get("tokens", 0),
+                           "reviewer_approved": bool(self.approved)})
+        self._flush()
+        if mode == "on" and res["verdict"] == "rejected":
+            return "; ".join(res["issues"])[:600] or "the evidence does not show the goal is met"
+        return ""
 
     def _direct_note(self) -> str:
         """What the person wrote to members directly, so the lead knows (SPEC §854.13): read from the job's meta at the end."""
@@ -329,6 +418,9 @@ class Run:
         if self.crew["flow"]["type"] == "review_loop":
             note = ("\nThe reviewer APPROVED the work." if self.approved
                     else "\nThe review loop ended WITHOUT approval: say so plainly and list what is still open.")
+        if self.stop_cause:
+            note += ("\nThe run was STOPPED EARLY (" + self.stop_cause + "): some members did not run. Say so plainly, "
+                     "summarise what was done and list what is still open.")
         task = (f"The person asked: {self.goal}\n\n{roster(self.crew)}\nMembers' state:\n{done}{note}{self._direct_note()}\n\n"
                 "Answer the person now, in their language: what was done and the result, using the material. "
                 "Keep code and figures exactly as the members wrote them.")
@@ -337,14 +429,21 @@ class Run:
 
 async def run(p: Any, crew: Dict[str, Any], goal: str, tid: str, save: Optional[Save] = None,
               conversation_id: Optional[str] = None, client: str = "",
-              meter: Optional["_budget.Meter"] = None) -> Tuple[str, int]:
+              meter: Optional["_budget.Meter"] = None, unattended: bool = False) -> Tuple[str, int]:
     """The job body (bgtasks origin `crew`): `(the lead's answer, steps)`. A refusal is raised before any step."""
     goal = str(goal or "").strip()
     if not goal:
         raise ApiError(422, "crews.goal", "a crew needs a goal")
     agents = preflight(p, crew)
-    r = Run(p, crew, goal, agents, tid, save, conversation_id, client, meter)
-    await r.flow()
+    r = Run(p, crew, goal, agents, tid, save, conversation_id, client, meter, unattended)
+    try:
+        await r.flow()
+    except ApiError as e:
+        # flag on: a reached budget is not a failure, the lead still gets its reserve to summarise what was done
+        if meter is None or not _budget.smart() or e.code not in _budget.CODES:
+            raise
+        r.stop_cause = "budget"
+        r._flush()
     answer = await r.lead()
     return answer, r.steps
 

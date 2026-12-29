@@ -20,7 +20,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from fastapi import Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, PlainTextResponse
 
-from .. import portfolio
+from .. import portfolio, wfswitch
 from ..wealthfolio import Wealthfolio
 from . import analytics as an
 from . import core, ecb, edgar, eurostat, finnhub, fred, justetf, openfigi, service, yahoo
@@ -679,6 +679,8 @@ def register(app, host) -> None:
             if w is not None:
                 cur = (await w.current()).get("summary") or {}
                 start = portfolio.f(cur.get("investmentMarketValueBase"))
+            elif not wfswitch.enabled():                    # never a quiet zero: say that the default start was NOT read
+                src += "; starting capital 0 because the Wealthfolio source is off: pass `initial` for a realistic start"
         # pure-Python loops: off the event loop, so one big simulation does not stall the other tools
         res = await asyncio.to_thread(an.monte_carlo, start, monthly, years, mu / 100, sg / 100, goal, inflation / 100,
                                       cost / 100, contribution_growth / 100, paths, seed)

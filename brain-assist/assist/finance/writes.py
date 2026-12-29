@@ -501,10 +501,11 @@ async def link_address(approval_id: str, p: Principal = Depends(require_finance_
 # SPEC 942.8.2: the five approved writes of the native portfolio. The card is made by the agent tools of `finance_portfolio_tools`; this
 # executor sends the FROZEN arguments to the finance service as the card's owner, which validates them again and re-checks ownership.
 PORTFOLIO_OPS = ("finance_activity_create", "finance_activity_supersede", "finance_quote_set", "finance_instrument_map",
-                 "finance_cost_basis_set")
+                 "finance_cost_basis_set", "finance_order_record")
 _PORTFOLIO_DONE = {"finance_activity_create": "The activity is recorded.", "finance_activity_supersede": "The correction is recorded.",
                    "finance_quote_set": "The quote is saved.", "finance_instrument_map": "The identifier is mapped.",
-                   "finance_cost_basis_set": "The cost-basis method is set; the account is recomputed."}
+                   "finance_cost_basis_set": "The cost-basis method is set; the account is recomputed.",
+                   "finance_order_record": "The order is recorded."}
 # SPEC 943.10: the approved writes of the plan layer (transfers, limits, rules, merchants, subscriptions). The card is made by
 # `finance_plan_tools` after the finance service validated the request (`native/plan/prepare`) and froze its revision (`rev`); this
 # executor sends the FROZEN arguments back and the service refuses (409) when the data moved since.

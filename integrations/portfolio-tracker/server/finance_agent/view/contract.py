@@ -23,7 +23,7 @@ from __future__ import annotations
 from datetime import date
 from typing import Any, Dict, List, Literal, Optional, Union
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_serializer
 
 CONTRACT_VERSION = "1"
 Day = date          # an alias for annotations of fields that are themselves called `date`
@@ -139,6 +139,14 @@ class AccountSummary(_M):
     as_of: Optional[date] = None
     active: bool = True
     institution: Optional[str] = None
+    tags: List[str] = []                          # badges the screens show: shared (joint account), card, rental (an asset's rent account)
+
+    @model_serializer(mode="wrap")
+    def _no_empty_tags(self, handler):            # an account without badges reads exactly as before the field existed
+        d = handler(self)
+        if not d.get("tags"):
+            d.pop("tags", None)
+        return d
 
 
 class Accounts(_M):
@@ -573,11 +581,20 @@ class AssetOwner(_M):
     share_percent: float
 
 
+class AcquisitionLine(_M):
+    """One line of the acquisition breakdown (SPEC 922.13). `amount` None = a cost known to exist and not priced yet (shown as «to add», never as 0)."""
+    kind: Literal["notary", "agency", "furniture", "renovation", "tax", "other"]
+    amount: Optional[float] = None
+    date: Optional[Day] = None
+    note: Optional[str] = None
+
+
 class AssetPurchase(_M):
     price: Optional[float] = None
     date: Optional[Day] = None
     fees: Optional[float] = None
     down_payment: Optional[float] = None
+    lines: List[AcquisitionLine] = Field(default_factory=list)       # SPEC 922.13, additive
 
 
 class AssetLinks(_M):
@@ -618,6 +635,18 @@ class AssetStake(_M):
     shareholders_summary: Optional[str] = None   # only for a member of the entity: «N holders, X% not listed», no name
 
 
+class MarketIndicator(_M):
+    """SPEC 922.6, display only: area x a price per square metre the PERSON typed from a public source. It is never a valuation, never stored as one, never in a total;
+    it appears beside the declared value, and only when the person typed both numbers."""
+    amount: float
+    per_m2: float
+    area_m2: float
+    currency: str
+    source: Optional[str] = None
+    as_of: Optional[str] = None
+    versus_declared_percent: Optional[float] = None    # (indicator - value of the whole asset) / value of the whole asset
+
+
 class Asset(_M):
     """One asset as the provider states it. Everything the provider does not say is `None`/empty, never guessed: Wealthfolio has a
     `kind` (property, vehicle, collectible...) but no owners, no residence/rental subtype and no review interval, so those stay absent
@@ -649,6 +678,10 @@ class Asset(_M):
     equity: Optional[float] = None            # value (my share) - debt
     ltv: Optional[float] = None               # debt / value, percent
     pending_estimate: Optional[AssetValuation] = None
+    gain: Optional[float] = None              # my share of (value_total - purchase price); None without both
+    gain_percent: Optional[float] = None      # (value_total - price) / price, percent
+    notes: Optional[str] = None               # the person's own free text
+    market_indicator: Optional[MarketIndicator] = None
     stake: Optional[AssetStake] = None        # SPEC 926: only for an `equity_stake`, only with FINANCE_ENTITIES_ENABLED
 
 
@@ -658,16 +691,30 @@ class AssetTotal(_M):
     count: int
 
 
+class AssetGroup(_M):
+    """One section of the asset list (SPEC 922.1): its subtotals per currency are over the same assets the grand total counts, so the sections add up to `totals`."""
+    key: Literal["property", "investment_property", "vehicles", "valuables", "holdings"]
+    asset_ids: List[str] = Field(default_factory=list)       # the assets of the section, in list order (all statuses; the subtotals count `held` ones with a value)
+    totals: List[AssetTotal] = Field(default_factory=list)   # one per currency: never mixed
+    count_no_value: int = 0                                  # held assets of the section with no accepted value (in no subtotal)
+
+
 class Assets(_M):
     meta: Meta
     assets: List[Asset]
     totals: List[AssetTotal]                  # one per currency: never mixed
     basis: TotalBasis
+    groups: Optional[List[AssetGroup]] = None   # additive inside v1: absent on an older server, a client then draws the flat list
 
 
 class AssetDetail(_M):
     meta: Meta
     asset: Asset
+
+
+class InsuranceStep(_M):
+    effective_from: date
+    monthly: float
 
 
 class Liability(_M):
@@ -687,6 +734,8 @@ class Liability(_M):
     instalment_every: Optional[Literal["month", "quarter", "year"]] = None
     maturity_date: Optional[date] = None
     next_due: Optional[date] = None
+    insurance_monthly: Optional[float] = None               # the loan insurance in force today, apart from the instalment (principal + interest)
+    insurance_steps: List[InsuranceStep] = Field(default_factory=list)
     asset_ids: List[str] = Field(default_factory=list)       # the assets this liability is linked to
 
 
@@ -702,6 +751,13 @@ class AssetValuations(_M):
     asset_id: str
     valuations: List[AssetValuation]
     basis: TotalBasis
+
+
+class AssetMonth(_M):
+    month: str                                # YYYY-MM
+    income: float
+    costs: float
+    net: float
 
 
 class AssetProfitability(_M):
@@ -725,6 +781,14 @@ class AssetProfitability(_M):
     vacancy_months: List[str] = Field(default_factory=list)
     n_confirmed: int = 0
     n_unconfirmed: int = 0
+    # SPEC 922.5 (rental analysis, 2026-12-29), additive: where the income came from, month by month, and what is left after the loan
+    income_by_kind: Dict[str, float] = Field(default_factory=dict)         # rent (fixed lease) | rent_short (short-term stays)
+    monthly: List[AssetMonth] = Field(default_factory=list)                # every month of the period, zeros included; costs exclude the loan
+    months: Optional[int] = None
+    months_with_income: Optional[int] = None
+    financing: Optional[float] = None                                      # interest + principal paid in the period
+    cash_flow: Optional[float] = None                                      # noi - financing
+    monthly_avg_noi: Optional[float] = None                                # noi / months: the figure to put next to the salary
     # SPEC 926.1, for a stake only (the rental fields above stay null): over the period, except the last four which run since the first movement
     distributions_received: Optional[float] = None
     yield_on_cost: Optional[float] = None     # percent
@@ -732,6 +796,81 @@ class AssetProfitability(_M):
     total_gain: Optional[float] = None
     multiple: Optional[float] = None          # (value + received) / invested
     money_weighted_return: Optional[float] = None   # annualised percent; None with fewer than two flows
+    basis: TotalBasis
+
+
+class AssetAcquisition(_M):
+    """SPEC 922.13: what the property cost to get. `total` = price + the old lump `fees` + every priced line; it is the cost basis of the yields."""
+    price: Optional[float] = None
+    fees: Optional[float] = None
+    lines: List[AcquisitionLine] = Field(default_factory=list)
+    lines_total: Optional[float] = None
+    total: Optional[float] = None
+    complete: bool = False
+    missing: List[str] = Field(default_factory=list)                 # kinds of the lines still to price
+
+
+class AssetLine(_M):
+    id: int
+    section: Literal["cost", "income"]
+    kind: str
+    amount: float
+    date: Day
+    until: Optional[Day] = None
+    every: Optional[Literal["month", "quarter", "year"]] = None
+    note: Optional[str] = None
+
+
+class AssetReturnYear(_M):
+    year: int
+    months: int
+    partial: bool
+    income: Optional[float] = None
+    operating_costs: Optional[float] = None
+    interest: Optional[float] = None
+    principal: Optional[float] = None
+    noi: Optional[float] = None
+    net_after_interest: Optional[float] = None
+    cash_flow: Optional[float] = None
+    gross_yield: Optional[float] = None
+    net_yield: Optional[float] = None
+    missing: List[str] = Field(default_factory=list)
+
+
+class AssetReturn(_M):
+    """SPEC 922.13: the cost and return of a property over its whole holding, and year by year, from the acquisition breakdown, the confirmed linked
+    movements and the dated lines the person typed. Whatever is not known is `None` and named in `missing` / `meta.warnings`, never 0."""
+    meta: Meta
+    asset_id: str
+    currency: str
+    acquisition: AssetAcquisition
+    start: Optional[Day] = None
+    end: Optional[Day] = None
+    years_held: Optional[float] = None
+    has_loan: bool = False
+    income: Optional[float] = None
+    income_by_kind: Dict[str, float] = Field(default_factory=dict)
+    operating_costs: Optional[float] = None
+    costs_by_kind: Dict[str, float] = Field(default_factory=dict)
+    interest: Optional[float] = None
+    noi: Optional[float] = None
+    net_after_interest: Optional[float] = None
+    avg_gross_yield: Optional[float] = None                         # percent per year on the acquisition cost
+    avg_net_yield: Optional[float] = None
+    avg_net_yield_after_interest: Optional[float] = None
+    cash_invested: Optional[float] = None
+    cash_on_cash: Optional[float] = None
+    cumulative_cash_flow: Optional[float] = None
+    payback_progress: Optional[float] = None
+    payback_date: Optional[Day] = None
+    payback_years_remaining: Optional[float] = None
+    by_year: List[AssetReturnYear] = Field(default_factory=list)
+    missing: List[str] = Field(default_factory=list)                # running costs with no record at all
+    lines: List[AssetLine] = Field(default_factory=list)
+    monthly_running_cost: Optional[float] = None                    # the last twelve months of operating costs / 12
+    yearly_running_cost: Optional[float] = None
+    n_confirmed: int = 0
+    n_lines: int = 0
     basis: TotalBasis
 
 
@@ -918,7 +1057,7 @@ class DayMovements(_M):
 
 MODELS = (Meta, NetWorth, Allocation, Accounts, InvestmentAccount, Movers, Goals, BankAccount, Cashflow,
           Categories, Sankey, Recurring, Budget, Attention, Overview, Household, HouseholdSplit, Assets, AssetDetail, Liabilities,
-          AssetValuations, AssetProfitability, AssetTransactions, AssetDocuments, Reconciliation, HouseholdAssets, DayMovements,
+          AssetValuations, AssetProfitability, AssetReturn, AssetTransactions, AssetDocuments, Reconciliation, HouseholdAssets, DayMovements,
           Entities, EntityDetail, EntityRegister, EntityAccounts, StakeDetail, ShareholderLoans)
 
 

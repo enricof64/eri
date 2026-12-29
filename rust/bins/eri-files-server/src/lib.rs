@@ -74,7 +74,19 @@ impl App {
             .and_then(|t| {
                 serde_json::from_str::<std::collections::HashMap<String, String>>(&t).ok()
             })
+            // the header is lower-cased before the lookup, so the keys must be too
+            .map(|m| {
+                m.into_iter()
+                    .map(|(k, v)| (k.trim().to_ascii_lowercase(), v))
+                    .collect::<std::collections::HashMap<_, _>>()
+            })
             .unwrap_or_default();
+        if cfg.internal_listen.is_some() && map.is_empty() {
+            eri_obs::tracing::warn!(
+                kind = "identity_map",
+                "ERI_FILES_INTERNAL_LISTEN is set but the identity map is empty or unreadable: every e-mail is refused"
+            );
+        }
         let auth = Arc::new(
             Auth::new(
                 store.clone(),
@@ -200,6 +212,30 @@ fn unauthorized(basic: bool) -> Response {
     r
 }
 
+/// Extra checks on the internal listener (both optional, both off by default): the connection's peer address is in
+/// `ERI_FILES_INTERNAL_PEERS`, and `X-Eri-Proxy-Secret` equals `ERI_FILES_INTERNAL_SECRET`. A failure does not answer 403: it
+/// only withdraws the trust, so the identity header is ignored and the request is a plain unauthenticated one (401).
+fn internal_caller_ok(app: &App, req: &Request) -> bool {
+    if !app.cfg.internal_peers.is_empty() {
+        let peer = req
+            .extensions()
+            .get::<axum::extract::ConnectInfo<std::net::SocketAddr>>()
+            .map(|c| c.0.ip());
+        if !peer.is_some_and(|p| app.cfg.internal_peers.iter().any(|c| c.contains(p))) {
+            return false;
+        }
+    }
+    if let Some(want) = &app.cfg.internal_secret {
+        let got = req
+            .headers()
+            .get("x-eri-proxy-secret")
+            .map_or(&[][..], |v| v.as_bytes());
+        let a = want.as_bytes();
+        return a.len() == got.len() && a.iter().zip(got).fold(0_u8, |x, (p, q)| x | (p ^ q)) == 0;
+    }
+    true
+}
+
 async fn authenticate(
     State((app, trusted)): State<(Arc<App>, bool)>,
     mut req: Request,
@@ -212,6 +248,8 @@ async fn authenticate(
         return next.run(req).await;
     }
     let is_dav = !path.starts_with("/v1/");
+    // The identity header is believed only when the request came the way the operator said (peer allow-list, shared secret).
+    let trusted = trusted && internal_caller_ok(&app, &req);
     let Some(cred) = auth::credentials(req.headers(), app.auth.identity_header(), trusted) else {
         return unauthorized(is_dav);
     };

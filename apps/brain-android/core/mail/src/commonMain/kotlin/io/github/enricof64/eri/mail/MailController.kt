@@ -23,6 +23,8 @@ data class InboxState(
     val offline: Boolean = false,
     val error: MailError? = null,
     val accounts: List<MailboxInfo> = emptyList(),
+    /** When (epoch ms) the server last confirmed [accounts]; 0 = not yet. The drawer says «updated …» from it. */
+    val mailboxesAt: Long = 0L,
     /** Changes waiting for the network. */
     val pending: Int = 0,
     /** Changes the server refused (rolled back): shown until dismissed. */
@@ -94,6 +96,9 @@ sealed interface MailNotice {
 enum class SnoozePreset(val ms: Long) { HOURS_3(3 * 3_600_000L), TOMORROW(24 * 3_600_000L), DAYS_3(3 * 24 * 3_600_000L), WEEK(7 * 24 * 3_600_000L) }
 
 /** The state holder of the Mail screens: the inbox, the open conversation, the search, and the outbox, over one [MailRepository]. */
+/** How long a list of mailboxes read from the server counts as fresh for the light refresh (foreground, the periodic look). */
+const val MAILBOXES_TTL_MS = 30_000L
+
 class MailController(private val repo: MailRepository, private val scope: CoroutineScope, private val readDelayMs: Long = 1_500L, private val nowMs: () -> Long) {
     /** For the screens that read or write outside the lists (HTML, attachments, compose, AI assist). */
     val backend: MailBackend get() = repo.backend
@@ -148,6 +153,7 @@ class MailController(private val repo: MailRepository, private val scope: Corout
                 if (flush.rolledBack.isNotEmpty()) _notice.value = MailNotice.Refused(flush.rolledBack.size)
                 flushQueue(force)
                 val boxes = runCatching { repo.mailboxes() }.getOrNull()
+                if (boxes != null) applyMailboxes(boxes)
                 val filter = _inbox.value.filter
                 val r = repo.refreshInbox(filter)
                 repo.wakeDue()
@@ -156,6 +162,50 @@ class MailController(private val repo: MailRepository, private val scope: Corout
                 counters()
             }
         }
+    }
+
+    /**
+     * Reads the server's list of mailboxes again (an address or alias added or removed there shows without an app update). The list is
+     * never written in the app: a short cache ([MAILBOXES_TTL_MS]) only spares the server, [force] skips it (pull to refresh, the server
+     * said «mailboxes changed»). A failure keeps the last list and says nothing.
+     */
+    fun refreshMailboxes(force: Boolean = false) {
+        val last = _inbox.value.mailboxesAt
+        if (!force && last != 0L && nowMs() - last < MAILBOXES_TTL_MS) return
+        scope.launch {
+            val boxes = runCatching { repo.mailboxes() }.getOrNull() ?: return@launch
+            applyMailboxes(boxes)
+        }
+    }
+
+    /**
+     * While the app is in front: the list is read now (short cache), then kept current from the server's own word, `mailboxes_changed` on its
+     * event stream. A server with the stream off, or a connection that drops, is looked at again after a growing wait (5 s up to 10 min), and
+     * each look also reads the list: the stream is the fast path, never the only one. Cancel it when the app leaves the front.
+     */
+    suspend fun followServer() {
+        var wait = 5_000L
+        while (true) {
+            refreshMailboxes()
+            val t0 = nowMs()
+            runCatching { repo.backend.mailboxEvents().collect { refreshMailboxes(force = true) } }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+            wait = if (nowMs() - t0 >= 30_000L) 5_000L else (wait * 2).coerceAtMost(600_000L)
+            kotlinx.coroutines.delay(wait)
+        }
+    }
+
+    /** Takes the server's list as the truth: what is gone disappears (and a selection that pointed at it falls back to «all accounts»). */
+    private fun applyMailboxes(boxes: List<MailboxInfo>) {
+        val ids = boxes.map { it.id }.toSet()
+        var dropped = false
+        _inbox.update { s ->
+            val sel = s.selection
+            val goneSel = sel is MailSelection.Folder && sel.mailbox !in ids
+            dropped = goneSel
+            s.copy(accounts = boxes, mailboxesAt = nowMs(), folders = s.folders.filterKeys { it in ids },
+                selection = if (goneSel) MailSelection.AllAccounts else s.selection)
+        }
+        if (dropped) setFilter(MailSelection.filterOf(MailSelection.AllAccounts))
     }
 
     fun loadMore() {
@@ -254,13 +304,13 @@ class MailController(private val repo: MailRepository, private val scope: Corout
         }
     }
 
-    /** Reading a conversation for a moment marks it read (setting on, mailbox writable); the snackbar offers Undo. Never when the person left first. */
+    /** Reading a conversation for a moment marks it read (setting on, mailbox writable); with no notice (opening a message means it is read; the person can mark it unread again). Never when the person left first. */
     private fun scheduleRead(item: ConversationItem) {
         if (!item.isUnread || !_inbox.value.markReadOnOpen || !repo.canWrite(item.mailbox.id)) return
         readJob = scope.launch {
             delay(readDelayMs)
             if (_thread.value?.item?.key != item.key || !repo.canWrite(item.mailbox.id)) return@launch
-            act(item, MailOp.READ)
+            act(item, MailOp.READ, silent = true)
         }
     }
 
@@ -366,13 +416,13 @@ class MailController(private val repo: MailRepository, private val scope: Corout
     }
 
     /** Archive, star, read. Applied at once; the notice carries the undo. */
-    fun act(item: ConversationItem, op: MailOp) {
+    fun act(item: ConversationItem, op: MailOp, silent: Boolean = false) {
         scope.launch {
             gate.withLock {
                 when (repo.act(item, op)) {
-                    ActResult.NOT_ALLOWED -> _notice.value = MailNotice.NoWrite
+                    ActResult.NOT_ALLOWED -> if (!silent) _notice.value = MailNotice.NoWrite
                     ActResult.NOTHING_TO_DO -> Unit
-                    else -> { _notice.value = MailNotice.Done(item, op); refreshListLocal() }
+                    else -> { if (!silent) _notice.value = MailNotice.Done(item, op); refreshListLocal() }
                 }
             }
             refresh()

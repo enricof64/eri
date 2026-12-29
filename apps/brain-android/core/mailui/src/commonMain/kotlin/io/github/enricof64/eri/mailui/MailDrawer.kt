@@ -77,6 +77,7 @@ import org.jetbrains.compose.resources.stringResource
 internal fun MailDrawer(
     state: InboxState, onSelect: (MailSelection) -> Unit, onSettings: () -> Unit, modifier: Modifier = Modifier,
     extras: ExtrasState = ExtrasState(), onSavedSearch: (SavedSearch) -> Unit = {}, onManageSaved: (SavedSearch) -> Unit = {},
+    nowMs: () -> Long = { 0L },
 ) {
     val colors = BrainTheme.colors
     Column(modifier.fillMaxHeight().background(colors.bg).verticalScroll(rememberScrollState()).padding(vertical = Space.md)) {
@@ -116,8 +117,14 @@ internal fun MailDrawer(
             Text(stringResource(Res.string.drawer_agents_hint), style = BrainType.meta, color = colors.t3, modifier = Modifier.padding(horizontal = Space.margin))
             state.agents.forEach { box ->
                 val on = sel is MailSelection.Folder && sel.mailbox == box.id
-                DrawerRow(null, box.label.ifBlank { box.address }, on, null, avatar = box.label.ifBlank { box.address }) { onSelect(MailSelection.Folder(box.id)) }
+                DrawerRow(null, box.label.ifBlank { box.address }, on, null, avatar = box.label.ifBlank { box.address }, sub = box.addresses.filter { it != box.label }.joinToString(" · ").ifBlank { null }) { onSelect(MailSelection.Folder(box.id)) }
             }
+        }
+        // the list above is the server's, read again now and then: say how fresh it is
+        if (state.mailboxesAt != 0L) {
+            val min = ((nowMs() - state.mailboxesAt) / 60_000L).toInt().coerceAtLeast(0)
+            Text(if (min < 1) stringResource(Res.string.drawer_updated_now) else stringResource(Res.string.drawer_updated_min, min),
+                style = BrainType.meta, color = colors.t3, modifier = Modifier.padding(horizontal = Space.margin, vertical = Space.md))
         }
     }
 }
@@ -170,7 +177,7 @@ private fun DrawerRow(icon: ImageVector?, label: String, selected: Boolean, coun
         } else if (icon != null) Icon(icon, null, tint = colors.t1, modifier = Modifier.size(24.dp))
         Column(Modifier.weight(1f)) {
             Text(label, style = BrainType.body.copy(fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal), color = colors.t1, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (sub != null) Text(sub, style = BrainType.meta, color = colors.t3, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (sub != null) Text(sub, style = BrainType.meta, color = colors.t3, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         if (count != null && count > 0) Text(count.toString(), style = BrainType.label, color = colors.t2)
     }

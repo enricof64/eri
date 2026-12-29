@@ -32,7 +32,7 @@ import org.jetbrains.compose.resources.stringResource
 
 /** «Questo mese»: what can be spent until payday, the plan of the month with what is already locked, the envelopes' allocation, and how regular the recurring costs are. */
 @Composable
-internal fun MonthScreen(session: FinanceSession, ui: CashflowUi, editable: Boolean, onRoles: () -> Unit) {
+internal fun MonthScreen(session: FinanceSession, ui: CashflowUi, editable: Boolean, onRoles: () -> Unit, onActivities: () -> Unit) {
     val style = rememberNumberStyle()
     val cur = rememberBudgetCurrency(session)
     Column(verticalArrangement = Arrangement.spacedBy(Space.cardGap)) {
@@ -67,6 +67,15 @@ internal fun MonthScreen(session: FinanceSession, ui: CashflowUi, editable: Bool
                     }
                     Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = BrainTheme.colors.t3)
                 }
+            }
+        }
+        BrainCard(onClick = onActivities) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(Res.string.act_link), style = BrainType.cardTitle, color = BrainTheme.colors.t1)
+                    Text(stringResource(Res.string.act_link_hint), style = BrainType.meta, color = BrainTheme.colors.t3)
+                }
+                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = BrainTheme.colors.t3)
             }
         }
     }

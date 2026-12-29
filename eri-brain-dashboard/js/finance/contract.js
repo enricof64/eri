@@ -67,7 +67,7 @@ export const POSTS = { statement: ['account', 'format', 'filename'], accounts: [
 const SPLIT_WRITE = /^household\/(split\/settings|split\/settings\/agree|split\/income|common|split\/settle|common\/[0-9]{1,9}|split\/settle\/[0-9]{1,9})$/;
 /** SPEC 922.8: the person's own direct edits of their assets (the agent asks a card instead). */
 const ASSET_WRITE = /^assets\/(prepare|write)$/;
-const ASSET_PARTS = { valuations: [], profitability: ['from', 'to'], transactions: ['confirmed'], documents: [], stake: [], 'shareholder-loans': [] };
+const ASSET_PARTS = { valuations: [], profitability: ['from', 'to'], return: [], transactions: ['confirmed'], documents: [], stake: [], 'shareholder-loans': [] };
 const LINK_ADDRESS = /^link\/([0-9a-f]{32})$/;
 const ACCOUNT_PARTS = { investment: ['period'], bank: ['q', 'category', 'direction', 'dal', 'al', 'limit', 'offset'] };
 
@@ -82,7 +82,7 @@ export function viewPath(name, params = {}) {
   if (SPLIT_WRITE.test(path)) return '/v1/finance/view/' + path;
   if (LINK_ADDRESS.test(path)) return '/v1/finance/view/' + path;
   if (ASSET_WRITE.test(path)) return '/v1/finance/view/' + path;
-  const sub = /^assets\/([^/]+)\/(valuations|profitability|transactions|documents|stake|shareholder-loans)$/.exec(path);
+  const sub = /^assets\/([^/]+)\/(valuations|profitability|return|transactions|documents|stake|shareholder-loans)$/.exec(path);
   if (sub) {                                                // SPEC 922: the ERI store's reads of one asset
     const keys = ASSET_PARTS[sub[2]];
     const q = keys.filter(k => params[k] !== undefined && params[k] !== null && params[k] !== '').map(k => `${encodeURIComponent(k)}=${encodeURIComponent(String(params[k]))}`);
@@ -189,7 +189,10 @@ export function groupAccounts(accounts) {
     if (!by.has(g)) { by.set(g, []); order.push(g); }
     by.get(g).push(a);
   }
-  return order.map(g => ({ group: g, accounts: by.get(g), total: by.get(g).reduce((s, a) => s + (Number(a.value) || 0), 0) }));
+  const val = a => Number(a.value) || 0;
+  const groups = order.map(g => ({ group: g, accounts: by.get(g).slice().sort((x, y) => val(y) - val(x)), total: by.get(g).reduce((s, a) => s + val(a), 0) }));
+  // biggest institution first; accounts without one go last
+  return groups.sort((x, y) => (x.group === '') - (y.group === '') || y.total - x.total);
 }
 
 /** The liabilities of a net-worth response (components of kind `liability`), as positive amounts owed. */

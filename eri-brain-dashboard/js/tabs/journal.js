@@ -10,7 +10,8 @@
  * escaping discipline twice.
  */
 import { api } from '../api.js';
-import { escHtml, toast, modal, spinner, empty, icon } from '../ui.js';
+import { escHtml, toast, modal, empty, icon } from '../ui.js';
+import { skeleton, errorState, bindRetry } from '../states.js';
 import { recorderHtml, bindRecorder } from './voce.js';
 import { state } from '../app.js';
 import { t, d } from '../i18n.js';
@@ -109,7 +110,7 @@ export async function init(el) {
         <label class="jr-range-field">${escHtml(t('tab.journal.to'))} <input type="date" id="journal-to"></label>
         <button type="button" class="jr-apply" id="journal-filter">${escHtml(t('tab.journal.apply'))}</button>
       </details>
-      <div id="journal-list">${spinner()}</div>
+      <div id="journal-list">${skeleton(5)}</div>
     </section>`;
   const recBox = el.querySelector('#jr-recorder');
   recBox.innerHTML = recorderHtml();
@@ -133,7 +134,7 @@ function syncFilters() {
 
 async function load() {
   const list = root.querySelector('#journal-list');
-  list.innerHTML = spinner();
+  list.innerHTML = skeleton(5);
   syncFilters();
 
   const from = days ? isoDaysAgo(days) : root.querySelector('#journal-from').value;
@@ -190,7 +191,8 @@ async function load() {
     if (open) html += '</div></section>';
     list.innerHTML = html;
   } catch (e) {
-    list.innerHTML = empty(t('tab.journal.error', { message: e.message }));
+    list.innerHTML = errorState(t('tab.journal.error', { message: e.message }));
+    bindRetry(list, load);
   }
 }
 

@@ -9,7 +9,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from ..view import contract as C
 from . import calc
-from .model import AssetRec, Link, Terms, Valuation
+from .model import AssetRec, Link, Terms, Valuation, insurance_at
 
 PROVIDER = "wealthfolio"
 
@@ -73,17 +73,39 @@ def compose(rec: AssetRec, vals: Sequence[Valuation], links: Sequence[Link], ter
     by_kind = lambda k: [l.target_id for l in links if l.kind == k]       # noqa: E731
     projects = [p for p in by_kind("project") if visible_projects is None or p in visible_projects]
     pu = rec.purchase or {}
+    gain, gain_pct = calc.gain(value_total, pu.get("price"), mine)
     return C.Asset(
         id=rec.provider_asset_id if rec.provider_asset_id else rec.id, name=rec.name, category=rec.category,  # type: ignore[arg-type]
         subtype=rec.subtype, provider_kind=None, currency=rec.currency, status=rec.status,  # type: ignore[arg-type]
         value=value, value_as_of=as_of, value_source=src, value_kind=kind, stale=stale, stale_days=days,  # type: ignore[arg-type]
         owners=[C.AssetOwner(person=o.person, share_percent=o.share_percent) for o in rec.owners], my_share_percent=mine,
         scope=rec.scope, value_total=value_total, review_interval_days=rec.review_interval_days,
-        purchase=C.AssetPurchase(price=pu.get("price"), date=calc_day(pu.get("date")), fees=pu.get("fees"), down_payment=pu.get("down_payment")) if pu else None,
+        purchase=C.AssetPurchase(price=pu.get("price"), date=calc_day(pu.get("date")), fees=pu.get("fees"), down_payment=pu.get("down_payment"),
+                                   lines=[C.AcquisitionLine(kind=x["kind"], amount=x.get("amount"), date=calc_day(x.get("date")), note=x.get("note")) for x in pu.get("lines", [])]) if pu else None,
         rental=rec.rental if rec.subtype == "rental" else None, attributes=dict(rec.attributes),
         links=C.AssetLinks(liabilities=liab_ids, accounts=by_kind("account"), documents=by_kind("document"), projects=projects),
         debt=d, equity=calc.equity(value, d) if d is not None else None, ltv=calc.ltv(value, d) if d is not None else None,
-        pending_estimate=_val(pend) if pend else None)
+        pending_estimate=_val(pend) if pend else None, gain=gain, gain_percent=gain_pct, notes=rec.notes or None,
+        market_indicator=market_indicator(rec, value_total))
+
+
+def market_indicator(rec: AssetRec, value_total: Optional[float]) -> Optional[C.MarketIndicator]:
+    """Real estate only, and only when the person typed `area_m2` and `ref_price_m2` (a positive number each): area x price. Optional `ref_price_source` and
+    `ref_price_date` say where and when the price comes from. No network, no stored value: it never reaches a total or the valuation history."""
+    if rec.category != "real_estate":
+        return None
+    at = rec.attributes or {}
+    try:
+        area, price = float(at.get("area_m2")), float(at.get("ref_price_m2"))
+    except (TypeError, ValueError):
+        return None
+    if not (0 < area <= 100000 and 0 < price <= 10_000_000):
+        return None
+    amount = round(area * price, 2)
+    vs = round((amount - value_total) / value_total * 100.0, 1) if value_total and value_total > 0 else None
+    src, when = at.get("ref_price_source"), at.get("ref_price_date")
+    return C.MarketIndicator(amount=amount, per_m2=round(price, 2), area_m2=round(area, 2), currency=rec.currency,
+                             source=str(src)[:200] if src else None, as_of=str(when)[:10] if when else None, versus_declared_percent=vs)
 
 
 def calc_day(v: Any) -> Optional[date]:
@@ -99,6 +121,34 @@ def totals(rows: Sequence[C.Asset]) -> List[C.AssetTotal]:
         if r.value is not None and r.status == "held":
             by.setdefault(r.currency, []).append(r.value)
     return [C.AssetTotal(currency=c, value=round(sum(v), 2), count=len(v)) for c, v in sorted(by.items())]
+
+
+SECTIONS = ("property", "investment_property", "vehicles", "valuables", "holdings")
+_VALUABLES = ("watch", "jewellery", "art", "collection", "precious_metal")
+
+
+def section_of(category: str, subtype: Optional[str]) -> str:
+    """The section of the Beni list an asset sits in. A let property is an investment; any other property (also one the provider gave with no
+    subtype) is plain property; a category this code does not know is `holdings`, never dropped."""
+    if category == "real_estate":
+        return "investment_property" if subtype == "rental" else "property"
+    if category == "vehicle":
+        return "vehicles"
+    return "valuables" if category in _VALUABLES else "holdings"
+
+
+def groups(rows: Sequence[C.Asset], counted: Optional[Sequence[C.Asset]] = None, total_fn: Any = None) -> List[C.AssetGroup]:
+    """Sections in a fixed order, empty ones left out. `counted` is the rows the grand total counts (an asset held by an entity is listed but not
+    counted): the subtotals use it, so per currency they add up to `totals(counted)`. `total_fn` is the function that made the grand total (default `totals`)."""
+    total_fn = total_fn or totals
+    ids = {a.id for a in (rows if counted is None else counted)}
+    out = []
+    for key in SECTIONS:
+        mine = [a for a in rows if section_of(a.category, a.subtype) == key]
+        if mine:
+            out.append(C.AssetGroup(key=key, asset_ids=[a.id for a in mine], totals=total_fn([a for a in mine if a.id in ids]),  # type: ignore[arg-type]
+                                    count_no_value=sum(1 for a in mine if a.id in ids and a.status == "held" and a.value is None)))
+    return out
 
 
 def basis(rows: Sequence[C.Asset], source: str) -> C.TotalBasis:
@@ -142,7 +192,10 @@ def liabilities(loans: Dict[str, LoanInfo], terms: Dict[str, Terms], links: Sequ
             principal_initial=t.principal_initial if t else None, rate_annual=t.rate_annual if t else None,
             rate_kind=t.rate_kind if t else None, instalment=t.instalment if t else None,  # type: ignore[arg-type]
             instalment_every=t.instalment_every if t else None, maturity_date=t.maturity_date if t else None,  # type: ignore[arg-type]
-            next_due=t.next_due if t else None, asset_ids=sorted(set(to_assets.get(lid, [])))))
+            next_due=t.next_due if t else None,
+            insurance_monthly=insurance_at(t.insurance, today) if t and t.insurance else None,
+            insurance_steps=[C.InsuranceStep(effective_from=d, monthly=v) for d, v in (t.insurance if t else ())],
+            asset_ids=sorted(set(to_assets.get(lid, [])))))
     return out
 
 

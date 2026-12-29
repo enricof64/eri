@@ -24,6 +24,12 @@ class FinanceDemoSource : FinanceSource {
         return cashflow.plan(write, operation, args)
     }
 
+    override suspend fun assetsCall(write: Boolean, operation: String, args: kotlinx.serialization.json.JsonObject): String {
+        if (operation !in FinanceApi.ASSET_OPS) throw FinanceException(FinanceFailure.INVALID, "finance.invalid", "not an asset operation")
+        return if (write) """{"ok":true,"message":"Value recorded (demo: nothing was saved)."}"""
+        else """{"operation":"$operation","args":{},"rev":"demo","preview":"Record a value for a real estate (demo)."}"""
+    }
+
     private val books = FinanceDemoBooks()
 
     override suspend fun booksCall(write: Boolean, operation: String, args: kotlinx.serialization.json.JsonObject): String = books.call(write, operation, args)
@@ -44,6 +50,7 @@ class FinanceDemoSource : FinanceSource {
         if (path == "native/connections") return DEMO_CONNECTIONS
         if (path == "household") return household()
         if (path == "books/classification") return books.body()
+        if (path.startsWith("cashflow/")) FinanceDemoActivities.body(path.removePrefix("cashflow/"))?.let { return it }
         if (path.startsWith("cashflow/")) return cashflow.body(path.removePrefix("cashflow/"))
             ?: throw FinanceException(FinanceFailure.NOT_FOUND, "finance.not_found", "no demo for this route")
         FinanceDemoBudgetJson.bodies[path]?.let { return it }

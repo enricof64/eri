@@ -127,4 +127,21 @@ CREATE TABLE IF NOT EXISTS finance.provider_health (
   last_error text NOT NULL DEFAULT ''
 );
 
+-- SPEC 922.13: the dated running costs and income a person types for a property when no bank movement carries them (one amount, or a series).
+-- The acquisition breakdown lives in finance.asset.purchase (jsonb, key `lines`), so it needs no table.
+CREATE TABLE IF NOT EXISTS finance.asset_line (
+  id         bigserial PRIMARY KEY,
+  asset_id   text NOT NULL REFERENCES finance.asset (id) ON DELETE CASCADE,
+  section    text NOT NULL CHECK (section IN ('cost', 'income')),
+  kind       text NOT NULL,
+  amount     numeric(16, 2) NOT NULL CHECK (amount > 0),
+  on_date    date NOT NULL,
+  until      date,
+  every      text CHECK (every IS NULL OR every IN ('month', 'quarter', 'year')),
+  note       text NOT NULL DEFAULT '',
+  created_by text NOT NULL DEFAULT '',
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS asset_line_asset_idx ON finance.asset_line (asset_id, on_date);
+
 INSERT INTO finance.schema_version (version) VALUES (922) ON CONFLICT DO NOTHING;

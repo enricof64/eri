@@ -228,7 +228,8 @@ class MailUiTest {
         waitText("Dinner on Friday?")
         rule.onNodeWithText("Dinner on Friday?").performClick()
         waitText("are we still on for Friday at eight")
-        rule.onNodeWithText("Forward").assertIsDisplayed()
+        rule.onNodeWithText("Reply").assertIsDisplayed()          // the main action, with its word
+        rule.onNodeWithContentDescription("Forward").assertIsDisplayed()      // the two others are icons
         rule.onNodeWithContentDescription("Reply to this message").assertIsDisplayed()
         rule.onNodeWithContentDescription("Message options").performClick()
         listOf("Mark as unread from here", "Show original", "Copy text").forEach { rule.onNodeWithText(it).assertIsDisplayed() }
@@ -279,6 +280,6 @@ class MailUiTest {
         waitText("Changes to this mailbox are off")
         assertEquals(0, rule.onAllNodesWithContentDescription("Star this message").fetchSemanticsNodes().size)
         assertEquals(0, rule.onAllNodesWithContentDescription("Reply to this message").fetchSemanticsNodes().size)
-        assertEquals(0, rule.onAllNodesWithText("Forward").fetchSemanticsNodes().size)
+        assertEquals(0, rule.onAllNodesWithContentDescription("Forward").fetchSemanticsNodes().size)
     }
 }

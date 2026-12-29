@@ -34,7 +34,9 @@ A `consult_agent` tool step (SPEC §117) also carries `agent` (the consulted
 agent's name) and `sub`: that agent's own tool calls (`name`, `args`,
 `status`, `ms`, at most 24), shown collapsed under it, plus `think` (the specialist's own
 reasoning text, ≤ 8000 characters) and `at` (when it started, epoch ms) for the consult card,
-and, SPEC §154.12, `waiting` (the question the specialist asked back) or `resumed` (a continued session).
+and, SPEC §154.12, `waiting` (the question the specialist asked back) or `resumed` (a continued session);
+when it finished, `answer_head` (the first ≤ 240 characters of its answer, plain text, for the card's preview), and
+`why` (`keyword` | `model_choice` | `user_picked`: why this agent was asked, absent when unknown).
 
 Live, every step goes to the client as `{"type": "step", "turn_id", "step"}`;
 a step with an `id` already seen replaces it (a tool goes running → ok). The
@@ -519,7 +521,7 @@ class StepLog:
             st["error"] = _one_line(error, 120)
         # SPEC §117: a consult's agent and its nested calls stay on the step
         prev = next((x for x in self.steps if cid and x.get("id") == cid), None)
-        for k in ("agent", "sub", "think", "at", "waiting", "resumed", "session"):
+        for k in ("agent", "sub", "think", "at", "waiting", "resumed", "session", "answer_head", "why"):
             if prev is not None and prev.get(k):
                 st[k] = prev[k]
         from . import approval_batch
@@ -614,6 +616,12 @@ def sanitize(steps: Any) -> List[Dict[str, Any]]:
                 d["waiting"] = " ".join(s["waiting"].split())[:400]
             if s.get("resumed") is True:
                 d["resumed"] = True
+            # the result preview (the first lines of the finished answer) and why this agent was asked: plain text,
+            # bounded; `why` only a known value (the card never shows a reason the server did not name)
+            if isinstance(s.get("answer_head"), str) and s["answer_head"].strip():
+                d["answer_head"] = " ".join(s["answer_head"].split())[:300]
+            if s.get("why") in ("keyword", "model_choice", "user_picked"):
+                d["why"] = s["why"]
             # SPEC §154.13: the specialist session this step belongs to, for the traces
             if isinstance(s.get("session"), str) and s["session"].startswith("cs_"):
                 d["session"] = s["session"][:40]

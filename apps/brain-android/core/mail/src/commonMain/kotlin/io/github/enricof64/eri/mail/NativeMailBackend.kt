@@ -13,10 +13,15 @@ import io.ktor.client.request.header
 import io.ktor.client.request.parameter
 import io.ktor.client.request.patch
 import io.ktor.client.request.post
+import io.ktor.client.request.prepareGet
 import io.ktor.client.request.put
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
+import io.ktor.client.statement.bodyAsChannel
 import io.ktor.client.statement.bodyAsText
+import io.ktor.utils.io.readUTF8Line
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import io.ktor.http.ContentType
 import io.ktor.http.appendPathSegments
 import io.ktor.http.contentType
@@ -35,6 +40,22 @@ class NativeMailBackend(serverUrl: String, private val token: String, private va
     private val base: String = normalizeServerUrl(serverUrl)
 
     override suspend fun mailboxes(): List<MailboxInfo> = get(MailboxesAnswer.serializer(), "mailboxes").mailboxes
+
+    /** The server-sent stream of `/v1/mail/events`, read line by line; only `mailboxes_changed` is passed on (counts only on the wire). A server with events off answers 404: the flow just ends. */
+    override fun mailboxEvents(): Flow<Unit> = flow {
+        http.prepareGet(base) { bearer(); header("Accept", "text/event-stream"); url { appendPathSegments("v1", "mail", "events") } }.execute { resp ->
+            if (!resp.status.isSuccess()) return@execute
+            val ch = resp.bodyAsChannel()
+            var event = ""
+            while (true) {
+                val line = ch.readUTF8Line() ?: break
+                when {
+                    line.startsWith("event:") -> event = line.removePrefix("event:").trim()
+                    line.isEmpty() -> { if (event == "mailboxes_changed") emit(Unit); event = "" }
+                }
+            }
+        }
+    }
 
     override suspend fun inbox(filter: InboxFilter, cursor: String?, limit: Int): InboxPage =
         call(InboxPage.serializer(), { http.get(base) {
@@ -240,6 +261,19 @@ class NativeMailBackend(serverUrl: String, private val token: String, private va
     override suspend fun inviteAnswer(mailbox: String, messageId: String, response: InviteResponse, organizerConfirmed: Boolean): ComposeAnswer =
         postJson(ComposeAnswer.serializer(), buildJsonObject { put("response", response.wire); if (organizerConfirmed) put("organizer_confirmed", true) }, "mailboxes", mailbox, "messages", messageId, "invite", "answer")
 
+    override suspend fun filingAvailable(): Boolean = try { get(FilingStatus.serializer(), "filing").available } catch (e: MailError) { false }
+
+    override suspend fun filingPropose(mailbox: String, messageId: String): FilingProposals =
+        postJson(FilingProposals.serializer(), buildJsonObject { }, "mailboxes", mailbox, "messages", messageId, "filing")
+
+    override suspend fun filingTree(): FilingTree = get(FilingTree.serializer(), "filing", "tree")
+
+    override suspend fun filingApprove(mailbox: String, proposalId: String, nonce: String, folder: String?, toSort: Boolean): FilingItem =
+        postJson(FilingItem.serializer(), buildJsonObject { put("nonce", nonce); if (toSort) put("to_sort", true) else if (folder != null) put("folder", folder) }, "mailboxes", mailbox, "filing", proposalId, "approve")
+
+    override suspend fun filingUndo(mailbox: String, proposalId: String, nonce: String): FilingItem =
+        postJson(FilingItem.serializer(), buildJsonObject { put("nonce", nonce) }, "mailboxes", mailbox, "filing", proposalId, "undo")
+
     override suspend fun aiFeatures(): AiFeatures = get(AiFeatures.serializer(), "ai", "features")
 
     override suspend fun threadSummary(mailbox: String, threadId: String, run: Boolean, force: Boolean): SummaryAnswer =
@@ -261,6 +295,10 @@ class NativeMailBackend(serverUrl: String, private val token: String, private va
 
     override suspend fun translateMessage(mailbox: String, messageId: String, lang: String): TranslateAnswer =
         postJson(TranslateAnswer.serializer(), buildJsonObject { if (lang.isNotBlank()) put("lang", lang) }, "mailboxes", mailbox, "messages", messageId, "ai", "translate")
+
+    override suspend fun financeOrder(mailbox: String, messageId: String, send: Boolean): FinanceOrderAnswer =
+        if (!send) get(FinanceOrderAnswer.serializer(), "mailboxes", mailbox, "messages", messageId, "ai", "finance-order")
+        else postJson(FinanceOrderAnswer.serializer(), buildJsonObject { }, "mailboxes", mailbox, "messages", messageId, "ai", "finance-order")
 
     override suspend fun extractProposals(mailbox: String, threadId: String, run: Boolean): ExtractAnswer =
         if (!run) get(ExtractAnswer.serializer(), "mailboxes", mailbox, "threads", threadId, "ai", "extract")
@@ -284,6 +322,9 @@ class NativeMailBackend(serverUrl: String, private val token: String, private va
 
     override suspend fun signals(mailbox: String, messageId: String): List<MessageSignal> =
         get(SignalsAnswer.serializer(), "mailboxes", mailbox, "messages", messageId, "signals").signals
+
+    override suspend fun agentAudit(mailbox: String, threadId: String): Map<String, AgentAudit> =
+        get(AgentAuditAnswer.serializer(), "mailboxes", mailbox, "threads", threadId, "agent-audit").audit
 
     override suspend fun savedSearches(): List<SavedSearch> = get(SavedAnswer.serializer(), "saved-searches").saved
 

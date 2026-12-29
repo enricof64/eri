@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import abc
 import os
+import re
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any, Callable, Dict, List, Optional, Tuple
@@ -23,6 +24,11 @@ class ProviderError(Exception):
     """The provider failed (network, refused, bad answer). The message never carries a secret."""
     status = None            # the HTTP status when the failure was an answer (set by the adapter), else None
     code = "provider_error"  # a stable class; subclasses and `error_code` refine it. Never the provider's own words
+    endpoint = None          # the call that failed (`transactions`, `balances`...), set by the adapter: our own word, never a URL
+    detail = None            # the provider's enum-like error code (`^[A-Z][A-Z0-9_]{2,48}$`), never its free text
+
+
+_DETAIL = re.compile(r"^[A-Z][A-Z0-9_]{2,48}$")
 
 
 def error_code(e: BaseException) -> str:
@@ -37,7 +43,14 @@ def error_code(e: BaseException) -> str:
         return "provider_unconfigured"
     code = str(getattr(e, "code", "") or "provider_error")
     if code == "provider_error" and getattr(e, "status", None):
-        return f"provider_error:{int(e.status)}"
+        out = f"provider_error:{int(e.status)}"
+        ep = str(getattr(e, "endpoint", "") or "")
+        if ep.isalnum():
+            out += f":{ep}"
+            dt = str(getattr(e, "detail", "") or "")
+            if _DETAIL.match(dt):
+                out += f":{dt}"
+        return out
     return code if code.replace("_", "").isalnum() else "provider_error"
 
 

@@ -220,6 +220,8 @@ def heuristic_category(headers: Dict[str, str], *, known_sender: bool = False,
     if auto and auto != "no":
         return "notification", "generata automaticamente"
     if is_list(headers) and not known_sender:
+        if _NOTIF_LOCAL.match(local) and _h(headers, "List-Id"):
+            return "notification", "mittente automatico"       # a service's own events (CI, alerts) carry List-Id but are not a newsletter
         return "newsletter", "lista/disiscrizione"
     if _NOTIF_LOCAL.match(local):
         return "notification", "mittente automatico"

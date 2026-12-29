@@ -190,6 +190,9 @@
     <string name="bg_debt_title">Nuovo debito</string>
     <string name="bg_debt_label">Nome</string>
     <string name="bg_debt_min">Pagamento minimo</string>
+    <string name="bg_edit_invalid_amount">Scrivi un importo come 12 o 12,50 (senza segno meno).</string>
+    <string name="bg_edit_invalid_amount_positive">Scrivi un importo maggiore di 0, come 12 o 12,50.</string>
+    <string name="bg_edit_invalid_day">Scrivi un giorno da 1 a 31, o lascia vuoto.</string>
     <string name="bg_debt_day">Giorno del mese (facoltativo)</string>
     <string name="bg_debt_kind_loan">Prestito</string>
     <string name="bg_debt_kind_mortgage">Mutuo</string>

@@ -71,7 +71,7 @@ import org.jetbrains.compose.resources.stringResource
 import io.github.enricof64.eri.chatui.resources.*
 import io.github.enricof64.eri.chat.conversation.answerPhoneRequest
 
-private enum class SettingsPage { SCHEDULES, PROJECTS, ARTIFACTS, CODE, ACCOUNT, AGENTS, STUDIO, TRASH, ROSTER, PROPOSALS, CREWS, SAFETY }
+private enum class SettingsPage { SCHEDULES, PROJECTS, ARTIFACTS, CODE, ACCOUNT, AGENTS, STUDIO, TRASH, ROSTER, PROPOSALS, CREWS, SAFETY, NOW }
 
 /** Whose folders the open picker edits (SPEC §21.7, §21.11). */
 private sealed interface FolderPick {
@@ -164,6 +164,8 @@ fun ChatHome(
     safety: io.github.enricof64.eri.chat.agents.SafetyViewModel? = null,
     /** The «Serve a te» card above the list (SPEC §421); null = not offered. */
     needsYou: io.github.enricof64.eri.chat.agents.NeedsYouViewModel? = null,
+    /** «Who is doing what» (the Agents hub's Now tab); null = the app does not offer it. */
+    activity: io.github.enricof64.eri.chat.agents.ActivityViewModel? = null,
     /** The proposals of the agents waiting for the person (SPEC §423); null = not offered. */
     proposals: io.github.enricof64.eri.chatui.proposals.ProposalsSource? = null,
     /** The messages written without a connection, kept and sent when the server answers (SPEC §767, as on iOS); null = a message that cannot go is handed back. */
@@ -280,6 +282,7 @@ fun ChatHome(
         proposals?.let { io.github.enricof64.eri.chatui.proposals.ProposalsModel(it, scope, gateFactory(unlockSubtitle)) }
     }
     val needsYouCard = needsYou?.card?.collectLifecycle()?.value
+    val activityState = activity?.state?.collectLifecycle()?.value
     LifecycleResumedEffect { needsYou?.refresh() }
     val sts = studio?.state?.collectLifecycle()?.value
     // An artifact picked on the Artifacts page: opened once its conversation is on screen.
@@ -1163,6 +1166,22 @@ fun ChatHome(
                     onEditOnWeb = WebLinks.of(sts?.integrations?.webBase, "/chat.html")?.let { link -> { host.openHttps(link) } },
                 ), modifier = modifier)
             } else return false
+            SettingsPage.NOW -> if (activity != null && activityState != null) AgentsNow(
+                activityState,
+                AgentsNowActions(
+                    onClose = closePage, onRefresh = activity::refresh,
+                    onOpen = { r ->
+                        // each row leads to the page that already shows it; consultations and mail agents have none here
+                        when (r.kind) {
+                            "agent" -> { rosterAgent = r.id; settings = SettingsPage.ROSTER }
+                            "crew" -> { crews?.back(); if (crews != null) settings = SettingsPage.CREWS }
+                            "code" -> settings = SettingsPage.CODE
+                            else -> {}
+                        }
+                    },
+                ),
+                modifier = modifier,
+            ) else return false
             SettingsPage.PROPOSALS -> if (proposalsModel != null) ProposalsScreen(
                 proposalsModel, proposalsAgent, onShowAll = { proposalsAgent = null },
                 onClose = { if (proposalsAgent != null) { settings = SettingsPage.ROSTER } else closePage() }, modifier = modifier,
@@ -1221,6 +1240,7 @@ fun ChatHome(
     /** The tab of the Agents hub the open page belongs to; null = not an Agents page (the proposals of ONE agent belong to the roster). */
     fun hubTab(): AgentsHubTab? = when (settings) {
         SettingsPage.AGENTS -> AgentsHubTab.MINE
+        SettingsPage.NOW -> AgentsHubTab.NOW
         SettingsPage.CREWS -> AgentsHubTab.CREW
         SettingsPage.PROPOSALS -> if (proposalsAgent == null) AgentsHubTab.PROPOSALS else null
         SettingsPage.STUDIO -> AgentsHubTab.CREATE
@@ -1240,6 +1260,7 @@ fun ChatHome(
             AgentsHubTab.PROPOSALS -> proposalsModel != null
             AgentsHubTab.CREATE -> studio != null && sts != null
             AgentsHubTab.MINE -> true
+            AgentsHubTab.NOW -> activity != null
         }
         if (!available) return false
         Column(modifier.then(Modifier.background(io.github.enricof64.eri.ui.theme.BrainTheme.colors.bg))) {
@@ -1247,11 +1268,13 @@ fun ChatHome(
                 AgentsHub.tabs(
                     tab, crewsOn = ags.autonomy?.crews == true, crewsAvailable = crews != null, createAvailable = studio != null && sts != null,
                     proposalsOn = ags.autonomy?.proposalsInbox == true, proposalsAvailable = proposalsModel != null,
+                    nowAvailable = activity != null && activityState?.activity != null,
                 ),
                 tab,
             ) { t ->
                 when (t) {
                     AgentsHubTab.MINE -> settings = SettingsPage.AGENTS
+                    AgentsHubTab.NOW -> settings = SettingsPage.NOW
                     AgentsHubTab.CREW -> { crews?.back(); settings = SettingsPage.CREWS }
                     AgentsHubTab.PROPOSALS -> { proposalsAgent = null; settings = SettingsPage.PROPOSALS }
                     AgentsHubTab.CREATE -> { agentStudio.tab = io.github.enricof64.eri.chat.studio.StudioTab.AGENTS; settings = SettingsPage.STUDIO }

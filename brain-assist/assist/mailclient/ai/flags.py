@@ -54,11 +54,16 @@ def translate() -> bool:
     return replies()
 
 
+def finance_order() -> bool:
+    """«Send to the Finance agent»: an order mail becomes ONE approval card for the native portfolio (`.../messages/{id}/ai/finance-order`)."""
+    return _on("MAIL_AI_FINANCE_ORDER")
+
+
 def snapshot() -> dict:
     return {"agents_page": agents_page(), "explain": explain(), "triage_live": triage_live(), "replies": replies(), "extract": extract(), "semantic": semantic(),
-            "ask": ask(), "translate": translate()}
+            "ask": ask(), "translate": translate(), "finance_order": finance_order()}
 
 
 def require(name: str) -> None:
-    if not {"agents_page": agents_page, "explain": explain, "triage_live": triage_live, "replies": replies, "extract": extract, "semantic": semantic, "ask": ask, "translate": translate}[name]():
+    if not {"agents_page": agents_page, "explain": explain, "triage_live": triage_live, "replies": replies, "extract": extract, "semantic": semantic, "ask": ask, "translate": translate, "finance_order": finance_order}[name]():
         raise ApiError(404, "mail.feature_off", "this part of ERI Mail is not switched on on this server")

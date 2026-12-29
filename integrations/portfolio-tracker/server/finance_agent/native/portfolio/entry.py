@@ -33,7 +33,7 @@ from .types import (ADJ_CASH, ADJ_CLOSE_LOT, ADJ_OPEN_LOT, ADJ_REDUCE_COST, CRED
                     Flow, PriceKind, PricePoint, ZERO, fingerprint)
 
 AGENT_OPERATIONS = ("finance_activity_create", "finance_activity_supersede", "finance_quote_set", "finance_instrument_map",
-                    "finance_cost_basis_set")
+                    "finance_cost_basis_set", "finance_order_record")
 _CCY = re.compile(r"^[A-Za-z]{3}$")
 _ADJ_SUBTYPES = {ADJ_CASH, ADJ_OPEN_LOT, ADJ_CLOSE_LOT, ADJ_REDUCE_COST}
 _SIGNED = {ActivityType.CONVERSION}
@@ -282,6 +282,29 @@ async def set_cost_method(store: PortfolioStore, person: str, args: CostMethodAr
     return {"account_id": args.account_id, "method": args.method.value}
 
 
+async def record_order(store: PortfolioStore, person: str, args: Mapping[str, Any]) -> Dict[str, Any]:
+    """An order read from an e-mail, approved as ONE card: the instrument it names when the person has none yet (the card said so), then
+    the activity. Retry-safe: the instrument id is deterministic and `create_instrument` is idempotent; the activity is refused when it
+    is already recorded."""
+    from . import order_prepare as op
+    require_enabled()
+    parts = op.split_order_args(args)
+    act = ActivityArgs(**parts["activity"])
+    spec = parts["instrument"]
+    if spec is not None:
+        if spec.get("kind") not in ("equity", "etf", "fund", "bond"):
+            raise PortfolioError("the instrument kind is not valid")
+        want = ins.instrument_id(person, str(spec.get("isin") or ""), str(spec.get("ticker") or ""), str(spec.get("exchange_mic") or ""),
+                                 str(spec.get("name") or ""))
+        if act.instrument != want:                     # checked BEFORE anything is created: a mismatched card writes nothing
+            raise PortfolioError("the instrument does not match the activity")
+        await ins.create_instrument(store, person, currency=str(spec.get("currency") or ""), name=str(spec.get("name") or ""),
+                                    isin=str(spec.get("isin") or ""), ticker=str(spec.get("ticker") or ""),
+                                    exchange_mic=str(spec.get("exchange_mic") or ""), kind=str(spec["kind"]))
+    out = await create_activity(store, person, act, created_by="agent:approved", source="agent")
+    return {**out, "instrument_created": spec is not None}
+
+
 async def execute_approved(store: PortfolioStore, operation: str, person: str, args: Mapping[str, Any]) -> Dict[str, Any]:
     """What the approval card runs after «Approve», with the frozen arguments, AS the card's owner. Unknown operations and
     arguments the models do not know are refused before anything is written."""
@@ -296,9 +319,11 @@ async def execute_approved(store: PortfolioStore, operation: str, person: str, a
         return await map_instrument(store, person, MapArgs(**args))
     if operation == "finance_cost_basis_set":
         return await set_cost_method(store, person, CostMethodArgs(**args))
+    if operation == "finance_order_record":
+        return await record_order(store, person, args)
     raise PortfolioError("unknown operation")
 
 
 __all__ = ["ActivityArgs", "SupersedeArgs", "QuoteArgs", "MapArgs", "CostMethodArgs", "create_activity", "supersede_activity",
            "void_activity", "restore_activity", "set_manual_quote", "map_instrument", "set_cost_method", "execute_approved", "validate",
-           "touch_instrument", "require_enabled", "Disabled", "AGENT_OPERATIONS"]
+           "touch_instrument", "record_order", "require_enabled", "Disabled", "AGENT_OPERATIONS"]

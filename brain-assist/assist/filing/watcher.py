@@ -46,6 +46,35 @@ async def _inbox_entries(port: FilesPort, space: str, inbox: str) -> List[Dict[s
     return out
 
 
+DOWNLOADS = "downloads"          # `<inbox>/Downloads/<device label>/`: every device's own downloads (docs/dev/eri-files-downloads.md)
+MAX_LABELS = 12
+
+
+async def _downloads_files(port: FilesPort, space: str, downloads_id: str) -> List[Dict[str, Any]]:
+    """The FILES under an inbox's `Downloads` folder: its own and those of each device subfolder (one level). Nothing is created or moved."""
+    out: List[Dict[str, Any]] = []
+    top = await _inbox_entries(port, space, downloads_id)
+    out += [e for e in top if not e.get("is_dir")]
+    for d in [e for e in top if e.get("is_dir") and not str(e.get("name") or "").startswith(".")][:MAX_LABELS]:
+        out += [e for e in await _inbox_entries(port, space, str(d.get("id"))) if not e.get("is_dir")]
+    return out
+
+
+async def _with_downloads(port: FilesPort, space: str, entries: List[Dict[str, Any]], errors: List[str]) -> List[Dict[str, Any]]:
+    """The inbox's entries with its `Downloads` folder replaced by the files in it: the filing agent looks at downloads like at scans
+    (a dropped folder of that name is not a batch decision of the weekly session)."""
+    out: List[Dict[str, Any]] = []
+    for e in entries:
+        if e.get("is_dir") and str(e.get("name") or "").casefold() == DOWNLOADS:
+            try:
+                out += await _downloads_files(port, space, str(e.get("id")))
+            except FilesError as err:
+                errors.append(f"{space}:{err.code}")
+            continue
+        out.append(e)
+    return out
+
+
 async def scan(port: FilesPort, ctx: PR.Context, store: C.CardStore, *, ask: Optional[M.Ask] = None, now: Optional[float] = None,
                locale: str = "en", act: bool = True) -> ScanResult:
     t = float(now if now is not None else time.time())
@@ -54,7 +83,7 @@ async def scan(port: FilesPort, ctx: PR.Context, store: C.CardStore, *, ask: Opt
     bl = BL.Backlog(log=store.log)
     for space, inbox in sorted(ctx.inbox.items()):
         try:
-            entries = await _inbox_entries(port, space, inbox)
+            entries = await _with_downloads(port, space, await _inbox_entries(port, space, inbox), res.errors)
         except FilesError as e:
             res.errors.append(f"{space}:{e.code}")
             continue

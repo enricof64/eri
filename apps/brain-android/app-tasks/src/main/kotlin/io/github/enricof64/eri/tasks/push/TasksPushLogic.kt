@@ -18,3 +18,13 @@ enum class TasksPushChannel(val id: String, val importance: ChannelImportance) {
             if (type.lowercase() == "reminder") REMINDERS else SHARED
     }
 }
+
+/** Pure parts of ERI Task's notification grouping (unit-tested without a device). */
+object TasksNotifLogic {
+    /** One Android group per shared list (and one for everything else), so a busy list folds into a single stack. */
+    fun groupKey(link: String?): String =
+        TaskLink.parse(link)?.let { "eri.tasks.list.${it.listKey.hashCode().toUInt().toString(16)}" } ?: "eri.tasks.other"
+
+    /** A stable id for the group's summary notification, apart from the children's ids. */
+    fun summaryId(group: String): Int = ("summary:" + group).hashCode()
+}

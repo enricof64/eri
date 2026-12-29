@@ -48,10 +48,12 @@ html[data-theme="light"] {
   --t1: #141518;
   --t2: #575A62;
   --t3: #666871;
-  --amber: #B97A12;
-  --lilac: #6C5BD6;
-  --aqua: #22907F;
-  --rose: #CF4A40;
+  /* status tones as text: >= 4.5:1 on bg/s1/s2 and on a 20% tint of themselves
+   * (tests/tokens-contrast.test.mjs); the old values were 3.1-4.5. */
+  --amber: #79500C;
+  --lilac: #513DCE;
+  --aqua: #176358;
+  --rose: #9E3028;
   --glass: rgba(247, 247, 245, .88);
   --scrim: rgba(0, 0, 0, .32);
   --ask-shadow: 0 14px 40px -24px rgba(0, 0, 0, .22);

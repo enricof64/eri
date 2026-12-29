@@ -96,6 +96,15 @@ class BrainRepository(
         return io.github.enricof64.eri.shared.net.NeedsYouApi(p.serverUrl, token, http)
     }
 
+    /** `GET /v1/agents/activity` of the active profile: who is doing what (null from the API = the server does not offer it). */
+    suspend fun agentsActivity(): io.github.enricof64.eri.shared.net.AgentsActivityApi {
+        val p = profiles.state.value.active
+            ?: throw BrainApiException(0, "no_profile", "Nessun profilo configurato")
+        val token = profiles.token(p.id)
+            ?: throw BrainApiException(401, "no_token", "The profile «${p.name}» has no token")
+        return io.github.enricof64.eri.shared.net.AgentsActivityApi(p.serverUrl, token, http)
+    }
+
     /**
      * The sections client (memories, journal, calendar, notifications) of the active profile; additive for the iOS shell (SPEC §239).
      * [space] = the work space a view reads explicitly (SPEC §131, only the paths of `SpaceRules.secondBrainSendsHeader`); null = personal.

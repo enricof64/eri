@@ -231,7 +231,8 @@ def _filter(rows: List[C.Asset], category: str, status: str) -> List[C.Asset]:
 async def list_native(request: Request, snap: Snap, category: str, status: str) -> C.Assets:
     rows = _filter(sorted((snap.compose(r) for r in snap.recs), key=lambda a: (a.category, a.name.lower())), category, status)
     return _with_held(snap, C.Assets(meta=_meta(request, snap.today, service.warnings(rows)), assets=rows, totals=service.totals(_counted(snap, rows)),
-                                     basis=service.basis(_counted(snap, rows), "ERI assets")), rows)
+                                     basis=service.basis(_counted(snap, rows), "ERI assets"),
+                                     groups=service.groups(rows, _counted(snap, rows))), rows)
 
 
 async def list_overlay(request: Request, snap: Snap, base: C.Assets, category: str, status: str) -> C.Assets:
@@ -250,7 +251,8 @@ async def list_overlay(request: Request, snap: Snap, base: C.Assets, category: s
     rows = _filter(sorted(rows, key=lambda a: (a.category, a.name.lower())), category, status)
     meta = base.meta.model_copy(update={"capabilities": {**base.meta.capabilities, **_caps(request)}})
     return _with_held(snap, C.Assets(meta=meta, assets=rows, totals=service.totals(_counted(snap, rows)) if any(a.scope for a in rows) else base.totals,
-                                     basis=service.basis(_counted(snap, rows), "Wealthfolio and ERI assets") if any(a.scope for a in rows) else base.basis), rows)
+                                     basis=service.basis(_counted(snap, rows), "Wealthfolio and ERI assets") if any(a.scope for a in rows) else base.basis,
+                                     groups=service.groups(rows, _counted(snap, rows))), rows)
 
 
 async def liabilities_view(request: Request, snap: Snap) -> C.Liabilities:
@@ -558,7 +560,10 @@ async def profit_of(request: Request, snap: Snap, who: Caller, r: AssetRec, d1: 
                                 rent_received=p.rent_received, costs_by_kind=p.costs_by_kind, noi=p.noi, gross_yield=p.gross_yield, net_yield=p.net_yield,
                                 gross_yield_purchase=p.gross_yield_purchase, net_yield_purchase=p.net_yield_purchase, cash_on_cash=p.cash_on_cash,
                                 cash_base=p.cash_base, versus_expected=p.versus_expected, reference=p.reference, vacancy_months=p.vacancy_months,  # type: ignore[arg-type]
-                                n_confirmed=len(entries), n_unconfirmed=n_un, basis=basis)
+                                n_confirmed=len(entries), n_unconfirmed=n_un, basis=basis,
+                                income_by_kind=p.income_by_kind, monthly=[C.AssetMonth(**m) for m in p.monthly], months=p.months or None,
+                                months_with_income=p.months_with_income if p.months else None, financing=p.financing, cash_flow=p.cash_flow,
+                                monthly_avg_noi=p.monthly_avg_noi)
 
 
 def _period(snap: Snap, d_from: str, d_to: str) -> Tuple[date, date]:
@@ -578,6 +583,67 @@ async def asset_profitability(request: Request, asset_id: str, d_from: str = Que
     snap, r = await _one(request, who, w, asset_id)
     f, t = _period(snap, d_from, d_to)
     return await _guard(profit_of(request, snap, who, r, f, t))
+
+
+async def return_of(request: Request, snap: Snap, who: Caller, r: AssetRec) -> C.AssetReturn:
+    """SPEC 922.13: acquisition breakdown + confirmed movements + typed lines, over the whole holding (`calc.return_summary`)."""
+    pu = r.purchase or {}
+    lines_pu = list(pu.get("lines") or [])
+    acq = calc.acquisition(pu.get("price"), pu.get("fees"), lines_pu)
+    start = r.acquired_on or service.calc_day(pu.get("date"))
+    end = min(r.disposed_on, snap.today) if r.disposed_on else snap.today
+    first = start or (snap.today - timedelta(days=3650))
+    typed = await snap.store.lines(who.user, r.id)
+    entries, n_conf = [], 0
+    idx = await _tx_index(request, who, first, end)
+    for l in (x for x in snap.links if x.asset_id == r.id and x.kind == "transaction" and x.confirmed):
+        got = idx.get(l.target_id)
+        if got is None or not first <= got[0] <= end:
+            continue
+        n_conf += 1
+        entries.append(calc.Entry(got[0], got[1] if l.cost_kind in calc.INCOME_KINDS else -got[1], l.cost_kind))
+    for x in typed:
+        entries += calc.expand_line(x.on_date, x.until, x.every, x.amount, x.kind, first, end)
+    has_loan = any(x.asset_id == r.id and x.kind == "liability" for x in snap.links)
+    p = calc.return_summary(entries, acq, start, end, has_loan, pu.get("down_payment"), calc.EXPECTED_RUNNING if r.subtype == "rental" else ("condominium",))
+    costs: Dict[str, float] = {}
+    inc: Dict[str, float] = {}
+    for e in entries:
+        if e.kind in calc.COST_KINDS and e.kind not in calc.FINANCING:
+            costs[e.kind] = calc.r2(costs.get(e.kind, 0.0) + e.amount)
+        elif e.kind in calc.INCOME_KINDS:
+            inc[e.kind] = calc.r2(inc.get(e.kind, 0.0) + e.amount)
+    year_ago = end - timedelta(days=365)
+    last12 = [e for e in entries if year_ago < e.day <= end and e.kind in calc.COST_KINDS and e.kind not in calc.FINANCING]
+    yearly = calc.r2(sum(e.amount for e in last12)) if last12 else None
+    warns = list(p.warnings)
+    if typed and n_conf:
+        warns.append("typed lines and linked movements are added together: do not enter a cost in both places")
+    if r.currency != _base():
+        warns.append("movements are in the base currency and are not converted to the asset's currency")
+    basis = C.TotalBasis(includes=[f"{n_conf} confirmed movement(s)", f"{len(typed)} typed line(s)", "acquisition breakdown"], excludes=["unconfirmed movements", "tax"], source="ERI asset",
+                         as_of=snap.today, note="yields are on the acquisition cost; the long-run yields are an average per year; loan principal is a transfer, not a cost; "
+                         "payback counts the whole debt service against the cash invested; no tax is computed (verify with a tax advisor)")
+    return C.AssetReturn(
+        meta=_meta(request, snap.today, warns), asset_id=r.provider_asset_id or r.id, currency=r.currency,
+        acquisition=C.AssetAcquisition(price=acq.price, fees=acq.fees, lines_total=acq.lines_total, total=acq.total, complete=acq.complete, missing=acq.missing,
+                                       lines=[C.AcquisitionLine(kind=x["kind"], amount=x.get("amount"), date=service.calc_day(x.get("date")), note=x.get("note")) for x in lines_pu]),
+        start=p.start, end=end, years_held=p.years_held, has_loan=has_loan, income=p.income, income_by_kind=inc, operating_costs=p.operating_costs, costs_by_kind=costs,
+        interest=p.interest, noi=p.noi, net_after_interest=p.net_after_interest, avg_gross_yield=p.avg_gross_yield, avg_net_yield=p.avg_net_yield,
+        avg_net_yield_after_interest=p.avg_net_yield_after_interest, cash_invested=p.cash_invested, cash_on_cash=p.cash_on_cash,
+        cumulative_cash_flow=p.cumulative_cash_flow, payback_progress=p.payback_progress, payback_date=p.payback_date, payback_years_remaining=p.payback_years_remaining,
+        by_year=[C.AssetReturnYear(**{k: getattr(y, k) for k in C.AssetReturnYear.model_fields}) for y in p.by_year], missing=p.missing,
+        lines=[C.AssetLine(id=x.id, section=x.section, kind=x.kind, amount=x.amount, date=x.on_date, until=x.until, every=x.every, note=x.note or None) for x in typed],  # type: ignore[arg-type]
+        monthly_running_cost=calc.r2(yearly / 12) if yearly is not None else None, yearly_running_cost=yearly, n_confirmed=n_conf, n_lines=len(typed), basis=basis)
+
+
+@router.get("/assets/{asset_id}/return", dependencies=[Depends(R._on), Depends(_on)], response_model=C.AssetReturn)
+async def asset_return(request: Request, asset_id: str, who: Caller = Depends(_caller), w: Optional[Wealthfolio] = Depends(R._wf)):
+    """Cost and return of one property over its whole holding and per year (SPEC 922.13). Additive: `/profitability` is untouched."""
+    snap, r = await _one(request, who, w, asset_id)
+    if r.id in getattr(snap, "stakes", {}):
+        raise HTTPException(404, "finance.asset_not_found")
+    return await _guard(return_of(request, snap, who, r))
 
 
 async def docs_of(request: Request, snap: Snap, who: Caller, r: AssetRec) -> List[C.AssetDocument]:
@@ -617,7 +683,7 @@ def _money(v: Optional[float], ccy: str) -> str:
 
 @visible.get("/native/assets", operation_id="native_assets", response_class=PlainTextResponse, dependencies=[Depends(R._caller), Depends(R._on), Depends(_on)],
              summary="The person's assets (property, vehicles, watches, metals, art...) with value, debt, equity, rental yield and linked documents. view=list|detail|profitability|documents|liabilities; asset = id or part of the name")
-async def native_assets(request: Request, view: str = Query("list", pattern="^(list|detail|profitability|documents|liabilities)$"), asset: str = Query("", max_length=100),
+async def native_assets(request: Request, view: str = Query("list", pattern="^(list|detail|profitability|return|documents|liabilities)$"), asset: str = Query("", max_length=100),
                         who: Caller = Depends(_caller), w: Optional[Wealthfolio] = Depends(R._wf)):
     snap = await _guard(snapshot(request, who, w))
     if snap is None:
@@ -654,6 +720,12 @@ async def native_assets(request: Request, view: str = Query("list", pattern="^(l
             L.append(f"{a.name} {p.date_from} to {p.date_to}: rent {_money(p.rent_received, p.currency)}, NOI {_money(p.noi, p.currency)}, gross yield {p.gross_yield}%, net yield {p.net_yield}%, "
                      f"cash-on-cash {p.cash_on_cash}%, vs expected {p.versus_expected}; {p.n_confirmed} confirmed, {p.n_unconfirmed} unconfirmed movements.")
             L += p.meta.warnings + [p.basis.note]
+        elif view == "return":
+            x = await _guard(return_of(request, snap, who, r))
+            L.append(f"{a.name} over the holding since {x.start or 'n/a'}: acquisition {_money(x.acquisition.total, x.currency)}" + ("" if x.acquisition.complete else " (incomplete)")
+                     + f", income {_money(x.income, x.currency)}, running costs {_money(x.operating_costs, x.currency)}, average gross yield {x.avg_gross_yield}% per year, "
+                     f"net {x.avg_net_yield}%, cash-on-cash {x.cash_on_cash}%, payback progress {x.payback_progress}%.")
+            L += x.meta.warnings
         else:
             for d in await docs_of(request, snap, who, r):
                 L.append(f"- {d.role}: " + (f"{d.title or d.id}, {d.amount if d.amount is not None else 'no amount'}, {d.state or ''}" if d.available else f"{d.id} unavailable"))

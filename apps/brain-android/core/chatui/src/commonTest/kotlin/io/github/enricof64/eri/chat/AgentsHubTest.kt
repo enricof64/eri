@@ -15,6 +15,13 @@ class AgentsHubTest {
         proposalsOn: Boolean = false, proposalsAvailable: Boolean = true,
     ) = AgentsHub.tabs(current, crewsOn, crewsAvailable, create, proposalsOn, proposalsAvailable)
 
+    @Test fun nowTabOnlyWhenTheServerOffersTheActivityList() {
+        assertEquals(listOf(AgentsHubTab.MINE, AgentsHubTab.CREATE), AgentsHub.tabs(AgentsHubTab.MINE, false, true, true))
+        assertEquals(listOf(AgentsHubTab.MINE, AgentsHubTab.NOW, AgentsHubTab.CREATE), AgentsHub.tabs(AgentsHubTab.MINE, false, true, true, nowAvailable = true))
+        // the page that is open always keeps its tab
+        assertEquals(true, AgentsHubTab.NOW in AgentsHub.tabs(AgentsHubTab.NOW, false, true, true))
+    }
+
     @Test fun crewTabOnlyWhenTheServerDeclaresCrews() {
         assertEquals(listOf(AgentsHubTab.MINE, AgentsHubTab.CREATE), tabs(AgentsHubTab.MINE, crewsOn = false))
         assertEquals(listOf(AgentsHubTab.MINE, AgentsHubTab.CREW, AgentsHubTab.CREATE), tabs(AgentsHubTab.MINE, crewsOn = true))
