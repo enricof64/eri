@@ -100,7 +100,11 @@ class FakeMailBackend(private val nowMs: () -> Long = { 1_798_000_000_000L }, se
         )
     }
 
-    override suspend fun mailboxes(): List<MailboxInfo> { check(); return mailboxList.toList() }
+    var mailboxCalls = 0
+    /** Tests: what the server's event stream says. */
+    val serverEvents = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 8)
+    override fun mailboxEvents(): kotlinx.coroutines.flow.Flow<Unit> = serverEvents
+    override suspend fun mailboxes(): List<MailboxInfo> { check(); mailboxCalls++; return mailboxList.toList() }
 
     override suspend fun inbox(filter: InboxFilter, cursor: String?, limit: Int): InboxPage {
         check(); inboxCalls++
@@ -531,4 +535,34 @@ class FakeMailBackend(private val nowMs: () -> Long = { 1_798_000_000_000L }, se
     }
 
     override suspend fun undoActions(mailbox: String, undoId: String) { check() }
+
+    // ── attachments into ERI Files ──
+    var filingOn = true
+    var filingFail: MailError? = null
+    var filingSuggestions: List<FilingSuggestion> = listOf(FilingSuggestion("f-ins", "erin-docs", listOf("Housing", "Home insurance"), "erin-docs / Housing / Home insurance", 0.9, "insurance policy"))
+    var filingAttachments: List<FilingAttachment> = listOf(FilingAttachment("a1", "policy.pdf", 52_000, "application/pdf"), FilingAttachment("a2", "receipt.pdf", 8_000, "application/pdf"))
+    val filingApprovals = mutableListOf<Triple<String, String?, Boolean>>()
+    val filingUndos = mutableListOf<String>()
+
+    override suspend fun filingAvailable(): Boolean { check(); return filingOn }
+
+    override suspend fun filingPropose(mailbox: String, messageId: String): FilingProposals {
+        check(); filingFail?.let { throw it }
+        return FilingProposals(filingAttachments.map { a -> FilingItem("p-${a.id}", "proposed", "nonce-${a.id}", FilingAttachment(a.id, a.name, a.size, a.mime), filingSuggestions) })
+    }
+
+    override suspend fun filingTree(): FilingTree { check(); return FilingTree(listOf(FilingFolder("f-ins", "erin-docs", listOf("Housing", "Home insurance"), true), FilingFolder("d-health", "erin-docs", listOf("Health"), true))) }
+
+    override suspend fun filingApprove(mailbox: String, proposalId: String, nonce: String, folder: String?, toSort: Boolean): FilingItem {
+        check(); filingFail?.let { throw it }
+        filingApprovals += Triple(proposalId, folder, toSort)
+        val aid = proposalId.removePrefix("p-")
+        return FilingItem(proposalId, "saved", nonce, FilingAttachment(aid), emptyList(), saved = FilingSaved("file-$aid", "saved-$aid", "erin-docs", folder ?: "inbox", toSort = toSort))
+    }
+
+    override suspend fun filingUndo(mailbox: String, proposalId: String, nonce: String): FilingItem {
+        check(); filingUndos += proposalId
+        val aid = proposalId.removePrefix("p-")
+        return FilingItem(proposalId, "undone", nonce, FilingAttachment(aid), filingSuggestions)
+    }
 }

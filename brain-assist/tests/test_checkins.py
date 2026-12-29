@@ -191,9 +191,9 @@ def test_push_only_person_gets_their_own_push(wa, fake, tmp_path, monkeypatch):
     c["whatsapp"]["identities"] = c["whatsapp"]["identities"][:1]      # Cleo not on WhatsApp
     reconfigure(wa, c)
     (tmp_path / "push.json").write_text(json.dumps({"version": 1, "registrations": [
-        {"user_id": "cleo", "device_id": "d-c", "instance": "", "endpoint": "https://ntfy.example.com/upC?up=1",
+        {"user_id": "cleo", "device_id": "d-c", "instance": "", "app": "tasks", "endpoint": "https://ntfy.example.com/upC?up=1",
          "updated": 1, "created": 1},
-        {"user_id": "erin", "device_id": "d-e", "instance": "", "endpoint": "https://ntfy.example.com/upE?up=1",
+        {"user_id": "erin", "device_id": "d-e", "instance": "", "app": "tasks", "endpoint": "https://ntfy.example.com/upE?up=1",
          "updated": 1, "created": 1}]}))
     got = {"C": [], "E": []}
     fake.routes["POST ntfy.example.com/upC"] = lambda r: (got["C"].append(r.content), httpx.Response(200))[1]

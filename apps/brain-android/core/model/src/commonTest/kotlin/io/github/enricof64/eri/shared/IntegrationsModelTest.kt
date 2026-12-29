@@ -372,4 +372,35 @@ class IntegrationsModelTest {
         assertEquals(0, connected)
         assertEquals(0, needs)
     }
+
+    @Test
+    fun cardContractFieldsAreParsedAndAnOlderServerStillWorks() {
+        val root = BrainJson.decodeFromString(JsonObject.serializer(), """{
+            "version": 1, "web_base": "https://brain.example",
+            "items": [
+                {"id": "bank:aaaaaaaaaaaa", "name": "Example Bank", "kind": "bank", "state": "needs_action", "reason": "consent_expired",
+                 "reason_code": "consent_expired", "message": "x", "last_ok_at": "2026-12-01T08:00:00+00:00",
+                 "actions": [{"id": "reconnect", "web": "/?tab=finanza"}, {"id": "delete"}, {"id": "configure"}],
+                 "configure_at": {"route": "finance.connections", "web": "/?tab=finanza"}},
+                {"id": "old", "name": "Old", "kind": "personal", "state": "connected", "reason": "registry", "message": "Collegato",
+                 "configure_at": {"route": "settings.links", "web": "/?settings=collegamenti"}}
+            ], "errors": []}""")
+        val items = IntegrationsParser.parse(root).items
+        val bank = items[0]
+        assertEquals("consent_expired", bank.code)
+        assertEquals("2026-12-01T08:00:00+00:00", bank.lastOkAt)
+        assertEquals(listOf("reconnect", "configure"), bank.actions)       // an unknown action id is dropped
+        assertTrue(bank.canReconnect)
+        val old = items[1]
+        assertEquals("registry", old.code)                                  // no reason_code: the old field is the code
+        assertNull(old.lastOkAt)
+        assertTrue(old.actions.isEmpty() && !old.canReconnect)
+    }
+
+    @Test
+    fun bankFeedsHaveTheirOwnGroup() {
+        val bank = Integration("bank:a", "B", "bank", IntegrationState.CONNECTED, "registry", "", "finance.connections", "/?tab=finanza", "finance", true, null, null)
+        val addon = Integration("k", "K", "addon", IntegrationState.OFF, "", "", "", null, "", false, null, null)
+        assertEquals(listOf("Conti bancari", "Funzioni del server"), IntegrationsUi.groups(listOf(addon, bank)).map { it.first })
+    }
 }

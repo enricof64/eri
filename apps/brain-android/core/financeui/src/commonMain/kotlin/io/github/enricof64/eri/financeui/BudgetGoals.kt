@@ -105,6 +105,7 @@ private fun GoalDialog(g: SpendGoal, cur: String, style: NumberStyle, onDismiss:
                     value = text, onValueChange = { text = it.take(12) }, singleLine = true,
                     label = { Text(stringResource(Res.string.bg_goal_amount) + " (" + FinanceFormat.symbol(cur) + ")") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), isError = text.isNotEmpty() && cents == null,
+                    supportingText = if (text.isNotEmpty() && cents == null) ({ Text(stringResource(Res.string.bg_edit_invalid_amount)) }) else null,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                     BrainChip(stringResource(Res.string.bg_goal_per_month), selected = kind == "per_month", onClick = { kind = "per_month" })
@@ -141,11 +142,13 @@ private fun DebtDialog(cur: String, onDismiss: () -> Unit, onSave: (CashflowEdit
                 OutlinedTextField(
                     value = min, onValueChange = { min = it.take(12) }, singleLine = true,
                     label = { Text(stringResource(Res.string.bg_debt_min) + " (" + FinanceFormat.symbol(cur) + ")") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), isError = min.isNotEmpty() && cents == null,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), isError = min.isNotEmpty() && (cents == null || cents <= 0),
+                    supportingText = if (min.isNotEmpty() && (cents == null || cents <= 0)) ({ Text(stringResource(Res.string.bg_edit_invalid_amount_positive)) }) else null,
                 )
                 OutlinedTextField(
                     value = day, onValueChange = { day = it.take(2) }, singleLine = true, label = { Text(stringResource(Res.string.bg_debt_day)) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), isError = day.isNotBlank() && dueDay == null,
+                    supportingText = if (day.isNotBlank() && dueDay == null) ({ Text(stringResource(Res.string.bg_edit_invalid_day)) }) else null,
                 )
             }
         },

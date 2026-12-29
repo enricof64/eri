@@ -315,6 +315,26 @@ def fingerprint(ws: Workspace) -> str:
     return h.hexdigest()[:16]
 
 
+def changed_blob_ids(ws: Workspace, limit: int = 3) -> List[Dict[str, str]]:
+    """`[{path, fp}]` for up to `limit` files the session changed: `fp` is the git object id of the file's CURRENT
+    content (what `git hash-object` gives, the same id git stores for that content). It is the code fingerprint the
+    agent ledger compares: it changes when, and only when, that file's content changes. Read-only; a file that is
+    gone or unreadable is simply left out."""
+    own = _owner_dir(ws)
+    out: List[Dict[str, str]] = []
+    for f in diff(ws, 1)["files"]:
+        rel = str(f.get("path") or "")
+        if not rel or f.get("status") == "deleted" or ".." in rel.split("/"):
+            continue
+        r = git(ws, "hash-object", "--no-filters", "--", rel, as_owner_of=own, readonly=True, check=False, timeout=30)
+        sha = (r.stdout or "").strip()
+        if r.returncode == 0 and len(sha) in (40, 64) and all(c in "0123456789abcdef" for c in sha):
+            out.append({"path": rel, "fp": sha[:16]})
+        if len(out) >= limit:
+            break
+    return out
+
+
 @_frozen
 def diff(ws: Workspace, max_bytes: int = 2_000_000) -> Dict[str, Any]:
     """Unified diff against the session base + per-file numstat.
