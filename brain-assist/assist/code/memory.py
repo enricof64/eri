@@ -232,11 +232,13 @@ async def context_block(owner: str, mode: str, path: Optional[str], task: str,
     local = (_local_sessions(owner, path or "", sid, space_id=space_id, viewer=viewer)
              if slug or (work and path) else [])
     gid = graph_repo or (project_slug(path) if work else slug)
-    journal, doc, graph, lessons = await asyncio.gather(
+    from .. import ledger_context
+    journal, doc, graph, lessons, ledger = await asyncio.gather(
         _safe(_journal(owner, slug), []) if slug else asyncio.sleep(0, []),
         _safe(_project_doc(slug), "") if slug and not work else asyncio.sleep(0, ""),
         _safe(_graph(gid, task), "") if gid and (slug or work) else asyncio.sleep(0, ""),
-        _safe(_lessons(task, owner, slug), []) if not work else asyncio.sleep(0, []))
+        _safe(_lessons(task, owner, slug), []) if not work else asyncio.sleep(0, []),
+        _safe(ledger_context.block(owner, slug, task), "") if slug and ledger_context.enabled() else asyncio.sleep(0, ""))
     parts: List[str] = []
     sessions = local + journal
     if sessions:
@@ -248,7 +250,11 @@ async def context_block(owner: str, mode: str, path: Optional[str], task: str,
     if lessons:
         parts.append("## Lessons learned\n" + "\n".join(lessons))
     text = _clip("\n\n".join(parts), c["chars"])
-    info = {"sessions": len(sessions[:5]), "graph": bool(graph), "lessons": len(lessons), "doc": bool(doc)}
+    if ledger:
+        # its own part, added AFTER the cap: the delimited data block is never cut, and it has its own cap
+        text = (text + "\n\n" if text else "") + "## Already tried (agent ledger)\n" + ledger
+    info = {"sessions": len(sessions[:5]), "graph": bool(graph), "lessons": len(lessons), "doc": bool(doc),
+            "ledger": bool(ledger)}
     return text, (info if text else {})
 
 
