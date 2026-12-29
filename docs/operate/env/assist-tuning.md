@@ -36,6 +36,7 @@ These cap how long a chat turn waits for optional context. When a budget runs ou
 | `BG_WAIT_POLL_S` | `1.0` | Seconds between polls while a turn waits on a background task. Minimum 0.05. Related: `BG_WAIT_IN_TURN_S`, `BG_STATUS_WAIT_S` (read in the same module, not covered here). |
 | `WORK_STATUS_TIMEOUT_S` | `90` | Seconds allowed for generating a project status when it is refreshed. Minimum 10. Related: `WORK_STATUS_MIN_REFRESH_S` (default 300). |
 | `CREWS_CODE_TIMEOUT_S` | `1800` | Seconds a crew waits for an ERI Code session slot to finish. Clamped to 60-14400. Only used when crew code slots are on (`CREWS_CODE_SLOTS`). |
+| `AGENTS_ACTIVITY` | off | Turns on `GET /v1/agents/activity`, the read-only list of who is doing what (agents, crew runs, consults, code sessions, mail agents). While off the route answers 404. |
 | `CODE_CLI_STREAM_TICK_S` | `1.0` | Seconds between polls of a remote CLI session stream. Minimum 0.02. Lower means snappier output and more load. |
 | `HEALTH_GEN_TIMEOUT_S` | `30` | Seconds the health endpoint's generation probe waits for a model; it must leave room for a cold model load. |
 | `HEALTH_GEN_CACHE_S` | `300` | Seconds the generation probe result is cached. Keep it long: the probe is a real (tiny) completion and can wake or swap a local model. |
@@ -159,6 +160,7 @@ Used only by the evaluation tooling, never by the running service.
 | `MAIL_AI_REPLIES` | unset (off) | `1` switches on smart replies (2-3 one-line suggestions per message; suggestions with an invented figure are dropped). |
 | `MAIL_AI_ASK` | follows `MAIL_AI_REPLIES` | Questions about one conversation (`POST .../threads/{tid}/ai/ask`, read-only: answer plus the messages it relied on). Unset: on when `MAIL_AI_REPLIES` is on. `0`/`1` decides explicitly. |
 | `MAIL_AI_ASK_TOKENS` | `4000` | Token budget of the conversation given to the model for a question (1000-12000). |
+| `MAIL_AI_TRANSLATE` | follows `MAIL_AI_REPLIES` | Translate one message (`POST .../messages/{id}/ai/translate`, read-only). Unset: on when `MAIL_AI_REPLIES` is on. `0`/`1` decides explicitly. |
 | `MAIL_ASSIST_ENABLED` | on | Kill switch of the mail writing help (`POST /v1/mail/assist/draft` and the `mail_assist` feature flag). `0`/`false`/`off` turns it off. |
 | `MAIL_ASSIST_RATE_PER_HOUR` | `30` | Writing-help requests per person per hour. |
 | `MAIL_AI_REPLY_CONTEXT` | unset (off) | `1` lets reply drafting read the Brain read-only: CRM contact of the sender, busy times (no titles) and a few memories. |
