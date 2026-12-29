@@ -76,5 +76,5 @@ def test_a_failed_sync_stores_the_code_in_the_connection_the_health_and_the_repo
     rep, conn, h, cards = run(go())
     everything = " ".join(rep.errors + [conn.last_error] + [x.note for x in h] + [c.detail for c in cards])
     assert "ACC-777" not in everything and "Nova Example" not in everything
-    assert conn.last_error == "provider_error:500" and h[0].note == "provider_error:500"
+    assert conn.last_error == "provider_error:500:transactions" and h[0].note == "provider_error:500:transactions"
     assert cards and "code 500" in cards[0].detail

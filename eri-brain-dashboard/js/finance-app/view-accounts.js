@@ -12,7 +12,7 @@ import { escHtml } from '../finance/esc.js';
 import { trend, arrow } from '../finance/format.js';
 import { routeHref } from './router.js';
 import { accountGroups, accountKind, holdingsFrom, concentration, sortBy, flattenLedger } from './model.js';
-import { amtHtml, deltaHtml, cardHtml, barHtml, partMissingHtml, basisHtml, segmentHtml, chartWidth } from './parts.js';
+import { amtHtml, deltaHtml, cardHtml, barHtml, partMissingHtml, basisHtml, segmentHtml, chartWidth, accountTypeWords } from './parts.js';
 import { bars, tableHtml } from './chart.js';
 import { errorHtml, messageHtml } from './states.js';
 
@@ -89,7 +89,7 @@ function listHtml(list, h) {
       const kind = accountKind(a);
       const name = escHtml(a.name);
       const nameHtml = kind === 'other' ? `<span>${String(name)}</span>` : `<a href="${escHtml(routeHref('accounts', a.id))}">${String(name)}</a>`;
-      const metaHtml = [a.institution, a.as_of ? `${h.t('finance.basis.as_of')} ${h.f.day(a.as_of, 'short')}` : ''].filter(Boolean).map(escHtml).join(' · ');
+      const metaHtml = [...accountTypeWords(h, a), a.as_of ? `${h.t('finance.basis.as_of')} ${h.f.day(a.as_of, 'short')}` : ''].filter(Boolean).map(escHtml).join(' · ');
       return `<li data-acc-name="${escHtml(`${a.name} ${a.institution || ''}`.toLowerCase())}"><div class="fa-acc-main">${nameHtml}<span class="fa-muted">${metaHtml}</span></div>${String(amtHtml(h, a.value))}</li>`;
     }).join('');
     return `<div class="fa-agroup"><div class="fa-agroup-h"><h3>${escHtml(g.group || h.t('finance.app.other'))}</h3>${String(amtHtml(h, g.total))}${String(barHtml(grand ? g.total / grand : 0))}</div><ul class="fa-rows">${rowsHtml}</ul></div>`;

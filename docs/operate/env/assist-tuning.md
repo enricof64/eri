@@ -179,3 +179,12 @@ Used only by the evaluation tooling, never by the running service.
 | `DICTATION_MAX_PER_IP` | `100` | Open dictation sockets per client address (high on purpose: behind a proxy every web user shares one address). |
 | `ASSIST_RATE_VOICE` | `60` | Spoken or typed turns per minute and person on the assistant's socket, and dictations per minute (`0` turns the tier off). |
 | `USAGE_PAGE` | `on` | `GET /v1/usage`, the per-day / model / agent usage view (SPEC §1007). `off`, `0`, `false` or `no` makes the route answer 404. |
+
+## LLM context telemetry
+
+Off by default. See [LLM context telemetry](../llm-context-telemetry.md) for what a row holds (sizes and counts only, never text).
+
+| Variable | Default | What it does |
+|---|---|---|
+| `LLM_CONTEXT_TELEMETRY` | `0` | `1` records one row of sizes per model call (system, tool schemas, messages, tool-result share, tokens in/out, cache ratio, model alias, lane, agent and project slug, duration) and exposes bounded counters on `/metrics`. |
+| `LLM_CONTEXT_TELEMETRY_DB` | `<DATA_DIR>/llm-context.sqlite` | SQLite file for the rows (30 days kept, written in batches by a background thread). |

@@ -19,6 +19,7 @@ import { t } from '../i18n.js';
 import { renderCollegaApp } from './collega-app.js';
 import { renderInterview } from './interview.js';
 import { renderPaidModels } from './paid-models.js';
+import { renderUsage } from '../settings/usage.js';
 import { renderAggiornamenti } from './aggiornamenti.js';
 import { renderFeatures } from './features.js';
 import { mountSetupChat } from '../chat/setup-chat.js';
@@ -30,6 +31,7 @@ import { renderAppSettings } from './app-settings.js';
 import { renderSafety } from './safety-settings.js';
 import { renderTransformations } from './transformations.js';
 import { renderApprovals } from './approvals-settings.js';
+import { renderUnattendedStop } from './unattended-stop.js';
 import { spacesEnabled } from '../space-state.js';
 import { V2_KEY, v2Enabled } from './settings-pages-model.js';
 import { renderImportAi } from './import-ai.js';
@@ -140,6 +142,8 @@ const SECTIONS = [
   // SPEC §73: cloud models with the person's OWN API key (and those of the
   // spaces she administers). It used to be a box at the bottom of the connections.
   { id: 'mymodels',     admin: false, group: 'personale' },
+  // SPEC §1007: what the assistant used, per day, model and agent (js/settings/usage.js)
+  { id: 'usage',        admin: false, group: 'personale' },
   // SPEC §56: one's own spaces (Personal and work), members, projects, space
   // tools, the work preferences and, for whoever administers, «administrators
   // read all spaces». Only with spaces switched on: with the flag off the card is
@@ -234,13 +238,15 @@ async function renderLegacyInto(id, body) {
     else if (id === 'telefono')   await renderAppSettings(body);
     else if (id === 'sicurezza')  {
       // two independent panels: each re-draws only its own element
-      body.innerHTML = '<div data-set-safety></div><div data-set-approvals></div>';
-      await Promise.all([renderSafety(body.querySelector('[data-set-safety]')), renderApprovals(body.querySelector('[data-set-approvals]'))]);
+      body.innerHTML = '<div data-set-unattended></div><div data-set-safety></div><div data-set-approvals></div>';
+      await Promise.all([renderUnattendedStop(body.querySelector('[data-set-unattended]')), renderSafety(body.querySelector('[data-set-safety]')),
+        renderApprovals(body.querySelector('[data-set-approvals]'))]);
     }
     else if (id === 'panoramica')  await renderPanoramica(body);
     else if (id === 'servizi')     await renderServizi(body);
     else if (id === 'modelli')     await renderModelli(body);
     else if (id === 'mymodels')    await renderPaidModels(body);
+    else if (id === 'usage')       await renderUsage(body);
     else if (id === 'utenti')      await renderUtenti(body);
     else if (id === 'visibilita')  await renderVisibilita(body);
     else if (id === 'accessi')     await renderAccessi(body);

@@ -117,8 +117,10 @@ def _brief(task: str, role: str, material: List[Tuple[str, str]]) -> str:
 class Run:
     def __init__(self, p: Any, crew: Dict[str, Any], goal: str, agents: Dict[str, Dict[str, Any]], tid: str,
                  save: Optional[Save] = None, conversation_id: Optional[str] = None, client: str = "",
-                 meter: Optional["_budget.Meter"] = None):
+                 meter: Optional["_budget.Meter"] = None, unattended: bool = False):
         self.p, self.crew, self.goal, self.agents, self.tid = p, crew, goal, agents, tid
+        self.unattended = unattended             # started by a schedule, nobody present: the emergency stop applies
+        self.stop_cause = ""                     # why the flow was cut short but the lead still answered (see stop_cause.py)
         self.meter = meter                       # SPEC §896: only a scheduled run with a budget has one
         self.save, self.conv, self.client = save, conversation_id, client
         self.sem = asyncio.Semaphore(max_parallel(crew))
@@ -141,13 +143,17 @@ class Run:
         self.guidance = ""
 
     def meta(self) -> Dict[str, Any]:
-        m = {"crew_id": self.crew["id"], "slots": self.slots, "round": self.round, "approved": self.approved,
-             "gate": next(iter(self.gates.values()), None), "gates": list(self.gates.values())}
+        out = {"crew_id": self.crew["id"], "slots": self.slots, "round": self.round, "approved": self.approved,
+               "gate": next(iter(self.gates.values()), None), "gates": list(self.gates.values())}
+        if self.meter is not None:
+            out["spend"] = self.meter.snapshot()  # survives a restart: a requeued run starts from it, not from zero
+        if self.stop_cause:
+            out["stop_cause"] = self.stop_cause
         if self.blind:
-            m["blind_verifier"] = self.blind
+            out["blind_verifier"] = self.blind
         if self.stall_info:
-            m["stall"] = self.stall_info
-        return m
+            out["stall"] = self.stall_info
+        return out
 
     def _collect(self, sid: str, res: Any) -> None:
         """Evidence of a chat member for the blind verifier: its tool steps (text, NOT machine signals)."""
@@ -174,8 +180,13 @@ class Run:
         from .. import orchestrator
         slot, a = self.by_id[sid], self.agents.get(sid)
         st = self.slots[sid]
+        if self.unattended:
+            from .. import unattended_stop
+            why = unattended_stop.refusal()
+            if why:
+                raise ApiError(409, "crews.kill_switch", why + "; the run was stopped before the next member")
         if self.meter is not None:
-            self.meter.check()                   # SPEC §896: a reached cap stops the run before the next member starts
+            self.meter.check(lead=sid == "lead")  # SPEC §896: a reached cap stops the run before the next member starts
         c = consult.cfg()
         text = _brief(task, slot.get("role") or "", material)
         if slot["kind"] != "chat":
@@ -434,6 +445,9 @@ class Run:
         if self.crew["flow"]["type"] == "review_loop":
             note = ("\nThe reviewer APPROVED the work." if self.approved
                     else "\nThe review loop ended WITHOUT approval: say so plainly and list what is still open.")
+        if self.stop_cause:
+            note += ("\nThe run was STOPPED EARLY (" + self.stop_cause + "): some members did not run. Say so plainly, "
+                     "summarise what was done and list what is still open.")
         task = (f"The person asked: {self.goal}\n\n{roster(self.crew)}\nMembers' state:\n{done}{note}{self._direct_note()}\n\n"
                 "Answer the person now, in their language: what was done and the result, using the material. "
                 "Keep code and figures exactly as the members wrote them.")
@@ -442,14 +456,21 @@ class Run:
 
 async def run(p: Any, crew: Dict[str, Any], goal: str, tid: str, save: Optional[Save] = None,
               conversation_id: Optional[str] = None, client: str = "",
-              meter: Optional["_budget.Meter"] = None) -> Tuple[str, int]:
+              meter: Optional["_budget.Meter"] = None, unattended: bool = False) -> Tuple[str, int]:
     """The job body (bgtasks origin `crew`): `(the lead's answer, steps)`. A refusal is raised before any step."""
     goal = str(goal or "").strip()
     if not goal:
         raise ApiError(422, "crews.goal", "a crew needs a goal")
     agents = preflight(p, crew)
-    r = Run(p, crew, goal, agents, tid, save, conversation_id, client, meter)
-    await r.flow()
+    r = Run(p, crew, goal, agents, tid, save, conversation_id, client, meter, unattended)
+    try:
+        await r.flow()
+    except ApiError as e:
+        # flag on: a reached budget is not a failure, the lead still gets its reserve to summarise what was done
+        if meter is None or not _budget.smart() or e.code not in _budget.CODES:
+            raise
+        r.stop_cause = "budget"
+        r._flush()
     answer = await r.lead()
     return answer, r.steps
 
