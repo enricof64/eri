@@ -244,3 +244,54 @@ def test_the_allocation_and_the_report_are_forwarded_with_their_own_query_and_th
     assert finance[-1]["path"].endswith("/cashflow/allocation") and finance[-1]["query"] == {"month": "2026-12"}
     assert {"allocation_set", "allocation_reduce"} <= set(finance_writes.SCREEN_PLAN_OPS)
     assert {"allocation_set", "allocation_reduce"}.isdisjoint(finance_writes.PLAN_OPS)      # screens only: no agent tool or card executor for them here
+
+
+# ── /v1/internal/finance/brief: net worth and accounts for the ask layer of eri-brain-api ──
+INTERNAL = {"Authorization": "Bearer int-tok"}
+
+
+@pytest.fixture
+def internal(monkeypatch):
+    monkeypatch.setenv("INTERNAL_TOKEN", "int-tok")
+
+
+def _serve_brief(fake, users):
+    def nw(r):
+        users.append(r.headers.get("x-brain-user"))
+        return httpx.Response(200, json={
+        "meta": {"as_of": "2026-10-12", "currency": "EUR", "warnings": ["1 account(s) have no value yet"]},
+        "totals": [{"view": "total", "value": 40500.0}, {"view": "net", "value": 31500.5}]})
+    fake.routes["GET finance/app/view/v1/net-worth"] = nw
+    fake.routes["GET finance/app/view/v1/accounts"] = lambda r: httpx.Response(200, json={
+        "meta": {}, "accounts": [{"id": "a1", "name": "Main account", "kind": "bank", "value": 2000.0, "as_of": "2026-10-12"},
+                                 {"id": "a2", "name": "Old", "kind": "bank", "value": 0, "active": False}]})
+
+
+def test_needs_the_internal_token(internal, client, finance):
+    assert client.get("/v1/internal/finance/brief?user_id=alice").status_code == 401
+
+
+def test_brief_is_slim_and_for_that_person(internal, client, finance, fake):
+    users = []
+    _serve_brief(fake, users)
+    d = client.get("/v1/internal/finance/brief?user_id=alice", headers=INTERNAL).json()
+    assert d["configured"] is True and d["net"] == 31500.5 and d["total"] == 40500.0 and d["as_of"] == "2026-10-12"
+    assert [a["name"] for a in d["accounts"]] == ["Main account"]
+    assert d["warnings"] == ["1 account(s) have no value yet"]
+    assert users == ["alice"]                    # her identity, nobody else's
+
+
+def test_a_finance_service_that_is_off_is_not_configured_not_an_error(internal, client, finance, monkeypatch):
+    monkeypatch.setenv("FINANCE_VIEW_ENABLED", "")
+    assert client.get("/v1/internal/finance/brief?user_id=alice", headers=INTERNAL).json() == {"configured": False, "reason": "view_disabled"}
+    assert finance == []
+
+
+def test_an_unlinked_person_is_not_configured(internal, client, finance, fake):
+    fake.routes["GET finance/app/view/v1/net-worth"] = lambda r: httpx.Response(401, json={"detail": "Wealthfolio is not linked for this person: link it"})
+    d = client.get("/v1/internal/finance/brief?user_id=bob", headers=INTERNAL).json()
+    assert d["configured"] is False and d["reason"] == "finance.not_linked"
+
+
+def test_bad_user_id(internal, client, finance):
+    assert client.get("/v1/internal/finance/brief?user_id=Bad%20Name", headers=INTERNAL).status_code == 422
