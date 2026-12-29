@@ -182,6 +182,8 @@ def test_sweep_notifies_once_through_the_preferences(people, monkeypatch):
 
     async def fake_notify(uid, payload, channel=None, *, category=None, source=None, app=None, **kw):
         got.append((uid, payload, source, app))
+        flags.append(kw.get("app_fallback"))
+    flags = []
     monkeypatch.setattr(notify, "notify", fake_notify)
     run(notes_push.add("alice", 42, "Call the plumber", 2000, now=1000))
     run(notes_push.add("alice", 43, "", 9000, now=1000))
@@ -191,6 +193,7 @@ def test_sweep_notifies_once_through_the_preferences(people, monkeypatch):
     assert uid == "alice" and source == "note-reminder" and app == "notes"
     assert payload["category"] == "reminder" and payload["deep_link"] == "brain://notes/note/42"
     assert payload["body"] == "Call the plumber"
+    assert flags == [False], "ERI Note owns its reminders: never shown in ERI Brain instead"
     # fired once, then forgotten; the later one stays
     assert run(notes_push.sweep(now=2002)) == 0
     assert [r["note_id"] for r in notes_push.mine("alice")] == [43]
