@@ -39,7 +39,20 @@ function actionBtn(h, act, ic, labelKey, why) {
   return `<button type="button" class="ma-act" data-row-act="${escHtml(act)}" aria-label="${escHtml(label)}" title="${escHtml(why ? h.t(`mail.app.off.${why}`) : label)}"${why ? ' aria-disabled="true"' : ''}>${icon(ic)}</button>`;
 }
 
-export function rowHtml(h, r, { account, active, open, selected, hidden, why, lang, now }) {
+/** The chip of an agent's mailbox row: what the agent did, in words (the tone is never the only signal). */
+export function auditChipHtml(h, a) {
+  if (!a) return '';
+  const d = a.handled === false ? 'unseen' : a.decision;
+  return `<span class="ma-tag${a.needs_you ? ' ma-tag-warn' : ''}">${escHtml(h.t(`mail.app.ag.audit.decision.${d}`))}</span>`;
+}
+
+/** The filter chips of an agent's mailbox: replied / not replied / needs you / ignored. */
+export function auditFilterHtml(h, current) {
+  const btns = ['', 'replied', 'not_replied', 'needs_you', 'ignored'].map(f => `<button type="button" class="ma-pill" data-audit-filter="${escHtml(f)}" aria-pressed="${String(f === current)}">${escHtml(h.t(`mail.app.ag.audit_filter.${f || 'all'}`))}</button>`).join('');
+  return `<div class="ma-agb-chips" role="group" aria-label="${escHtml(h.t('mail.app.ag.audit_filter_label'))}">${btns}</div>`;
+}
+
+export function rowHtml(h, r, { account, active, open, selected, hidden, why, lang, now, audit }) {
   const from = hidden ? MASK : (senderLabel(r) || h.t('mail.app.no_sender'));
   const subject = hidden ? MASK : (cleanText(r.subject) || h.t('mail.app.no_subject'));
   const snippet = hidden ? '' : (r.snippet || '');
@@ -54,7 +67,7 @@ export function rowHtml(h, r, { account, active, open, selected, hidden, why, la
     `<span class="ma-from">${escHtml(from)}${r.count > 1 ? ` <i class="ma-n">${Number(r.count)}</i>` : ''}${account && account.kind === 'file' ? ` <span class="ma-tag ma-tag-file">${escHtml(h.t('mail.app.file_tag'))}</span>` : ''}</span>` +
     `<span class="ma-subject">${escHtml(subject)}</span>` +
     `<span class="ma-snippet">${escHtml(snippet)}</span>` +
-    `<span class="ma-meta">${r.unread ? `<span class="ma-sr">${escHtml(h.t('mail.app.unread'))}</span>` : ''}${triage}${r.has_att ? `<span class="ma-clip" title="${escHtml(h.t('mail.app.has_attachment'))}">${icon('attach_file')}</span>` : ''}<time datetime="${escHtml(r.date)}">${escHtml(dateLabel(r.date, now, lang))}</time></span>` +
+    `<span class="ma-meta">${r.unread ? `<span class="ma-sr">${escHtml(h.t('mail.app.unread'))}</span>` : ''}${auditChipHtml(h, audit)}${triage}${r.has_att ? `<span class="ma-clip" title="${escHtml(h.t('mail.app.has_attachment'))}">${icon('attach_file')}</span>` : ''}<time datetime="${escHtml(r.date)}">${escHtml(dateLabel(r.date, now, lang))}</time></span>` +
     `</button>` +
     `<span class="ma-hover">${hoverHtml}</span>` +
     `</li>`;

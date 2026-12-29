@@ -91,3 +91,18 @@ async def message_agent_audit(mailbox: str, mid: str, p: Principal = Depends(req
     if mid not in got:
         raise ApiError(404, "mail.not_found", "not found")
     return {"audit": got[mid]}
+
+
+COMPACT = ("handled", "decision", "reason_code", "needs_you", "replied", "spam", "trust")
+
+
+@router.get("/mailboxes/{mailbox}/agent-audit")
+async def list_agent_audit(mailbox: str, p: Principal = Depends(require_principal)):
+    """The decision of the agent for the newest received messages of the mailbox (the list's chip and filter): `{audit: {message id: {handled,
+    decision, reason_code, needs_you, replied, spam, trust}}}`. No texts: the full record is the per-conversation route."""
+    from . import service as V
+    from . import backend as B
+    box, sc = await _audit_box(p, mailbox)
+    page = await _guard(V.backend_for(box).list(B.Scope(container=None), None, 100))
+    got = await _guard(AG.audit_view(sc, box, list(page.items)))
+    return {"audit": {mid: {k: a[k] for k in COMPACT if k in a} for mid, a in got.items()}}

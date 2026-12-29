@@ -106,3 +106,12 @@ def test_another_person_gets_no_audit(client, world, fake):
     fake.users.append({"user_id": "mia", "display_name": "Mia", "kind": "human"})
     fake.add_token("sbmcp_mia", "mia", ["mia"], name="app-mia")
     assert get(client, "/mailboxes/assistant/threads/hs.0123456789abcd/agent-audit", "sbmcp_mia").status_code in (403, 404)
+
+
+def test_the_list_audit_is_compact_and_has_no_texts(client, world):
+    rec("7", kind="message", replied=True, summary="Anna asks about the quarter.", reply_text="Here is my answer.")
+    rec("8", reason="spam (LLM)", action="skip")
+    a = get(client, "/mailboxes/assistant/agent-audit").json()["audit"]
+    by = {v["decision"]: v for v in a.values()}
+    assert set(by) == {"replied", "ignored"} and by["ignored"]["reason_code"] == "spam" and by["ignored"]["spam"] == "spam"
+    assert all("summary" not in v and "answered" not in v for v in a.values())

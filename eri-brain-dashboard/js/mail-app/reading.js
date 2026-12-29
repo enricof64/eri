@@ -16,6 +16,7 @@ import { unsubHtml } from './unsub-ui.js';
 import { senderCardHtml, keyOf } from './sender-card.js';
 import { signalsHtml } from './signals.js';
 import { cleanText } from '../mail/safe-text.js';
+import { auditSteps, AUDIT_REASONS } from '../mail/agents-model.js';
 
 const MASK = '••••••';
 const QUOTE_NOTE = /\[quoted text omitted: (\d+) lines\]/;
@@ -104,6 +105,25 @@ export function receivedNote(h, m, ctx) {
   return h.t('mail.app.read.received', { when: dateLabel(m.date, ctx.now, ctx.lang) });
 }
 
+/**
+ * «What the agent did» under a message of an agent's mailbox: a few short steps (read → seen as → sender → spam verdict → decision), the one-line
+ * reason, what the mail was about and what the agent answered, and a link to its reply in the same conversation. The server gives codes and
+ * short texts, never the model's reasoning; «hide» masks the two free texts. Nothing here can change a mailbox.
+ */
+export function auditHtml(h, a, ctx) {
+  if (!a) return '';
+  const steps = auditSteps(a).map(st => `<li>${escHtml(h.t(`mail.app.${st.key}`, st.vars || {}))}</li>`).join('');
+  const code = String(a.reason_code || '');
+  const why = a.handled === false ? '' : (AUDIT_REASONS.includes(code) ? h.t(`mail.app.ag.audit.reason.${code}`) : cleanText(a.reason || ''));
+  const whyHtml = why ? `<p><b>${escHtml(h.t('mail.app.ag.audit.why'))}:</b> ${escHtml(why)}</p>` : '';
+  const askedHtml = a.summary ? `<p><b>${escHtml(h.t('mail.app.ag.audit.asked'))}:</b> ${escHtml(ctx.hidden ? MASK : cleanText(a.summary))}</p>` : '';
+  const ansHtml = a.answered ? `<p><b>${escHtml(h.t('mail.app.ag.audit.answered'))}:</b> ${escHtml(ctx.hidden ? MASK : cleanText(a.answered))}</p>` : '';
+  const linkHtml = a.reply_id ? `<button type="button" class="ma-btn" data-audit-open="${escHtml(a.reply_id)}">${icon('open_in_new')}<span>${escHtml(h.t('mail.app.ag.audit.open_reply'))}</span></button>` : '';
+  const needHtml = a.needs_you ? ` <span class="ma-tag ma-tag-warn">${escHtml(h.t('mail.app.ag.audit.needs_you'))}</span>` : '';
+  return `<section class="ma-audit" aria-label="${escHtml(h.t('mail.app.ag.audit.title'))}"><h3>${icon('smart_toy')}<span>${escHtml(h.t('mail.app.ag.audit.title'))}</span>${needHtml}</h3>` +
+    `<ol class="ma-audit-steps">${steps}</ol>${whyHtml}${askedHtml}${ansHtml}${linkHtml}</section>`;
+}
+
 function messageHtml(h, m, open, ctx) {
   const from = ctx.hidden ? MASK : (senderLabel(m) || h.t('mail.app.no_sender'));
   const addr = ctx.hidden ? '' : cleanText((m.from && m.from.addr) || '');
@@ -127,7 +147,7 @@ function messageHtml(h, m, open, ctx) {
   const recvHtml = recv ? `<span class="ma-muted" data-received>${escHtml(recv)}</span>` : '';
   return `<article class="ma-msg-item ma-open" data-mid="${escHtml(m.id)}">${headHtml}` +
     `<div class="ma-mmeta"><span class="ma-muted">${escHtml(h.t('mail.app.read.from_to', { from: addr, to }))}</span>${recvHtml}${verifyHtml}${toggleHtml}</div>` +
-    `${cardHtml}${sigHtml}${unsubBlockHtml}<div class="ma-mbody">${inviteCardHtml}${bannerHtml}${textPartHtml}${attsHtml}</div></article>`;
+    `${cardHtml}${sigHtml}${unsubBlockHtml}<div class="ma-mbody">${inviteCardHtml}${bannerHtml}${textPartHtml}${attsHtml}</div>${ctx.audit ? auditHtml(h, ctx.audit[m.id], ctx) : ''}</article>`;
 }
 
 const KIND_ICON = { task: 'task_alt', event: 'event', document: 'description', order: 'description' };
@@ -152,8 +172,10 @@ export function readingHtml(h, thread, ctx) {
   const last = msgs.length - 1;
   const subject = ctx.hidden ? MASK : (cleanText(thread.subject) || h.t('mail.app.no_subject'));
   const msgsHtml = msgs.map((m, i) => messageHtml(h, { ...m, mailbox: m.mailbox || thread.mailbox }, i === last || ctx.open.has(m.id), { ...ctx, mailbox: thread.mailbox })).join('');
+  const allOpen = msgs.every((m, i) => i === last || ctx.open.has(m.id));
+  const toggleHtml = msgs.length > 1 ? `<button type="button" class="ma-btn ma-expand-all" data-act="thread-expand" aria-pressed="${String(allOpen)}">${icon(allOpen ? 'expand_less' : 'expand_more')}<span>${escHtml(h.t(allOpen ? 'mail.app.read.collapse_all' : 'mail.app.read.expand_all'))}</span></button>` : '';
   const truncHtml = thread.truncated ? `<p class="ma-banner" role="note">${icon('info')}<span>${escHtml(h.t('mail.app.thread_truncated'))}</span></p>` : '';
-  return `<div class="ma-read-head"><button type="button" class="ma-icon-btn ma-back" data-act="back" aria-label="${escHtml(h.t('mail.app.back'))}">${icon('arrow_back')}</button><h2 id="ma-read-title">${escHtml(subject)}</h2>${msgs.length > 1 ? `<span class="ma-count-chip">${escHtml(h.t('mail.app.read.messages', { n: msgs.length }))}</span>` : ''}</div>` +
+  return `<div class="ma-read-head"><button type="button" class="ma-icon-btn ma-back" data-act="back" aria-label="${escHtml(h.t('mail.app.back'))}">${icon('arrow_back')}</button><h2 id="ma-read-title">${escHtml(subject)}</h2>${msgs.length > 1 ? `<span class="ma-count-chip">${escHtml(h.t('mail.app.read.messages', { n: msgs.length }))}</span>` : ''}${toggleHtml}</div>` +
     toolbarHtml(h, ctx) + (ctx.explain ? explainHtml(h, ctx.explain, ctx) : '') + truncHtml + `<div class="ma-thread">${msgsHtml}</div>` + extractionsHtml(h, thread.extractions, ctx);
 }
 

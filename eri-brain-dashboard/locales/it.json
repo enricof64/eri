@@ -13890,7 +13890,9 @@
         "risky_confirm": "«{name}» può eseguire programmi. Scaricarlo lo stesso?",
         "extract_title": "{assistantName} ha trovato {n} cose in questa conversazione",
         "extract_note": "Non viene salvato nulla finché non scegli di mandarlo al Brain.",
-        "extract_soon": "Mandare questo al Brain arriva in una prossima versione."
+        "extract_soon": "Mandare questo al Brain arriva in una prossima versione.",
+        "expand_all": "Apri tutti",
+        "collapse_all": "Chiudi i precedenti"
       },
       "empty": {
         "title": "Ancora niente qui",
@@ -14601,7 +14603,79 @@
         "open_mailbox": "Apri la casella (sola lettura)",
         "banner": "Stai guardando la casella dell'agente \"{name}\". È in sola lettura: da qui non si può spostare, eliminare o inviare nulla.",
         "back": "Torna alle mie caselle",
-        "more": "Mostra altro"
+        "more": "Mostra altro",
+        "audit": {
+          "title": "Cosa ha fatto l'agente",
+          "unseen": "Non ancora esaminata",
+          "analysed": "Letta",
+          "class": "Vista come: {k}",
+          "trust": {
+            "trusted": "Mittente fidato",
+            "owner": "Dal proprietario",
+            "blocked": "Mittente bloccato",
+            "unknown": "Mittente sconosciuto"
+          },
+          "spam": {
+            "clean": "Non è spam",
+            "spam": "Sembra spam",
+            "suspect": "Sospetta",
+            "unverified": "Non verificato"
+          },
+          "decision": {
+            "replied": "Ha risposto",
+            "drafted": "Risposta scritta, aspetta te",
+            "ignored": "Ignorata",
+            "escalated": "Lasciata a te",
+            "filed": "Archiviata",
+            "proposed": "Ha proposto un'azione",
+            "task": "Ha creato un compito",
+            "notified": "Ha avvisato il proprietario",
+            "received": "Niente da fare",
+            "deferred": "Rimandata",
+            "failed": "Non riuscita",
+            "would": "Avrebbe agito (prova)",
+            "unseen": "Non ancora esaminata"
+          },
+          "why": "Perché",
+          "asked": "Di cosa parlava",
+          "answered": "Cosa ha risposto",
+          "open_reply": "Apri la risposta",
+          "needs_you": "Serve te",
+          "reason": {
+            "no_question": "Nessuna domanda o richiesta.",
+            "question": "C'era una domanda.",
+            "replied": "Ha risposto al mittente.",
+            "drafted": "Ha scritto una risposta, aspetta la tua approvazione.",
+            "filed": "Documento archiviato.",
+            "proposed": "Ha proposto un'azione da approvare.",
+            "task": "Ne ha fatto un compito.",
+            "notified": "Ha avvisato il proprietario.",
+            "dry_run": "Prova: mostra cosa sarebbe successo.",
+            "error": "Qualcosa è andato storto.",
+            "deferred": "Rimandata al prossimo giro.",
+            "no_action": "Non serviva fare nulla.",
+            "prompt_injection": "Il testo cercava di dare ordini all'assistente.",
+            "spam": "Sembrava posta di massa non richiesta.",
+            "automated": "Posta automatica o di massa.",
+            "sender_unverified": "Il mittente non era verificabile.",
+            "blocked_sender": "Il mittente è nella lista di blocco.",
+            "not_allowed": "Il mittente non è nella lista consentita.",
+            "already_seen": "Già gestita prima.",
+            "recently_answered": "Risposto poco fa.",
+            "sender_rate_limit": "Troppe risposte a questo mittente oggi.",
+            "rate_limit": "Raggiunto un limite di invio.",
+            "held_for_review": "Non sa chi sia: la tiene per te.",
+            "other": "Messa da parte dalle regole della casella."
+          }
+        },
+        "audit_filter": {
+          "all": "Tutte",
+          "replied": "Con risposta",
+          "not_replied": "Senza risposta",
+          "needs_you": "Serve te",
+          "ignored": "Ignorate"
+        },
+        "audit_filter_label": "Cosa ha fatto l'agente"
       },
       "explain": {
         "title": "Perché {assistantName} l'ha fatto?",
