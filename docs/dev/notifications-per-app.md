@@ -60,6 +60,15 @@ later, ERI Phone and ERI Finance) each show their own notifications, from their 
 6. **Compatibility.** Until an app is updated its notifications keep arriving in ERI Brain through the fallback; the route table in `BrainRoute`
    keeps handing links to the owning app when it is installed and says so when it is not.
 
+## ERI Phone (done)
+
+* **The notes of processed calls are ERI Phone's** (`calls` source, owner `phone`, `app_fallback=False`): «Call with … saved» / «could not be processed» no longer
+  appear in ERI Brain. They have their own channel (`call_notes_v1`); the tap opens the Recents list.
+* **Missed calls** keep being ERI Phone's local notifications (`CallNotifications`: Call back and Message buttons, own channel); the assistant's incoming call is
+  unchanged (`AssistantRingNotifier`).
+* **Not done here.** A «Call back» button on the call-note notification (the push carries no number, by design); a Settings entry for the new channel
+  (the Android channel page already lists it).
+
 ## Not verified on a real phone
 
 Notification text, grouping, the buttons and the tap target were checked with unit tests of the pure parts (selection, clipping, ids, links) and
