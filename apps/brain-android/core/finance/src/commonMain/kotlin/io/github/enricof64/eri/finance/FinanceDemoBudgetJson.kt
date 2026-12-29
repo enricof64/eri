@@ -78,11 +78,11 @@ object FinanceDemoBudgetJson {
 
     private const val SUBSCRIPTIONS = """{"as_of":"2026-12-22","items":[
 {"sid":"s1","name":"Streaming Plus","merchant":"Streaming Plus","kind":"subscription","cadence":"monthly","amount":12.99,"yearly":155.88,"direction":"out","next_due":"2026-12-28","state":"active","tier":"active","price_history":[["2026-09-28",9.99],["2026-10-28",9.99],["2026-11-28",12.99]]},
-{"sid":"s2","name":"Gym Example","merchant":"Gym Example","kind":"subscription","cadence":"monthly","amount":29.0,"yearly":348.0,"direction":"out","next_due":"2027-01-03","state":"active","tier":"active","price_history":[["2026-10-03",29.0],["2026-11-03",29.0],["2026-12-03",29.0]]},
+{"sid":"s2","name":"Gym Example","merchant":"Gym Example","kind":"subscription","cadence":"monthly","amount":14.5,"yearly":174.0,"total_amount":29.0,"total_yearly":348.0,"share_percent":50.0,"direction":"out","next_due":"2027-01-03","state":"active","tier":"active","price_history":[["2026-10-03",29.0],["2026-11-03",29.0],["2026-12-03",29.0]]},
 {"sid":"s3","name":"Cloud Storage","merchant":"Cloud Storage","kind":"subscription","cadence":"annual","amount":59.99,"yearly":59.99,"direction":"out","next_due":"2027-03-14","state":"active","tier":"active","price_history":[["2025-03-14",59.99],["2026-03-14",59.99]]}],
 "maybe":[{"sid":"s4","name":"Music Example","merchant":"Music Example","kind":null,"cadence":"monthly","amount":10.99,"yearly":131.88,"direction":"out","next_due":"2027-01-09","state":"active","tier":"maybe","price_history":[]}],
 "events":[{"kind":"price_up","sid":"s1","basis":"Streaming Plus went from 9.99 to 12.99 on 2026-11-28."},{"kind":"renewal","sid":"s3","basis":"Cloud Storage renews on 2027-03-14."}],
-"yearly_total":563.87,"basis":"Detected from the booked payments of your accounts (transfers between your own accounts left out): same merchant, regular interval, similar amount. ERI reports facts and options; it never cancels, pauses or contacts a merchant."}"""
+"yearly_total":389.87,"basis":"Detected from the booked payments of your accounts (transfers between your own accounts left out): same merchant, regular interval, similar amount. ERI reports facts and options; it never cancels, pauses or contacts a merchant."}"""
 
     private const val AFFORDABILITY = """{"verdict":"tight","text":"Tight: it fits, but only 42.00 would remain above your buffer until 2026-12-31.","notices":["Possible subscriptions not counted: 1."],
 "steps":[{"term":"L","label":"liquidity","cents":210000,"basis":"balances"},{"term":"B","label":"safety buffer","cents":-100000,"basis":"your plan setting"},

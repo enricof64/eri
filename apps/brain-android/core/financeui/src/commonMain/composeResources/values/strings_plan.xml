@@ -20,6 +20,10 @@
         <item quantity="other">Maybe: %1$d possible payments</item>
     </plurals>
     <string name="pl_subs_note">This only reports what was found. Nothing is cancelled, paused or sent to a merchant.</string>
+    <string name="pl_subs_shared_note">The total counts only your share of what is paid from a shared account.</string>
+    <string name="pl_subs_share_of_total">Your share %1$s · of %2$s total</string>
+    <string name="pl_subs_not_seen">Expected %1$s, not seen</string>
+    <string name="pl_subs_not_seen_title">Expected and not seen</string>
     <string name="pl_subs_amount_cadence">%1$s · %2$s</string>
     <string name="pl_subs_row_desc">%1$s: %2$s, next payment %3$s</string>
     <string name="pl_cad_weekly">weekly</string>

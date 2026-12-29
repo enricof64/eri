@@ -422,6 +422,7 @@ private fun RecurringCard(r: Recurring) {
                     Column(horizontalAlignment = Alignment.End) {
                         Text(FinanceFmt.money(i.amount, cur, cents = true), style = BrainType.body, color = c.t1)
                         Text(stringResource(Res.string.fin_budget_recurring_peryear, FinanceFmt.money(i.yearly, cur)), style = BrainType.meta, color = c.t3)
+                        if (i.isShared) Text(stringResource(Res.string.fin_budget_recurring_share, FinanceFmt.money(i.totalAmount ?: i.amount, cur, cents = true)), style = BrainType.meta, color = c.t3)
                     }
                 }
             }

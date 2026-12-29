@@ -452,7 +452,7 @@ def recurring(txs: List[Tx], oggi: date, min_count: int = 3) -> List[Dict[str, A
         out.append({"esercente": m, "categoria": ts[-1].categoria, "frequenza": freq[0],
                     "importo": amounts[-1] if fisso else med, "fisso": fisso,
                     "annuo": med * freq[3], "volte": len(ds), "ultimo": last, "prossimo": nxt,
-                    "attivo": attivo, "cointestato": ts[-1].cointestato})
+                    "attivo": attivo, "cointestato": ts[-1].cointestato, "conto": ts[-1].account})
     return sorted(out, key=lambda r: (not r["attivo"], -r["annuo"]))
 
 

@@ -55,7 +55,18 @@ data class SubscriptionItem(
     val state: String = "active",
     /** `[["2026-10-01", 9.99], …]`, oldest first, at most six. */
     @SerialName("price_history") val priceHistory: List<JsonElement> = emptyList(),
+    /** SPEC 1010: on an account you share, [amount] and [yearly] are YOUR part and these carry the whole payment. Null from a server that does not send them. */
+    @SerialName("total_amount") val totalAmount: Double? = null,
+    @SerialName("total_yearly") val totalYearly: Double? = null,
+    @SerialName("share_percent") val sharePercent: Double? = null,
+    /** The date the payment was expected and not seen; [nextDue] is then already the following one (or null when it looks stopped). */
+    @SerialName("expected_on") val expectedOn: String? = null,
+    val overdue: Boolean = false,
 ) {
+    /** True when only a part of the payment is yours (a joint account or a loan with quotas). */
+    val isShared: Boolean get() = sharePercent != null && sharePercent < 100.0 && totalAmount != null
+
+
     /** The first and the last amount of the price history when it moved; null when it did not (or has fewer than two points). */
     fun priceMove(): Pair<Double, Double>? {
         val amounts = priceHistory.mapNotNull { ((it as? JsonArray)?.getOrNull(1) as? JsonPrimitive)?.doubleOrNull }
@@ -82,8 +93,9 @@ data class Subscriptions(
     @SerialName("yearly_total") val yearlyTotal: Double = 0.0,
     val basis: String = "",
 ) {
-    /** Due dates in order, soonest first, only the payments that have one. */
-    fun calendar(): List<SubscriptionItem> = items.filter { !it.nextDue.isNullOrBlank() }.sortedBy { it.nextDue }
+    /** Due dates in order, soonest first, only the payments that have one. A date before [asOf] is never listed (an older server could still send one). */
+    fun calendar(): List<SubscriptionItem> =
+        items.filter { !it.nextDue.isNullOrBlank() && (asOf.isBlank() || it.nextDue >= asOf) }.sortedBy { it.nextDue }
 
     /** Most expensive first. */
     fun ranking(): List<SubscriptionItem> = items.sortedByDescending { it.yearly }
