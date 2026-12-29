@@ -269,6 +269,7 @@ private fun RecentRow(
 ) {
     val c = BrainTheme.colors
     val waLabel = stringResource(Res.string.wa_missed_label)
+    val waVideoLabel = stringResource(Res.string.wa_video_label)
     val missed = g.first.kind == RecentKind.MISSED || g.first.kind == RecentKind.REJECTED
     // DESIGN.md §3 "unknown numbers": driven by the existing lookup verdict, only for numbers with no cached name
     val spam = g.first.name == null && (verdict == "spam" || verdict == "likely_spam")
@@ -315,18 +316,20 @@ private fun RecentRow(
                     }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Icon(kindIcon(g.first.kind), null, tint = kindColor(g.first.kind, c), modifier = Modifier.size(14.dp))
+                        // the channel as a second icon (the metadata text also says «WhatsApp»): never colour alone
+                        if (g.first.source != null) Icon(Icons.AutoMirrored.Rounded.Chat, null, tint = c.t3, modifier = Modifier.size(14.dp))
                         val meta = buildString {
                             append(timeFmt.format(Date(g.first.atMillis)))
                             if (g.first.durationSeconds > 0) append(" · ").append(Recents.duration(g.first.durationSeconds))
-                            if (g.first.name != null) append(" · ").append(g.first.number)
+                            if (g.first.name != null && g.first.number.isNotBlank()) append(" · ").append(g.first.number)
                             simLabel(g.first.account)?.let { append(" · ").append(it) }
-                            if (g.first.source != null) append(" · ").append(waLabel)
+                            if (g.first.source != null) append(" · ").append(if (g.first.video) waVideoLabel else waLabel)
                             // NOTE: the design spec's example metadata also shows the call's channel
                             // ("WhatsApp") and the number's country ("FR"). Neither is in RecentCall
                             // today — WhatsApp calls don't reach CallLog and there is no country/region
                             // helper (PhoneNumbers.kt deliberately skips libphonenumber). Not wired; see PR.
                         }
-                        Text(meta, style = BrainType.mono.copy(fontSize = 11.5.sp), color = c.t3, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(meta, style = BrainType.mono.copy(fontSize = 11.5.sp), color = c.t3, maxLines = if (g.first.source != null) 2 else 1, overflow = TextOverflow.Ellipsis)
                     }
                     if (spam) Text(stringResource(Res.string.screen_likely_spam), style = BrainType.mono.copy(fontSize = 11.5.sp), color = c.rose)
                 }

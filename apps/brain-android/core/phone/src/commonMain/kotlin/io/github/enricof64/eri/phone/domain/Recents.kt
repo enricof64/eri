@@ -24,6 +24,10 @@ data class RecentCall(
     val account: String? = null,
     /** Where the row comes from when it is not the system call log: `whatsapp` (SPEC §895, notification-derived). */
     val source: String? = null,
+    /** A WhatsApp video call (only set on rows with a [source]). */
+    val video: Boolean = false,
+    /** The address-book contact a WhatsApp row was matched to by name (only when exactly one fits); null = name only. */
+    val contactId: Long? = null,
 )
 
 /** Consecutive calls with the same number and kind collapse into one row with a count, as every dialer does. */

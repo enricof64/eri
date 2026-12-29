@@ -14,7 +14,7 @@ WhatsApp calls never reach the system call log, so Recenti and its «Perse» fil
 - A row is a missed call with the name and no number, tagged «WhatsApp» in its metadata line, counted by the «Perse» filter and the tab badge, and deletable like the others (swipe, menu, «delete all»). Rows never merge across names or with the call log (`RecentCall.source`).
 - Tapping a WhatsApp row opens WhatsApp (there is no number to dial); the info button does the same.
 
-### 896.3 Not covered
+### 896.3 Not covered (answered and placed calls: see §1008)
 
 - The call log permission is still what lets Recenti show at all: without it the list (WhatsApp rows included) is the permission prompt.
 - A WhatsApp call missed while the switch or the access was off is not recovered. The exact wording and category of WhatsApp's notification is matched from its known phrases; a new wording needs a line in `WaMissed`.

@@ -110,6 +110,41 @@ class PhoneProvider(context: Context) {
     }
 
     /**
+     * WhatsApp calls the system itself logged («unified call history», Android 16.1+ / 17: a VoIP app that uses Jetpack
+     * core-telecom and the call-back intent is logged by the system, and a dialer asks for those rows with the
+     * `include_voip_calls` query parameter). Older systems ignore the parameter and return the normal log, so nothing
+     * here is a «new» row and the list stays empty. Only rows whose calling account belongs to WhatsApp are taken (SPEC §1008).
+     */
+    fun whatsAppVoipRows(knownIds: Set<Long>, limit: Int = 300): List<RecentCall> = io.github.enricof64.eri.phone.domain.Safety.orElse(emptyList(),
+        { android.util.Log.w("EriPhone", "voip call log refused", it) }) {
+        if (!has(Manifest.permission.READ_CALL_LOG)) return@orElse emptyList()
+        val out = ArrayList<RecentCall>()
+        resolver.query(
+            CallLog.Calls.CONTENT_URI.buildUpon().appendQueryParameter(CallLog.Calls.LIMIT_PARAM_KEY, limit.toString())
+                .appendQueryParameter("include_voip_calls", "true").build(),
+            arrayOf(CallLog.Calls._ID, CallLog.Calls.NUMBER, CallLog.Calls.CACHED_NAME, CallLog.Calls.TYPE,
+                CallLog.Calls.DATE, CallLog.Calls.DURATION, CallLog.Calls.PHONE_ACCOUNT_COMPONENT_NAME, CallLog.Calls.FEATURES),
+            null, null, "${CallLog.Calls.DATE} DESC",
+        )?.use { c ->
+            while (c.moveToNext()) {
+                val id = c.getLong(0)
+                val component = c.getString(6).orEmpty()
+                if (id in knownIds || io.github.enricof64.eri.phone.domain.WaMissed.PACKAGES.none { component.startsWith(it) }) continue
+                val kind = when (c.getInt(3)) {
+                    CallLog.Calls.OUTGOING_TYPE -> RecentKind.OUTGOING
+                    CallLog.Calls.MISSED_TYPE -> RecentKind.MISSED
+                    CallLog.Calls.REJECTED_TYPE -> RecentKind.REJECTED
+                    else -> RecentKind.INCOMING
+                }
+                out += RecentCall(id, c.getString(1).orEmpty(), c.getString(2), kind, c.getLong(4), c.getLong(5),
+                    source = io.github.enricof64.eri.phone.domain.WaMissed.SOURCE,
+                    video = (c.getInt(7) and CallLog.Calls.FEATURES_VIDEO) != 0)
+            }
+        }
+        out
+    }
+
+    /**
      * Deletes call-log rows (WRITE_CALL_LOG). The call-log permissions are «hard
      * restricted» since Android 10: a sideloaded app may never get them unless it holds
      * the default-dialer role, which grants them. Returns the rows deleted, -1 = refused.

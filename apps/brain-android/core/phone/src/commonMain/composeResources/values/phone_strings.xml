@@ -255,9 +255,13 @@
     <string name="waiting_call">Incoming call: %1$s</string>
     <string name="websites">Websites</string>
     <string name="whatsapp_clone_hint">Chat only, with Shizuku; Android does not show its contacts here</string>
-    <string name="wa_missed_title">WhatsApp missed calls in Recents</string>
-    <string name="wa_missed_body">Reads only WhatsApp's «missed call» notification: name, time, voice or video. No messages, nothing leaves the phone.</string>
+    <string name="wa_missed_title">WhatsApp calls in Recents</string>
+    <string name="wa_missed_body">Reads only WhatsApp's call notifications (ringing, ongoing, missed): name, time, duration, voice or video. No messages, nothing leaves the phone. Needs Android's notification access.</string>
     <string name="wa_missed_grant">Allow notification access (WhatsApp only)</string>
+    <string name="wa_state_on">On: WhatsApp calls placed, answered and missed are listed from now on.</string>
+    <string name="wa_state_off">Off: no WhatsApp call is read.</string>
+    <string name="wa_state_needs_access">Waiting for notification access: allow it below, then calls are listed.</string>
+    <string name="wa_video_label">WhatsApp video</string>
     <string name="wa_missed_label">WhatsApp</string>
     <string name="whatsapp_clone_row">WhatsApp 2 (Dual Messenger)</string>
     <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->

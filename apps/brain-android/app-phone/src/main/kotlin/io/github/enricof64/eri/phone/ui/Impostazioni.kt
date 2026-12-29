@@ -255,6 +255,10 @@ fun ImpostazioniScreen(
                     icon = Icons.Rounded.Apps, title = stringResource(Res.string.wa_missed_title), subtitle = stringResource(Res.string.wa_missed_body),
                     checked = waOn && waAccess, onCheckedChange = { on -> if (on && !waAccess) onWaGrant() else onWaChange(on) }, divider = waOn && !waAccess,
                 )
+                Text(
+                    stringResource(when { waOn && waAccess -> Res.string.wa_state_on; waOn -> Res.string.wa_state_needs_access; else -> Res.string.wa_state_off }),
+                    style = BrainType.meta, color = c.t3, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+                )
                 if (waOn && !waAccess) ChevronRow(Icons.Rounded.Apps, stringResource(Res.string.wa_missed_grant), null, divider = false, onClick = onWaGrant)
             }
 

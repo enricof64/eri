@@ -236,9 +236,13 @@
     <string name="waiting_call">In arrivo: %1$s</string>
     <string name="websites">Siti web</string>
     <string name="whatsapp_clone_hint">Solo chat, con Shizuku; Android non mostra qui i suoi contatti</string>
-    <string name="wa_missed_title">Chiamate perse di WhatsApp in Recenti</string>
-    <string name="wa_missed_body">Legge solo la notifica di «chiamata persa» di WhatsApp: nome, ora, voce o video. Nessun messaggio, niente lascia il telefono.</string>
+    <string name="wa_missed_title">Chiamate WhatsApp in Recenti</string>
+    <string name="wa_missed_body">Legge solo le notifiche di chiamata di WhatsApp (squillo, in corso, persa): nome, ora, durata, voce o video. Nessun messaggio, niente lascia il telefono. Richiede l'accesso alle notifiche di Android.</string>
     <string name="wa_missed_grant">Consenti l'accesso alle notifiche (solo WhatsApp)</string>
+    <string name="wa_state_on">Attivo: da ora le chiamate WhatsApp fatte, ricevute e perse compaiono in elenco.</string>
+    <string name="wa_state_off">Spento: nessuna chiamata WhatsApp viene letta.</string>
+    <string name="wa_state_needs_access">In attesa dell'accesso alle notifiche: consentilo qui sotto, poi le chiamate compaiono.</string>
+    <string name="wa_video_label">WhatsApp video</string>
     <string name="wa_missed_label">WhatsApp</string>
     <string name="whatsapp_clone_row">WhatsApp 2 (Dual Messenger)</string>
     <string name="wifi_auto_body">Prima di una chiamata in uscita che la registrazione automatica registrerà, ERI spegne le chiamate Wi-Fi (tramite Shizuku) così la chiamata parte sulla rete cellulare, e le riaccende dopo, anche dopo un crash.</string>

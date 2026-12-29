@@ -534,7 +534,12 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
                                     RecentsScreen(ui.recents, granted[Manifest.permission.READ_CALL_LOG] == true, { ask.launch(PERMISSIONS) },
                                         onCall = { r -> if (r.source == io.github.enricof64.eri.phone.domain.WaMissed.SOURCE) openWhatsApp(ctx) else call(r.number, r.name, null) },
                                         onOpen = { r ->
-                                            if (r.source == io.github.enricof64.eri.phone.domain.WaMissed.SOURCE) { openWhatsApp(ctx); return@RecentsScreen }
+                                            if (r.source == io.github.enricof64.eri.phone.domain.WaMissed.SOURCE) {
+                                                // a name matched to exactly one contact opens that contact; otherwise WhatsApp itself
+                                                val linked = r.contactId?.let { id -> ui.contacts.firstOrNull { it.id == id } }
+                                                if (linked != null) open = linked else openWhatsApp(ctx)
+                                                return@RecentsScreen
+                                            }
                                             open = ui.contacts.firstOrNull { c -> c.numbers.any { ChannelChoices.keyOf(it) == ChannelChoices.keyOf(r.number) } }
                                                 ?: PhoneContact(-r.id, r.name ?: r.number, listOf(r.number))
                                         },
@@ -821,7 +826,7 @@ private fun EriScreen(
                 .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
         } },
         waOn = waOn, waAccess = waAccess,
-        onWaChange = { on -> waOn = on; app.waMissed.enabled = on },
+        onWaChange = { on -> waOn = on; app.waMissed.enabled = on; if (!on) app.waMissed.forgetInProgress() },
         onWaGrant = {
             waOn = true; app.waMissed.enabled = true // the person asked for it; it works as soon as Android's access is on
             runCatching { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }

@@ -217,8 +217,15 @@ class PhoneViewModel(private val app: PhoneContainer) : ViewModel() {
 
     fun reload() {
         safeScope.launch {
-            val (all, r) = withContext(Dispatchers.IO) { app.provider.contacts() to (app.provider.recents() + app.waMissed.recents()).sortedByDescending { it.atMillis } }
+            val (all, r0) = withContext(Dispatchers.IO) {
+                val log = app.provider.recents()
+                // WhatsApp calls the system logged itself (Android 16.1+/17), then the notification-derived ones minus any of those (SPEC §1008)
+                val system = app.provider.whatsAppVoipRows(log.map { it.id }.toSet())
+                val derived = io.github.enricof64.eri.phone.domain.WaCalls.withoutSystemDuplicates(app.waMissed.recents(), system)
+                app.provider.contacts() to (log + system + derived).sortedByDescending { it.atMillis }
+            }
             val c = SelfContacts.without(all, selfKeys)
+            val r = io.github.enricof64.eri.phone.domain.WaCalls.link(r0, c)
             refreshSelfKeys()
             if (c != _ui.value.contacts || !t9.hasIndex) t9.index(c)
             sims.value = withContext(Dispatchers.IO) { app.calls.sims() }
