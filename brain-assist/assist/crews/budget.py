@@ -145,6 +145,11 @@ class Meter:
         if smart() and self.step_token_cap and p + c > self.step_token_cap and slot != "lead":
             self.step_over = f"member {slot} used {p + c} tokens, over the per-step cap ({self.step_token_cap})"
 
+    def extra(self, slot: str, tokens: int) -> None:
+        """Tokens of a helper call that is not a member (the blind verifier): counted against the cap."""
+        self.completion += max(0, int(tokens))
+        self.ledger.append({"slot": slot, "tokens": int(tokens), "steps": 0})
+
     def steps_only(self, slot: str, steps: int) -> None:
         """A member that reports no tokens (coding or remote slot)."""
         self.steps += max(0, steps)
