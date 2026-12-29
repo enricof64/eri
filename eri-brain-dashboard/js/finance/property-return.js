@@ -54,7 +54,7 @@ export function datedLineArgs(assetId, f) {
 const row = (label, value) => `<div class="fx-row"><div class="fx-l"><span>${escHtml(label)}</span></div><div class="fx-r"><span class="fx-num">${escHtml(value)}</span></div></div>`;
 const sub = (label, value) => `<div class="fx-row fx-sub"><div class="fx-l"><span class="fx-muted">${escHtml(label)}</span></div><div class="fx-r"><span class="fx-num">${escHtml(value)}</span></div></div>`;
 const head = (t, h) => `<h3>${escHtml(h.t(t))}</h3>`;
-const opts = (list, h, prefix) => list.map(k => `<option value="${escHtml(k)}">${escHtml(h.t(`${prefix}.${k}`))}</option>`).join('');
+const acqOpts = (list, h) => list.map(k => `<option value="${escHtml(k)}">${escHtml(h.t(`finance.as.rt.ak.${k}`))}</option>`).join('');
 
 function costBlock(r, a, h) {
   const q = r.acquisition;
@@ -74,7 +74,7 @@ function costBlock(r, a, h) {
   if (q.total !== null && q.total !== undefined && !q.complete) html += `<p class="fx-hint">${escHtml(h.t('finance.as.rt.incomplete'))}</p>`;
   if (canEdit) {
     html += `<div class="fx-form"><h4>${escHtml(h.t('finance.as.rt.add_line'))}</h4>` +
-      `<label class="fx-lbl" for="fx-rt-pk">${escHtml(h.t('finance.as.rt.kind'))}</label><select id="fx-rt-pk" class="fx-field">${opts(acqKinds(a.subtype), h, 'finance.as.rt.ak')}</select>` +
+      `<label class="fx-lbl" for="fx-rt-pk">${escHtml(h.t('finance.as.rt.kind'))}</label><select id="fx-rt-pk" class="fx-field">${acqOpts(acqKinds(a.subtype), h)}</select>` +
       `<label class="fx-lbl" for="fx-rt-pa">${escHtml(h.t('finance.as.rt.amount_opt'))}</label><input id="fx-rt-pa" class="fx-field" type="number" min="0" step="0.01" inputmode="decimal" autocomplete="off">` +
       `<label class="fx-lbl" for="fx-rt-pd">${escHtml(h.t('finance.as.rt.date_opt'))}</label><input id="fx-rt-pd" class="fx-field" type="date">` +
       `<button type="button" class="fx-btn" data-fx-rt-pl-add>${escHtml(h.t('finance.as.rt.add'))}</button></div>`;
