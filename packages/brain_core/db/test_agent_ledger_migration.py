@@ -52,5 +52,26 @@ class TestStatic(unittest.TestCase):
         self.assertIn("DELETE FROM schema_migrations WHERE version = '0047_agent_ledger'", down)
 
 
+class TestClaims(unittest.TestCase):
+    UP = (HERE / "migrations" / "0048_agent_ledger_claims.sql").read_text(encoding="utf-8")
+    DOWN = (HERE / "rollback" / "0048_agent_ledger_claims.sql").read_text(encoding="utf-8")
+
+    def test_one_new_idempotent_table_with_scope(self):
+        code = _code(self.UP)
+        self.assertEqual(re.findall(r"CREATE TABLE IF NOT EXISTS (\w+)", code), ["agent_ledger_claim"])
+        for forbidden in ("DROP ", "DELETE FROM", "UPDATE ", "ALTER TABLE", "INSERT "):
+            self.assertNotIn(forbidden, code.upper())
+        self.assertEqual(re.findall(r"CREATE (?:UNIQUE )?INDEX (?!IF NOT EXISTS)\w+", code), [])
+        for col in ("owner", "scope_kind", "scope_key"):
+            self.assertRegex(code, rf"\b{col}\s+text\s+NOT NULL")
+
+    def test_discovered_and_rollback_exact(self):
+        v = [m.version for m in migrate.discover_migrations(HERE / "migrations")]
+        self.assertIn("0048_agent_ledger_claims", v)
+        down = _code(self.DOWN)
+        self.assertEqual(re.findall(r"DROP TABLE IF EXISTS (\w+);", down), ["agent_ledger_claim"])
+        self.assertIn("DELETE FROM schema_migrations WHERE version = '0048_agent_ledger_claims'", down)
+
+
 if __name__ == "__main__":
     unittest.main()
