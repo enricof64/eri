@@ -12,7 +12,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * WhatsApp's calls seen in WhatsApp's own notifications: missed (SPEC §895), answered and placed (SPEC §1008). OFF until the
+ * WhatsApp's calls seen in WhatsApp's own notifications: missed (SPEC §895), answered and placed (SPEC §1009). OFF until the
  * person turns it on AND grants notification access; kept on the phone only (name, time, duration, video or not — never a
  * message), at most [MAX] and [KEEP_DAYS] days. Calls in progress are followed by [WaCalls.Tracker], whose state is kept
  * here so a restart of the process in the middle of a call does not lose it.
