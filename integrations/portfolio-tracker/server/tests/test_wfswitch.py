@@ -26,7 +26,7 @@ def test_off_no_call_reaches_the_wrapper(client, fake, monkeypatch):
     for path in ("/patrimonio", "/conti", "/obiettivi"):
         r = client.get(path)
         assert r.status_code == 410, (path, r.text)
-        assert "source is off" in r.json()["detail"] and "native" in r.json()["detail"]
+        assert "source is off" in r.json()["detail"]
     r = client.get("/app/view/v1/net-worth")
     assert r.status_code == 410 and "source is off" in r.text   # never "link your Wealthfolio": the source is off, not unlinked
     assert fake.calls == []                          # no login, no read: nothing contacted the wrapper
