@@ -171,3 +171,20 @@ def test_a_flow_inside_a_stale_period_is_neutralised_on_its_own_day():
     s = scope(acts, [price("TST1", "2026-01-01", "100"), price("TST1", "2026-01-14", "102")], end=D("2026-01-14"))
     twr, chain = P.time_weighted(s)
     assert twr == pytest.approx(200 / 110000)                                                    # the 100 000 of cash earns nothing: the fund's +200 on a 110 000 portfolio
+
+
+def test_flow_at_start_of_day_agrees_with_the_engine_on_small_flows_and_parts_on_a_large_one():
+    def day(d, total, flow):
+        return SnapshotDay(account_id="A", day=D(d), cash={}, cash_value=Decimal(0), positions_value=Decimal(total), total_value=Decimal(total),
+                           net_contribution=Decimal(0), flow=Decimal(flow), status=ValueStatus.FRESH)
+    # opening 80, then a purchase of 137 that closes the same day worth 136.5 (below cost), then flat
+    s = [day("2026-01-01", 80, 80), day("2026-01-02", 216.5, 137), day("2026-01-03", 216.5, 0)]
+    end_of_day, _ = P.time_weighted(s)
+    start_of_day = P.time_weighted_flow_at_start(s)
+    assert end_of_day == pytest.approx((216.5 - 137) / 80 - 1)
+    assert start_of_day == pytest.approx(216.5 / (80 + 137) - 1)
+    assert start_of_day - end_of_day > 0.002                       # the loss lands on the small base in one convention only
+    # a small flow: the two agree within a hair
+    t = [day("2026-01-01", 1000, 1000), day("2026-01-02", 1011, 10), day("2026-01-03", 1021, 0)]
+    assert P.time_weighted(t)[0] == pytest.approx(P.time_weighted_flow_at_start(t), abs=2e-4)
+    assert P.time_weighted_flow_at_start(s[:1]) is None
