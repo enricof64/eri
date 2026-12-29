@@ -15,7 +15,8 @@ from . import crypto, enabled, service as V
 
 _STATUS = {"mail.not_found": 404, "mail.bad_cursor": 400, "mail.needs_reauth": 409, "mail.rate_limited": 429,
            "mail.not_enabled": 403, "mail.forbidden_message": 403, "mail.login_failed": 502, "mail.unreachable": 502, "mail.provider": 502,
-           "mail.tls_required": 502, "mail.attachment_too_large": 413, "mail.archive_only": 404, "mail.file_readonly": 409}
+           "mail.tls_required": 502, "mail.attachment_too_large": 413, "mail.archive_only": 404, "mail.file_readonly": 409,
+           "mail.unsupported": 409}
 _MSG = {"mail.needs_reauth": "the provider no longer accepts this connection: reconnect the mailbox in Settings",
         "mail.rate_limited": "the provider asked to slow down: try again in a minute",
         "mail.login_failed": "the mail server refused the login: check the app password in Settings",
@@ -24,7 +25,8 @@ _MSG = {"mail.needs_reauth": "the provider no longer accepts this connection: re
         "mail.not_enabled": "mail access is not enabled for this account",
         "mail.forbidden_message": "the provider refuses to let this message be read",
         "mail.attachment_too_large": "this attachment is over the size limit",
-        "mail.archive_only": "this archive keeps no copy of the message text", "mail.file_readonly": "an archive from a file is read only"}
+        "mail.archive_only": "this archive keeps no copy of the message text", "mail.file_readonly": "an archive from a file is read only",
+        "mail.unsupported": "this mailbox does not offer that"}
 
 
 
@@ -43,11 +45,13 @@ def _err(e: B.MailError) -> ApiError:
     return ApiError(_STATUS.get(e.code, 502), e.code, _MSG.get(e.code, "the mail request failed"))
 
 
-async def _box(uid: str, mailbox_id: str) -> V.Box:
+async def _box(uid: str, mailbox_id: str, *, read: bool = False) -> V.Box:
+    """The person's mailbox by id. `read=True` is passed ONLY by the routes that read (folders, list, thread, message, HTML): the assistant's own
+    mailbox, which is set up on the server, opens for those and for nothing else."""
     box = await V.box_of(uid, mailbox_id)
     if box is None:
         raise ApiError(404, "mail.mailbox", "that mailbox is not yours")
-    if not box.supported and not box.is_file:
+    if not box.supported and not box.is_file and not (read and getattr(box, "agent_readable", False)):
         raise ApiError(409, "mail.unsupported", "this mailbox is set up on the server itself, not through your connections, so it cannot be opened here yet")
     return box
 

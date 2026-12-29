@@ -560,7 +560,10 @@ async def profit_of(request: Request, snap: Snap, who: Caller, r: AssetRec, d1: 
                                 rent_received=p.rent_received, costs_by_kind=p.costs_by_kind, noi=p.noi, gross_yield=p.gross_yield, net_yield=p.net_yield,
                                 gross_yield_purchase=p.gross_yield_purchase, net_yield_purchase=p.net_yield_purchase, cash_on_cash=p.cash_on_cash,
                                 cash_base=p.cash_base, versus_expected=p.versus_expected, reference=p.reference, vacancy_months=p.vacancy_months,  # type: ignore[arg-type]
-                                n_confirmed=len(entries), n_unconfirmed=n_un, basis=basis)
+                                n_confirmed=len(entries), n_unconfirmed=n_un, basis=basis,
+                                income_by_kind=p.income_by_kind, monthly=[C.AssetMonth(**m) for m in p.monthly], months=p.months or None,
+                                months_with_income=p.months_with_income if p.months else None, financing=p.financing, cash_flow=p.cash_flow,
+                                monthly_avg_noi=p.monthly_avg_noi)
 
 
 def _period(snap: Snap, d_from: str, d_to: str) -> Tuple[date, date]:

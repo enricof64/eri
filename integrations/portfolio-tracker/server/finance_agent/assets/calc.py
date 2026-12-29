@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
-INCOME_KINDS = ("rent",)
+INCOME_KINDS = ("rent", "rent_short")                  # a fixed lease, and short-term stays (platform payouts)
 COST_KINDS = ("condominium", "property_tax", "insurance", "maintenance", "utilities", "mortgage_interest", "mortgage_principal",
               "agency_fee", "other")
 FINANCING = ("mortgage_interest", "mortgage_principal")
@@ -41,6 +41,15 @@ def ltv(value_my_share: Optional[float], debt_total: Optional[float]) -> Optiona
 
 def my_share(value_total: Optional[float], share_percent: Optional[float]) -> Optional[float]:
     return None if value_total is None or share_percent is None else r2(value_total * share_percent / 100.0)
+
+
+def gain(value_total: Optional[float], price: Optional[float], share_percent: Optional[float]) -> Tuple[Optional[float], Optional[float]]:
+    """Gain since purchase: `(my share of value_total - price, percent on the price)`. Both are the WHOLE asset's figures (`purchase.price` is the whole price), so
+    the person's gain is the whole gain times their share. No value or no positive price = `(None, None)`, never 0."""
+    if value_total is None or price is None or price <= 0:
+        return None, None
+    whole = value_total - price
+    return r2(whole * (100.0 if share_percent is None else share_percent) / 100.0), round(whole / price * 100.0, 2)
 
 
 def split_ok(allocs: Sequence[float]) -> bool:
@@ -92,6 +101,13 @@ class Profit:
     cash_base: Optional[str] = None
     vacancy_months: List[str] = field(default_factory=list)
     warnings: List[str] = field(default_factory=list)
+    income_by_kind: Dict[str, float] = field(default_factory=dict)
+    monthly: List[Dict[str, Any]] = field(default_factory=list)      # [{month, income, costs, net}] over every month of the period, zeros included
+    months: int = 0
+    months_with_income: int = 0
+    financing: Optional[float] = None                                # interest + principal paid in the period
+    cash_flow: Optional[float] = None                                # noi - financing
+    monthly_avg_noi: Optional[float] = None                          # noi / months of the period
 
 
 def profitability(entries: Sequence[Entry], start: date, end: date, value: Optional[float], purchase_price: Optional[float],
@@ -110,6 +126,23 @@ def profitability(entries: Sequence[Entry], start: date, end: date, value: Optio
             p.costs_by_kind[e.kind] = r2(p.costs_by_kind.get(e.kind, 0.0) + e.amount)
     p.operating_costs = r2(sum(v for k, v in p.costs_by_kind.items() if k not in FINANCING))
     p.noi = r2(p.rent_received - p.operating_costs)
+    for e in es:
+        if e.kind in INCOME_KINDS:
+            p.income_by_kind[e.kind] = r2(p.income_by_kind.get(e.kind, 0.0) + e.amount)
+    keys = month_keys(start, end)
+    inc = {k: 0.0 for k in keys}
+    cost = {k: 0.0 for k in keys}
+    for e in es:
+        k = f"{e.day.year:04d}-{e.day.month:02d}"
+        if e.kind in INCOME_KINDS:
+            inc[k] += e.amount
+        elif e.kind in COST_KINDS and e.kind not in FINANCING:
+            cost[k] += e.amount
+    p.monthly = [{"month": k, "income": r2(inc[k]), "costs": r2(cost[k]), "net": r2(inc[k] - cost[k])} for k in keys]
+    p.months, p.months_with_income = len(keys), sum(1 for k in keys if inc[k] > 0)
+    p.financing = r2(sum(p.costs_by_kind.get(k, 0.0) for k in FINANCING))
+    p.cash_flow = r2(p.noi - p.financing)
+    p.monthly_avg_noi = r2(p.noi / len(keys))
     ref, p.reference = (value, "value") if value and value > 0 else (purchase_price, "purchase") if purchase_price and purchase_price > 0 else (None, None)
     if ref is None:
         p.warnings.append("no value and no purchase price: yields are not computed")

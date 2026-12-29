@@ -166,6 +166,30 @@
      "default": null,
      "title": "Equity"
     },
+    "gain": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Gain"
+    },
+    "gain_percent": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Gain Percent"
+    },
     "id": {
      "title": "Id",
      "type": "string"
@@ -193,6 +217,17 @@
      "default": null,
      "title": "Ltv"
     },
+    "market_indicator": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/MarketIndicator"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
     "my_share_percent": {
      "anyOf": [
       {
@@ -208,6 +243,18 @@
     "name": {
      "title": "Name",
      "type": "string"
+    },
+    "notes": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Notes"
     },
     "owners": {
      "items": {
@@ -590,6 +637,35 @@
     }
    },
    "title": "AssetLinks",
+   "type": "object"
+  },
+  "AssetMonth": {
+   "additionalProperties": false,
+   "properties": {
+    "costs": {
+     "title": "Costs",
+     "type": "number"
+    },
+    "income": {
+     "title": "Income",
+     "type": "number"
+    },
+    "month": {
+     "title": "Month",
+     "type": "string"
+    },
+    "net": {
+     "title": "Net",
+     "type": "number"
+    }
+   },
+   "required": [
+    "month",
+    "income",
+    "costs",
+    "net"
+   ],
+   "title": "AssetMonth",
    "type": "object"
   },
   "AssetOwner": {
@@ -2093,6 +2169,72 @@
     "unit_cost"
    ],
    "title": "Lot",
+   "type": "object"
+  },
+  "MarketIndicator": {
+   "additionalProperties": false,
+   "description": "SPEC 922.6, display only: area x a price per square metre the PERSON typed from a public source. It is never a valuation, never stored as one, never in a total;\nit appears beside the declared value, and only when the person typed both numbers.",
+   "properties": {
+    "amount": {
+     "title": "Amount",
+     "type": "number"
+    },
+    "area_m2": {
+     "title": "Area M2",
+     "type": "number"
+    },
+    "as_of": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "As Of"
+    },
+    "currency": {
+     "title": "Currency",
+     "type": "string"
+    },
+    "per_m2": {
+     "title": "Per M2",
+     "type": "number"
+    },
+    "source": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Source"
+    },
+    "versus_declared_percent": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Versus Declared Percent"
+    }
+   },
+   "required": [
+    "amount",
+    "per_m2",
+    "area_m2",
+    "currency"
+   ],
+   "title": "MarketIndicator",
    "type": "object"
   },
   "Meta": {
@@ -3724,6 +3866,18 @@
      "default": null,
      "title": "Cash Base"
     },
+    "cash_flow": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Cash Flow"
+    },
     "cash_on_cash": {
      "anyOf": [
       {
@@ -3769,6 +3923,18 @@
      "default": null,
      "title": "Distributions Received"
     },
+    "financing": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Financing"
+    },
     "gross_yield": {
      "anyOf": [
       {
@@ -3793,6 +3959,13 @@
      "default": null,
      "title": "Gross Yield Purchase"
     },
+    "income_by_kind": {
+     "additionalProperties": {
+      "type": "number"
+     },
+     "title": "Income By Kind",
+     "type": "object"
+    },
     "meta": {
      "$ref": "#/$defs/Meta"
     },
@@ -3807,6 +3980,49 @@
      ],
      "default": null,
      "title": "Money Weighted Return"
+    },
+    "monthly": {
+     "items": {
+      "$ref": "#/$defs/AssetMonth"
+     },
+     "title": "Monthly",
+     "type": "array"
+    },
+    "monthly_avg_noi": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Monthly Avg Noi"
+    },
+    "months": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Months"
+    },
+    "months_with_income": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Months With Income"
     },
     "multiple": {
      "anyOf": [

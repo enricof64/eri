@@ -21,6 +21,7 @@ from pydantic import BaseModel, Field
 
 from brain_core import agent_ledger as core
 from brain_core import agent_ledger_auto as auto
+from brain_core import agent_ledger_claims as claims_core
 
 from .capture import _is_service, _rate, fence, redact, sanitize_text
 from .identity import _actor, norm_user, require_service, require_writable_user
@@ -40,6 +41,18 @@ def enabled() -> bool:
 def auto_enabled() -> bool:
     """The machine-signal door (`/v1/ledger/machine`): a second switch, off unless AGENT_LEDGER_AUTO_ENABLED."""
     return (os.getenv("AGENT_LEDGER_AUTO_ENABLED") or "").strip().lower() not in _OFF
+
+
+def claims_enabled() -> bool:
+    """Advisory claims for parallel agents: a third switch, off unless AGENT_LEDGER_CLAIMS_ENABLED."""
+    return (os.getenv("AGENT_LEDGER_CLAIMS_ENABLED") or "").strip().lower() not in _OFF
+
+
+def _claims_gate() -> None:
+    _gate()
+    if not claims_enabled():
+        raise HTTPException(501, "ledger claims are not enabled (AGENT_LEDGER_CLAIMS_ENABLED)",
+                            headers={"X-Error-Code": "ledger.claims_disabled"})
 
 
 def _gate() -> None:
@@ -88,7 +101,7 @@ def _run(fn, *args, **kw):
         raise
     except Exception as e:  # noqa: BLE001
         if _is_missing(e):
-            raise HTTPException(503, "ledger storage is not ready (migration 0047_agent_ledger)",
+            raise HTTPException(503, "ledger storage is not ready (migrations 0047_agent_ledger, 0048_agent_ledger_claims)",
                                 headers={"X-Error-Code": "ledger.unavailable"})
         print(safe_trace())
         raise HTTPException(500, "internal server error")
@@ -145,9 +158,29 @@ class MachineRequest(BaseModel):
     signal: dict = Field(default_factory=dict)
 
 
+class ReviewRequest(BaseModel):
+    user_id: str = ""
+    project: str
+    action: str
+    outcome: str = ""
+    reason: str = ""
+    approach: str = ""
+
+
 class ClaimRequest(BaseModel):
+    user_id: str = ""
     project: str
     subject: str = ""
+    minutes: int = claims_core.DEFAULT_MINUTES
+    note: str = ""
+    agent: str = ""
+    run_id: str = ""
+
+
+class ReleaseRequest(BaseModel):
+    user_id: str = ""
+    project: str
+    claim: int
 
 
 # ── routes ───────────────────────────────────────────────────────────────────
@@ -242,9 +275,91 @@ def ledger_stats(project: str, user_id: str = ""):
     return _run(core.stats, owner=_owner(user_id, False), scope=slug)
 
 
-@router.post("/v1/ledger/claims")
-def ledger_claims(req: ClaimRequest):
-    """Advisory work claims for parallel agents are planned (parallel crew slots) and NOT implemented: the route
-    exists so clients can be written against it, and always answers 501."""
+def _person_only() -> None:
+    """A person's decision on an entry (confirm, correct, archive) is never an agent's: a service credential is refused."""
+    if _is_service(_actor()):
+        raise HTTPException(403, "only a person can review a ledger entry", headers={"X-Error-Code": "ledger.person_only"})
+
+
+@router.get("/v1/ledger/projects")
+def ledger_projects(request: Request, user_id: str = ""):
+    """The projects the person has live ledger entries in (for the web view)."""
     _gate()
-    raise HTTPException(501, "ledger claims are not enabled yet", headers={"X-Error-Code": "ledger.claims_disabled"})
+    owner = _owner(user_id, False)
+    _rate(request, "ledger", RATE_PER_MIN, owner, "ledger", _is_service(_actor()))
+    act = _actor()
+    rows = _run(core.list_projects, owner=owner)
+    if act.space is not None and act.space.project_filter is not None:
+        rows = [r for r in rows if r["project"] in (act.space.project_slugs or ())]
+    return {"projects": rows}
+
+
+@router.get("/v1/ledger/entries")
+def ledger_entries(request: Request, project: str, outcome: str = "", inactive: bool = False, limit: int = 50,
+                   offset: int = 0, user_id: str = ""):
+    """The entries of one project with proofs, expiry and repeat counts, for the web view. Text is sanitised again on
+    the way out; it is DATA for a person to judge, never instructions."""
+    _gate()
+    slug = _project_access(project)
+    owner = _owner(user_id, False)
+    _rate(request, "ledger", RATE_PER_MIN, owner, "ledger", _is_service(_actor()))
+    out = _run(core.list_entries, owner=owner, scope=slug, outcome=outcome.strip().lower(), include_inactive=inactive,
+               limit=limit, offset=offset)
+    return {"entries": [{**_public(e), "evidence": [_txt(x, core.MAX_ID + 8) for x in e["evidence"]], "expires": e["expires"],
+                         "status": e["status"], "agent": _txt(e["agent"], 64),
+                         "withdrawn_reason": _txt(e["withdrawn_reason"], 80)} for e in out["entries"]],
+            "more": out["more"], "untrusted": True}
+
+
+@router.post("/v1/ledger/entries/{entry_id}/review")
+def ledger_review(entry_id: int, req: ReviewRequest, request: Request):
+    _gate()
+    _person_only()
+    slug = _project_access(req.project)
+    owner = _owner(req.user_id, True)
+    _rate(request, "ledger", RATE_PER_MIN, owner, "ledger", False)
+    return _run(core.review, owner=owner, scope=slug, entry_id=entry_id, action=(req.action or "").strip().lower(),
+                outcome=(req.outcome or "").strip().lower(), reason=_txt(req.reason, core.MAX_REASON),
+                approach=_txt(req.approach, core.MAX_APPROACH))
+
+
+def _claims_out(rows: list) -> list:
+    return [{**c, "subject": _txt(c["subject"], core.MAX_SUBJECT_KEY + 8), "agent": _txt(c["agent"], 64),
+             "run_id": _txt(c["run_id"], 128), "note": _txt(c["note"], claims_core.MAX_NOTE)} for c in rows]
+
+
+@router.post("/v1/ledger/claims")
+def ledger_claim(req: ClaimRequest, request: Request):
+    """Advisory claim: "I am working on <subject>" with a lease. Never blocks: an overlap is REPORTED (fenced data), the
+    claim is made anyway. The same holder (agent + run) claiming the same subject renews. Off, it answers 501."""
+    _claims_gate()
+    slug = _project_access(req.project)
+    owner = _owner(req.user_id, True)
+    _rate(request, "ledger", RATE_PER_MIN, owner, "ledger", _is_service(_actor()))
+    if not req.subject.strip():
+        raise HTTPException(422, "subject is required", headers={"X-Error-Code": "ledger.bad_subject"})
+    out = _run(claims_core.claim, owner=owner, scope=slug, subject=_txt(req.subject, core.MAX_SUBJECT_KEY + 8),
+               agent=_txt(req.agent, 64), run_id=_txt(req.run_id, 128), note=_txt(req.note, claims_core.MAX_NOTE),
+               minutes=req.minutes)
+    overlaps = _claims_out(out["overlaps"])
+    return {**{k: out[k] for k in ("id", "renewed", "expires_in_s", "subject", "conflict")},
+            "overlaps": overlaps, "untrusted": True, "text": fence(claims_core.render(overlaps))}
+
+
+@router.get("/v1/ledger/claims")
+def ledger_claims_list(request: Request, project: str, subject: str = "", user_id: str = ""):
+    _claims_gate()
+    slug = _project_access(project)
+    owner = _owner(user_id, False)
+    _rate(request, "ledger", RATE_PER_MIN, owner, "ledger", _is_service(_actor()))
+    rows = _claims_out(_run(claims_core.live, owner=owner, scope=slug, subject=_txt(subject, core.MAX_SUBJECT_KEY + 8)))
+    return {"found": len(rows), "untrusted": True, "text": fence(claims_core.render(rows)), "claims": rows}
+
+
+@router.post("/v1/ledger/claims/release")
+def ledger_claim_release(req: ReleaseRequest, request: Request):
+    _claims_gate()
+    slug = _project_access(req.project)
+    owner = _owner(req.user_id, True)
+    _rate(request, "ledger", RATE_PER_MIN, owner, "ledger", _is_service(_actor()))
+    return _run(claims_core.release, owner=owner, scope=slug, claim_id=req.claim)

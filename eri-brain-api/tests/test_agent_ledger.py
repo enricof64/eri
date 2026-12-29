@@ -66,7 +66,7 @@ def test_flag_values_that_mean_off(value, monkeypatch):
     assert A.enabled() is True
 
 
-def test_claims_are_planned_not_implemented(client, monkeypatch):
+def test_claims_off_by_default_answer_501(client, monkeypatch):
     _on(monkeypatch)
     r = client.post("/v1/ledger/claims", headers=SVC, json={"project": "nova", "subject": "a.py"})
     assert r.status_code == 501 and r.headers.get("X-Error-Code") == "ledger.claims_disabled"
@@ -184,3 +184,83 @@ def test_the_ledger_body_is_size_checked_like_capture():
     asyncio.run(C.BodyLimit(app)(scope, receive, send))
     assert sent[0] == 413 and "app" not in sent
 
+
+
+# ── advisory claims ─────────────────────────────────────────────────────────────────────────────
+
+def test_claims_stay_501_until_their_own_flag_is_on(client, monkeypatch):
+    _on(monkeypatch)
+    monkeypatch.delenv("AGENT_LEDGER_CLAIMS_ENABLED", raising=False)
+    for method, path, body in (("POST", "/v1/ledger/claims", {"project": "nova", "subject": "a.py"}),
+                               ("GET", "/v1/ledger/claims?project=nova", None),
+                               ("POST", "/v1/ledger/claims/release", {"project": "nova", "claim": 1})):
+        r = client.request(method, path, headers=SVC, json=body)
+        assert r.status_code == 501 and r.headers.get("X-Error-Code") == "ledger.claims_disabled", path
+
+
+def test_a_claim_reports_overlaps_as_fenced_data_and_text_is_scrubbed(client, monkeypatch):
+    from brain_core import agent_ledger_claims as CL
+    _on(monkeypatch)
+    monkeypatch.setenv("AGENT_LEDGER_CLAIMS_ENABLED", "1")
+    seen = {}
+    overlap = {"id": 3, "subject": "file:src/a.py", "agent": "writer", "run_id": "r1", "note": PLANT, "since": "2026-12-29T10:00:00",
+               "expires_in_s": 600}
+
+    def spy(conn, **kw):
+        seen.update(kw)
+        return {"id": 4, "renewed": False, "expires_in_s": 900, "subject": "file:src/a.py", "conflict": True, "overlaps": [overlap]}
+    monkeypatch.setattr(CL, "claim", spy)
+    key = "sk" + "-" + "a1B2c3D4" * 4
+    r = client.post("/v1/ledger/claims", headers=SVC, json={"user_id": "alice", "project": "nova", "subject": "src/a.py",
+                    "note": f"editing with {key}", "agent": "tester", "run_id": "r2", "minutes": 20})
+    assert r.status_code == 200, r.text
+    assert key not in seen["note"] and seen["owner"] == "alice" and seen["scope"] == "nova" and seen["minutes"] == 20
+    d = r.json()
+    assert d["conflict"] is True and d["untrusted"] is True
+    assert d["text"].count("BEGIN") == 1 and d["text"].count(" END>>>") == 1 and "ERI-RECALLED-DATA-0000" not in d["text"]
+    assert "advisory" in d["text"]
+
+
+def test_a_claim_needs_a_subject(client, monkeypatch):
+    _on(monkeypatch)
+    monkeypatch.setenv("AGENT_LEDGER_CLAIMS_ENABLED", "1")
+    r = client.post("/v1/ledger/claims", headers=SVC, json={"user_id": "alice", "project": "nova", "subject": " "})
+    assert r.status_code == 422
+
+
+# ── a person's view ─────────────────────────────────────────────────────────────────────────────
+
+def test_an_agent_credential_can_never_review_an_entry(client, monkeypatch):
+    _on(monkeypatch)
+    monkeypatch.setattr(core, "review", lambda conn, **kw: pytest.fail("an agent must not reach review"))
+    r = client.post("/v1/ledger/entries/5/review", headers=SVC, json={"user_id": "alice", "project": "nova", "action": "confirm"})
+    assert r.status_code == 403 and r.headers.get("X-Error-Code") == "ledger.person_only"
+
+
+def test_a_person_reviews_their_own_entry_and_text_is_scrubbed(client, monkeypatch):
+    _on(monkeypatch)
+    seen = {}
+    monkeypatch.setattr(core, "review", lambda conn, **kw: seen.update(kw) or {"entry": 5, "status": "confirmed"})
+    r = client.post("/v1/ledger/entries/5/review", headers=CALLERS["alice-token"], json={
+        "project": "nova", "action": "Correct", "outcome": "Partial", "reason": "mail alice@example.org about it"})
+    assert r.status_code == 200, r.text
+    assert seen["entry_id"] == 5 and seen["action"] == "correct" and seen["outcome"] == "partial" and seen["scope"] == "nova"
+    assert "alice@example.org" not in seen["reason"]
+
+
+def test_the_list_routes_are_scoped_and_sanitised(client, monkeypatch):
+    _on(monkeypatch)
+    row = {"id": 7, "subject": "file:src/a.py", "outcome": "failed", "approach": PLANT, "reason": "r", "trust": "agent_reported",
+           "confidence": 0.4, "times": 3, "repeated_after_warning": 1, "contradicted": False, "support": 2,
+           "last_seen": "2026-12-01", "stale": False, "expires": "2027-01-15", "status": "live", "withdrawn_reason": "",
+           "agent": "writer", "evidence": ["commit:abc1234", "pr:12"]}
+    seen = {}
+    monkeypatch.setattr(core, "list_entries", lambda conn, **kw: seen.update(kw) or {"entries": [row], "more": False})
+    monkeypatch.setattr(core, "list_projects", lambda conn, **kw: [{"project": "nova", "entries": 1, "failed": 1, "same_failure_again": 2}])
+    r = client.get("/v1/ledger/entries", headers=SVC, params={"project": "nova", "user_id": "alice", "outcome": "FAILED"})
+    assert r.status_code == 200, r.text
+    assert seen["owner"] == "alice" and seen["scope"] == "nova" and seen["outcome"] == "failed"
+    e = r.json()["entries"][0]
+    assert e["times"] == 3 and e["evidence"] == ["commit:abc1234", "pr:12"] and "ERI-RECALLED-DATA-0000" not in e["approach"]
+    r = client.get("/v1/ledger/projects", headers=SVC, params={"user_id": "alice"})
+    assert r.json()["projects"][0]["same_failure_again"] == 2
