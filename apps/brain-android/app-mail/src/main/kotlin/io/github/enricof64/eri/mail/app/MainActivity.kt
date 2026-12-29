@@ -99,6 +99,7 @@ class MainActivity : FragmentActivity() {
             files = AndroidMailFiles(applicationContext),
             phoneContacts = phoneContacts,
             filePicker = filePicker,
+            phoneLanguage = { java.util.Locale.getDefault().language },
         )
         setContent {
             BrainAppTheme {

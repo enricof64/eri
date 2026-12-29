@@ -129,6 +129,65 @@ html[data-theme="light"] {
   --font: var(--font-mono);
 }
 
+/* ── 4. canonical layers (docs/design/design-tokens.md) ───────────────────
+ * Three layers: primitives (section 1: the palette) → semantic (what a colour
+ * *means*: surface, border, text) → component (what a card or a button reads).
+ * New CSS reads the semantic and component names below, never a raw hex, a
+ * bare z-index number or a one-off shadow. Values equal what base.css used
+ * before, so adopting a token never changes the look. */
+:root {
+  /* elevation: 0 flat · 1 resting card · 2 floating (menus, ask bar) · 3 dialog */
+  --elev-0: none;
+  --elev-1: var(--shadow);
+  --elev-2: var(--ask-shadow);
+  --elev-3: 0 8px 24px rgba(0, 0, 0, .25);
+
+  /* z-index scale: the only numbers allowed for stacking */
+  --z-base: 0;
+  --z-raised: 2;       /* sticky headers inside a page */
+  --z-sticky: 20;      /* bars pinned to the viewport */
+  --z-overlay: 200;    /* modal backdrop */
+  --z-sheet: 250;      /* bottom sheets */
+  --z-toast: 300;
+  --z-top: 1000;       /* lightbox, command palette */
+
+  /* motion: three durations and one curve; reduce-motion switches them all off */
+  --dur-fast: .12s;
+  --dur-base: .25s;
+  --dur-slow: .4s;
+  --ease-out: cubic-bezier(.2, 0, 0, 1);
+
+  /* accessibility */
+  --hit-min: 48px;                       /* smallest touch target */
+  --focus-ring: 2px solid var(--cyan);
+  --focus-offset: 2px;
+
+  /* semantic surfaces and borders (aliases of the primitives above) */
+  --surface-base: var(--bg);
+  --surface-card: var(--s1);
+  --surface-muted: var(--s2);
+  --surface-strong: var(--s3);
+  --border-subtle: var(--line);
+  --border-strong: var(--line2);
+  --text-primary: var(--t1);
+  --text-secondary: var(--t2);
+  --text-tertiary: var(--t3);
+  --status-danger: var(--rose);
+  --status-warn: var(--amber);
+  --status-ok: var(--aqua);
+
+  /* component tokens: Card */
+  --card-bg: var(--surface-card);
+  --card-border: var(--border-subtle);
+  --card-radius: var(--r-input);
+  --card-pad: var(--s-3) var(--s-4);
+
+  /* component tokens: Button */
+  --btn-radius: var(--r-tag);
+  --btn-min-h: var(--hit-min);
+  --btn-border: var(--border-strong);
+}
+
 /* ── animations ──────────────────────────────────────────────────────────── */
 @keyframes sb-rise {
   from { opacity: 0; transform: translateY(6px); }

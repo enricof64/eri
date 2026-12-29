@@ -67,6 +67,7 @@ export function connCardHtml({ key, label, summary, status, identity, inner: inn
   const logoHtml = tileHtml(key, label);
   const logoLgHtml = tileHtml(key, label, 'lg');
   const statusChipHtml = chipHtml(status);
+  const linesHtml = integrationLinesHtml(integration, { configure: false });
   const primary = status === STATUS.OFF ? t('tab.sistema.hub.connect') : t('tab.sistema.hub.manage');
   const moreHtml = (testable || canDisconnect) ? `
       <details class="conn-more" data-conn-more>
@@ -91,7 +92,7 @@ export function connCardHtml({ key, label, summary, status, identity, inner: inn
       <p class="conn-ident${identity ? '' : ' conn-ident--none'}">${identity
         ? `<span class="conn-ident-k">${escHtml(t('tab.sistema.hub.account'))}</span> <span class="conn-ident-v">${escHtml(identity)}</span>`
         : escHtml(t('tab.sistema.hub.no_account'))}</p>
-      ${extraHtml}${integrationLinesHtml(integration, { configure: false })}
+      ${extraHtml}${linesHtml}
       <div class="conn-actions">
         <button type="button" class="btn btn-sm ${status === STATUS.OFF ? 'btn-primary' : ''}" data-conn-open="${escHtml(key)}"
                 aria-haspopup="dialog">${escHtml(primary)}</button>

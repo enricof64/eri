@@ -31,6 +31,11 @@ def pending(tid: str) -> List[Dict[str, Any]]:
     return [dict(v) for (t, _s), v in _INFO.items() if t == tid]
 
 
+def open_all() -> List[Tuple[str, Dict[str, Any]]]:
+    """Every open gate as `(run id, info)`: «Needs you» reads it and keeps only the runs the caller may see."""
+    return [(t, dict(v)) for (t, _s), v in _INFO.items()]
+
+
 async def wait(tid: str, slot: str, info: Dict[str, Any], timeout: Optional[float] = None) -> Dict[str, str]:
     key = (tid, slot)
     fut: "asyncio.Future[Dict[str, str]]" = asyncio.get_running_loop().create_future()

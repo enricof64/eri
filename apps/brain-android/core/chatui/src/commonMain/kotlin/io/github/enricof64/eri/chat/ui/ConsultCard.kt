@@ -48,11 +48,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.enricof64.eri.chat.conversation.ConsultCardModel
+import io.github.enricof64.eri.chat.conversation.ConsultGroupModel
 import io.github.enricof64.eri.chat.conversation.StepTimeline
 import io.github.enricof64.eri.shared.history.ChatStep
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 import kotlinx.coroutines.delay
+import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import io.github.enricof64.eri.chatui.resources.*
 
@@ -111,6 +113,8 @@ fun ConsultCard(step: ChatStep, key: String) {
                 CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 1.5.dp, color = c.t3)
                 Spacer(Modifier.width(6.dp))
             }
+            StateChip(model.state)
+            Spacer(Modifier.width(6.dp))
             val ms = StepTimeline.duration(model.elapsedMs)
             if (ms.isNotEmpty()) Text(ms, style = BrainType.mono.copy(fontSize = 11.sp), color = c.t3)
             if (model.canOpen) {
@@ -128,6 +132,60 @@ fun ConsultCard(step: ChatStep, key: String) {
         }
     }
     if (panel) ConsultPanel(model) { panel = false }
+}
+
+private fun stateColor(state: ConsultCardModel.State, c: io.github.enricof64.eri.ui.theme.BrainPalette) = when (state) {
+    ConsultCardModel.State.RUNNING -> c.lilac
+    ConsultCardModel.State.WAITING -> c.amber
+    ConsultCardModel.State.DONE -> c.aqua
+    ConsultCardModel.State.FAILED -> c.rose
+}
+
+/** The state pill of an agent chip: a dot in the state's colour and one word. */
+@Composable
+private fun StateChip(state: ConsultCardModel.State) {
+    val c = BrainTheme.colors
+    val tint = stateColor(state, c)
+    val word = stringResource(when (state) {
+        ConsultCardModel.State.RUNNING -> Res.string.consult_state_running
+        ConsultCardModel.State.WAITING -> Res.string.consult_state_waiting
+        ConsultCardModel.State.DONE -> Res.string.consult_state_done
+        ConsultCardModel.State.FAILED -> Res.string.consult_state_failed
+    })
+    Row(Modifier.clip(CircleShape).border(1.dp, if (state == ConsultCardModel.State.FAILED) tint else c.line2, CircleShape)
+        .padding(horizontal = 8.dp, vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(7.dp).clip(CircleShape).background(tint))
+        Spacer(Modifier.width(5.dp))
+        Text(word, style = BrainType.bodySmall.copy(fontSize = 11.sp), color = c.t2, maxLines = 1)
+    }
+}
+
+/** The header over several consults asked together: «3 specialists» and how many are in each state. */
+@Composable
+fun ConsultGroupHeader(steps: List<ChatStep>) {
+    val c = BrainTheme.colors
+    var now by remember { mutableLongStateOf(kotlin.time.Clock.System.now().toEpochMilliseconds()) }
+    val running = steps.any { it.status == "running" }
+    LaunchedEffect(running) {
+        while (running) {
+            delay(1000)
+            now = kotlin.time.Clock.System.now().toEpochMilliseconds()
+        }
+    }
+    val g = ConsultGroupModel.of(steps, now)
+    val head = pluralStringResource(Res.plurals.consult_group, g.count, g.count)
+    val parts = listOf(
+        g.running to Res.string.consult_state_running, g.waiting to Res.string.consult_state_waiting,
+        g.failed to Res.string.consult_state_failed, g.done to Res.string.consult_state_done,
+    ).filter { it.first > 0 }.map { "${it.first} ${stringResource(it.second).lowercase()}" }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp).semantics(mergeDescendants = true) {},
+        verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(8.dp).clip(CircleShape).background(stateColor(g.state, c)))
+        Spacer(Modifier.width(8.dp))
+        Text(head, style = BrainType.bodySmall.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium), color = c.t2)
+        Spacer(Modifier.width(8.dp))
+        Text(parts.joinToString(" · "), style = BrainType.mono.copy(fontSize = 11.sp), color = c.t3, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
 }
 
 @Composable

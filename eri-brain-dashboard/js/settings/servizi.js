@@ -302,6 +302,7 @@ export function integrationRowsHtml(items) {
     const noteHtml = it.note
       ? '<div class="settings-note settings-tight settings-dim">' + escHtml(it.note) + '</div>'
       : '';
+    const linesHtml = integrationLinesHtml(it, { error: false });
     const envHtml = it.configure_at?.route === 'server.env'
       ? '<div class="settings-note settings-dim">' + escHtml(t('tab.sistema.int.server_env')) + '</div>'
       : '';
@@ -311,6 +312,6 @@ export function integrationRowsHtml(items) {
         <span style="margin-left:auto;font-size:var(--f-xs)"><span class="set-chip ${escHtml(integrationChipClass(it.state))}">${escHtml(t(integrationStateKey(it.state)))}</span></span>
       </div>
       <div class="settings-note settings-tight">${escHtml(integrationReason(it, t))}</div>
-      ${integrationLinesHtml(it, { error: false })}${noteHtml}${envHtml}</div>`;
+      ${linesHtml}${noteHtml}${envHtml}</div>`;
   }).join('');
 }

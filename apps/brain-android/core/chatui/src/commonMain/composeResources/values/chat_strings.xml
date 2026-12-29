@@ -759,6 +759,14 @@
     <string name="consult_panel_calls">Tool calls</string>
     <string name="consult_panel_no_thought">The specialist streamed no reasoning.</string>
     <string name="consult_panel_close">Close</string>
+    <string name="consult_state_running">Working</string>
+    <string name="consult_state_waiting">Waiting</string>
+    <string name="consult_state_done">Done</string>
+    <string name="consult_state_failed">Failed</string>
+    <plurals name="consult_group">
+        <item quantity="one">%1$d specialist</item>
+        <item quantity="other">%1$d specialists</item>
+    </plurals>
     <string name="steps_expand">Show details</string>
     <string name="steps_net_off">Internet revoked: requests ask again</string>
     <string name="steps_net_on">Internet allowed for this session</string>

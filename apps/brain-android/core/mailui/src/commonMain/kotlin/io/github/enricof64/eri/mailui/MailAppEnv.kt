@@ -45,6 +45,8 @@ class MailAppEnv(
     val phoneContacts: PhoneContacts? = null,
     /** The system's file chooser for attachments (Android); null = the composer has no «Attach a file» button. */
     val filePicker: MailFilePicker? = null,
+    /** The phone's language as a tag («it», «en-GB»): the target of «Translate» and the reference for «looks written in...». Blank = no translate bar. */
+    val phoneLanguage: () -> String = { "" },
 )
 
 /** Opens the system's file chooser; [onPicked] gets what the person chose (nothing when they backed out). The bytes are read only when a file goes up. */
