@@ -355,7 +355,13 @@ data class RecurringItem(
     val next: String? = null,
     val active: Boolean = true,
     val joint: Boolean = false,
-)
+    /** SPEC 1010: with a share, [amount] and [yearly] are YOUR part and these carry the whole payment. */
+    @SerialName("total_amount") val totalAmount: Double? = null,
+    @SerialName("total_yearly") val totalYearly: Double? = null,
+    @SerialName("share_percent") val sharePercent: Double? = null,
+) {
+    val isShared: Boolean get() = sharePercent != null && sharePercent < 100.0 && totalAmount != null
+}
 
 @Serializable
 data class Recurring(

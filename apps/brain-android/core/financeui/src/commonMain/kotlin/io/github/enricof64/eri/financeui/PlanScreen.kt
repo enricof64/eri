@@ -118,6 +118,7 @@ private fun SubscriptionsContent(s: Subscriptions, cur: String, style: NumberSty
     BrainCard {
         Text(stringResource(Res.string.pl_subs_title), style = BrainType.cardTitle, color = c.t1)
         Text(stringResource(Res.string.pl_subs_yearly, FinanceFormat.money(s.yearlyTotal, cur, style, cents = true)), style = BrainType.body, color = c.t1, modifier = Modifier.padding(top = Space.sm))
+        if (s.items.any { it.isShared }) Text(stringResource(Res.string.pl_subs_shared_note), style = BrainType.meta, color = c.t3)
         Text(stringResource(Res.string.pl_subs_note), style = BrainType.meta, color = c.t3)
     }
     val dated = s.calendar()
@@ -130,8 +131,22 @@ private fun SubscriptionsContent(s: Subscriptions, cur: String, style: NumberSty
                 Column(Modifier.weight(1f)) {
                     Text(it.name, style = BrainType.body, color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(it.nextDue.orEmpty(), style = BrainType.meta, color = c.t3)
+                    if (it.overdue && !it.expectedOn.isNullOrBlank()) Text(stringResource(Res.string.pl_subs_not_seen, it.expectedOn), style = BrainType.meta, color = c.amber)
                 }
-                Text(amount, style = BrainType.body, color = c.t1, maxLines = 1)
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(amount, style = BrainType.body, color = c.t1, maxLines = 1)
+                    if (it.isShared) Text(shareLine(it, cur, style), style = BrainType.meta, color = c.t3, maxLines = 1)
+                }
+            }
+        }
+    }
+    val stopped = s.items.filter { it.overdue && it.nextDue.isNullOrBlank() && !it.expectedOn.isNullOrBlank() }
+    if (stopped.isNotEmpty()) BrainCard {
+        Text(stringResource(Res.string.pl_subs_not_seen_title), style = BrainType.cardTitle, color = c.t1)
+        stopped.forEach {
+            Row(Modifier.fillMaxWidth().padding(top = Space.sm), verticalAlignment = Alignment.CenterVertically) {
+                Text(it.name, style = BrainType.body, color = c.t1, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(stringResource(Res.string.pl_subs_not_seen, it.expectedOn.orEmpty()), style = BrainType.meta, color = c.amber, maxLines = 1)
             }
         }
     }
@@ -171,6 +186,11 @@ private fun SubscriptionsContent(s: Subscriptions, cur: String, style: NumberSty
     }
 }
 
+/** «Your share 50% · of 35.00 total»: the viewer's part is the row's main figure, the whole payment is the small line (SPEC 1010). */
+@Composable
+private fun shareLine(it: SubscriptionItem, cur: String, style: NumberStyle): String =
+    stringResource(Res.string.pl_subs_share_of_total, FinanceFormat.share(it.sharePercent ?: 100.0, style) + "%", FinanceFormat.money(it.totalAmount ?: it.amount, cur, style, cents = true))
+
 @Composable
 private fun RankRow(it: SubscriptionItem, width: Float, cur: String, style: NumberStyle) {
     val c = BrainTheme.colors
@@ -186,7 +206,8 @@ private fun RankRow(it: SubscriptionItem, width: Float, cur: String, style: Numb
         }
         ShareBar(width, c.aqua, Modifier.padding(vertical = Space.xs))
         Text(
-            listOfNotNull(stringResource(Res.string.pl_subs_amount_cadence, FinanceFormat.money(it.amount, cur, style, cents = true), cadenceLabel(it.cadence)), state).joinToString(" · "),
+            listOfNotNull(stringResource(Res.string.pl_subs_amount_cadence, FinanceFormat.money(it.amount, cur, style, cents = true), cadenceLabel(it.cadence)),
+                if (it.isShared) shareLine(it, cur, style) else null, state).joinToString(" · "),
             style = BrainType.meta, color = c.t3,
         )
     }

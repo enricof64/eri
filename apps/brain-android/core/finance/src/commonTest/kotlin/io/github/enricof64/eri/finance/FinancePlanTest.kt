@@ -35,6 +35,26 @@ class FinancePlanTest {
         assertEquals(0.0, s.yearlyTotal, 0.0)
     }
 
+    @Test fun aSharedPaymentShowsTheViewersPartAndKeepsTheWholeAmount() = runTest {
+        val gym = ready(repo.subscriptions()).items.first { it.name == "Gym Example" }
+        assertTrue(gym.isShared)
+        assertEquals(14.5, gym.amount, 0.0); assertEquals(29.0, gym.totalAmount!!, 0.0); assertEquals(50.0, gym.sharePercent!!, 0.0)
+        assertEquals(174.0, gym.yearly, 0.0); assertEquals(348.0, gym.totalYearly!!, 0.0)
+        assertTrue(ready(repo.subscriptions()).items.filter { it.name != "Gym Example" }.none { it.isShared })
+        assertFalse(SubscriptionItem(amount = 5.0, sharePercent = 100.0, totalAmount = 5.0).isShared)
+        assertFalse(SubscriptionItem(amount = 5.0).isShared)                       // an older server sends none of the new fields
+    }
+
+    @Test fun theCalendarNeverListsADateBeforeTheDayOfTheAnswer() {
+        val body = """{"as_of":"2026-12-29","items":[{"sid":"a","name":"Past","next_due":"2026-11-30"},{"sid":"b","name":"Today","next_due":"2026-12-29"},
+            {"sid":"c","name":"Later","next_due":"2027-01-20","expected_on":"2026-12-20","overdue":true},{"sid":"d","name":"Stopped","next_due":null,"expected_on":"2026-11-30","overdue":true}]}"""
+        val s = BrainJson.decodeFromString(Subscriptions.serializer(), body)
+        assertEquals(listOf("Today", "Later"), s.calendar().map { it.name })
+        assertTrue(s.items.first { it.name == "Later" }.overdue)
+        assertEquals("2026-12-20", s.items.first { it.name == "Later" }.expectedOn)
+        assertNull(s.items.first { it.name == "Stopped" }.nextDue)
+    }
+
     @Test fun aPriceHistoryThatDidNotMoveHasNoPriceMove() {
         val flat = SubscriptionItem(priceHistory = BrainJson.parseToJsonElement("""[["2026-10-01",9.0],["2026-11-01",9.0]]""").let { (it as kotlinx.serialization.json.JsonArray).toList() })
         assertNull(flat.priceMove())
