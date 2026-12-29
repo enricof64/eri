@@ -23,11 +23,18 @@ object WaMissed {
     private val PHRASE = Regex("^\\s*(?:\\d+\\s+)?$WORDS\\s*$", RegexOption.IGNORE_CASE)
     private val VIDEO = Regex("video|vid[eé]o", RegexOption.IGNORE_CASE)
 
-    data class Event(val key: String, val name: String, val video: Boolean, val atMillis: Long, val pkg: String) {
-        /** The Recenti row: a missed call from [name], no number, tagged as coming from WhatsApp. */
+    /** What happened: a call that rang out ([MISSED]), one the person answered ([RECEIVED]) or one they started ([PLACED]). */
+    enum class Kind { MISSED, RECEIVED, PLACED }
+
+    data class Event(
+        val key: String, val name: String, val video: Boolean, val atMillis: Long, val pkg: String,
+        val kind: Kind = Kind.MISSED, val durationSeconds: Long = 0,
+    ) {
+        /** The Recenti row: a call with [name], no number, tagged as coming from WhatsApp. */
         fun toRecentCall() = RecentCall(
             id = ID_BASE + (key.hashCode().toLong() and 0x7fffffffL), number = "", name = name,
-            kind = RecentKind.MISSED, atMillis = atMillis, durationSeconds = 0, source = SOURCE,
+            kind = when (kind) { Kind.MISSED -> RecentKind.MISSED; Kind.RECEIVED -> RecentKind.INCOMING; Kind.PLACED -> RecentKind.OUTGOING },
+            atMillis = atMillis, durationSeconds = durationSeconds, source = SOURCE, video = video,
         )
     }
 
