@@ -162,8 +162,8 @@ _REASONS = (
     (re.compile(r"spf|dkim|dmarc|auth|verific", re.I), "sender_unverified", "The sender could not be verified: not answered."),
     (re.compile(r"blocco|block|deny", re.I), "blocked_sender", "The sender is on the block list."),
     (re.compile(r"allow", re.I), "not_allowed", "The sender is not on the allow list."),
-    (re.compile(r"già vista|already seen", re.I), "already_seen", "Already handled before."),
-    (re.compile(r"già risposta|recent", re.I), "recently_answered", "This conversation was answered a short time ago."),
+    (re.compile(r"già vista|already seen", re.I), "already_seen", "Already handled before."),  # i18n:allow matches the jobs' own Italian reason text
+    (re.compile(r"già risposta|recent", re.I), "recently_answered", "This conversation was answered a short time ago."),  # i18n:allow matches the jobs' own Italian reason text
     (re.compile(r"troppe|per sender|too many", re.I), "sender_rate_limit", "Too many replies to this sender today."),
     (re.compile(r"limite|ceiling|limit", re.I), "rate_limit", "A sending limit was reached: retried later."),
     (re.compile(r"ambiguous|unsure|review|stranger", re.I), "held_for_review", "Not sure who or what this is: held for review."),
