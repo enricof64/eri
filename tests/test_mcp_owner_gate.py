@@ -146,6 +146,11 @@ CODING_TOOLS = [
     ("update_ticket", {"key": "ACME-1", "title": "t"}),
     ("link_ticket", {"key": "ACME-1", "kind": "pr", "ref": "x"}),
     ("wait_approval", {"approval_id": "a1"}),
+    # agent ledger: the owner and the project come from the token
+    ("ledger_preflight", {"project": "p", "subject": "file:a.py"}),
+    ("ledger_record", {"project": "p", "subject": "file:a.py", "outcome": "failed", "approach": "a", "evidence": ["commit:abc1234"]}),
+    ("ledger_search", {"project": "p", "query": "q"}),
+    ("ledger_feedback", {"project": "p", "entry": 1, "helped": True}),
 ]
 
 
