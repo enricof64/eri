@@ -73,7 +73,7 @@ data class ChatSettingsState(
 
 /** The state behind the Settings page: reads the chat defaults and the model list, saves one change at a time. */
 class ChatSettingsModel(
-    private val backend: ChatBackend,
+    val backend: ChatBackend,
     private val scope: CoroutineScope,
     private val say: (Throwable, ChatErrorWhat) -> String,
 ) {

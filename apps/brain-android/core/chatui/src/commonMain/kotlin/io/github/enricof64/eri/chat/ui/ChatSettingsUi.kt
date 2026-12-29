@@ -57,6 +57,8 @@ class SettingsExtraPage(
 class ChatSettingsSlots(
     val account: @Composable () -> Unit,
     val pages: List<SettingsExtraPage>,
+    /** Where the Usage page reads from (SPEC §1007); null = no «Usage» row (the host has no such source). */
+    val usage: io.github.enricof64.eri.chat.usage.UsageSource? = null,
 )
 
 @Composable
@@ -83,6 +85,13 @@ fun ChatSettingsContent(
             "chat" -> ChatSettingsSubpage(state, vm, onBack = { sub = null }, modifier)
             "links" -> LinksSettingsSubpage(state, onBack = { sub = null }, modifier)
             "server" -> ServerFunctionsSubpage(state, onBack = { sub = null }, modifier)
+            "usage" -> slots.usage?.let { src ->
+                val scope = androidx.compose.runtime.rememberCoroutineScope()
+                val model = remember(src) { io.github.enricof64.eri.chat.usage.UsageModel(src, scope) { it.message ?: "" } }
+                SettingsSubpage(title = stringResource(Res.string.usage_title), onBack = { sub = null }, modifier) {
+                    io.github.enricof64.eri.chat.usage.UsageContent(model)
+                }
+            }
             else -> slots.pages.firstOrNull { it.id == sub }?.let { page ->
                 SettingsSubpage(title = page.title(), onBack = { sub = null }, modifier) { page.content() }
             }
@@ -121,6 +130,9 @@ private fun SettingsRootPage(
                 summary = serverSummary(state.integrations),
                 onClick = { onSubpage("server") }
             )
+            if (slots.usage != null) {
+                SettingsRow(title = stringResource(Res.string.usage_title), summary = stringResource(Res.string.usage_summary), onClick = { onSubpage("usage") })
+            }
             slots.pages.forEach { page ->
                 SettingsRow(title = page.title(), summary = page.summary(), onClick = { page.onOpen?.invoke() ?: onSubpage(page.id) })
             }

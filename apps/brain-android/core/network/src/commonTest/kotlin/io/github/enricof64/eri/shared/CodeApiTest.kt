@@ -266,6 +266,16 @@ class CodeApiTest {
         assertEquals(0.0123, u.total?.amount)
     }
 
+    @Test fun usageAsksForTheWindowTheViewAndTheScopeAndAnOlderServerHasNone() = runTest {
+        val r = api(body = """{"days":7,"group":"model","scope":"me","rows":[{"key":"local-a","messages":3}],"total":{"messages":3}}""").usage(7, "model")
+        assertEquals("/v1/usage", seen.last().url.encodedPath)
+        assertEquals("7", seen.last().url.parameters["days"])
+        assertEquals("model", seen.last().url.parameters["group"])
+        assertEquals("me", seen.last().url.parameters["scope"])
+        assertEquals(3, r?.rows?.single()?.messages)
+        assertEquals(null, api(HttpStatusCode.NotFound, """{"error":{"code":"usage.off","message":"off"}}""").usage(30, "day"))
+    }
+
     @Test fun diskLowIsAnApiExceptionWithItsCode() = runTest {
         val e = assertFailsWith<BrainApiException> {
             api(HttpStatusCode.InsufficientStorage, """{"error":{"code":"code.disk_low","message":"2.1 GB free, 10 GB needed"}}""")
