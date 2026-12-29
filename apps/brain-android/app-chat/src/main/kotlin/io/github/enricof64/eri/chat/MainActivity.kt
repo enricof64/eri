@@ -461,6 +461,10 @@ private fun ChatApp(
     val needsYou = viewModel(key = "needsyou-$vmKey") {
         io.github.enricof64.eri.chat.agents.NeedsYouViewModel({ lang -> app.repository.needsYou().get(lang) }, Locale.getDefault().language)
     }
+    // «Who is doing what» (the Agents hub's Now tab); null from the server = not offered
+    val activity = viewModel(key = "activity-$vmKey") {
+        io.github.enricof64.eri.chat.agents.ActivityViewModel({ app.repository.agentsActivity().get() }, describe)
+    }
     val proposalsSource = remember(vmKey) { io.github.enricof64.eri.chatui.proposals.RepositoryProposalsSource(app.repository) }
     // The recent agents become launcher / Direct Share shortcuts and the buttons of the «ERI rapido» widget.
     val agentList = agents.state.collectAsStateWithLifecycle().value.agents
@@ -640,6 +644,7 @@ private fun ChatApp(
         crews = crews,
         safety = safety,
         needsYou = needsYou,
+        activity = activity,
         proposals = proposalsSource,
         queue = chatQueue,
         studio = studio,

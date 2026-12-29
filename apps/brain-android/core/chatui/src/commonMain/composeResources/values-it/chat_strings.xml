@@ -830,4 +830,15 @@
     <string name="attachment_viewer_close">Chiudi il visualizzatore</string>
     <string name="attachment_file_cd">File: %1$s</string>
     <string name="attachment_viewer_open_with">Apri in un'altra app</string>
+    <string name="activity_title">Adesso</string>
+    <string name="activity_sub">Chi sta facendo cosa</string>
+    <string name="activity_none">Nessun agente al lavoro in questo momento.</string>
+    <string name="activity_quiet">Altri %1$d fermi o in pausa.</string>
+    <string name="activity_degraded">Non letto: %1$s. Non vuol dire «niente in corso».</string>
+    <string name="activity_state_working">Al lavoro</string>
+    <string name="activity_state_waiting">Aspetta te</string>
+    <string name="activity_state_failed">Non riuscito</string>
+    <string name="activity_state_paused">In pausa</string>
+    <string name="activity_state_idle">Fermo</string>
+    <string name="agents_hub_now">Adesso</string>
 </resources>

@@ -13,25 +13,27 @@ import androidx.compose.ui.unit.dp
 import io.github.enricof64.eri.chatui.resources.Res
 import io.github.enricof64.eri.chatui.resources.agents_hub_create
 import io.github.enricof64.eri.chatui.resources.agents_hub_mine
+import io.github.enricof64.eri.chatui.resources.agents_hub_now
 import io.github.enricof64.eri.chatui.resources.crews_entry
 import io.github.enricof64.eri.chatui.resources.proposals_entry
 import org.jetbrains.compose.resources.stringResource
 
 /** The tabs of the Agents hub: the list ([MINE]), Crew, the proposals inbox ([PROPOSALS]) and the builder/catalogue (Studio, [CREATE]). */
-enum class AgentsHubTab { MINE, CREW, PROPOSALS, CREATE }
+enum class AgentsHubTab { MINE, NOW, CREW, PROPOSALS, CREATE }
 
 /** Which tabs the Agents hub shows. Pure: unit-tested. */
 object AgentsHub {
     /**
-     * «I miei» is always there. Crew only when the server declares crews ([crewsOn], the flag kept on the device until the
+     * «I miei» is always there; «Now» when the server offers the activity list ([nowAvailable]). Crew only when the server declares crews ([crewsOn], the flag kept on the device until the
      * new answer arrives: no tab that comes and goes) and the app has them ([crewsAvailable]); «Crea» when the Studio exists.
      * The tab of the page that is OPEN is always kept, so a link straight to Crew or Studio never lands on a hub without it.
      */
     fun tabs(
         current: AgentsHubTab, crewsOn: Boolean, crewsAvailable: Boolean, createAvailable: Boolean,
-        proposalsOn: Boolean = false, proposalsAvailable: Boolean = false,
+        proposalsOn: Boolean = false, proposalsAvailable: Boolean = false, nowAvailable: Boolean = false,
     ): List<AgentsHubTab> = buildList {
         add(AgentsHubTab.MINE)
+        if (nowAvailable || current == AgentsHubTab.NOW) add(AgentsHubTab.NOW)
         if ((crewsOn && crewsAvailable) || current == AgentsHubTab.CREW) add(AgentsHubTab.CREW)
         if ((proposalsOn && proposalsAvailable) || current == AgentsHubTab.PROPOSALS) add(AgentsHubTab.PROPOSALS)
         if (createAvailable || current == AgentsHubTab.CREATE) add(AgentsHubTab.CREATE)
@@ -67,6 +69,7 @@ fun AgentsHubTabs(tabs: List<AgentsHubTab>, current: AgentsHubTab, onSelect: (Ag
         tabs.forEach { t ->
             val label = when (t) {
                 AgentsHubTab.MINE -> stringResource(Res.string.agents_hub_mine)
+                AgentsHubTab.NOW -> stringResource(Res.string.agents_hub_now)
                 AgentsHubTab.CREW -> stringResource(Res.string.crews_entry)
                 AgentsHubTab.PROPOSALS -> stringResource(Res.string.proposals_entry)
                 AgentsHubTab.CREATE -> stringResource(Res.string.agents_hub_create)

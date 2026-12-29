@@ -830,4 +830,15 @@
     <string name="attachment_viewer_close">Close the image viewer</string>
     <string name="attachment_file_cd">File: %1$s</string>
     <string name="attachment_viewer_open_with">Open in another app</string>
+    <string name="activity_title">Now</string>
+    <string name="activity_sub">Who is doing what</string>
+    <string name="activity_none">No agent is working right now.</string>
+    <string name="activity_quiet">%1$d more idle or paused.</string>
+    <string name="activity_degraded">Could not read: %1$s. This is not «nothing happening».</string>
+    <string name="activity_state_working">Working</string>
+    <string name="activity_state_waiting">Waits for you</string>
+    <string name="activity_state_failed">Failed</string>
+    <string name="activity_state_paused">Paused</string>
+    <string name="activity_state_idle">Idle</string>
+    <string name="agents_hub_now">Now</string>
 </resources>
