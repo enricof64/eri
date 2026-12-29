@@ -143,6 +143,15 @@ data class BeniAsset(
     @SerialName("pending_estimate") val pendingEstimate: AssetValuation? = null,
     /** Only for a company stake. */
     val stake: AssetStake? = null,
+    /** My share of (whole value - purchase price), and that gain on the price in percent; null without a value and a price (never 0). */
+    val gain: Double? = null,
+    @SerialName("gain_percent") val gainPercent: Double? = null,
+    /** The person's own text. */
+    val notes: String? = null,
+    /** Area x a price per m2 the person typed: an indication beside the declared value, never a value. */
+    @SerialName("market_indicator") val marketIndicator: MarketIndicator? = null,
+    /** How a let property is let (only for subtype `rental`). */
+    val rental: AssetRental? = null,
 )
 
 @Serializable
