@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.ui.components
 
 import kotlin.test.Test
