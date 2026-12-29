@@ -12395,5 +12395,11 @@
   "tab.agenti.source.crews": "squadre in corso",
   "tab.agenti.source.consults": "consulenze",
   "tab.agenti.source.code": "sessioni di codice",
-  "tab.agenti.source.mail": "agenti di posta"
+  "tab.agenti.source.mail": "agenti di posta",
+  "common.loading": "Caricamento",
+  "common.retry": "Riprova",
+  "common.error_generic": "Qualcosa è andato storto.",
+  "common.unsaved_changes": "Hai modifiche non salvate",
+  "common.saving": "Salvataggio…",
+  "common.save_failed": "Salvataggio non riuscito: {message}"
 }

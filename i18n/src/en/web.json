@@ -12247,5 +12247,11 @@
   "tab.agenti.source.crews": "crew runs",
   "tab.agenti.source.consults": "consultations",
   "tab.agenti.source.code": "code sessions",
-  "tab.agenti.source.mail": "mail agents"
+  "tab.agenti.source.mail": "mail agents",
+  "common.loading": "Loading",
+  "common.retry": "Try again",
+  "common.error_generic": "Something went wrong.",
+  "common.unsaved_changes": "You have unsaved changes",
+  "common.saving": "Saving…",
+  "common.save_failed": "Could not save: {message}"
 }
