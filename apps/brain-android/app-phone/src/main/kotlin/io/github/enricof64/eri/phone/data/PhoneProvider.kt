@@ -113,7 +113,7 @@ class PhoneProvider(context: Context) {
      * WhatsApp calls the system itself logged («unified call history», Android 16.1+ / 17: a VoIP app that uses Jetpack
      * core-telecom and the call-back intent is logged by the system, and a dialer asks for those rows with the
      * `include_voip_calls` query parameter). Older systems ignore the parameter and return the normal log, so nothing
-     * here is a «new» row and the list stays empty. Only rows whose calling account belongs to WhatsApp are taken (SPEC §897).
+     * here is a «new» row and the list stays empty. Only rows whose calling account belongs to WhatsApp are taken (SPEC §1008).
      */
     fun whatsAppVoipRows(knownIds: Set<Long>, limit: Int = 300): List<RecentCall> = io.github.enricof64.eri.phone.domain.Safety.orElse(emptyList(),
         { android.util.Log.w("EriPhone", "voip call log refused", it) }) {

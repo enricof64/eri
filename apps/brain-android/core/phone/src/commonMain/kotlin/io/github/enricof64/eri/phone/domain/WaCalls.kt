@@ -2,7 +2,7 @@
 package io.github.enricof64.eri.phone.domain
 
 /**
- * WhatsApp calls the person ANSWERED or PLACED, in Recenti (SPEC §897). WhatsApp keeps an «ongoing call» notification
+ * WhatsApp calls the person ANSWERED or PLACED, in Recenti (SPEC §1008). WhatsApp keeps an «ongoing call» notification
  * while a call lasts; this object recognises it (and the ringing one before it), follows it from start to end and turns
  * it into one [WaMissed.Event]. Only the name, the times and «video or not» are kept — never a message. Pure Kotlin so it
  * is tested without a phone; the wording of WhatsApp's notifications is matched from known phrases and may need a line.

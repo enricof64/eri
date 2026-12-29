@@ -9,7 +9,7 @@ import io.github.enricof64.eri.phone.domain.WaMissed
 import io.github.enricof64.eri.phone.phoneContainerOrNull
 
 /**
- * Notification access, used for ONE thing (SPEC §895, §897): to notice WhatsApp's call notifications — «missed call», the
+ * Notification access, used for ONE thing (SPEC §895, §1008): to notice WhatsApp's call notifications — «missed call», the
  * ringing one and the «ongoing call» one — so that Recenti can list the call. The first line drops every notification that is not WhatsApp's; nothing is read from the active list, nothing
  * is forwarded anywhere, and while the switch in Impostazioni is off even WhatsApp's are dropped before they are opened.
  */
