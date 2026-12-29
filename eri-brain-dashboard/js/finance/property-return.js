@@ -118,7 +118,7 @@ function yearsBlock(r, h) {
   const body = ys.map(y => `<tr><th scope="row">${escHtml(String(y.year))}${y.partial ? ' ' + escHtml(h.t('finance.as.rt.partial')) : ''}</th><td>${escHtml(money(y.income, r.currency, h))}</td>` +
     `<td>${escHtml(money(y.operating_costs, r.currency, h))}</td><td>${escHtml(none(y.interest) ? h.t('finance.as.rt.interest_missing') : money(y.interest, r.currency, h))}</td><td>${escHtml(pct(y.gross_yield, h))}</td><td>${escHtml(pct(y.net_yield, h))}</td></tr>`).join('');
   return head('finance.as.rt.years', h) + `<div class="fx-scroll"><table class="fx-tbl"><caption class="fx-sr">${escHtml(h.t('finance.as.rt.years'))}</caption><thead><tr><th scope="col">${escHtml(h.t('finance.as.rt.year'))}</th>` +
-    ['rt.inc_total', 'rt.run', 'ck.mortgage_interest', 'rt.gross', 'rt.net'].map(k => `<th scope="col">${escHtml(h.t(`finance.as.${k}`))}</th>`).join('') + `</tr></thead><tbody>${body}</tbody></table></div>`;
+    [h.t('finance.as.rt.inc_total'), h.t('finance.as.rt.run'), h.t('finance.as.ck.mortgage_interest'), h.t('finance.as.rt.gross'), h.t('finance.as.rt.net')].map(x => `<th scope="col">${escHtml(x)}</th>`).join('') + `</tr></thead><tbody>${body}</tbody></table></div>`;
 }
 
 function linesBlock(r, a, h) {
