@@ -116,7 +116,8 @@
       "altro": "Manage",
       "lavagna-agente": "Agent board",
       "crews": "Crew",
-      "posta": "Mail"
+      "posta": "Mail",
+      "agenti": "Agents"
     },
     "ask_the_brain": "Ask the brain…",
     "beta": "BETA",
@@ -10137,6 +10138,28 @@
       "open": "Open ERI Files",
       "denied": "You are not allowed to see ERI Files.",
       "unavailable": "ERI Files is not available on this installation."
+    },
+    "agenti": {
+      "waiting": "Waits for you",
+      "now": "In progress now",
+      "none": "No agent is working right now.",
+      "quiet": "{n} more idle or paused.",
+      "degraded": "Could not read: {sources}. These are not «nothing happening».",
+      "error": "Could not load the agents: {message}",
+      "state": {
+        "working": "Working",
+        "waiting": "Waits for you",
+        "failed": "Failed",
+        "paused": "Paused",
+        "idle": "Idle"
+      },
+      "source": {
+        "roster": "agents",
+        "crews": "crew runs",
+        "consults": "consultations",
+        "code": "code sessions",
+        "mail": "mail agents"
+      }
     }
   },
   "connector": {

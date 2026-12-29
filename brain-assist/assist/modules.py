@@ -45,6 +45,7 @@ TABLE: Dict[str, Module] = {
     "mail": Module("mail", "MAIL_CLIENT_ENABLED"),
     "crews": Module("crews", "CREWS"),
     "needs_you": Module("needs_you", "NEEDS_YOU_ENABLED"),
+    "agents_activity": Module("agents_activity", "AGENTS_ACTIVITY"),
 }
 
 
