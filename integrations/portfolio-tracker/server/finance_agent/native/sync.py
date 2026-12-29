@@ -308,7 +308,7 @@ def _words(note: str) -> str:
     if not n:
         return "the last sync failed"
     if n.startswith("provider_error"):
-        return "the bank did not answer properly" + (f" (code {n.partition(':')[2]})" if ":" in n else "")
+        return "the bank did not answer properly" + (f" (code {n.partition(':')[2].replace(':', ', ')})" if ":" in n else "")
     if n == "provider_unconfigured":
         return "this bank provider is not set up on this server"
     if n == "rate_limited":
