@@ -10,7 +10,7 @@ import time
 import uuid
 from typing import Any, Dict, List, Optional
 
-from .. import ephemeral, reply_quote, agents, llm, memory_end, project_folders, steps, thinking
+from .. import ephemeral, llm_telemetry, reply_quote, agents, llm, memory_end, project_folders, steps, thinking
 from .. import secret_card, tool_aliases, user_texts
 from ..history import service as history
 from ..tools import packs as packs_mod
@@ -422,6 +422,11 @@ async def _run(sess: Session, st: TurnState, on_delta: DeltaCb, on_status: Statu
             if cw:
                 entry["cache_write_tokens"] = cw
             st.timings["llm"].append(entry)
+            if llm_telemetry.enabled():      # sizes and counts only; off by default; record() never raises
+                llm_telemetry.record(
+                    st.messages, None if last else st.tools, model=st.model,
+                    lane=llm_telemetry.lane_of(st.turn_id, st.ctx.channel), agent=getattr(st.agent, "id", ""),
+                    project=getattr(st.ctx.project, "project_id", ""), step=st.step, usage=u, ms=info.get("ms"))
             _spend_check(st)
             _voice.live_cache(st.ctx, entry, (st.model, st.template_kwargs))   # SPEC §221
             if st.step == 1 and st.ctx_est:

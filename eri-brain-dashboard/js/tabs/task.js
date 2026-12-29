@@ -26,7 +26,8 @@
  * VIKUNJA» label that sat at the top of the tab was a duplicate.
  */
 import { api, errMessage } from '../api.js';
-import { escHtml, toast, spinner, empty, modal, icon } from '../ui.js';
+import { escHtml, toast, empty, modal, icon } from '../ui.js';
+import { skeleton, errorState, bindRetry } from '../states.js';
 import * as TM from './task-model.js';
 import { t, n, d } from '../i18n.js';
 import { state } from '../app.js';
@@ -85,7 +86,7 @@ export async function init(el) {
           <button type="submit" class="tk-add-go" id="task-create">${escHtml(t('tab.task.create'))}</button>
         </form>
         <div class="tk-parse" id="tk-parse" aria-live="polite"></div>
-        <div id="tasks-list">${spinner()}</div>
+        <div id="tasks-list">${skeleton(5)}</div>
       </div>
     </section>`;
   el.addEventListener('click', handleClick);
@@ -142,7 +143,7 @@ function listOptions(selected) {
 async function load() {
   const list = root.querySelector('#tasks-list');
   if (!list) return;
-  list.innerHTML = spinner();
+  list.innerHTML = skeleton(5);
   try {
     /* The lists are a separate best-effort fetch: if they fail, the tasks are
      * still shown with the list name each one carries. A board that is
@@ -167,8 +168,9 @@ async function load() {
     renderTasks();
     if (itemsOn) await loadItems();
   } catch (e) {
-    list.innerHTML = empty(e.code === 'tasks.not_configured'
-      ? t('tab.task.not_linked') : t('tab.task.error', { message: errMessage(e) }));
+    if (e.code === 'tasks.not_configured') { list.innerHTML = empty(t('tab.task.not_linked')); return; }
+    list.innerHTML = errorState(t('tab.task.error', { message: errMessage(e) }));
+    bindRetry(list, load);
   }
 }
 
@@ -273,7 +275,7 @@ async function showItems(on = true) {
 async function loadItems() {
   const host = root.querySelector('#tasks-list');
   if (!host) return;
-  host.innerHTML = spinner();
+  host.innerHTML = skeleton(5);
   try {
     const r = await api(`/v1/items?${TM.itemsQuery(itemFilter, state.user)}`);
     host.innerHTML = itemsFilterHtml() + itemsHtml(r);

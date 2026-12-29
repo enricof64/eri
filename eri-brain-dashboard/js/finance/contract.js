@@ -189,7 +189,10 @@ export function groupAccounts(accounts) {
     if (!by.has(g)) { by.set(g, []); order.push(g); }
     by.get(g).push(a);
   }
-  return order.map(g => ({ group: g, accounts: by.get(g), total: by.get(g).reduce((s, a) => s + (Number(a.value) || 0), 0) }));
+  const val = a => Number(a.value) || 0;
+  const groups = order.map(g => ({ group: g, accounts: by.get(g).slice().sort((x, y) => val(y) - val(x)), total: by.get(g).reduce((s, a) => s + val(a), 0) }));
+  // biggest institution first; accounts without one go last
+  return groups.sort((x, y) => (x.group === '') - (y.group === '') || y.total - x.total);
 }
 
 /** The liabilities of a net-worth response (components of kind `liability`), as positive amounts owed. */

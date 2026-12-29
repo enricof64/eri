@@ -32,6 +32,7 @@ class FilesPort(Protocol):
     async def download(self, space: str, uid: str) -> bytes: ...
     async def trash_list(self, space: str) -> List[Dict[str, Any]]: ...
     async def trash_restore(self, space: str, trash_id: int) -> None: ...
+    async def doc_patch(self, space: str, uid: str, fields: Dict[str, Any]) -> None: ...
 
 
 class HttpFilesPort:
@@ -140,3 +141,7 @@ class HttpFilesPort:
 
     async def trash_restore(self, space: str, trash_id: int) -> None:
         await self._req("POST", f"/v1/files/{space}/trash/{int(trash_id)}/restore")
+
+    async def doc_patch(self, space: str, uid: str, fields: Dict[str, Any]) -> None:
+        """Set the document card's text fields (`summary`, `correspondent`, `title`, ...) of one saved file: PATCH /docs/{uid}."""
+        await self._req("PATCH", f"/v1/files/{space}/docs/{uid}", json=fields)

@@ -409,7 +409,8 @@
         "setup": "Chat di configurazione",
         "sicurezza": "Sicurezza di ERI Code",
         "moduli": "Moduli",
-        "trasformazioni": "Trasformazioni"
+        "trasformazioni": "Trasformazioni",
+        "usage": "Uso"
       },
       "copy_hint": "Clicca per copiare",
       "online": "online",
@@ -793,6 +794,14 @@
           "bank_stale": "Nessun dato nuovo da alcuni giorni",
           "bank_paused": "Sincronizzazione in pausa"
         },
+        "updated": "Aggiornato {when}",
+        "last_worked": "Ultimo funzionamento: {when}",
+        "action": {
+          "reconnect": "Ricollega",
+          "retry": "Riprova",
+          "configure": "Configura"
+        },
+        "banks_title": "Collegamenti bancari",
         "server_env": "Si imposta nell'ambiente del server",
         "github_title": "GitHub e forge",
         "tools_title": "Strumenti per agenti",
@@ -3169,6 +3178,19 @@
         "group_rest": "Altro",
         "special": "Account e accessi",
         "trademark": "I loghi sono marchi dei rispettivi proprietari, usati solo per identificare il servizio."
+      },
+      "unattended": {
+        "title": "Arresto di emergenza degli agenti non presidiati",
+        "intro": "Un solo interruttore per tutto ciò che gira senza che tu guardi: esecuzioni pianificate, routine e trigger. Finché è acceso nessuno parte e una squadra in corso si ferma prima del prossimo membro. Le chat e ciò che avvii tu non vengono toccati.",
+        "state_on": "Fermi: gli agenti non presidiati non girano.",
+        "state_off": "Spento: gli agenti non presidiati girano come pianificato.",
+        "since": "Dal {when}",
+        "stop": "Ferma tutti gli agenti non presidiati",
+        "resume": "Lasciali ripartire",
+        "stopped": "Agenti non presidiati fermati.",
+        "resumed": "Gli agenti non presidiati possono ripartire.",
+        "refused": "Questo client non può spegnerlo: usa il tuo browser o la tua app.",
+        "error": "Impossibile caricare l'arresto di emergenza: {message}"
       },
       "approvals": {
         "title": "Approvazioni di ERI Code",
@@ -10466,7 +10488,13 @@
     "copy": "Copia",
     "open_settings": "Apri Impostazioni",
     "save": "Salva",
-    "link": "Collega"
+    "link": "Collega",
+    "loading": "Caricamento",
+    "retry": "Riprova",
+    "error_generic": "Qualcosa è andato storto.",
+    "unsaved_changes": "Hai modifiche non salvate",
+    "saving": "Salvataggio…",
+    "save_failed": "Salvataggio non riuscito: {message}"
   },
   "topbar": {
     "oggi": {
@@ -11259,6 +11287,12 @@
         "title": "Trasformazioni",
         "sub": "Istruzioni salvate per un documento",
         "keywords": "istruzione riassunto documento applica risultato"
+      },
+      "usage": {
+        "title": "Uso",
+        "sub": "Cosa ha usato l'assistente, per giorno, modello e agente",
+        "help": "Quante risposte, quanti token e quanta spesa a pagamento, dalle tue chat.",
+        "keywords": "uso token costo spesa budget modello agente giorno statistiche consumo"
       }
     }
   },
@@ -12845,6 +12879,18 @@
       },
       "acc": {
         "tab_accounts": "Conti",
+        "kind": {
+          "bank": "Conto corrente",
+          "savings": "Risparmio",
+          "investment": "Investimenti",
+          "loan": "Prestito",
+          "other": "Altro"
+        },
+        "tag": {
+          "shared": "Cointestato",
+          "card": "Carta",
+          "rental": "Affitto"
+        },
         "filter": "Filtra per nome",
         "shown": "{count} mostrati",
         "total": "Totale",
@@ -14940,6 +14986,72 @@
       "finance": "Finanza",
       "integrations": "Integrazioni",
       "infrastructure": "Infrastruttura"
+    }
+  },
+  "usage": {
+    "title": "Uso",
+    "off": "La pagina Uso è spenta su questo server.",
+    "error": "Non riesco a caricare l'uso. Riprova fra un minuto.",
+    "sum": {
+      "none": "Nessuna risposta negli ultimi {days} giorni.",
+      "answers": "Negli ultimi {days} giorni hai avuto {answers} risposte. Per queste i token non erano stati salvati.",
+      "tokens": "Negli ultimi {days} giorni hai avuto {answers} risposte e circa {tokens} token.",
+      "tokens_paid": "Negli ultimi {days} giorni hai avuto {answers} risposte, circa {tokens} token, e hai speso {cost} sui modelli a pagamento."
+    },
+    "kpi": {
+      "answers": "Risposte",
+      "tokens": "Token",
+      "paid": "Modelli a pagamento"
+    },
+    "not_measured": "non misurato",
+    "period": "{days} giorni",
+    "aria": {
+      "period": "Periodo",
+      "view": "Raggruppa per",
+      "scope": "L'uso di chi",
+      "metric": "Cosa mostra il grafico"
+    },
+    "view": {
+      "day": "Per giorno",
+      "model": "Per modello",
+      "agent": "Per agente"
+    },
+    "scope": {
+      "me": "Mio",
+      "system": "Tutto il server"
+    },
+    "metric": {
+      "tokens": "Token",
+      "answers": "Risposte"
+    },
+    "chart": {
+      "label": "{what} al giorno, ultimi {days} giorni",
+      "peak": "Il massimo: {day}, {value}"
+    },
+    "table": {
+      "show": "Mostra i numeri in tabella"
+    },
+    "col": {
+      "day": "Giorno"
+    },
+    "empty": "Niente da mostrare per questo periodo.",
+    "model": {
+      "default": "Modello predefinito"
+    },
+    "agent": {
+      "eri": "L'assistente stesso",
+      "month": "{tokens} token questo mese"
+    },
+    "source": {
+      "code": "ERI Code",
+      "routine": "Routine",
+      "schedule": "Pianificazioni",
+      "maps": "Mappe"
+    },
+    "partial": "I token sono stati contati per {measured} risposte locali su {total}. Le risposte più vecchie non hanno il conteggio, quindi il totale è un minimo.",
+    "note": {
+      "me": "Le tue chat con questo assistente. Non include gli altri client del server dei modelli.",
+      "system": "Le chat di tutti con questo assistente. Non include gli altri client del server dei modelli."
     }
   }
 }

@@ -405,7 +405,7 @@ async def _on_done(r: Dict[str, Any], ev: Dict[str, Any], buf: List[Dict[str, An
 
     if not ev.get("more"):
         from ..crews import code_slot       # SPEC §854: a crew's coding slot may be waiting for this run
-        await code_slot.on_run_done(r, ev)
+        await code_slot.on_run_done(r, {**ev, "check": _last_check(buf)})
     if r.get("ticket_id") and not ev.get("more"):
         # SPEC §85: ERI replies in its ticket, once per finished run
         from ..tickets import eri_work
