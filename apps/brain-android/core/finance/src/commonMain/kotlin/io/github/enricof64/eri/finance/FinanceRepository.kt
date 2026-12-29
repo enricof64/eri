@@ -236,6 +236,31 @@ class FinanceRepository(
     suspend fun bank(accountId: String, filter: BankFilter = BankFilter()) =
         load("accounts/$accountId/bank", filter.toQuery(), BankAccount.serializer())
 
+    /**
+     * The expense movements of one category in a range, read from each active bank account one after the other (the contract's bank read takes a
+     * category, a direction and a range), newest first. An account that fails is left out; when none could be read the answer is unavailable.
+     */
+    suspend fun categoryMovements(category: String, range: DateRange): FinanceLoad<List<FinanceTransaction>> {
+        val list = when (val a = accounts()) {
+            is FinanceLoad.Ready -> a.data.accounts.filter { it.active && it.kind == "bank" }
+            is FinanceLoad.Unavailable -> return a
+            FinanceLoad.Loading -> return FinanceLoad.Loading
+        }
+        val filter = BankFilter(category = category, direction = "out", from = range.from, to = range.to)
+        val moves = mutableListOf<FinanceTransaction>()
+        var failure: FinanceLoad.Unavailable? = null
+        var read = 0
+        for (acc in list) {
+            when (val b = bank(acc.id, filter)) {
+                is FinanceLoad.Ready -> { read++; b.data.days.forEach { d -> moves += d.items.filter { it.category == category } } }
+                is FinanceLoad.Unavailable -> failure = failure ?: b
+                FinanceLoad.Loading -> Unit
+            }
+        }
+        if (read == 0 && failure != null) return failure
+        return FinanceLoad.Ready(moves.sortedWith(compareByDescending<FinanceTransaction> { it.date }.thenBy { it.id }).take(CATEGORY_MOVES_MAX))
+    }
+
     suspend fun movers(period: String = "ALL") = load("movers", mapOf("period" to period), Movers.serializer())
     suspend fun goals() = load("goals", emptyMap(), Goals.serializer())
     suspend fun cashflow(range: DateRange = DateRange()) = load("cashflow", range.toQuery(), Cashflow.serializer())
@@ -285,6 +310,9 @@ data class BankFilter(
     fun toQuery(): Map<String, String> =
         mapOf("q" to q, "category" to category, "direction" to (if (direction == "all") "" else direction), "dal" to from, "al" to to)
 }
+
+/** The most movements of one category the drill-down lists. */
+const val CATEGORY_MOVES_MAX = 100
 
 /** A date range `YYYY-MM-DD`; empty means "the server's default" (the current month). */
 data class DateRange(val from: String = "", val to: String = "") {

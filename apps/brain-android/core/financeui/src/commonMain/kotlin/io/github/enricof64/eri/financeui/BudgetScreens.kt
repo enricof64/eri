@@ -18,6 +18,13 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import io.github.enricof64.eri.finance.FinanceLoad
+import io.github.enricof64.eri.finance.FinanceTransaction
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -242,13 +249,17 @@ internal fun SpendingScreen(session: FinanceSession) {
     val (canNext, prev, next) = rememberMonthNav(session, shown)
     Column(verticalArrangement = Arrangement.spacedBy(Space.cardGap)) {
         MonthSwitcher(shown, canNext, session.demo, prev, next)
-        LoadBox(ui.categories, onRetry = session.budget::reload) { cat: Categories -> CategoriesCard(cat, style) }
+        LoadBox(ui.categories, onRetry = session.budget::reload) { cat: Categories ->
+            CategoriesCard(cat, style, ui.category, session.budget::openCategory)
+        }
+        val open = ui.category
+        if (open != null) CategoryMovementsCard(open, ui.drill, (ui.categories as? FinanceLoad.Ready)?.data?.meta?.currency.orEmpty(), style) { session.budget.openCategory(null) }
         Text(stringResource(Res.string.sp_share_hint), style = BrainType.meta, color = BrainTheme.colors.t3, modifier = Modifier.padding(horizontal = Space.xs))
     }
 }
 
 @Composable
-private fun CategoriesCard(cat: Categories, style: NumberStyle) {
+private fun CategoriesCard(cat: Categories, style: NumberStyle, open: String?, onOpen: (String?) -> Unit) {
     val c = BrainTheme.colors
     val cur = cat.meta.currency
     BrainCard {
@@ -264,21 +275,26 @@ private fun CategoriesCard(cat: Categories, style: NumberStyle) {
         val widths = ChartMath.relativeWidths(cat.categories.map { it.amount })
         cat.categories.forEachIndexed { i, row ->
             HorizontalDivider(color = c.line, modifier = Modifier.padding(top = Space.sm))
-            CategoryRow(row, widths.getOrElse(i) { 0f }, cur, style)
+            CategoryRow(row, widths.getOrElse(i) { 0f }, cur, style, row.category == open) { onOpen(if (row.category == open) null else row.category) }
         }
         BasisLine(cat.basis)
     }
 }
 
 @Composable
-private fun CategoryRow(row: CategorySpend, width: Float, cur: String, style: NumberStyle) {
+private fun CategoryRow(row: CategorySpend, width: Float, cur: String, style: NumberStyle, selected: Boolean, onClick: () -> Unit) {
     val c = BrainTheme.colors
     val amount = FinanceFormat.money(row.amount, cur, style)
     val share = ChartMath.percent(row.ratio, style)
     val trend = row.trendOrNull()
-    Column(Modifier.fillMaxWidth().padding(top = Space.sm).describe(stringResource(Res.string.sp_cat_desc, row.category, amount, share))) {
+    val openLabel = stringResource(Res.string.sp_cat_open, row.category)
+    Column(
+        Modifier.fillMaxWidth().padding(top = Space.sm)
+            .clickable(onClickLabel = openLabel, onClick = onClick).semantics { role = Role.Button }
+            .describe(stringResource(Res.string.sp_cat_desc, row.category, amount, share)),
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(row.category, style = BrainType.body, color = c.t1, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(row.category, style = if (selected) BrainType.cardTitle else BrainType.body, color = c.t1, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (trend != null) Sparkline(trend, c.t3, Modifier.width(56.dp).height(20.dp))
             Spacer(Modifier.width(Space.sm))
             Text(amount, style = BrainType.body, color = c.t1, maxLines = 1)
@@ -293,5 +309,34 @@ private fun CategoryRow(row: CategorySpend, width: Float, cur: String, style: Nu
             else -> share + " · " + stringResource(Res.string.sp_same)
         }
         Text(text, style = BrainType.meta, color = c.t3)
+    }
+}
+
+/** The expense movements of the opened category, read from the bank accounts; «Show all categories» closes it. */
+@Composable
+private fun CategoryMovementsCard(category: String, drill: FinanceLoad<List<FinanceTransaction>>, cur: String, style: NumberStyle, onClose: () -> Unit) {
+    val c = BrainTheme.colors
+    BrainCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(category, style = BrainType.cardTitle, color = c.t1, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            TextButton(onClick = onClose) { Text(stringResource(Res.string.sp_drill_clear)) }
+        }
+        when (drill) {
+            FinanceLoad.Loading -> Text(stringResource(Res.string.sp_drill_loading), style = BrainType.bodySmall, color = c.t2)
+            is FinanceLoad.Unavailable -> Text(stringResource(Res.string.sp_drill_failed), style = BrainType.bodySmall, color = c.t2)
+            is FinanceLoad.Ready -> {
+                if (drill.data.isEmpty()) Text(stringResource(Res.string.sp_drill_none), style = BrainType.bodySmall, color = c.t2)
+                drill.data.forEachIndexed { i, t ->
+                    if (i > 0) HorizontalDivider(color = c.line)
+                    Row(Modifier.fillMaxWidth().padding(vertical = Space.sm), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(t.merchant.ifBlank { t.description }, style = BrainType.body, color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(listOf(t.date, t.accountName).filter { it.isNotBlank() }.joinToString(" · "), style = BrainType.meta, color = c.t3, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        Text(FinanceFormat.signed(t.amount, cur, style), style = BrainType.body, color = c.t1, maxLines = 1)
+                    }
+                }
+            }
+        }
     }
 }

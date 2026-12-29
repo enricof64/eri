@@ -755,7 +755,7 @@ private fun PhoneNavRailItem(
             if (badge > 0) io.github.enricof64.eri.ui.components.BrainBadge(badge,
                 Modifier.align(Alignment.TopEnd).padding(start = 14.dp), height = 16.dp, color = c.rose)
         }
-        Text(stringResource(label), style = BrainType.navLabel, color = if (selected) c.t1 else c.t3, maxLines = 1)
+        NavLabel(stringResource(label), if (selected) c.t1 else c.t3)
     }
 }
 
@@ -829,7 +829,25 @@ private fun PhoneNavItem(
             if (badge > 0) io.github.enricof64.eri.ui.components.BrainBadge(badge,
                 Modifier.align(Alignment.TopEnd).padding(start = 14.dp), height = 16.dp, color = c.rose)
         }
-        Text(stringResource(label), style = BrainType.navLabel, color = if (selected) c.t1 else c.t3, maxLines = 1)
+        NavLabel(stringResource(label), if (selected) c.t1 else c.t3)
+    }
+}
+
+/**
+ * Bottom-bar label: the bar has a fixed height and four equal slots, so at the largest system font sizes the labels
+ * ran into each other. The text scale is capped here (the rest of the screen still follows the system setting) and a
+ * label that still does not fit ends in an ellipsis instead of touching its neighbour.
+ */
+@Composable
+private fun NavLabel(text: String, color: androidx.compose.ui.graphics.Color) {
+    val d = androidx.compose.ui.platform.LocalDensity.current
+    androidx.compose.runtime.CompositionLocalProvider(
+        androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density, d.fontScale.coerceAtMost(1.15f)),
+    ) {
+        Text(text, style = BrainType.navLabel, color = color, maxLines = 1, softWrap = false,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 2.dp))
     }
 }
 

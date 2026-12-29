@@ -137,13 +137,16 @@ internal fun BasisLine(basis: TotalBasis, modifier: Modifier = Modifier) {
 /** From this font scale the segmented switch stops sharing the width equally and scrolls sideways instead of cutting a word. */
 internal const val SEGMENTED_SCROLL_FONT_SCALE = 1.15f
 
-internal fun segmentedScrolls(fontScale: Float): Boolean = fontScale > SEGMENTED_SCROLL_FONT_SCALE
+/** From this many options the equal split is too narrow for a word even at the normal text size (a tab strip of four or more on a phone). */
+internal const val SEGMENTED_SCROLL_OPTIONS = 4
+
+internal fun segmentedScrolls(fontScale: Float, options: Int = 0): Boolean = fontScale > SEGMENTED_SCROLL_FONT_SCALE || options >= SEGMENTED_SCROLL_OPTIONS
 
 /** A short segmented switch (Personal / Family, the three total views). At large text sizes it scrolls sideways: a label is never cut. */
 @Composable
 internal fun <T> Segmented(options: List<T>, selected: T, label: @Composable (T) -> String, onSelect: (T) -> Unit, modifier: Modifier = Modifier) {
     val c = BrainTheme.colors
-    val scrolls = segmentedScrolls(LocalDensity.current.fontScale)
+    val scrolls = segmentedScrolls(LocalDensity.current.fontScale, options.size)
     Row(
         modifier.clip(RoundedCornerShape(12.dp)).background(c.s2).then(if (scrolls) Modifier.horizontalScroll(rememberScrollState()) else Modifier).padding(3.dp),
         horizontalArrangement = Arrangement.spacedBy(3.dp),

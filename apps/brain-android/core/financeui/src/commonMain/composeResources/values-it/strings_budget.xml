@@ -55,6 +55,11 @@
     <string name="sp_cat_desc">%1$s: %2$s, %3$s del totale</string>
     <string name="sp_empty_title">Nessuna spesa in questo periodo</string>
     <string name="sp_empty_body">Le spese per categoria compaiono qui quando i movimenti sono classificati.</string>
+    <string name="sp_cat_open">Mostra i movimenti di %1$s</string>
+    <string name="sp_drill_clear">Mostra tutte le categorie</string>
+    <string name="sp_drill_loading">Leggo i movimenti…</string>
+    <string name="sp_drill_none">Nessun movimento in questa categoria nel periodo.</string>
+    <string name="sp_drill_failed">Non sono riuscito a leggere i movimenti. Riprova tra un momento.</string>
     <string name="sp_share_hint">Qui compaiono solo i tuoi conti e le tue categorie.</string>
 
     <string name="split_title">Spese condivise</string>

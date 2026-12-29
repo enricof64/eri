@@ -12,4 +12,10 @@ class SegmentedScaleTest {
         assertTrue(segmentedScrolls(1.5f))
         assertTrue(segmentedScrolls(3.1f))
     }
+
+    @Test fun aLongStripScrollsEvenAtNormalSize() {
+        assertFalse(segmentedScrolls(1f, 3))
+        assertTrue(segmentedScrolls(1f, 4))
+        assertTrue(segmentedScrolls(1f, 6))
+    }
 }
