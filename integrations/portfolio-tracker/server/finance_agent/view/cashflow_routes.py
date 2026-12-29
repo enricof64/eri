@@ -286,7 +286,7 @@ async def spendable_for(request: Request, who: Caller, s) -> Dict[str, Any]:
                              reserve_store=await runtime.store(request, "reserve", registry.FACTORIES["reserve"]), goal_store=await runtime.store(request, "goalsrc", registry.FACTORIES["goalsrc"]),
                              pairs=pairs, env_rows=env_rows, auto=bool(s.transfers_auto), holidays=flags.holidays(), min_runway=s.min_runway_periods, cap_bp=s.irregular_cap_bp,
                              stale_days=flags.stale_days(), month_mode=s.month_mode, activity_sweep_cents=s.activity_sweep_cents,
-                             attr=await attribution.household_attr(request, who.user))
+                             attr=await attribution.household_attr(request, who.user), sweep_months=flags.sweep_months() if flags.cashflow_part("SWEEP") else 0)
     out = CS.spendable(got["inputs"])
     out["notes"] = out["notes"] + got["notes"]
     out["engine"] = got["engine"]

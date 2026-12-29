@@ -226,7 +226,7 @@ export async function mount(root, deps, doc = root.ownerDocument, win = doc.defa
       const keep = read.scrollTop;
       read.innerHTML = readingHtml(h, S.thread, { explain: S.explain, open: S.open, hidden: hidden(), lang, now: new Date(), viewMode: S.viewMode, remote: S.remote, caps: S.caps, invites: S.invites, answers: answers.state, signals: sigs.found, unsubs: unsubs.state, cards: cards.cards, htmlUrl: (m, id) => source.htmlUrl(m, id) });
       read.scrollTop = keep;
-      if (S.caps.filing && source.filing) { if (!filingCtl) filingCtl = createFiling(read, { source, h, toast, hidden }); filingCtl.mount(); }
+      if (S.caps.filing && source.filing) { if (!filingCtl) filingCtl = createFiling(read, { source, h, toast, hidden, auto: true }); filingCtl.mount(); }
     }
   }
 

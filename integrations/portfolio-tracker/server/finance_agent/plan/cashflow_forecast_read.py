@@ -13,7 +13,7 @@ import hashlib
 from datetime import date, timedelta
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
-from . import cashflow_occurrence as CO, cashflow_spendable_read as CSR
+from . import cashflow_occurrence as CO, cashflow_spendable_read as CSR, cashflow_sweep as SW
 from .cashflow_forecast import add_months
 from .merchants import normalise
 from .types import PlanAccount, PlanTx
@@ -115,7 +115,7 @@ def _income_items(schedules: Sequence[Any], streams: Sequence[Mapping[str, Any]]
 async def assemble(*, person: str, today: date, days: int, paths: int, pay: Mapping[str, Any], txs: Sequence[PlanTx], accounts: Mapping[str, PlanAccount],
                    balances: Mapping[str, Optional[int]], last_booked: Mapping[str, Optional[date]], roles: Iterable[Tuple[str, str, Optional[int]]], schedules: Sequence[Any],
                    items_store, occ_store, reserve_store, goal_store, pairs: Sequence[Mapping[str, Any]], buffer_cents: int = 0, auto: bool = False, holidays: Iterable[date] = (),
-                   stale_days: int = 3, split_personal: bool = False, attr=None, env=None, transport=None, income_model: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
+                   stale_days: int = 3, split_personal: bool = False, attr=None, env=None, transport=None, income_model: Optional[Mapping[str, Any]] = None, sweep_months: int = 0) -> Dict[str, Any]:
     hol = frozenset(holidays)
     last = today + timedelta(days=days)
     pools = merged = CSR.pools_of(accounts, roles)
@@ -223,6 +223,12 @@ async def assemble(*, person: str, today: date, days: int, paths: int, pay: Mapp
         out_cents = d.min_payment_cents + d.insurance_cents(due)       # the insurance in force at the next due date, apart from principal + interest
         items.append({"id": f"debt:{d.id}", "kind": "bill", "pool": "personal", "window": [due.isoformat()] * 2, "low_cents": out_cents, "expected_cents": out_cents,
                       "high_cents": out_cents, "p": 1.0, "repeat": {"every_months": 1}, "_label": d.label or "debt", "_source": "debt", "_account": "", "_state": "expected"})
+    if sweep_months:                                                       # the side activity's sweeps to the personal pool, learned from history (cashflow_sweep)
+        learned = SW.learn(pairs, pools, today, sweep_months)
+        notes += SW.notes_for(learned, today)
+        if learned is not None:
+            row = SW.forecast_item(learned, today, "activity" in start)
+            (transfers if "from" in row else items).append(row)
     pa = {a for a, p in pools.items() if p["pool"] == "personal"}
     rows = [(t.day, t.cents, normalise(t.desc or t.merchant).key, t.account) for t in txs if not t.pending and t.tipo not in ("trasferimento", "investimento")]
     hist, first = variable_history(rows, [(i.key, i.account) for i in items_in if i.state == "active" and i.direction == "out" and i.key], pa, today)

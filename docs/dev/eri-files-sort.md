@@ -17,6 +17,14 @@ To sort is **a folder of the person's own personal space**, bound by its uid (ta
   folder is indexed like any other;
 * it can be renamed or moved, never deleted (`ops` answers `409 system_folder`).
 
+## Downloads are read too
+
+The files in `To sort/Downloads/` and in each device folder under it (`Downloads/Mac`, `Downloads/Android`: the layout of
+[`eri-files-downloads.md`](eri-files-downloads.md)) wait in the same list, get the same suggestions and move on the same tap. The
+folders themselves are not items. Only that one place is read: any other subfolder of To sort is left alone. The filing assistant's
+watcher (`brain-assist/assist/filing/watcher.py`) reads the same files and proposes cards for them; a dropped folder named
+`Downloads` is no longer one batch decision of the weekly session.
+
 ## Routes (all need the person's own login; a delegated filing session gets `403`)
 
 | Route | What it does |

@@ -175,8 +175,9 @@ async def make_proposals(mailbox: str, mid: str, request: Request, p: Principal 
     pr = F.Proposals(st)
     items: List[Dict[str, Any]] = []
     skipped: List[Dict[str, str]] = []
+    junk = F.message_relevance(m.envelope, V.verdict_of(m.envelope, box)[0])         # the mail filter's own class of this message
     for att in m.attachments[:20]:
-        why = F.is_useful(att)
+        why = junk or F.is_useful(att)
         if why:
             skipped.append({"id": att.id, "reason": why})
             continue
