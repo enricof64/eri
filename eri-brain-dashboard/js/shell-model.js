@@ -95,6 +95,8 @@ export const HIDDEN_TABS = [
   { id: 'serve-a-te', icon: 'notifications', space: false, needs: ['needs_you'], optional: true, after: 'oggi' },
   // Crews (SPEC §854), right after the assistant's chat.
   { id: 'crews', icon: 'account_tree', space: false, needs: ['crews'], optional: true, after: 'chat' },
+  // Agents («who is doing what», «waits for you»): one page over the roster, crews, consults and code sessions.
+  { id: 'agenti', icon: 'smart_toy', space: false, needs: ['agents_activity'], optional: true, after: 'chat' },
   // Posta, the native mail client (SPEC §941), in the people group after Messaggi.
   { id: 'posta', icon: 'mail', space: false, needs: ['mail'], optional: true, after: 'messaggi', beta: true },
 ];
@@ -264,8 +266,8 @@ export function sheetItems(hasWork = false, modules = null) {
   return [...ny, ...filterNeeds(TABS.filter(x => !inBar.has(x.id)), modules), ...filterNeeds(projects, modules)];
 }
 
-/** Sections an address may open directly (`/?tab=note`, ERI Note / ERI Task shortcuts). Anything else: ''. */
-export const URL_TABS = ['note', 'task'];
+/** Sections an address may open directly (`/?tab=note`, ERI Note / ERI Task shortcuts, `/?tab=finanza` from a bank card). Anything else: ''. */
+export const URL_TABS = ['note', 'task', 'finanza'];
 export function tabFromSearch(search) {
   try { const v = new URLSearchParams(String(search || '')).get('tab'); return URL_TABS.includes(v) ? v : ''; } catch { return ''; }
 }

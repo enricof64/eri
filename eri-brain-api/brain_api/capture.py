@@ -270,7 +270,7 @@ class BodyLimit:
         await send({"type": "http.response.body", "body": body})
 
     async def __call__(self, scope, receive, send):
-        if not (scope["type"] == "http" and scope.get("method") == "POST" and scope.get("path", "").startswith("/v1/capture/")):
+        if not (scope["type"] == "http" and scope.get("method") == "POST" and scope.get("path", "").startswith(("/v1/capture/", "/v1/ledger/"))):
             return await self.app(scope, receive, send)
         cl = dict(scope.get("headers") or []).get(b"content-length")
         try:

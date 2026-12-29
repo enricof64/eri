@@ -214,6 +214,7 @@ private fun StepRow(r: TimelineRow) {
             val tint = when { r.error -> c.rose; asks -> c.amber; else -> c.t2 }
             if (asked.isNotEmpty()) {
                 // the consult card: one per consulted agent, collapsed to one line (panel behind «Open»)
+                if (r.calls.size > 1) ConsultGroupHeader(r.calls)
                 r.calls.forEachIndexed { i, call -> ConsultCard(call, "${r.key}-$i") }
                 return
             }

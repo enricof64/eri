@@ -35,7 +35,7 @@ from brain_core import sqlite_migrate as _sqlite_migrate
 from fastapi import APIRouter, Depends, Query
 
 from .orchestration import hooks
-from . import chatboard, extract, llm, longjob, notify, prompt, research_limits, trace, unattended, workers
+from . import chatboard, extract, llm, longjob, notify, prompt, research_limits, stop_cause, trace, unattended, workers
 from .auth import Principal, require_principal
 from .config import settings
 from .errors import ApiError
@@ -293,6 +293,16 @@ def save_meta(tid: str, meta: Dict[str, Any], steps: int) -> None:
           (json.dumps(meta, ensure_ascii=False), steps, tid))
 
 
+def _record_cause(tid: str, cause: str, detail: str = "") -> None:
+    """Write why the job stopped into its `meta` (additive: no column, no migration; best effort, never raises)."""
+    try:
+        cur = _meta(get(tid) or {})
+        _exec("UPDATE bg_tasks SET meta=? WHERE id=?",
+              (json.dumps(stop_cause.note(cur, cause, detail), ensure_ascii=False), tid))
+    except Exception:  # noqa: BLE001 - the outcome is saved already; the cause is a convenience
+        log.warning("lavoro in background %s: causa dello stop non salvata", tid, exc_info=True)
+
+
 def get(tid: str) -> Optional[Dict[str, Any]]:
     rows = _exec("SELECT * FROM bg_tasks WHERE id=?", (tid,))
     return rows[0] if rows else None
@@ -441,6 +451,11 @@ def _public(r: Dict[str, Any], full: bool = False) -> Dict[str, Any]:
         out["notified"] = False
     out["deep_link"] = _link(r)
     out["conversation_id"] = r.get("conversation_id")
+    m = _meta(r)
+    if m.get("stop_cause"):            # additive: only a job that did not finish simply has it; older clients ignore it
+        out["stop_cause"] = m["stop_cause"]
+        if m.get("stop_detail"):
+            out["stop_detail"] = m["stop_detail"]
     if r.get("origin") == longjob.ORIGIN:   # SPEC §109: the checklist
         out["plan"] = longjob.public_plan(_meta(r))
     if r.get("origin") == chatboard.ORIGIN:   # SPEC §915: the cards and their state
@@ -651,6 +666,7 @@ async def run_task(tid: str) -> Dict[str, Any]:
              cfg["extract_budget"] if extracting else cfg["budget"])
     live = None                          # SPEC §76.5: the research shown live in its chat
     stopped = False
+    cause, cause_detail = None, ""       # why it did not finish (stop_cause.py), None = it finished
     try:
         from .auth import current_scope
         p = await current_scope(p)        # the scope of NOW, not of the enqueue
@@ -705,16 +721,20 @@ async def run_task(tid: str) -> Dict[str, Any]:
             stopped = True               # the partial table is already in `result`
         if not result:
             status, error = "failed", t("bg_empty")
-    except asyncio.TimeoutError:
+    except asyncio.TimeoutError as e:
         status, error = "failed", t("bg_timeout", s=f"{budget:.0f}")
         friendly = t("bg_timeout_friendly", s=f"{budget:.0f}")
+        cause, cause_detail = stop_cause.of(e), error
     except ApiError as e:
         status, error, friendly = "failed", f"{e.code}: {e.message}", e.message
+        cause, cause_detail = stop_cause.of(e), e.message
     except Exception as e:  # noqa: BLE001 — the failure must be notified, not lost
         log.exception("lavoro in background %s fallito", tid)
         status, error, friendly = "failed", type(e).__name__, ""
+        cause, cause_detail = stop_cause.ERROR, type(e).__name__
     if stopped:
         status, error, friendly = "failed", "cancelled", t("bg_stopped")
+        cause, cause_detail = stop_cause.PERSON, "cancelled"
     if deep:
         # SPEC §76.1: the steps done so far, also when it failed
         steps = steps or int(extra.get("steps") or 0)
@@ -739,6 +759,8 @@ async def run_task(tid: str) -> Dict[str, Any]:
     # the per-user limit).
     _exec("UPDATE bg_tasks SET status=?, finished=?, result=?, error=?, steps=?, steps_done=NULL WHERE id=?",
           (status, time.time(), result, error, steps, tid))
+    if cause:
+        _record_cause(tid, cause, cause_detail)
     follow = False                       # SPEC §151: ERI carries on in the chat
     if row.get("conversation_id") and not long:
         # The report also lands in the conversation that asked for it.

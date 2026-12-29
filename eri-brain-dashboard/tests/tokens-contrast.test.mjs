@@ -21,3 +21,20 @@ for (const theme of ['dark', 'light']) {
       assert.ok(ratio(tok(b, 't3'), tok(b, surface)) >= 4.5, `${theme}: t3 on ${surface} is ${ratio(tok(b, 't3'), tok(b, surface)).toFixed(2)}`);
   });
 }
+
+// Status colours are used for text and icons. Dark passes AA everywhere; light misses it for some tones
+// (measured: rose 4.16 on bg, aqua 3.92 and amber 3.59 on s1). They are only ever paired with an icon or a
+// label, so the floor tested here is the 3:1 of WCAG non-text contrast, and the gap is listed in
+// docs/design/design-tokens.md rather than recoloured silently.
+for (const theme of ['dark', 'light']) {
+  test(`status tones meet 3:1 on bg and s1 (${theme})`, () => {
+    const b = block(theme);
+    for (const tone of ['rose', 'aqua', 'amber', 'lilac'])
+      for (const surface of ['bg', 's1'])
+        assert.ok(ratio(tok(b, tone), tok(b, surface)) >= 3, `${theme}: ${tone} on ${surface} is ${ratio(tok(b, tone), tok(b, surface)).toFixed(2)}`);
+  });
+}
+test('rose (danger) meets AA 4.5:1 on s1 in the dark theme', () => {
+  const b = block('dark');
+  assert.ok(ratio(tok(b, 'rose'), tok(b, 's1')) >= 4.5);
+});

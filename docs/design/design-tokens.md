@@ -99,3 +99,15 @@ show it should fall back to a static fill when the system removes animations.
 Contrast AA for text tokens, touch targets at least 48 dp / 48 px, a visible
 focus ring, readable fonts and generous spacing (the product is built for
 people with dyslexia and ADHD), and no aggressive animation.
+
+### Known gaps
+
+- Light theme status tones are below AA 4.5:1 as body text on white
+  (danger about 4.2, ok about 3.9, warn about 3.6); they pass the 3:1 floor for
+  icons and large text and are always paired with a label. Darkening them is a
+  visual decision left to the owner.
+- `.btn` is now 48 px tall on the web (it was 44), matching the touch-target
+  rule; a few dense toolbars set their own heights and still need review on a
+  real device.
+- No automated check of large-text layouts yet: verify with the browser's text
+  zoom at 200 percent.
