@@ -62,6 +62,9 @@ interface ChatBackend {
     /** Saves the name (null = back to the default); returns what is stored now. 422 comes back as a [io.github.enricof64.eri.shared.net.BrainApiException]. */
     suspend fun setAssistantName(name: String?): io.github.enricof64.eri.shared.model.AssistantNameInfo? = null
 
+    /** What the assistant used per day, model or agent (`GET /v1/usage`, SPEC §1007); null = this backend or server has no such page. */
+    suspend fun usage(days: Int, group: String, scope: String): io.github.enricof64.eri.shared.history.UsageReport? = null
+
     /** What a conversation cost on paid models (`GET /v1/models/paid/usage?ref=`). */
     suspend fun paidUsage(conversationId: String): io.github.enricof64.eri.shared.history.PaidUsage = io.github.enricof64.eri.shared.history.PaidUsage()
 
@@ -367,6 +370,8 @@ class RepositoryChatBackend(
     }
 
     override suspend fun paidUsage(conversationId: String) = repository.code().paidUsage(conversationId)
+
+    override suspend fun usage(days: Int, group: String, scope: String) = repository.code().usage(days, group, scope)
 
     override suspend fun condense(id: String) = repository.history().condense(id)
 

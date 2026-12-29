@@ -33,3 +33,17 @@ double counting, person scope and the admin-only system view, the off switch, th
 **Not verified:** the cost on the live (large) history database; the number of old answers without tokens in production; the
 per-agent split of local runs of unattended agents (their local tokens are only in the agent's month counter).
 **Not done, on purpose:** tagging router requests with agent or person (a privacy and cardinality decision, phase 2).
+
+### 1007.3 Screens (web, Android, iOS)
+
+One calm page, the same on every surface: a plain sentence first (answers, tokens, paid spend over the period), three numbers, then
+**one view at a time** chosen with large buttons: period (7 / 30 / 90 days), by day / model / agent, tokens or answers, and for an
+administrator «Mine / Whole server». The day view is a bar chart with the busiest day marked in a second colour and its number
+written out, followed on the web by the same numbers as a table; model and agent views are bars with the numbers written beside
+them. Colour is never the only signal; no motion. «Not measured» replaces any token figure of answers stored before §1007.
+- Web: Settings → Usage (`?settings=usage`, card `usage` of the Chat page), `js/settings/usage.js` + `usage-model.js`; the route rides
+  the small `artifact-share` location of `nginx.conf` (the main allowlist is at nginx's parameter limit).
+- Android (ERI Chat): a row «Usage» in Settings (`ChatSettingsSlots.usage`); iOS (ERI Chat): a section at the end of Settings. Both draw
+  `chat/usage/UsageContent.kt` from `UsageModel`; `CodeApi.usage()` answers null on a 404 and the screen says the page is not available.
+**Not verified:** any of the three on a device or in a browser (unit tests of the pure rules, the state model and the request only);
+the iOS build (no macOS here); screen-reader order and contrast.
