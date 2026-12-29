@@ -296,6 +296,11 @@ async fn authenticate(
         let a = app.auth.clone();
         tokio::task::spawn_blocking(move || a.touch_device(&t));
     }
+    // SPEC 1011.7: the installation's service credential may act AS a person on a few routes, with that person's own scopes (never `all`).
+    let p = match act_as(&p, &req) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
     if let Some(f) = &p.filer
         && let Err(why) = delegated_route_ok(req.method(), req.uri().path(), f)
     {
@@ -308,6 +313,74 @@ async fn authenticate(
     }
     req.extensions_mut().insert(Arc::new(p));
     next.run(req).await
+}
+
+/// `X-Eri-Act-As: <scope>` with `X-Eri-Act-Read` / `X-Eri-Act-Write` (comma lists of scopes) on a request made with the owner credential:
+/// the request is then judged as that person, with exactly those scopes, never as the owner. Only on the routes of `act_as_route_ok`
+/// (reading a folder, and the links of SPEC 1011); anywhere else the header is a 403, and from anybody but the owner credential too.
+/// The service credential could do all of this anyway: acting as a person REDUCES its reach, which is why a tool of the assistant uses it
+/// to link a folder "as the person" instead of with the whole credential.
+fn act_as(p: &Principal, req: &Request) -> Result<Principal, Response> {
+    let h = req.headers();
+    let Some(who) = h.get("x-eri-act-as").and_then(|v| v.to_str().ok()) else {
+        return Ok(p.clone());
+    };
+    let refuse = || {
+        Err((
+            StatusCode::FORBIDDEN,
+            axum::Json(serde_json::json!({"error": {"code": "forbidden", "message": "acting as a person is not allowed here"}})),
+        )
+            .into_response())
+    };
+    let list = |n: &str| -> Option<Vec<String>> {
+        let v: Vec<String> = h
+            .get(n)?
+            .to_str()
+            .ok()?
+            .split(',')
+            .map(|s| s.trim().to_ascii_lowercase())
+            .filter(|s| !s.is_empty())
+            .collect();
+        v.iter()
+            .all(|s| eri_files_core::members::valid_member(s))
+            .then_some(v)
+    };
+    let who = who.trim().to_ascii_lowercase();
+    let (Some(read), Some(write)) = (list("x-eri-act-read"), list("x-eri-act-write")) else {
+        return refuse();
+    };
+    if !p.admin
+        || p.filer.is_some()
+        || !eri_files_core::members::valid_member(&who)
+        || !read.contains(&who)
+        || !write.iter().all(|w| read.contains(w))
+        || !act_as_route_ok(req.method(), req.uri().path())
+    {
+        return refuse();
+    }
+    Ok(Principal {
+        name: format!("act-as:{who}"),
+        subject: who,
+        readable: read,
+        writable: write,
+        admin: false,
+        filer: None,
+        devices_blocked: true,
+    })
+}
+
+/// The routes `act_as` serves: read a folder or an item, and the links routes of SPEC 1011.
+pub fn act_as_route_ok(method: &axum::http::Method, path: &str) -> bool {
+    use axum::http::Method;
+    let seg: Vec<&str> = path.trim_matches('/').split('/').collect();
+    let read = method == Method::GET;
+    match seg.as_slice() {
+        ["v1", "files", _, "tree"] => read,
+        ["v1", "files", _, "items", _] | ["v1", "files", _, "items", _, "content"] => read,
+        ["v1", "files", _, "items", _, "links"] => read || method == Method::POST,
+        ["v1", "files", _, "items", _, "links", _] => method == Method::DELETE,
+        _ => false,
+    }
 }
 
 /// The routes a delegated filing session may call at all, and the space it addresses (SPEC §999.7). Everything else is refused here,

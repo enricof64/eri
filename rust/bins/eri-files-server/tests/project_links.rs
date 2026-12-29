@@ -634,3 +634,109 @@ fn move_preview_counts_and_says_why_not() {
         404
     );
 }
+
+#[test]
+fn the_owner_credential_can_act_as_a_person_on_a_few_routes_only() {
+    let s = start(true);
+    let proj = json_of(&ensure(&s, &s.owner, "alice", "pr_1", "Acme"))["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let tax = mk(&s, "personal-alice", "Taxes");
+    let bob_f = mk(&s, "personal-bob", "Private");
+    let act =
+        |tok: &str, who: &str, read: &str, write: &str, method: &str, path: &str, body: &[u8]| {
+            let auth = format!("Bearer {tok}");
+            let h = [
+                ("Authorization", auth.as_str()),
+                ("Content-Type", "application/json"),
+                ("X-Eri-Act-As", who),
+                ("X-Eri-Act-Read", read),
+                ("X-Eri-Act-Write", write),
+            ];
+            httpc::request(
+                method,
+                &format!("{}{path}", s.base),
+                &h,
+                body,
+                Duration::from_secs(30),
+                1 << 24,
+            )
+            .unwrap()
+        };
+    let link = format!("/v1/files/projects-alice/items/{proj}/links");
+    let body = json!({"target_space": "personal-alice", "target": uid_str(&tax)}).to_string();
+    // as alice: the same rules as alice's own token
+    assert_eq!(
+        act(
+            &s.owner,
+            "alice",
+            "alice",
+            "alice",
+            "POST",
+            &link,
+            body.as_bytes()
+        )
+        .status,
+        201
+    );
+    let bad = json!({"target_space": "personal-bob", "target": uid_str(&bob_f)}).to_string();
+    assert_eq!(
+        act(
+            &s.owner,
+            "alice",
+            "alice",
+            "alice",
+            "POST",
+            &link,
+            bad.as_bytes()
+        )
+        .status,
+        404,
+        "acting as alice never reaches bob's folder"
+    );
+    // a person's token cannot use the header; the owner cannot use it anywhere else; a bad scope list is refused
+    assert_eq!(
+        act(&s.alice, "alice", "alice", "alice", "GET", &link, b"").status,
+        403
+    );
+    assert_eq!(
+        act(
+            &s.owner,
+            "alice",
+            "alice",
+            "alice",
+            "GET",
+            "/v1/files/spaces",
+            b""
+        )
+        .status,
+        403
+    );
+    assert_eq!(
+        act(&s.owner, "alice", "bob", "bob", "GET", &link, b"").status,
+        403
+    );
+    assert_eq!(
+        act(&s.owner, "alice", "alice", "bob", "GET", &link, b"").status,
+        403
+    );
+    assert_eq!(
+        act(&s.owner, "all", "all", "all", "GET", &link, b"").status,
+        403
+    );
+    // read-only acting: no writing
+    assert_eq!(
+        act(
+            &s.owner,
+            "alice",
+            "alice",
+            "",
+            "POST",
+            &link,
+            body.as_bytes()
+        )
+        .status,
+        403
+    );
+}
