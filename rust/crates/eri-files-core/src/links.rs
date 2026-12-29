@@ -105,7 +105,13 @@ pub fn clean_label(raw: &str) -> Option<String> {
 pub fn folder_name(project_name: &str) -> String {
     let s: String = project_name
         .chars()
-        .map(|c| if c == '/' || c == '\\' || c.is_control() { ' ' } else { c })
+        .map(|c| {
+            if c == '/' || c == '\\' || c.is_control() {
+                ' '
+            } else {
+                c
+            }
+        })
         .collect();
     let s = s.split_whitespace().collect::<Vec<_>>().join(" ");
     let s: String = s.chars().take(100).collect();
@@ -122,7 +128,13 @@ pub fn space_name_for(scope: &str) -> Option<String> {
     let t: String = scope
         .to_ascii_lowercase()
         .chars()
-        .map(|c| if c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_' { c } else { '-' })
+        .map(|c| {
+            if c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_' {
+                c
+            } else {
+                '-'
+            }
+        })
         .collect();
     let t = t.trim_matches('-');
     if t.is_empty() {
@@ -147,8 +159,12 @@ impl Store {
     /// The folder bound to a project, when it is still a live folder.
     pub fn project_folder(&self, project_id: &str) -> Result<Option<Meta>> {
         let uid: Option<Vec<u8>> = self.read(|c| {
-            Ok(c.query_row("SELECT item_uid FROM project_folder WHERE project_id=?1", [project_id], |r| r.get(0))
-                .optional()?)
+            Ok(c.query_row(
+                "SELECT item_uid FROM project_folder WHERE project_id=?1",
+                [project_id],
+                |r| r.get(0),
+            )
+            .optional()?)
         })?;
         match uid {
             Some(u) => Ok(self.get_uid(&arr16(&u))?.filter(|m| m.is_dir)),
@@ -167,17 +183,26 @@ impl Store {
     ) -> Result<(Meta, bool)> {
         let ok_id = !project_id.is_empty()
             && project_id.len() <= 64
-            && project_id.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.'));
+            && project_id
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.'));
         if space.kind != KIND || !ok_id {
             return Err(Error::InvalidName);
         }
-        if let Some(m) = self.project_folder(project_id)?.filter(|m| m.space == space.id) {
+        if let Some(m) = self
+            .project_folder(project_id)?
+            .filter(|m| m.space == space.id)
+        {
             return Ok((m, false));
         }
         let base = folder_name(name);
         let mut last = Error::NameExists;
         for n in 1..=50 {
-            let nm = if n == 1 { base.clone() } else { format!("{base} ({n})") };
+            let nm = if n == 1 {
+                base.clone()
+            } else {
+                format!("{base} ({n})")
+            };
             match self.commit_mkdir(space, std::slice::from_ref(&nm), actor) {
                 Ok(m) => {
                     let c = self.writer()?;
@@ -191,7 +216,10 @@ impl Store {
                 Err(Error::NameExists) => {
                     last = Error::NameExists;
                     // a folder of that name that no project is bound to (made by hand, or re-indexed by a rebuild) is adopted
-                    if let Some(m) = self.lookup(space.id, std::slice::from_ref(&nm))?.filter(|m| m.is_dir) {
+                    if let Some(m) = self
+                        .lookup(space.id, std::slice::from_ref(&nm))?
+                        .filter(|m| m.is_dir)
+                    {
                         let c = self.writer()?;
                         let bound: i64 = c.query_row(
                             "SELECT count(*) FROM project_folder WHERE item_uid=?1 AND project_id<>?2",
@@ -341,7 +369,11 @@ impl Store {
         if !tdir {
             return Err(LinkError::NotFolder);
         }
-        let n: i64 = c.query_row("SELECT count(*) FROM favourite WHERE owner=?1", [owner], |r| r.get(0))?;
+        let n: i64 = c.query_row(
+            "SELECT count(*) FROM favourite WHERE owner=?1",
+            [owner],
+            |r| r.get(0),
+        )?;
         if usize::try_from(n).unwrap_or(usize::MAX) >= MAX_FAVOURITES {
             return Err(LinkError::TooMany);
         }
@@ -353,7 +385,14 @@ impl Store {
         if ins == 0 {
             return Err(LinkError::Exists);
         }
-        Ok(Favourite { id: c.last_insert_rowid(), owner: owner.to_owned(), target_space, target_uid: *target_uid, label, ts })
+        Ok(Favourite {
+            id: c.last_insert_rowid(),
+            owner: owner.to_owned(),
+            target_space,
+            target_uid: *target_uid,
+            label,
+            ts,
+        })
     }
 
     pub fn favourites(&self, owner: &str) -> Result<Vec<Favourite>> {
@@ -379,7 +418,10 @@ impl Store {
 
     pub fn remove_favourite(&self, owner: &str, id: i64) -> Result<bool> {
         let c = self.writer()?;
-        Ok(c.execute("DELETE FROM favourite WHERE id=?1 AND owner=?2", params![id, owner])? > 0)
+        Ok(c.execute(
+            "DELETE FROM favourite WHERE id=?1 AND owner=?2",
+            params![id, owner],
+        )? > 0)
     }
 
     /// Counts of what a folder holds, for the move preview: `(files, folders, bytes)`, capped so a huge tree cannot stall the answer.
@@ -414,7 +456,10 @@ mod tests {
 
     fn store() -> (Store, std::path::PathBuf) {
         let d = tmpdir("links");
-        (Store::open(vec![("main".into(), d.clone())], StoreConfig::default()).unwrap(), d)
+        (
+            Store::open(vec![("main".into(), d.clone())], StoreConfig::default()).unwrap(),
+            d,
+        )
     }
 
     fn mk(st: &Store, sp: &SpaceInfo, rel: &[&str]) -> Meta {
@@ -436,48 +481,94 @@ mod tests {
     #[test]
     fn project_folder_is_idempotent_and_survives_a_rename_of_the_name() {
         let (st, _d) = store();
-        let sp = st.add_space("projects-nova", KIND, "nova", "main", None).unwrap();
-        let (a, created) = st.ensure_project_folder(&sp, "pr_1", "Acme launch", &Actor::new("t")).unwrap();
+        let sp = st
+            .add_space("projects-nova", KIND, "nova", "main", None)
+            .unwrap();
+        let (a, created) = st
+            .ensure_project_folder(&sp, "pr_1", "Acme launch", &Actor::new("t"))
+            .unwrap();
         assert!(created);
-        let (b, again) = st.ensure_project_folder(&sp, "pr_1", "Acme launch renamed", &Actor::new("t")).unwrap();
+        let (b, again) = st
+            .ensure_project_folder(&sp, "pr_1", "Acme launch renamed", &Actor::new("t"))
+            .unwrap();
         assert!(!again);
         assert_eq!(a.uid, b.uid);
         // the same name for another project gets a suffix
-        let (c, _) = st.ensure_project_folder(&sp, "pr_2", "Acme launch", &Actor::new("t")).unwrap();
+        let (c, _) = st
+            .ensure_project_folder(&sp, "pr_2", "Acme launch", &Actor::new("t"))
+            .unwrap();
         assert_eq!(c.name, "Acme launch (2)");
         // a folder made by hand is adopted by the project of that name, once
         let mine = mk(&st, &sp, &["Hand made"]);
-        let (d, created) = st.ensure_project_folder(&sp, "pr_4", "Hand made", &Actor::new("t")).unwrap();
+        let (d, created) = st
+            .ensure_project_folder(&sp, "pr_4", "Hand made", &Actor::new("t"))
+            .unwrap();
         assert!(!created && d.uid == mine.uid);
-        let (e, _) = st.ensure_project_folder(&sp, "pr_5", "Hand made", &Actor::new("t")).unwrap();
+        let (e, _) = st
+            .ensure_project_folder(&sp, "pr_5", "Hand made", &Actor::new("t"))
+            .unwrap();
         assert_eq!(e.name, "Hand made (2)");
         // not a projects space
-        let other = st.add_space("personal-nova", "personal", "nova", "main", None).unwrap();
-        assert!(st.ensure_project_folder(&other, "pr_3", "x", &Actor::new("t")).is_err());
+        let other = st
+            .add_space("personal-nova", "personal", "nova", "main", None)
+            .unwrap();
+        assert!(
+            st.ensure_project_folder(&other, "pr_3", "x", &Actor::new("t"))
+                .is_err()
+        );
     }
 
     #[test]
     fn link_rules() {
         let (st, _d) = store();
-        let ps = st.add_space("projects-nova", KIND, "nova", "main", None).unwrap();
-        let pe = st.add_space("personal-nova", "personal", "nova", "main", None).unwrap();
-        let (proj, _) = st.ensure_project_folder(&ps, "pr_1", "Acme", &Actor::new("t")).unwrap();
+        let ps = st
+            .add_space("projects-nova", KIND, "nova", "main", None)
+            .unwrap();
+        let pe = st
+            .add_space("personal-nova", "personal", "nova", "main", None)
+            .unwrap();
+        let (proj, _) = st
+            .ensure_project_folder(&ps, "pr_1", "Acme", &Actor::new("t"))
+            .unwrap();
         let tax = mk(&st, &pe, &["Taxes"]);
         let y25 = mk(&st, &pe, &["Taxes", "2025"]);
         let inner = mk(&st, &ps, &["Acme", "inner"]);
         // ok, and a rename of the target keeps the link (uid based)
-        let l = st.add_link(ps.id, &proj.uid, pe.id, &tax.uid, "Taxes", "nova").unwrap();
+        let l = st
+            .add_link(ps.id, &proj.uid, pe.id, &tax.uid, "Taxes", "nova")
+            .unwrap();
         assert_eq!(st.links(ps.id, &proj.uid).unwrap(), vec![l.clone()]);
-        assert!(matches!(st.add_link(ps.id, &proj.uid, pe.id, &tax.uid, "Again", "nova"), Err(LinkError::Exists)));
+        assert!(matches!(
+            st.add_link(ps.id, &proj.uid, pe.id, &tax.uid, "Again", "nova"),
+            Err(LinkError::Exists)
+        ));
         // self, descendant of the container, bad label, not a projects space container
-        assert!(matches!(st.add_link(ps.id, &proj.uid, ps.id, &proj.uid, "x", "n"), Err(LinkError::WouldLoop)));
-        assert!(matches!(st.add_link(ps.id, &proj.uid, ps.id, &inner.uid, "x", "n"), Err(LinkError::AlreadyInside)));
-        assert!(matches!(st.add_link(ps.id, &proj.uid, pe.id, &y25.uid, " ", "n"), Err(LinkError::BadLabel)));
-        assert!(matches!(st.add_link(pe.id, &tax.uid, pe.id, &y25.uid, "x", "n"), Err(LinkError::NotFolder)));
+        assert!(matches!(
+            st.add_link(ps.id, &proj.uid, ps.id, &proj.uid, "x", "n"),
+            Err(LinkError::WouldLoop)
+        ));
+        assert!(matches!(
+            st.add_link(ps.id, &proj.uid, ps.id, &inner.uid, "x", "n"),
+            Err(LinkError::AlreadyInside)
+        ));
+        assert!(matches!(
+            st.add_link(ps.id, &proj.uid, pe.id, &y25.uid, " ", "n"),
+            Err(LinkError::BadLabel)
+        ));
+        assert!(matches!(
+            st.add_link(pe.id, &tax.uid, pe.id, &y25.uid, "x", "n"),
+            Err(LinkError::NotFolder)
+        ));
         // an ancestor of the container: link FROM a folder inside Acme TO Acme
-        assert!(matches!(st.add_link(ps.id, &inner.uid, ps.id, &proj.uid, "up", "n"), Err(LinkError::WouldLoop)));
+        assert!(matches!(
+            st.add_link(ps.id, &inner.uid, ps.id, &proj.uid, "up", "n"),
+            Err(LinkError::WouldLoop)
+        ));
         // a file is no target
-        assert!(matches!(st.add_link(ps.id, &proj.uid, pe.id, &[7; 16], "x", "n"), Err(LinkError::NotFound)));
+        assert!(matches!(
+            st.add_link(ps.id, &proj.uid, pe.id, &[7; 16], "x", "n"),
+            Err(LinkError::NotFound)
+        ));
         assert_eq!(st.links_to(pe.id, &tax.uid).unwrap(), 1);
         assert!(st.remove_link(ps.id, &proj.uid, l.id).unwrap());
         assert!(!st.remove_link(ps.id, &proj.uid, l.id).unwrap());
@@ -486,17 +577,32 @@ mod tests {
     #[test]
     fn link_cap_and_favourites_are_per_owner() {
         let (st, _d) = store();
-        let ps = st.add_space("projects-nova", KIND, "nova", "main", None).unwrap();
-        let pe = st.add_space("personal-nova", "personal", "nova", "main", None).unwrap();
-        let (proj, _) = st.ensure_project_folder(&ps, "pr_1", "Acme", &Actor::new("t")).unwrap();
+        let ps = st
+            .add_space("projects-nova", KIND, "nova", "main", None)
+            .unwrap();
+        let pe = st
+            .add_space("personal-nova", "personal", "nova", "main", None)
+            .unwrap();
+        let (proj, _) = st
+            .ensure_project_folder(&ps, "pr_1", "Acme", &Actor::new("t"))
+            .unwrap();
         for i in 0..MAX_LINKS {
             let f = mk(&st, &pe, &[&format!("d{i}")]);
-            st.add_link(ps.id, &proj.uid, pe.id, &f.uid, "d", "n").unwrap();
+            st.add_link(ps.id, &proj.uid, pe.id, &f.uid, "d", "n")
+                .unwrap();
         }
         let extra = mk(&st, &pe, &["extra"]);
-        assert!(matches!(st.add_link(ps.id, &proj.uid, pe.id, &extra.uid, "d", "n"), Err(LinkError::TooMany)));
-        let f1 = st.add_favourite("nova", pe.id, &extra.uid, "Extra").unwrap();
-        assert!(matches!(st.add_favourite("nova", pe.id, &extra.uid, "Extra"), Err(LinkError::Exists)));
+        assert!(matches!(
+            st.add_link(ps.id, &proj.uid, pe.id, &extra.uid, "d", "n"),
+            Err(LinkError::TooMany)
+        ));
+        let f1 = st
+            .add_favourite("nova", pe.id, &extra.uid, "Extra")
+            .unwrap();
+        assert!(matches!(
+            st.add_favourite("nova", pe.id, &extra.uid, "Extra"),
+            Err(LinkError::Exists)
+        ));
         assert!(st.favourites("luna").unwrap().is_empty());
         assert!(!st.remove_favourite("luna", f1.id).unwrap());
         assert_eq!(st.favourites("nova").unwrap().len(), 1);

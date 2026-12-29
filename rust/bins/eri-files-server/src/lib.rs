@@ -15,6 +15,7 @@ pub mod corpus;
 pub mod dav;
 pub mod golden;
 pub mod identity_import;
+pub mod links;
 pub mod lockcap;
 pub mod media;
 pub mod notify;
@@ -156,6 +157,7 @@ pub fn router(app: Arc<App>, trusted_identity: bool) -> axum::Router {
         .merge(ask::routes())
         .merge(sort::routes())
         .merge(share::routes())
+        .merge(links::routes())
         .merge(sharelinks::routes())
         .merge(wopi::routes())
         .fallback(dav_entry)

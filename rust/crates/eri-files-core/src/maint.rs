@@ -1288,25 +1288,40 @@ mod tests {
         check(&s3, &sp3);
     }
 
-
     /// SPEC 1011: favourites and the space survive a rebuild; project folders and links are dropped when their folder got a new uid
     /// (the same limit as folder grants), and the project then ADOPTS the re-indexed folder instead of making `Name (2)`.
     #[test]
     fn project_space_rows_across_a_rebuild() {
         let (base, s, _sp) = mk();
-        let ps = s.add_space("projects-alice", "projects", "alice", "main", None).unwrap();
+        let ps = s
+            .add_space("projects-alice", "projects", "alice", "main", None)
+            .unwrap();
         let pe = s.space("personal-alice").unwrap();
-        let (f, _) = s.ensure_project_folder(&ps, "pr_1", "Acme", &Actor::new("t")).unwrap();
-        let tgt = s.commit_mkdir(&pe, &["Taxes".into()], &Actor::new("t")).unwrap();
-        s.add_link(ps.id, &f.uid, pe.id, &tgt.uid, "Taxes", "alice").unwrap();
+        let (f, _) = s
+            .ensure_project_folder(&ps, "pr_1", "Acme", &Actor::new("t"))
+            .unwrap();
+        let tgt = s
+            .commit_mkdir(&pe, &["Taxes".into()], &Actor::new("t"))
+            .unwrap();
+        s.add_link(ps.id, &f.uid, pe.id, &tgt.uid, "Taxes", "alice")
+            .unwrap();
         s.add_favourite("alice", pe.id, &tgt.uid, "Taxes").unwrap();
         drop(s);
         let (s2, _) = rebuild(vec![("main".into(), base)], StoreConfig::default()).unwrap();
         let ps2 = s2.space("projects-alice").unwrap();
         assert_eq!(ps2.kind, "projects");
-        assert_eq!(s2.favourites("alice").unwrap().len(), 1, "favourites are carried by space name");
-        let (f2, created) = s2.ensure_project_folder(&ps2, "pr_1", "Acme", &Actor::new("t")).unwrap();
-        assert!(!created && f2.name == "Acme", "the re-indexed folder is adopted, not duplicated");
+        assert_eq!(
+            s2.favourites("alice").unwrap().len(),
+            1,
+            "favourites are carried by space name"
+        );
+        let (f2, created) = s2
+            .ensure_project_folder(&ps2, "pr_1", "Acme", &Actor::new("t"))
+            .unwrap();
+        assert!(
+            !created && f2.name == "Acme",
+            "the re-indexed folder is adopted, not duplicated"
+        );
     }
 
     #[test]
