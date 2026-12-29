@@ -70,6 +70,7 @@ import io.github.enricof64.eri.core.onboarding.generated.resources.oidc_checking
 import io.github.enricof64.eri.core.onboarding.generated.resources.oidc_none
 import io.github.enricof64.eri.core.onboarding.generated.resources.oidc_unreachable
 import io.github.enricof64.eri.core.onboarding.generated.resources.oidc_needs_server
+import io.github.enricof64.eri.core.onboarding.generated.resources.oidc_needs_https
 import io.github.enricof64.eri.ui.ProvidersStatus
 import io.github.enricof64.eri.core.onboarding.generated.resources.oidc_sign_in_with
 import io.github.enricof64.eri.core.onboarding.generated.resources.onboarding_back
