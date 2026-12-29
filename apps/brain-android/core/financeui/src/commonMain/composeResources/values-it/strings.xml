@@ -178,6 +178,9 @@
     <string name="conn_failed">Non è stato possibile inviare la richiesta. Controlla la connessione e riprova.</string>
     <string name="conn_off">Questo non è attivo su questo server.</string>
     <string name="conn_dismiss">OK</string>
+    <string name="tag_shared">Cointestato</string>
+    <string name="tag_card">Carta</string>
+    <string name="tag_rental">Affitto</string>
     <!-- schede della panoramica: attenzione, allocazione, obiettivi, movimenti -->
     <string name="attention_title">Richiede attenzione</string>
     <string name="attention_since">Dal %1$s</string>

@@ -251,6 +251,17 @@
         "card": "keys"
       }
     },
+    "usage": {
+      "legacy": "usage",
+      "admin": {
+        "page": "me-chat",
+        "card": "usage"
+      },
+      "member": {
+        "page": "me-chat",
+        "card": "usage"
+      }
+    },
     "proattivo": {
       "legacy": "proattivo",
       "admin": {

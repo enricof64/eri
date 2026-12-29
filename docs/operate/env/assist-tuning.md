@@ -61,6 +61,8 @@ Autonomous agent runs and the per-turn tool guards. The autonomy caps can only b
 | `CODE_MODE_AGENTS` | unset: no agent | Comma-separated names or ids of SCOPED agents that also get `run_code`, over their own connectors only (for example the Finance agent's read-only operations). Needs `CODE_MODE=on` and `AGENT_TOOL_PACKS=on`. |
 | `CODE_MODE_NUDGE_AFTER` | `6` | With `CODE_MODE=on`: after this many tool calls of one turn, once, the result carries a hint to load the `code_mode` pack. `0` = never. |
 | `TOOL_PACKS_PLACEMENT` | `head` | Where the pinned tool-pack block goes in the user message: `head` or `tail`. `tail` is an experiment, changes the cached prompt prefix; leave it unless you are running the evaluation. |
+| `CREW_BLIND_VERIFIER` | `off` | Verification ladder for a crew's review loop and for tickets moved to done. `off` = nothing changes. `shadow` = records a verdict next to the reviewer's in the run's meta (`blind_verifier`) and changes no outcome. `on` = a rejection sends the loop another round and a move to done is only ever proposed to a person (never closed by a model). Order: a deterministic check first (test or CI exit status measured by the platform, no model), else a verifier that sees the goal and the evidence but never the author's summary; an approval must cite evidence references or it is rejected, and it is refused while a machine check failed. Read at every call, so setting it back to `off` is the switch. |
+| `CREW_BLIND_VERIFIER_MAX_TOKENS` | `12000` | Token cap for all verifier calls of one run (also added to the run's own budget meter). Three failed calls in a row open a breaker for the rest of the run. Related: `CREW_BLIND_VERIFIER_MODEL` (default: the batch model), `CREW_BLIND_VERIFIER_MAX_OUT` (300), `CREW_BLIND_VERIFIER_TIMEOUT_S` (30). |
 
 ## Previews, GIFs and project folders
 
@@ -178,3 +180,12 @@ Used only by the evaluation tooling, never by the running service.
 | `DICTATION_MAX_PER_IP` | `100` | Open dictation sockets per client address (high on purpose: behind a proxy every web user shares one address). |
 | `ASSIST_RATE_VOICE` | `60` | Spoken or typed turns per minute and person on the assistant's socket, and dictations per minute (`0` turns the tier off). |
 | `USAGE_PAGE` | `on` | `GET /v1/usage`, the per-day / model / agent usage view (SPEC §1007). `off`, `0`, `false` or `no` makes the route answer 404. |
+
+## LLM context telemetry
+
+Off by default. See [LLM context telemetry](../llm-context-telemetry.md) for what a row holds (sizes and counts only, never text).
+
+| Variable | Default | What it does |
+|---|---|---|
+| `LLM_CONTEXT_TELEMETRY` | `0` | `1` records one row of sizes per model call (system, tool schemas, messages, tool-result share, tokens in/out, cache ratio, model alias, lane, agent and project slug, duration) and exposes bounded counters on `/metrics`. |
+| `LLM_CONTEXT_TELEMETRY_DB` | `<DATA_DIR>/llm-context.sqlite` | SQLite file for the rows (30 days kept, written in batches by a background thread). |

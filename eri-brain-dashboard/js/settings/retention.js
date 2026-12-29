@@ -4,6 +4,7 @@ import { api, errMessage } from '../api.js';
 import { assist } from '../chat/client.js';
 import { escHtml, toast } from '../ui.js';
 import { t } from '../i18n.js';
+import { mountSaveBar } from '../savebar.js';
 import { getMe, sect } from './core.js';
 import { renderInstanceFields } from './instance-fields.js';
 import { normalizeRetention, parseDays, withCallsPreview, MAX_DAYS } from './retention-model.js';
@@ -59,13 +60,20 @@ export async function renderRetention(body) {
   }
 
   body.querySelector('[data-retention-refresh]')?.addEventListener('click', () => renderRetention(body));
-  body.querySelectorAll('[data-retention]').forEach(el => el.addEventListener('change', async () => {
-    const days = parseDays(el.value);
-    if (days === null) { toast(t('tab.sistema.retention.invalid', { max: MAX_DAYS })); renderRetention(body); return; }
-    try {
-      await api('/v1/retention', { method: 'PUT', body: { class: el.dataset.retention, days } });
+  // One «Save» bar for the whole page: it appears only while a number differs from the stored one.
+  const fields = [...body.querySelectorAll('[data-retention]')];
+  const read = () => Object.fromEntries(fields.map(el => [el.dataset.retention, el.value.trim()]));
+  const bar = mountSaveBar(body, read(), {
+    onCancel: saved => fields.forEach(el => { el.value = saved[el.dataset.retention]; }),
+    onSave: async draft => {
+      const changes = Object.entries(draft).filter(([id, v]) => v !== String(bar.state.saved[id]));
+      // validate everything first: a bad field must not leave the others half-saved
+      const parsed = changes.map(([id, v]) => [id, parseDays(v)]);
+      if (parsed.some(([, days]) => days === null)) throw new Error(t('tab.sistema.retention.invalid', { max: MAX_DAYS }));
+      for (const [id, days] of parsed) await api('/v1/retention', { method: 'PUT', body: { class: id, days } });
       toast(t('tab.sistema.retention.saved'));
-    } catch (e) { toast(errMessage(e)); }
-    renderRetention(body);          // the server's view, with the new preview
-  }));
+      renderRetention(body);          // the server's view, with the new preview
+    },
+  });
+  fields.forEach(el => el.addEventListener('input', () => bar.edit(read())));
 }

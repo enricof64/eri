@@ -224,13 +224,24 @@ async def export(store: NativeStore, aliases: AliasSource, today: date, boundary
     return wfexport.to_csv(out)
 
 
+class WealthfolioOff(StoreError):
+    """The wrapper source is switched off (`FINANCE_WEALTHFOLIO_ENABLED=0`). A StoreError, so every CLI that already prints a
+    StoreError and exits 2 says "source off" in one line, with no connection attempted."""
+
+    def __init__(self, what: str = ""):
+        from ..wfswitch import SOURCE_OFF
+        super().__init__((what + ": " if what else "") + SOURCE_OFF)
+
+
 def wf_from_env(env: Optional[Dict[str, str]] = None) -> Any:
     """The unattended Wealthfolio client: URL in `FINANCE_FEED_WF_URL` (else WEALTHFOLIO_URL), the instance password in the
     file `FINANCE_FEED_WF_PASSWORD_FILE`. Reads go over REST with that password; with the native MCP token bound to the SAME
     instance (FINANCE_WF_MCP_TOKEN_FILE) the import goes through `prepare/commit_activity_import`, as everywhere else."""
-    from .. import wfmcp
+    from .. import wfmcp, wfswitch
     from ..wealthfolio import Wealthfolio
     env = os.environ if env is None else env
+    if not wfswitch.enabled(env):                # FINANCE_WEALTHFOLIO_ENABLED=0: refuse before any file read or network
+        raise WealthfolioOff("the Wealthfolio client")
     base = (env.get("FINANCE_FEED_WF_URL") or env.get("WEALTHFOLIO_URL") or "").strip()
     path = (env.get("FINANCE_FEED_WF_PASSWORD_FILE") or "").strip()
     if not base or not path:
@@ -285,7 +296,11 @@ async def _main(argv: List[str]) -> int:  # pragma: no cover - thin wrapper over
             fh.write(text)
         print(f"exported {max(0, text.count(chr(10)) - 1)} rows")
         return 0
-    wf = wf_from_env()
+    try:
+        wf = wf_from_env()
+    except WealthfolioOff as e:                  # a switched-off source is a state, not a failure: say so and stop
+        print(e)
+        return 0
     try:
         rep = await run(store, feed, aliases, wf, date.today(), dry_run=args.dry_run, person=args.person, cap=max_push())
     finally:

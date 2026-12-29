@@ -138,6 +138,12 @@ class FinanceRepository(
     suspend fun cashflowRoles() = load("cashflow/roles", emptyMap(), CashflowRoles.serializer())
     suspend fun cashflowTransfers() = load("cashflow/transfers", emptyMap(), CashflowTransfers.serializer())
 
+    // side activities (a let flat, a freelance job), read only: the list, the books and the plan of one of them, and the month's report per role
+    suspend fun activities() = load("cashflow/activities", emptyMap(), Activities.serializer())
+    suspend fun activityLedger(id: Int, months: Int = 12) = load("cashflow/activities/$id/ledger", mapOf("months" to months.coerceIn(1, 36).toString()), ActivityLedger.serializer())
+    suspend fun activityPlan(id: Int, months: Int = 12) = load("cashflow/activities/$id/plan", mapOf("months" to months.coerceIn(1, 36).toString()), ActivityPlan.serializer())
+    suspend fun roleReport() = load("cashflow/role-report", emptyMap(), RoleReport.serializer())
+
     /** CF8: the Allocation of the current month (the server omits `month`: only the current month has a pool). */
     suspend fun monthAllocation() = load("cashflow/allocation", emptyMap(), MonthAllocation.serializer())
 

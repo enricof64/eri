@@ -23,7 +23,8 @@ body { background: var(--bg); color: var(--text); font-family: var(--font-ui);
  * riga di lista non cambierebbe nulla e su una tabella può sorprendere. */
 p { text-wrap: pretty; }
 button { font: inherit; color: inherit; background: none; border: none; cursor: pointer; }
-button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible {
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible,
+summary:focus-visible, [role="button"]:focus-visible, [tabindex]:focus-visible {
   outline: var(--focus-ring); outline-offset: var(--focus-offset); }
 input, select, textarea { font: inherit; color: var(--text); background: var(--surface);
   border: 1px solid var(--border-2); border-radius: var(--radius-s); padding: 10px 12px; }
@@ -53,6 +54,9 @@ a { color: var(--cyan); text-decoration: none; }
   border-radius: var(--radius-m); padding: 10px 18px; z-index: var(--z-toast); opacity: 0;
   transition: opacity var(--dur-base); pointer-events: none; }
 .toast.show { opacity: 1; }
+/* A toast with an action (toastAction in js/ui.js): clickable, button at least 48px tall */
+.toast.toast--action { pointer-events: auto; display: flex; align-items: center; gap: var(--s-3, 12px); }
+.toast-action { background: none; border: 0; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; padding: 0 var(--s-2); min-height: var(--hit-min); }
 .spinner { width: 22px; height: 22px; border: 2px solid var(--border-2);
   border-top-color: var(--cyan); border-radius: 50%; animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
@@ -100,3 +104,24 @@ a { color: var(--cyan); text-decoration: none; }
 .lang-select { width: 100%; padding: 4px 6px; border: 1px solid var(--border, #333);
   border-radius: 6px; font-size: var(--f-xs); opacity: .75; }
 .lang-select:hover, .lang-select:focus { opacity: 1; }
+
+/* ── shared states: skeleton, error block, save bar (js/states.js, js/savebar.js) ── */
+.skeleton { display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-4); }
+.sk-line { display: block; height: 14px; border-radius: var(--r-tag); background: var(--surface-muted);
+  animation: sb-pulse 1.6s ease-in-out infinite; }
+.err-state { display: flex; flex-direction: column; align-items: center; gap: var(--s-3);
+  padding: var(--s-6) var(--s-4); text-align: center; color: var(--text-secondary); }
+.err-msg { margin: 0; max-width: 46ch; overflow-wrap: anywhere; }
+.err-retry { min-height: var(--hit-min); }
+.savebar { position: fixed; left: 50%; transform: translateX(-50%); width: min(640px, calc(100vw - 32px));
+  bottom: calc(var(--nav-h) + var(--s-3) + env(safe-area-inset-bottom)); z-index: var(--z-sticky);
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--s-2);
+  padding: var(--s-2) var(--s-3); background: var(--glass);
+  border: 1px solid var(--border-strong); border-radius: var(--r-input); box-shadow: var(--elev-2);
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+.savebar[hidden] { display: none; }
+.savebar-msg { flex: 1 1 12em; color: var(--text-secondary); }
+.savebar[data-state="error"] .savebar-msg { color: var(--status-danger); }
+.savebar .btn { min-height: var(--hit-min); }
+@media (min-width: 900px) { .savebar { bottom: var(--s-4); } }
+.savebar:focus-within { outline: var(--focus-ring); outline-offset: var(--focus-offset); }

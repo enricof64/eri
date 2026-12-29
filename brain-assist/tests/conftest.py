@@ -607,7 +607,7 @@ def home(fake, tmp_path, monkeypatch):
     monkeypatch.setenv("NTFY_PUSH_TOKEN", "tk_test")
     push.reset()
     (tmp_path / "push.json").write_text(json.dumps({"version": 1, "registrations": [
-        {"user_id": u, "device_id": f"d-{u}", "instance": "", "endpoint": f"https://ntfy.example.com/up{u}?up=1",
+        {"user_id": u, "device_id": f"d-{u}", "instance": "", "app": "tasks", "endpoint": f"https://ntfy.example.com/up{u}?up=1",
          "updated": 1, "created": 1} for u in ("alice", "bob", "carol", "dave")]}))
     for u in pushes:
         fake.routes[f"POST ntfy.example.com/up{u}"] = (

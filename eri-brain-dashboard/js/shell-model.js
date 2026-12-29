@@ -266,8 +266,8 @@ export function sheetItems(hasWork = false, modules = null) {
   return [...ny, ...filterNeeds(TABS.filter(x => !inBar.has(x.id)), modules), ...filterNeeds(projects, modules)];
 }
 
-/** Sections an address may open directly (`/?tab=note`, ERI Note / ERI Task shortcuts). Anything else: ''. */
-export const URL_TABS = ['note', 'task'];
+/** Sections an address may open directly (`/?tab=note`, ERI Note / ERI Task shortcuts, `/?tab=finanza` from a bank card). Anything else: ''. */
+export const URL_TABS = ['note', 'task', 'finanza'];
 export function tabFromSearch(search) {
   try { const v = new URLSearchParams(String(search || '')).get('tab'); return URL_TABS.includes(v) ? v : ''; } catch { return ''; }
 }

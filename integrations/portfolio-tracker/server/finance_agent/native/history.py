@@ -340,6 +340,18 @@ def _args(argv: Optional[Sequence[str]]) -> argparse.Namespace:
     mode.add_argument("--apply", action="store_true", help="delete; needs --dump-confirmed")
     pd.add_argument("--include-same-source", action="store_true", help="also match twins of the SAME provider (may be genuine pairs)")
     pd.add_argument("--dump-confirmed", help="path of a fresh, existing dump (required with --apply)")
+    at = sub.add_parser("annul-feed-twins", help="annul direct feed rows that are the same movement as a ledger copy (reversible, dry run by default)")
+    at.add_argument("--person", required=True)
+    at.add_argument("--account", action="append", default=[], help="NATIVE account id (repeatable)")
+    atm = at.add_mutually_exclusive_group()
+    atm.add_argument("--dry-run", action="store_true", help="the default: count only")
+    atm.add_argument("--apply", action="store_true", help="annul; needs --dump-confirmed")
+    at.add_argument("--include-review-band", action="store_true", help="also the pairs whose text is only similar (a person looked at them)")
+    at.add_argument("--dump-confirmed", help="path of a fresh, existing dump (required with --apply)")
+    rt = sub.add_parser("restore-feed-twins", help="put back the rows of one annul batch")
+    rt.add_argument("--person", required=True)
+    rt.add_argument("--account", action="append", default=[], help="NATIVE account id (repeatable)")
+    rt.add_argument("--batch", required=True)
     for name in ("preview", "commit", "parity"):
         s = sub.add_parser(name)
         s.add_argument("--person", required=True)
@@ -380,6 +392,28 @@ async def _amain(ns: argparse.Namespace) -> int:  # pragma: no cover - thin wrap
             print(r.line())
         print(f"mode={'apply' if ns.apply else 'dry-run'} candidates={sum(r.candidates for r in res)} "
               f"matched={sum(r.matched for r in res)} deleted={sum(r.deleted for r in res)}")
+        return 0
+    if ns.cmd in ("annul-feed-twins", "restore-feed-twins"):
+        from . import history_purge as HP
+        from . import twin_repair as TR
+        try:
+            store = PgStore(native_dsn())
+            await store.ensure_schema()
+            mine = [a.id for a in await store.accounts(ns.person)]
+            if ns.cmd == "restore-feed-twins":
+                n = await TR.restore_batch(TR.PgRepairStore(store), ns.person, ns.account, mine, ns.batch)
+                print(f"restored={n}")
+                return 0
+            batch, res = await TR.annul_feed_twins(TR.PgRepairStore(store), ns.person, ns.account, mine, apply=ns.apply,
+                                                   include_review_band=ns.include_review_band, dump_confirmed=ns.dump_confirmed)
+        except (HP.PurgeError, StoreError) as e:
+            print(f"refused: {e}")
+            return 2
+        for r in res:
+            print(r.line())
+        print(f"mode={'apply' if ns.apply else 'dry-run'} candidates={sum(r.candidates for r in res)} strict={sum(r.strict for r in res)} "
+              f"review_band={sum(r.review_band for r in res)} strict_value_cents={sum(r.value_cents for r in res)} "
+              f"annulled={sum(r.annulled for r in res)}" + (f" batch={batch}" if ns.apply else ""))
         return 0
     legacy_dsn, ndsn = rawdb.dsn_from_env(), native_dsn()
     if rawdb.same_database(legacy_dsn, ndsn):
