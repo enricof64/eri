@@ -9,6 +9,7 @@ This is the PUBLIC API of the area; the rest of `assist` imports from here and f
 - `intake_hint(principal, subject)`: how many of the person's own assets a mail subject names (mail intake).
 - `view_data(principal, view)`: one read view of the person's own Finance, for the share producer (a rendered report).
 - `bank_connections(principal)`: the person's bank feeds with their consent state (the card «Needs you»).
+- `internal_router()`: the signed internal routes of the ask layer (a person's net worth and accounts), mounted by main.py.
 - `register_setup_tools()`: the two read-only tools of the Settings chat (SPEC §937).
 - `ROUTERS` / `REGISTERS`: what `assist.modules` loads when the module mounts (relative to `assist`).
 
@@ -23,7 +24,7 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Tuple
 
-__all__ = ["enabled", "orders", "view_target", "intake_hint", "view_data", "bank_connections", "register_setup_tools", "ROUTERS", "REGISTERS"]
+__all__ = ["enabled", "orders", "view_target", "intake_hint", "view_data", "bank_connections", "internal_router", "register_setup_tools", "ROUTERS", "REGISTERS"]
 
 #: submodules of `assist` whose `router` main.py includes, in registration order (see `assist.modules.TABLE`)
 ROUTERS: Tuple[str, ...] = ("finance.source", "finance.writes", "finance.screen_writes", "finance.portfolio_switch", "finance.view")
@@ -35,6 +36,12 @@ REGISTERS: Tuple[str, ...] = ("finance.agent_tools", "finance.plan_tools", "fina
 def enabled() -> bool:
     from . import view
     return view.enabled()
+
+
+def internal_router() -> Any:
+    """The `/v1/internal/finance` router (service-to-service, behind `require_internal`), loaded on first use."""
+    from . import internal
+    return internal.router
 
 
 def orders() -> Any:

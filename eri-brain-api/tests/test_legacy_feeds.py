@@ -136,3 +136,57 @@ def test_trigger_words_are_the_connector_vocabulary():
     assert c.vocabulary() == old
     assert c.vocabulary(detail=True) == {"spese", "spesa", "speso", "movimenti", "transazioni", "uscite",
                                          "entrate", "dividendi", "pagato", "comprato"}
+
+
+# ── FINANCE_WEALTHFOLIO_ENABLED=0 and the native finance layer ───────────────
+def test_the_wrapper_switch_turns_the_finance_feed_off_whatever_the_mode():
+    env = {"ERI_LEGACY_FEEDS": "on", "WEALTHFOLIO_URL": "http://wf.example.test", "FINANCE_WEALTHFOLIO_ENABLED": "0"}
+    assert not lf.enabled("finance", env)
+    assert lf.enabled("health", {**env, "WEARABLES_TOKEN": "t"})              # only the finance feed is concerned
+    assert lf.enabled("finance", {**env, "FINANCE_WEALTHFOLIO_ENABLED": "1"})
+
+
+def _brief(**kw):
+    return {"configured": True, "as_of": "2026-10-12", "net": 31500.5, "accounts": [
+        {"id": "a1", "name": "Main account", "value": 2000.0, "as_of": "2026-10-12"},
+        {"id": "a2", "name": "Rainy day savings", "value": 5000.0}], "warnings": [], **kw}
+
+
+def test_the_finance_layer_reads_eri_finance_and_never_calls_the_wrapper(monkeypatch, boom):
+    monkeypatch.setattr(ask, "_assist_internal_token", lambda: "tok")
+    monkeypatch.setenv("FINANCE_WEALTHFOLIO_ENABLED", "0")
+    seen = []
+
+    async def fake(method, path, user, **kw):
+        seen.append((method, path, user, kw.get("base")))
+        return _brief()
+    monkeypatch.setattr(ask, "_assist_tasks", fake)
+    layers = {"finance": []}
+    import asyncio
+    asyncio.run(ask._collect_finance("patrimonio e conto savings", layers, "alice"))
+    assert seen == [("GET", "/brief", "alice", "/v1/internal/finance")]
+    ids = [x["id"] for x in layers["finance"]]
+    assert "finance-networth-latest" in ids and "finance-acct-a2" in ids and "finance-acct-a1" not in ids
+    assert "ERI Finance" in layers["finance"][0]["text"] and boom == []          # no upstream client at all
+
+
+def test_not_configured_falls_back_to_legacy_only_while_it_is_served(monkeypatch, boom):
+    import asyncio
+    monkeypatch.setattr(ask, "_assist_internal_token", lambda: "tok")
+
+    async def none(*a, **k):
+        return {"configured": False}
+    monkeypatch.setattr(ask, "_assist_tasks", none)
+    called = []
+
+    async def legacy(*a):
+        called.append("legacy")
+    monkeypatch.setattr(ask, "_collect_finance_legacy", legacy)
+    monkeypatch.setattr(ask, "_wealthfolio_password_for", lambda u: "pw")
+    monkeypatch.setenv("WEALTHFOLIO_URL", "http://wf.example.test")
+    asyncio.run(ask._collect_finance("patrimonio", {"finance": []}, "alice"))
+    assert called == ["legacy"]
+    called.clear()
+    monkeypatch.setenv("FINANCE_WEALTHFOLIO_ENABLED", "0")
+    asyncio.run(ask._collect_finance("patrimonio", {"finance": []}, "alice"))
+    assert called == []

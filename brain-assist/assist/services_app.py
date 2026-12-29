@@ -56,8 +56,21 @@ def _upstream(name: str, e: Exception) -> ApiError:
 
 
 # ── Finanza ─────────────────────────────────────────────────────────────────
+def wrapper_off() -> bool:
+    """`FINANCE_WEALTHFOLIO_ENABLED=0`: the wrapper source is switched off (same switch as the finance service). Nothing in this
+    module then contacts it, and the «classic» finance section says why instead of calling a service that is not there."""
+    return (os.environ.get("FINANCE_WEALTHFOLIO_ENABLED") or "").strip().lower() in ("0", "false", "no", "off")
+
+
+def _off_error() -> ApiError:
+    return ApiError(404, "finance.source_off", "The classic finance section read an external portfolio source that is switched "
+                                               "off (FINANCE_WEALTHFOLIO_ENABLED=0): use the Finance screens, which read ERI Finance")
+
+
 async def finance_overview(user_id: str) -> dict:
     """Patrimonio e conti dal vivo (eri-brain-api `/v1/finance/overview`)."""
+    if wrapper_off():
+        raise _off_error()
     try:
         return await _req("GET", _m("/v1/finance/overview"), params={"user_id": user_id}, timeout=30)
     except ApiError as e:
@@ -73,6 +86,8 @@ HISTORY_TTL = 900.0      # Wealthfolio valuta a fine giornata: 15 min bastano
 
 
 async def _wf_conf(user_id: str) -> Tuple[str, str]:
+    if wrapper_off():
+        raise _off_error()
     d = await _connection("wealthfolio")
     c = (d.get("users") or {}).get(user_id) or {}
     if not (c.get("url") and c.get("password")):

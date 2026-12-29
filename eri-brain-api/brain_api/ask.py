@@ -40,7 +40,7 @@ from .memory_review import on_access as _conflict_check
 from .identity import _actor, _clamp_users, merge_scopes, norm_user, registry
 from .llm import llm_conf
 from .calendar import _cal_local_tz, _cal_only, _caldav_creds_for, _calendar_events
-from .tasks import _assist_internal_token, _may_see_tasks, _own_tasks, _task_due_day
+from .tasks import _assist_internal_token, _assist_tasks, _may_see_tasks, _own_tasks, _task_due_day
 from . import connector_guard as _cg
 from .crm import _monica_headers, _monica_token_for
 from . import pim_client as _pim
@@ -399,7 +399,8 @@ def _finance_connector():
     return _conn_registry.connector("wealthfolio")
 
 
-async def _collect_finance(query: str, layers: Dict[str, List[Dict]], user: str) -> None:
+async def _collect_finance_legacy(query: str, layers: Dict[str, List[Dict]], user: str) -> None:
+    """The old layer: the person's Wealthfolio called directly (served only while `legacy_feeds` allows it)."""
     qwords = {w for w in re.findall(r"\w+", query.lower()) if len(w) > 2}
     # The words that open this layer come from the Wealthfolio connector (per language).
     _FIN_TERMS = _finance_connector().vocabulary()
@@ -469,6 +470,54 @@ async def _collect_finance(query: str, layers: Dict[str, List[Dict]], user: str)
                         "score": float(ov), "date": (t.get("date") or "")[:10],
                         "meta": {"title": f"Movimento {t.get('activityType')}",
                                  "source": "wealthfolio"}})
+
+async def _collect_finance_native(qwords: set, layers: Dict[str, List[Dict]], user: str) -> bool:
+    """The finance layer read from ERI Finance (the native ledger and the bank feed) through brain-assist's internal route.
+    Returns True when the person has it (the layer is then final, the legacy call is not made), False when it is not
+    configured for them or not reachable: only then may the legacy layer answer."""
+    from fastapi import HTTPException as _HTTPException
+    try:
+        d = await _assist_tasks("GET", "/brief", user, timeout=20.0, base="/v1/internal/finance")
+    except _HTTPException:
+        return False
+    if not isinstance(d, dict) or not d.get("configured"):
+        return False
+    as_of = str(d.get("as_of") or "")
+    net = d.get("net")
+    accounts = [a for a in d.get("accounts") or [] if isinstance(a, dict)]
+    top = "; ".join(f"{a.get('name')}: €{_eur(float(a.get('value') or 0))}"
+                    for a in sorted(accounts, key=lambda a: -abs(float(a.get("value") or 0)))[:6])
+    if net is not None:
+        warn = (" Attenzione: " + "; ".join(d.get("warnings") or [])) if d.get("warnings") else ""
+        layers["finance"].append({
+            "layer": "finance", "id": "finance-networth-latest", "user_id": user,
+            "text": f"Patrimonio netto (ERI Finance, al {as_of}): €{_eur(float(net))}. Conti principali — {top}.{warn}",
+            "score": 10.0, "date": as_of,
+            "meta": {"title": "Patrimonio netto", "source": "eri-finance"}})
+    for a in accounts:
+        name = str(a.get("name") or "").strip()
+        overlap = len({w for w in re.findall(r"\w+", name.lower())} & qwords)
+        if overlap == 0:
+            continue
+        layers["finance"].append({
+            "layer": "finance", "id": f"finance-acct-{a.get('id')}", "user_id": user,
+            "text": f"Conto {name}: valore €{_eur(float(a.get('value') or 0))}" + (f" al {a.get('as_of')}" if a.get("as_of") else ""),
+            "score": 5.0 + overlap, "date": str(a.get("as_of") or ""),
+            "meta": {"title": name, "source": "eri-finance"}})
+    return True
+
+
+async def _collect_finance(query: str, layers: Dict[str, List[Dict]], user: str) -> None:
+    """Finance layer: ERI Finance first; the legacy direct call only for an install that has no ERI Finance for this person
+    (and only while `legacy_feeds` serves it, which `FINANCE_WEALTHFOLIO_ENABLED=0` turns off)."""
+    qwords = {w for w in re.findall(r"\w+", query.lower()) if len(w) > 2}
+    if not qwords & _finance_connector().vocabulary():
+        return
+    if _assist_internal_token() and await _collect_finance_native(qwords, layers, user):
+        return
+    if _legacy.enabled("finance") and _wealthfolio_password_for(user):
+        await _collect_finance_legacy(query, layers, user)
+
 
 # calendar (Nextcloud CalDAV): events in the RANGE named by the
 # question. It is the only layer that does not do a similarity search, and that is
@@ -581,7 +630,7 @@ async def _fan_out(query: str, user: str, users: List[str], layers: Dict[str, Li
         jobs.append(_timed(timings, "crm", _collect_crm(query, layers, user)))
     # Legacy core feed: served only while ERI_LEGACY_FEEDS allows it (see legacy_feeds.py);
     # otherwise the layer stays an empty list and no Wealthfolio call is made.
-    if _legacy.enabled("finance") and _wealthfolio_password_for(user) and _act.can_write(user):
+    if _act.can_write(user) and (_assist_internal_token() or (_legacy.enabled("finance") and _wealthfolio_password_for(user))):
         jobs.append(_timed(timings, "finance", _collect_finance(query, layers, user)))
     # One calendar pass for each readable scope that has one configured.
     # Credentials are deduplicated: if two scopes resolve to the same agenda

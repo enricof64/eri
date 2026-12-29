@@ -106,6 +106,8 @@ services:
       MONICA_URL: ${MONICA_URL:-}
       SIYUAN_URL: ${SIYUAN_URL:-}
       WEALTHFOLIO_URL: ${WEALTHFOLIO_URL:-}
+      # 0 = the wrapper source is OFF for the core API too: no legacy finance route or layer calls it
+      FINANCE_WEALTHFOLIO_ENABLED: ${FINANCE_WEALTHFOLIO_ENABLED:-1}
       ASSIST_URL: ${ASSIST_URL:-http://brain-assist:8000}
       ASSIST_INTERNAL_TOKEN: ${ASSIST_INTERNAL_TOKEN:-}
       WEARABLES_OWNER: ${WEARABLES_OWNER:-${BRAIN_DEFAULT_USER:-owner}}

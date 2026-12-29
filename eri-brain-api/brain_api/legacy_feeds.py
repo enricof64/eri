@@ -16,6 +16,10 @@ behind one switch, until each consumer reads the add-on instead.
         and set no variable).
   off   neither is served.
 
+`FINANCE_WEALTHFOLIO_ENABLED=0` (the same switch as the finance service) turns the finance feed off whatever the mode says:
+the wrapper source is switched off, so no route and no layer of this process calls it. The finance layer of `/v1/ask` then
+reads ERI Finance (brain-assist's `/v1/internal/finance/brief`) and nothing else.
+
 A feed that is off answers 404 `feeds.legacy_off` (brain-assist already maps 404 to "not configured"),
 builds no upstream client, and the finance layer of `/v1/ask` comes back empty. Location is not
 affected: it is the generic `where_am_i` feed.
@@ -47,6 +51,8 @@ def mode(environ: Optional[Mapping[str, str]] = None) -> str:
 def enabled(kind: str, environ: Optional[Mapping[str, str]] = None) -> bool:
     """Is the legacy `kind` feed ("finance" | "health") served by this process?"""
     env = os.environ if environ is None else environ
+    if kind == "finance" and (env.get("FINANCE_WEALTHFOLIO_ENABLED") or "").strip().lower() in ("0", "false", "no", "off"):
+        return False
     m = mode(env)
     if m != "auto":
         return m == "on"
