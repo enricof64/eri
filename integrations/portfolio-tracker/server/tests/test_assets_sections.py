@@ -18,7 +18,7 @@ def test_section_of(cat, sub, want):
     assert service.section_of(cat, sub) == want
 
 
-def test_sections_add_up_to_the_grand_total_per_currency(env):
+def test_sections_add_up_to_the_grand_total_per_currency(env):  # noqa: F811
     c = env
     make(c, name="Flat A", value=200000, value_date="2026-10-01", subtype="residence_primary")
     make(c, name="Flat B", value=100000, value_date="2026-10-01", subtype="rental")
