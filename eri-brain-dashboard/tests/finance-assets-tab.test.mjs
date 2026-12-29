@@ -212,3 +212,16 @@ test('the rental analysis: income by source, costs by kind, average net, the loa
   const sparse = renderDetail({ asset: { ...flat, subtype: 'rental' }, valuations: null, profitability: { ...profit, income_by_kind: {}, monthly: [], months: null, months_with_income: null, financing: null, cash_flow: null, monthly_avg_noi: null, costs_by_kind: {}, gross_yield_purchase: null, net_yield_purchase: null } }, {}, h);
   assert.doesNotMatch(sparse, /NaN|undefined|Average net|Income by source|Month by month/);
 });
+
+test('the market indicator is shown only when the server sent one, beside the declared value, and the attributes keep the others', async () => {
+  const { indicatorAttributes } = await import('../js/finance/assets-tab.js');
+  const mi = { amount: 180000, per_m2: 3000, area_m2: 60, currency: 'EUR', source: 'open sales data', as_of: '2026-10-12', versus_declared_percent: 20 };
+  const html = renderDetail({ asset: { ...flat, market_indicator: mi, attributes: { floor: 2 } }, valuations: null }, {}, h);
+  assert.doesNotMatch(html, /NaN|undefined|\[object|>null<|Infinity/);
+  for (const t of ['Market indicator (optional)', 'Area x reference price', 'open sales data', 'not an appraisal', 'data-fx-as-mi="clear"']) assert.ok(html.includes(t), t);
+  const none = renderDetail({ asset: { ...flat, market_indicator: null }, valuations: null }, {}, h);
+  assert.ok(none.includes('data-fx-as-mi="save"') && !none.includes('Area x reference price') && !none.includes('data-fx-as-mi="clear"'));
+  assert.deepEqual(indicatorAttributes({ floor: 2, ref_price_m2: 1, ref_price_date: 'x' }, { area: '60', price: '3000', source: 'src', today: '2026-12-29' }, false),
+    { floor: 2, area_m2: 60, ref_price_m2: 3000, ref_price_source: 'src', ref_price_date: '2026-12-29' });
+  assert.deepEqual(indicatorAttributes({ floor: 2, area_m2: 60, ref_price_m2: 3000, ref_price_source: 's' }, {}, true), { floor: 2, area_m2: 60 });
+});
