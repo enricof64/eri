@@ -232,6 +232,29 @@ async def post_translate(mailbox: str, mid: str, req: TranslateIn, p: Principal 
     return await _guard(TR.run(uid, box, _check_ref(mid), lang=req.lang))
 
 
+# ── «Send to the Finance agent» (behind MAIL_AI_FINANCE_ORDER) ──────────────────────────────────────────────────────────────────
+
+@router.post("/mailboxes/{mailbox}/messages/{mid}/ai/finance-order")
+async def post_finance_order(mailbox: str, mid: str, p: Principal = Depends(require_principal)):
+    """This message is an order the person made: read it, prepare the activity for the native portfolio and put ONE approval card on their
+    phone. Records nothing. Answers `state`: pending | needs_info | duplicate | unavailable | off | recorded (already) ."""
+    from .ai import finance_order as FO, flags
+    flags.require("finance_order")
+    uid = _person(p)
+    _rate(uid, "ai-finance-order", 10)
+    return await _guard(FO.run(uid, await _box(uid, mailbox), _check_ref(mid)))
+
+
+@router.get("/mailboxes/{mailbox}/messages/{mid}/ai/finance-order")
+async def get_finance_order(mailbox: str, mid: str, p: Principal = Depends(require_principal)):
+    """Where the order sent for this message stands: none | pending | recorded | rejected | needs_info | duplicate. Read live from the card."""
+    from .ai import finance_order as FO, flags
+    flags.require("finance_order")
+    uid = _person(p)
+    _rate(uid, "ai", 60)
+    return FO.status(uid, await _box(uid, mailbox), _check_ref(mid))
+
+
 # ── extraction proposals (behind MAIL_AI_EXTRACT) ─────────────────────────────────────────────────────────────────────────────────
 
 @router.post("/mailboxes/{mailbox}/threads/{tid}/ai/extract")
