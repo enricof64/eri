@@ -531,7 +531,7 @@
     <string name="filing_row_failed">Non salvato (%1$s).</string>
     <string name="filing_close">Chiudi</string>
     <!-- what the agent did with a received message (agent mailboxes) -->
-    <string name="audit_title">Cosa ha fatto l\'agente</string>
+    <string name="audit_title">Cosa ha fatto l'agente</string>
     <string name="audit_why">Perché</string>
     <string name="audit_about">Di cosa parlava</string>
     <string name="audit_answered">Cosa ha risposto</string>
@@ -542,7 +542,7 @@
     <string name="audit_decision_ignored">Ignorata</string>
     <string name="audit_decision_escalated">Lasciata a te</string>
     <string name="audit_decision_filed">Archiviata</string>
-    <string name="audit_decision_proposed">Ha proposto un\'azione</string>
+    <string name="audit_decision_proposed">Ha proposto un'azione</string>
     <string name="audit_decision_task">Ha creato un compito</string>
     <string name="audit_decision_notified">Ha avvisato il proprietario</string>
     <string name="audit_decision_received">Niente da fare</string>
@@ -551,18 +551,18 @@
     <string name="audit_decision_would">Avrebbe agito (prova)</string>
     <string name="audit_decision_unseen">Non ancora esaminata</string>
     <string name="audit_reason_no_question">Nessuna domanda o richiesta.</string>
-    <string name="audit_reason_question">C\'era una domanda.</string>
+    <string name="audit_reason_question">C'era una domanda.</string>
     <string name="audit_reason_replied">Ha risposto al mittente.</string>
     <string name="audit_reason_drafted">Ha scritto una risposta, aspetta la tua approvazione.</string>
     <string name="audit_reason_filed">Documento archiviato.</string>
-    <string name="audit_reason_proposed">Ha proposto un\'azione da approvare.</string>
+    <string name="audit_reason_proposed">Ha proposto un'azione da approvare.</string>
     <string name="audit_reason_task">Ne ha fatto un compito.</string>
     <string name="audit_reason_notified">Ha avvisato il proprietario.</string>
     <string name="audit_reason_dry_run">Prova: mostra cosa sarebbe successo.</string>
     <string name="audit_reason_error">Qualcosa è andato storto.</string>
     <string name="audit_reason_deferred">Rimandata al prossimo giro.</string>
     <string name="audit_reason_no_action">Non serviva fare nulla.</string>
-    <string name="audit_reason_prompt_injection">Il testo cercava di dare ordini all\'assistente.</string>
+    <string name="audit_reason_prompt_injection">Il testo cercava di dare ordini all'assistente.</string>
     <string name="audit_reason_spam">Sembrava posta di massa non richiesta.</string>
     <string name="audit_reason_automated">Posta automatica o di massa.</string>
     <string name="audit_reason_sender_unverified">Il mittente non era verificabile.</string>
