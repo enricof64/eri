@@ -1,0 +1,755 @@
+// SPDX-License-Identifier: MPL-2.0
+//! SPEC 1012 over real HTTP, invented data: the Projects space, links that grant nothing, favourites, the move preview.
+
+use eri_files_core::httpc;
+use eri_files_core::members::Role;
+use eri_files_core::{Actor, Base, Store, StoreConfig};
+use eri_files_server::config::Config;
+use eri_files_server::{App, router};
+use serde_json::{Value, json};
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
+
+struct Srv {
+    base: String,
+    store: Arc<Store>,
+    dir: PathBuf,
+    alice: String,
+    bob: String,
+    carol: String,
+    owner: String,
+    _rt: tokio::runtime::Runtime,
+}
+
+impl Drop for Srv {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+fn start(links: bool) -> Srv {
+    let dir = std::env::var_os("ERI_FILES_TEST_TMP")
+        .map(PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir)
+        .join(format!(
+            "erif-fs-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+    std::fs::create_dir_all(dir.join("vol")).unwrap();
+    let vol = format!("main={}", dir.join("vol").display());
+    let mut env = vec![
+        ("ERI_FILES_VOLUMES", vol.as_str()),
+        ("ERI_FILES_RESERVE_MB", "0"),
+    ];
+    env.push(("ERI_FILES_FOLDER_SHARING", "1"));
+    if links {
+        env.push(("ERI_FILES_FOLDER_LINKS", "1"));
+    }
+    let cfg = Config::from_source(&env[..]).unwrap();
+    let store = Arc::new(Store::open(cfg.volumes.clone(), StoreConfig::default()).unwrap());
+    for (n, scope) in [("personal-alice", "alice"), ("personal-bob", "bob")] {
+        store.add_space(n, "personal", scope, "main", None).unwrap();
+    }
+    let tok = |name: &str, scope: &str| {
+        let t = eri_files_server::auth::new_token().unwrap();
+        store.add_device(name, scope, &t).unwrap();
+        t
+    };
+    let (alice, bob, carol, owner) = (
+        tok("alice-phone", "alice"),
+        tok("bob-phone", "bob"),
+        tok("carol-phone", "carol"),
+        tok("service", "all"),
+    );
+    let app = Arc::new(App::new(store.clone(), cfg, Default::default()));
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(4)
+        .enable_all()
+        .build()
+        .unwrap();
+    let l = rt
+        .block_on(tokio::net::TcpListener::bind("127.0.0.1:0"))
+        .unwrap();
+    let addr = l.local_addr().unwrap();
+    let a2 = app.clone();
+    rt.spawn(async move {
+        let _ = axum::serve(l, router(a2, true)).await;
+    });
+    Srv {
+        base: format!("http://{addr}"),
+        store,
+        dir,
+        alice,
+        bob,
+        carol,
+        owner,
+        _rt: rt,
+    }
+}
+
+fn call(s: &Srv, tok: &str, method: &str, path: &str, body: &[u8]) -> httpc::Resp {
+    let auth = format!("Bearer {tok}");
+    let h = [
+        ("Authorization", auth.as_str()),
+        ("Content-Type", "application/json"),
+    ];
+    httpc::request(
+        method,
+        &format!("{}{path}", s.base),
+        &h,
+        body,
+        Duration::from_secs(30),
+        1 << 24,
+    )
+    .unwrap()
+}
+fn json_of(r: &httpc::Resp) -> Value {
+    serde_json::from_slice(&r.body).unwrap_or_default()
+}
+fn rel(p: &str) -> Vec<String> {
+    p.split('/')
+        .filter(|c| !c.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
+fn uid_str(u: &[u8; 16]) -> String {
+    let h = eri_files_core::model::hex(u);
+    format!(
+        "{}-{}-{}-{}-{}",
+        &h[..8],
+        &h[8..12],
+        &h[12..16],
+        &h[16..20],
+        &h[20..]
+    )
+}
+fn mk(s: &Srv, space: &str, path: &str) -> [u8; 16] {
+    let sp = s.store.space(space).unwrap();
+    let parts = rel(path);
+    for i in 1..parts.len() {
+        let _ = s.store.commit_mkdir(&sp, &parts[..i], &Actor::new("test"));
+    }
+    s.store
+        .commit_mkdir(&sp, &rel(path), &Actor::new("test"))
+        .unwrap()
+        .uid
+}
+fn ensure(s: &Srv, tok: &str, scope: &str, pid: &str, name: &str) -> httpc::Resp {
+    call(
+        s,
+        tok,
+        "POST",
+        "/v1/files/service/projects/ensure",
+        json!({"scope": scope, "project_id": pid, "name": name})
+            .to_string()
+            .as_bytes(),
+    )
+}
+fn add_link(
+    s: &Srv,
+    tok: &str,
+    proj: &str,
+    folder: &str,
+    tspace: &str,
+    target: &[u8; 16],
+    extra: Value,
+) -> httpc::Resp {
+    let mut b = json!({"target_space": tspace, "target": uid_str(target)});
+    for (k, v) in extra.as_object().cloned().unwrap_or_default() {
+        b[k] = v;
+    }
+    call(
+        s,
+        tok,
+        "POST",
+        &format!("/v1/files/{proj}/items/{folder}/links"),
+        b.to_string().as_bytes(),
+    )
+}
+fn links_of(s: &Srv, tok: &str, proj: &str, folder: &str) -> httpc::Resp {
+    call(
+        s,
+        tok,
+        "GET",
+        &format!("/v1/files/{proj}/items/{folder}/links"),
+        b"",
+    )
+}
+
+#[test]
+fn flag_off_means_404_everywhere() {
+    let s = start(false);
+    assert_eq!(ensure(&s, &s.owner, "alice", "pr_1", "Acme").status, 404);
+    assert_eq!(
+        call(&s, &s.alice, "GET", "/v1/files/favourites", b"").status,
+        404
+    );
+}
+
+#[test]
+fn ensure_is_service_only_idempotent_and_makes_the_space() {
+    let s = start(true);
+    assert_eq!(
+        ensure(&s, &s.alice, "alice", "pr_1", "Acme").status,
+        403,
+        "a person never creates a space"
+    );
+    let a = json_of(&ensure(&s, &s.owner, "alice", "pr_1", "Acme / launch"));
+    assert_eq!(a["space"], "projects-alice");
+    assert_eq!(a["created"], true);
+    assert_eq!(a["name"], "Acme launch");
+    let b = json_of(&ensure(&s, &s.owner, "alice", "pr_1", "Acme renamed"));
+    assert_eq!(
+        (b["id"].clone(), b["created"].clone()),
+        (a["id"].clone(), json!(false))
+    );
+    assert_eq!(ensure(&s, &s.owner, "all", "pr_1", "x").status, 400);
+    // the space is alice's and is listed with its kind
+    let sp = json_of(&call(&s, &s.alice, "GET", "/v1/files/spaces", b""));
+    assert!(
+        sp["spaces"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|x| x["name"] == "projects-alice" && x["kind"] == "projects")
+    );
+    assert!(!sp.to_string().contains("projects-bob"));
+    // bob does not see it
+    let sp = json_of(&call(&s, &s.bob, "GET", "/v1/files/spaces", b""));
+    assert!(!sp.to_string().contains("projects-alice"));
+}
+
+#[test]
+fn a_link_grants_nothing_and_unavailable_looks_the_same_for_every_cause() {
+    let s = start(true);
+    let a = json_of(&ensure(&s, &s.owner, "alice", "pr_1", "Acme"));
+    let proj = a["id"].as_str().unwrap().to_owned();
+    let tax = mk(&s, "personal-alice", "Taxes");
+    let r = add_link(
+        &s,
+        &s.alice,
+        "projects-alice",
+        &proj,
+        "personal-alice",
+        &tax,
+        json!({"label": "Taxes 2025"}),
+    );
+    assert_eq!(r.status, 201, "{}", String::from_utf8_lossy(&r.body));
+    let l = json_of(&links_of(&s, &s.alice, "projects-alice", &proj));
+    assert_eq!(l["writable"], true);
+    assert_eq!(l["links"][0]["state"], "ok");
+    assert_eq!(l["links"][0]["label"], "Taxes 2025");
+    assert_eq!(l["links"][0]["target"]["name"], "Taxes");
+    assert_eq!(l["links"][0]["created_by"], "alice");
+    // bob: no access to the project folder at all
+    assert_eq!(links_of(&s, &s.bob, "projects-alice", &proj).status, 404);
+    // bob is given the PROJECT folder: he sees the link, not the target
+    let psp = s.store.space("projects-alice").unwrap();
+    let puid = eri_files_server::api::uid_of(&proj).unwrap();
+    s.store
+        .set_folder_member(psp.id, "alice", &puid, "bob", Role::Read, "alice")
+        .unwrap();
+    let b = json_of(&links_of(&s, &s.bob, "projects-alice", &proj));
+    let unavailable = b["links"][0].clone();
+    assert_eq!(unavailable["state"], "unavailable");
+    assert_eq!(unavailable["target"], Value::Null);
+    assert!(
+        unavailable.get("created_by").is_none(),
+        "who linked it is for people who may write the folder"
+    );
+    assert_eq!(unavailable["label"], "Taxes 2025");
+    // ... and the link opened nothing: bob still cannot read the target
+    assert_eq!(
+        call(
+            &s,
+            &s.bob,
+            "GET",
+            &format!("/v1/files/personal-alice/tree?parent={}", uid_str(&tax)),
+            b""
+        )
+        .status,
+        404
+    );
+    // a grant on the TARGET makes it resolve for bob, and removing it hides it again at once
+    let asp = s.store.space("personal-alice").unwrap();
+    s.store
+        .set_folder_member(asp.id, "alice", &tax, "bob", Role::Read, "alice")
+        .unwrap();
+    assert_eq!(
+        json_of(&links_of(&s, &s.bob, "projects-alice", &proj))["links"][0]["state"],
+        "ok"
+    );
+    s.store.remove_folder_member(asp.id, &tax, "bob").unwrap();
+    assert_eq!(
+        json_of(&links_of(&s, &s.bob, "projects-alice", &proj))["links"][0],
+        unavailable
+    );
+    // the target is deleted: exactly the same answer as "no permission"
+    s.store
+        .commit_delete(&asp, &["Taxes".into()], &Base::Any, &Actor::new("t"))
+        .unwrap();
+    let gone = json_of(&links_of(&s, &s.alice, "projects-alice", &proj));
+    assert_eq!(gone["links"][0]["state"], "unavailable");
+    assert_eq!(gone["links"][0]["target"], Value::Null);
+    // it can be removed by someone who writes the folder, never by bob (read only)
+    let id = gone["links"][0]["id"].as_i64().unwrap();
+    let del = |tok: &str| {
+        call(
+            &s,
+            tok,
+            "DELETE",
+            &format!("/v1/files/projects-alice/items/{proj}/links/{id}"),
+            b"",
+        )
+        .status
+    };
+    assert_eq!(del(&s.bob), 403);
+    assert_eq!(del(&s.alice), 204);
+    assert_eq!(del(&s.alice), 404);
+}
+
+#[test]
+fn refusals_loop_inside_duplicate_shared_and_unreadable() {
+    let s = start(true);
+    let proj = json_of(&ensure(&s, &s.owner, "alice", "pr_1", "Acme"))["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let puid = eri_files_server::api::uid_of(&proj).unwrap();
+    let inner = mk(&s, "projects-alice", "Acme/inner");
+    let tax = mk(&s, "personal-alice", "Taxes");
+    // the container itself, and a folder already inside it
+    assert_eq!(
+        add_link(
+            &s,
+            &s.alice,
+            "projects-alice",
+            &proj,
+            "projects-alice",
+            &puid,
+            json!({})
+        )
+        .status,
+        409
+    );
+    let r = add_link(
+        &s,
+        &s.alice,
+        "projects-alice",
+        &proj,
+        "projects-alice",
+        &inner,
+        json!({}),
+    );
+    assert_eq!(
+        (r.status, json_of(&r)["error"]["code"].clone()),
+        (409, json!("already_inside"))
+    );
+    // from a folder inside the project to the project: a loop
+    let r = add_link(
+        &s,
+        &s.alice,
+        "projects-alice",
+        &uid_str(&inner),
+        "projects-alice",
+        &puid,
+        json!({}),
+    );
+    assert_eq!(
+        (r.status, json_of(&r)["error"]["code"].clone()),
+        (409, json!("would_loop"))
+    );
+    // duplicates
+    assert_eq!(
+        add_link(
+            &s,
+            &s.alice,
+            "projects-alice",
+            &proj,
+            "personal-alice",
+            &tax,
+            json!({})
+        )
+        .status,
+        201
+    );
+    let r = add_link(
+        &s,
+        &s.alice,
+        "projects-alice",
+        &proj,
+        "personal-alice",
+        &tax,
+        json!({}),
+    );
+    assert_eq!(
+        (r.status, json_of(&r)["error"]["code"].clone()),
+        (409, json!("exists"))
+    );
+    // a link can only live in a Projects space
+    let r = add_link(
+        &s,
+        &s.alice,
+        "personal-alice",
+        &uid_str(&tax),
+        "personal-alice",
+        &tax,
+        json!({}),
+    );
+    assert!(r.status == 422 || r.status == 409, "{}", r.status);
+    // bob's folder: not readable by alice -> 404 (no probe); shared with her -> asks first
+    let bob_f = mk(&s, "personal-bob", "Shared stuff");
+    assert_eq!(
+        add_link(
+            &s,
+            &s.alice,
+            "projects-alice",
+            &proj,
+            "personal-bob",
+            &bob_f,
+            json!({})
+        )
+        .status,
+        404
+    );
+    let bsp = s.store.space("personal-bob").unwrap();
+    s.store
+        .set_folder_member(bsp.id, "bob", &bob_f, "alice", Role::Read, "bob")
+        .unwrap();
+    let r = add_link(
+        &s,
+        &s.alice,
+        "projects-alice",
+        &proj,
+        "personal-bob",
+        &bob_f,
+        json!({}),
+    );
+    assert_eq!(
+        (r.status, json_of(&r)["error"]["code"].clone()),
+        (403, json!("shared_target"))
+    );
+    assert_eq!(
+        add_link(
+            &s,
+            &s.alice,
+            "projects-alice",
+            &proj,
+            "personal-bob",
+            &bob_f,
+            json!({"allow_shared": true})
+        )
+        .status,
+        201
+    );
+    // a stranger cannot add at all
+    assert_eq!(
+        add_link(
+            &s,
+            &s.carol,
+            "projects-alice",
+            &proj,
+            "personal-alice",
+            &tax,
+            json!({})
+        )
+        .status,
+        404
+    );
+    // a reader of the project folder cannot add (403), and cannot add what she cannot read
+    let psp = s.store.space("projects-alice").unwrap();
+    s.store
+        .set_folder_member(psp.id, "alice", &puid, "bob", Role::Read, "alice")
+        .unwrap();
+    let t2 = mk(&s, "personal-bob", "Mine");
+    assert_eq!(
+        add_link(
+            &s,
+            &s.bob,
+            "projects-alice",
+            &proj,
+            "personal-bob",
+            &t2,
+            json!({})
+        )
+        .status,
+        403
+    );
+}
+
+#[test]
+fn links_are_not_tree_entries_and_favourites_are_private() {
+    let s = start(true);
+    let proj = json_of(&ensure(&s, &s.owner, "alice", "pr_1", "Acme"))["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let tax = mk(&s, "personal-alice", "Taxes Special");
+    assert_eq!(
+        add_link(
+            &s,
+            &s.alice,
+            "projects-alice",
+            &proj,
+            "personal-alice",
+            &tax,
+            json!({})
+        )
+        .status,
+        201
+    );
+    let tree = call(
+        &s,
+        &s.alice,
+        "GET",
+        &format!("/v1/files/projects-alice/tree?parent={proj}"),
+        b"",
+    );
+    assert_eq!(tree.status, 200);
+    assert!(!String::from_utf8_lossy(&tree.body).contains("Taxes Special"));
+    let ch = call(
+        &s,
+        &s.alice,
+        "GET",
+        "/v1/files/projects-alice/changes?since=0",
+        b"",
+    );
+    assert!(!String::from_utf8_lossy(&ch.body).contains("Taxes Special"));
+    // favourites
+    let put = |tok: &str, sp: &str, id: &[u8; 16]| {
+        call(
+            &s,
+            tok,
+            "PUT",
+            "/v1/files/favourites",
+            json!({"space": sp, "id": uid_str(id)})
+                .to_string()
+                .as_bytes(),
+        )
+    };
+    let r = put(&s.alice, "personal-alice", &tax);
+    assert_eq!(r.status, 201);
+    assert_eq!(put(&s.alice, "personal-alice", &tax).status, 409);
+    assert_eq!(
+        put(&s.bob, "personal-alice", &tax).status,
+        404,
+        "bob cannot favourite what he cannot see"
+    );
+    let id = json_of(&r)["id"].as_i64().unwrap();
+    assert_eq!(
+        json_of(&call(&s, &s.alice, "GET", "/v1/files/favourites", b""))["favourites"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(
+        json_of(&call(&s, &s.bob, "GET", "/v1/files/favourites", b""))["favourites"]
+            .as_array()
+            .unwrap()
+            .len(),
+        0
+    );
+    assert_eq!(
+        call(
+            &s,
+            &s.bob,
+            "DELETE",
+            &format!("/v1/files/favourites/{id}"),
+            b""
+        )
+        .status,
+        404
+    );
+    assert_eq!(
+        call(
+            &s,
+            &s.alice,
+            "DELETE",
+            &format!("/v1/files/favourites/{id}"),
+            b""
+        )
+        .status,
+        204
+    );
+}
+
+#[test]
+fn move_preview_counts_and_says_why_not() {
+    let s = start(true);
+    let a = mk(&s, "personal-alice", "A");
+    let sub = mk(&s, "personal-alice", "A/sub");
+    let dst = mk(&s, "personal-alice", "Dst");
+    let prev = |from: &[u8; 16], to: &[u8; 16]| {
+        json_of(&call(
+            &s,
+            &s.alice,
+            "GET",
+            &format!(
+                "/v1/files/personal-alice/items/{}/move-preview?to={}",
+                uid_str(from),
+                uid_str(to)
+            ),
+            b"",
+        ))
+    };
+    let p = prev(&a, &dst);
+    assert_eq!(
+        (
+            p["can_move"].clone(),
+            p["folders"].clone(),
+            p["files"].clone()
+        ),
+        (json!(true), json!(1), json!(0))
+    );
+    assert_eq!(prev(&a, &sub)["reason"], "would_loop");
+    assert_eq!(prev(&a, &a)["reason"], "would_loop");
+    // another space: not available, said plainly
+    let proj = json_of(&ensure(&s, &s.owner, "alice", "pr_1", "Acme"))["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let puid = eri_files_server::api::uid_of(&proj).unwrap();
+    assert_eq!(prev(&a, &puid)["reason"], "other_space");
+    // bob cannot even ask about alice's folder
+    assert_eq!(
+        call(
+            &s,
+            &s.bob,
+            "GET",
+            &format!(
+                "/v1/files/personal-alice/items/{}/move-preview?to={}",
+                uid_str(&a),
+                uid_str(&dst)
+            ),
+            b""
+        )
+        .status,
+        404
+    );
+}
+
+#[test]
+fn the_owner_credential_can_act_as_a_person_on_a_few_routes_only() {
+    let s = start(true);
+    let proj = json_of(&ensure(&s, &s.owner, "alice", "pr_1", "Acme"))["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let tax = mk(&s, "personal-alice", "Taxes");
+    let bob_f = mk(&s, "personal-bob", "Private");
+    let act =
+        |tok: &str, who: &str, read: &str, write: &str, method: &str, path: &str, body: &[u8]| {
+            let auth = format!("Bearer {tok}");
+            let h = [
+                ("Authorization", auth.as_str()),
+                ("Content-Type", "application/json"),
+                ("X-Eri-Act-As", who),
+                ("X-Eri-Act-Read", read),
+                ("X-Eri-Act-Write", write),
+            ];
+            httpc::request(
+                method,
+                &format!("{}{path}", s.base),
+                &h,
+                body,
+                Duration::from_secs(30),
+                1 << 24,
+            )
+            .unwrap()
+        };
+    let link = format!("/v1/files/projects-alice/items/{proj}/links");
+    let body = json!({"target_space": "personal-alice", "target": uid_str(&tax)}).to_string();
+    // as alice: the same rules as alice's own token
+    assert_eq!(
+        act(
+            &s.owner,
+            "alice",
+            "alice",
+            "alice",
+            "POST",
+            &link,
+            body.as_bytes()
+        )
+        .status,
+        201
+    );
+    let bad = json!({"target_space": "personal-bob", "target": uid_str(&bob_f)}).to_string();
+    assert_eq!(
+        act(
+            &s.owner,
+            "alice",
+            "alice",
+            "alice",
+            "POST",
+            &link,
+            bad.as_bytes()
+        )
+        .status,
+        404,
+        "acting as alice never reaches bob's folder"
+    );
+    // a person's token cannot use the header; the owner cannot use it anywhere else; a bad scope list is refused
+    assert_eq!(
+        act(&s.alice, "alice", "alice", "alice", "GET", &link, b"").status,
+        403
+    );
+    assert_eq!(
+        act(
+            &s.owner,
+            "alice",
+            "alice",
+            "alice",
+            "GET",
+            "/v1/files/stats",
+            b""
+        )
+        .status,
+        403
+    );
+    let sp = json_of(&act(
+        &s.owner,
+        "alice",
+        "alice",
+        "alice",
+        "GET",
+        "/v1/files/spaces",
+        b"",
+    ));
+    assert!(
+        sp.to_string().contains("projects-alice") && !sp.to_string().contains("personal-bob"),
+        "only alice's spaces"
+    );
+    assert_eq!(
+        act(&s.owner, "alice", "bob", "bob", "GET", &link, b"").status,
+        403
+    );
+    assert_eq!(
+        act(&s.owner, "alice", "alice", "bob", "GET", &link, b"").status,
+        403
+    );
+    assert_eq!(
+        act(&s.owner, "all", "all", "all", "GET", &link, b"").status,
+        403
+    );
+    // read-only acting: no writing
+    assert_eq!(
+        act(
+            &s.owner,
+            "alice",
+            "alice",
+            "",
+            "POST",
+            &link,
+            body.as_bytes()
+        )
+        .status,
+        403
+    );
+}

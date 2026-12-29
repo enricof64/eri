@@ -133,7 +133,7 @@ PACKS: Dict[str, Pack] = {p.id: p for p in (
          "wiki — the person's own wiki pages (runbooks, manuals, home and project docs): search, read, create, edit",
          words=_rx(r"\bwiki\b", r"runbook", r"my (?:wiki|runbook)", r"in the wiki")),
     # SPEC 1008: projects from the chat; offered only with spaces on, every write is a draft + confirm_id
-    Pack("projects", ("project_list", "project_create", "project_set_faces", "project_move_chat", "project_link"),
+    Pack("projects", ("project_list", "project_create", "project_set_faces", "project_move_chat", "project_link", "project_link_folder"),
          "projects — list the user's projects, create one with faces (code, product, business plan, client, research, "
          "launch, comms, event), change its faces, file this chat in a project, link a repo, folder or page to it",
          words=_rx(r"\bprogett[oi]\b", r"nuovo progetto", r"crea(?:re)? (?:un )?progetto", r"sposta (?:questa|la) (?:chat|conversazione)",

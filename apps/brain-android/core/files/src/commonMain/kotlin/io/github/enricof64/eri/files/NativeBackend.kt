@@ -53,6 +53,9 @@ class NativeBackend(
     /** INVITATIONS is learned the same way: a server older than schema v8 has no `/invitations`. */
     @kotlin.concurrent.Volatile private var invitationsRoute = false
 
+    /** FOLDER_LINKS is learned from `GET /favourites` (404 while the server's switch is off). */
+    @kotlin.concurrent.Volatile private var folderLinksRoute = false
+
     /** EDIT_OFFICE is learned from `capabilities.edit_office` of `GET /spaces` (the host is off unless the operator switched it on). */
     @kotlin.concurrent.Volatile private var officeEditing = false
 
@@ -62,6 +65,7 @@ class NativeBackend(
             if (officeEditing) set = set + Capability.EDIT_OFFICE
             if (folderSharing) set = set + Capability.SHARE_FOLDER
             if (invitationsRoute) set = set + Capability.INVITATIONS
+            if (folderLinksRoute) set = set + Capability.FOLDER_LINKS
             if (publicLinks) set = set + Capability.EXTERNAL_LINKS
             return if (set == WRITE_PATH.supported) WRITE_PATH else Capabilities(set, WRITE_PATH.limits)
         }
@@ -226,6 +230,8 @@ class NativeBackend(
             val sp = get("$base/spaces")
             if (sp.status.isSuccess()) FilesJson.decodeFromString(SpacesResponse.serializer(), sp.bodyAsText()).capabilities?.let { officeEditing = it.editOffice }
         } catch (e: CancellationException) { throw e } catch (e: Exception) { /* keep the last answer */ }
+        val fav = try { get("$base/favourites").status.value } catch (e: CancellationException) { throw e } catch (e: Exception) { return }
+        when (fav) { 200 -> folderLinksRoute = true; 404 -> folderLinksRoute = false }
         // the inbox route: 200 = this server has offers (and per-person devices); 404 = an older one. Anything else says nothing.
         val inv = try { get("$base/invitations").status.value } catch (e: CancellationException) { throw e } catch (e: Exception) { return }
         when (inv) { 200 -> invitationsRoute = true; 404 -> invitationsRoute = false }
@@ -346,6 +352,55 @@ class NativeBackend(
     override suspend fun revokeDevice(id: Long) {
         val t = token()
         val r = call { http.delete("$base/devices/$id") { bearerAuth(t) } }
+        if (!r.status.isSuccess()) throw fail(r)
+    }
+
+    // ---- links in a project folder and favourites (SPEC 1012) ----
+    override suspend fun folderLinks(space: String, folderId: String): LinksResponse =
+        decode(get("$base/${seg(space)}/items/${seg(folderId)}/links"), LinksResponse.serializer())
+
+    override suspend fun addFolderLink(space: String, folderId: String, targetSpace: String, target: String, label: String?, allowShared: Boolean): FolderLink {
+        val t = token()
+        val body = kotlinx.serialization.json.buildJsonObject {
+            put("target_space", kotlinx.serialization.json.JsonPrimitive(targetSpace))
+            put("target", kotlinx.serialization.json.JsonPrimitive(target))
+            if (!label.isNullOrBlank()) put("label", kotlinx.serialization.json.JsonPrimitive(label))
+            if (allowShared) put("allow_shared", kotlinx.serialization.json.JsonPrimitive(true))
+        }
+        val r = call {
+            http.post("$base/${seg(space)}/items/${seg(folderId)}/links") {
+                bearerAuth(t); contentType(ContentType.Application.Json); setBody(FilesJson.encodeToString(JsonObject.serializer(), body))
+            }
+        }
+        return decode(r, FolderLink.serializer())
+    }
+
+    override suspend fun removeFolderLink(space: String, folderId: String, linkId: Long) {
+        val t = token()
+        val r = call { http.delete("$base/${seg(space)}/items/${seg(folderId)}/links/$linkId") { bearerAuth(t) } }
+        if (!r.status.isSuccess()) throw fail(r)
+    }
+
+    override suspend fun favourites(): List<FavouriteFolder> = decode(get("$base/favourites"), FavouritesResponse.serializer()).favourites
+
+    override suspend fun addFavourite(space: String, folderId: String, label: String?): FavouriteFolder {
+        val t = token()
+        val body = kotlinx.serialization.json.buildJsonObject {
+            put("space", kotlinx.serialization.json.JsonPrimitive(space))
+            put("id", kotlinx.serialization.json.JsonPrimitive(folderId))
+            if (!label.isNullOrBlank()) put("label", kotlinx.serialization.json.JsonPrimitive(label))
+        }
+        val r = call {
+            http.put("$base/favourites") {
+                bearerAuth(t); contentType(ContentType.Application.Json); setBody(FilesJson.encodeToString(JsonObject.serializer(), body))
+            }
+        }
+        return decode(r, FavouriteFolder.serializer())
+    }
+
+    override suspend fun removeFavourite(id: Long) {
+        val t = token()
+        val r = call { http.delete("$base/favourites/$id") { bearerAuth(t) } }
         if (!r.status.isSuccess()) throw fail(r)
     }
 

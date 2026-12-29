@@ -57,6 +57,17 @@
           "project_link"
         ]
       }
+    },
+    {
+      "id": "project_link_folder",
+      "category": "projects",
+      "question": "Link my Files folder Taxes in the personal-nova space to my project Nova launch, without moving it.",
+      "expect": {
+        "args_valid": true,
+        "tools": [
+          "project_link_folder"
+        ]
+      }
     }
   ]
 }

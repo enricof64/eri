@@ -24,6 +24,10 @@ data class BrowseState(
     val offline: FilesOffline? = null,
     val error: FilesError? = null,
     val pinned: Set<String> = emptySet(),
+    /** The links of a project folder (SPEC 1012): shown above the files, never part of [entries], never pinned or synced. */
+    val links: List<FolderLink> = emptyList(),
+    /** May the person add or remove links here (write on the project folder). */
+    val linksWritable: Boolean = false,
 )
 
 /**
@@ -44,6 +48,12 @@ class BrowseController(
     /** A space another screen asked to open (the Shared tab): the browse screen opens it as soon as it has the spaces. */
     var pendingSpace: String? = null
 
+    /**
+     * The names of the spaces of kind `projects` (the screen sets them from the list of spaces): only inside a folder of one of them are
+     * links asked for, so every other folder costs no extra request. Empty = links are off.
+     */
+    var linkSpaces: Set<String> = emptySet()
+
     /** A shared folder another screen asked to open (the Shared tab). */
     var pendingShared: SharedFolder? = null
 
@@ -52,6 +62,15 @@ class BrowseController(
      * only may not): the folder is asked for by its id, and what comes back has paths relative to it. Back from here leaves the browser.
      */
     suspend fun openShared(f: SharedFolder) = go(listOf(Crumb(f.space, f.item, "", f.name, shared = f)))
+
+    /** Opens the real folder behind a link: Back returns to the project folder. An unavailable link does nothing. */
+    suspend fun openLink(l: FolderLink) {
+        val t = l.target?.takeIf { l.available } ?: return
+        go(FolderLinks.crumbsFor(_state.value.crumbs, t))
+    }
+
+    /** Opens a folder as a place of its own (a favourite): the stack starts there. */
+    suspend fun openTarget(t: LinkTarget) = go(listOf(Crumb(t.space, t.id, "", t.name)))
 
     /** Reopens a folder stack saved before the screen was recreated (rotation, process death); an empty stack does nothing. */
     suspend fun restore(crumbs: List<Crumb>) { if (crumbs.isNotEmpty()) go(crumbs) }
@@ -102,10 +121,39 @@ class BrowseController(
         _state.value = _state.value.copy(crumbs = crumbs, loading = true, error = null, entries = emptyList(), next = null)
         when (val r = repo.folder(c.space, c.id, c.path)) {
             is FilesLoad.Failed -> _state.value = _state.value.copy(loading = false, error = r.error)
-            is FilesLoad.Ready -> _state.value = BrowseState(
-                crumbs = crumbs, entries = order(r.data.entries), next = r.data.next, offline = r.offline, pinned = pinnedIds(c.space),
-            )
+            is FilesLoad.Ready -> {
+                _state.value = BrowseState(
+                    crumbs = crumbs, entries = order(r.data.entries), next = r.data.next, offline = r.offline, pinned = pinnedIds(c.space),
+                )
+                loadLinks(crumbs, c)
+            }
         }
+    }
+
+    /** The links of the folder just shown, when it is a project folder; the files are already on screen, so a slow answer delays nothing. */
+    private suspend fun loadLinks(crumbs: List<Crumb>, c: Crumb) {
+        val id = c.id ?: return
+        if (c.space !in linkSpaces) return
+        val r = repo.links(c.space, id) ?: return
+        // the person may have gone elsewhere while this was asked
+        if (_state.value.crumbs != crumbs) return
+        _state.value = _state.value.copy(links = r.links, linksWritable = r.writable)
+    }
+
+    /** Add a link to [target] in the folder shown, then reload it. The server decides everything (loops, duplicates, permission). */
+    suspend fun addLink(target: Destination, allowShared: Boolean = false): FilesError? {
+        val c = current ?: return null
+        val id = c.id ?: return null
+        val tid = target.id ?: return FilesError.BadRequest("not_a_folder", "name a folder, not a whole space")
+        return try { repo.addLink(c.space, id, target.space, tid, target.title, allowShared); refresh(); null }
+        catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: FilesError) { e }
+    }
+
+    suspend fun removeLink(l: FolderLink): FilesError? {
+        val c = current ?: return null
+        val id = c.id ?: return null
+        return try { repo.removeLink(c.space, id, l.id); refresh(); null }
+        catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: FilesError) { e }
     }
 
     /** Folders first, then by name without regard to case: a stable order the person can predict. */

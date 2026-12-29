@@ -82,6 +82,10 @@ Autonomous agent runs and the per-turn tool guards. The autonomy caps can only b
 | `PROJECT_FOLDER_LOCAL_GREP_MATCHES` | `40` | Maximum matches returned by a text search in a locally mounted project folder. Related: `PROJECT_FOLDER_LOCAL_GREP_FILES`, `PROJECT_FOLDER_LOCAL_GREP_TIMEOUT_S`. |
 | `PROJECT_FOLDER_LOCAL_HOST_PATHS` | empty | The path each local root has on the host, `name=/host/dir` (several spellings with `\|`, several roots with `;`), e.g. `projects=/srv/repos`. A path the person pastes from a terminal is then read as the root's path. Only a spelling: every path is still resolved and kept inside its root. |
 | `PROJECT_FOLDER_LOCAL_SEARCH_DIRS` | `3000` | Folders a name search in the server folders (`server_files` find, the folder picker) may visit before it stops and reports a partial result. |
+| `PROJECT_FILES_SPACE` | `0` | `1` turns on the Projects space of ERI Files (SPEC 1012): one Files folder per project, the `files` entry of `knowledge_folders`, the tool `project_link_folder`. Needs `PROJECT_FILES_URL` (else the filing Files URL) and `PROJECT_FILES_TOKEN` (the Files owner credential; the assistant acts as the person with it, on a few routes only). Off, none of it is offered. |
+| `PROJECT_FILES_SPACE_EXCLUDE` | empty | Comma list of space names whose projects the migration `python -m assist.projects_space` never provisions. Also `--exclude-space NAME`. |
+| `PROJECT_FILES_URL` | filing Files URL | Where the Files server is for the Projects space (internal address). |
+| `PROJECT_FILES_TOKEN` | empty | The owner credential of the Files server for the Projects space. A secret: never logged or returned. |
 | `SERVER_FILES_READ_CHARS` | `24000` | Characters `server_files` returns per read (2000-60000). A file up to this size is read whole in one call; a longer one comes with an outline and the offset to continue. The tool exists only with `PROJECT_FOLDER_LOCAL_ROOTS` and for the people in `PROJECT_FOLDER_LOCAL_USERS`. |
 
 ## Camera

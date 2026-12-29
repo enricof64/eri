@@ -102,6 +102,17 @@
     <string name="action_move">Move</string>
     <string name="move_title">Move %1$s to</string>
     <string name="move_here">Move here</string>
+    <string name="link_unavailable">Not available</string>
+    <string name="link_remove">Remove link</string>
+    <string name="link_a_folder">Link a folder</string>
+    <string name="link_picker_title">Link a folder into this project</string>
+    <string name="link_here">Link this folder</string>
+    <string name="link_note">The folder stays where it is: nothing is moved or copied, and the link gives nobody access to it.</string>
+    <string name="link_shared_confirm">This folder is shared with you, not yours. Link it anyway?</string>
+    <string name="link_shared_ok">Link it</string>
+    <string name="favourites_title">Favourites</string>
+    <string name="favourite_add">Add to favourites</string>
+    <string name="favourite_remove">Remove from favourites</string>
     <string name="picker_choose_space">Choose a space</string>
     <string name="picker_no_folders">No folders here</string>
     <string name="picker_no_writable">There is no space where you can add files</string>
