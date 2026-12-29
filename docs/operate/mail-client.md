@@ -231,6 +231,8 @@ The icon with the robot in the Mail header opens a **timeline per agent**: the a
 
 Only the person whose agent it is, the owners of the mail profiles (`MAIL_PROFILES_OWNERS`) for profile mailboxes, and an administrator see an agent; anyone else sees nothing, as if it did not exist. The screen exists only with `MAIL_CLIENT_ENABLED` and only for a person who has at least one agent mailbox; an install without agent mail shows nothing. What the ledger stores: no subject, no sender address, no body; the agent's own summary and reply are sealed under the key of the mail store, and are simply not kept without `MAIL_STORE_KEY_FILE`. Nothing is recorded for runs from before this release.
 
+**The assistant's own mailbox, as a mailbox.** The assistant's address is set up on the server (the host's himalaya config, `MAIL_AUTOREPLY_ACCOUNT`), not connected by a person. It is listed in `GET /v1/mail/mailboxes` as `owner_kind: agent` and opens READ ONLY for the installation's primary person: folders, the message list, a message as cleaned text. It is read through the three himalaya verbs the mail jobs already use (`folder list`, `envelope list`, `message read --preview`, which never marks a message read); no login is handled by ERI Mail. It is never copied into the mail store, never synced, never written to and never sent from; search, raw source and attachments answer `mail.unsupported` (409). Other people's view of what the assistant did for them is the timeline above, not this mailbox.
+
 ## Sending for real (M5): the switches and the owner's checklist
 
 ERI Mail sends from the composer card (SPEC §263, §941.7): the person presses Send, an undo window runs, then the mail leaves. Agents
