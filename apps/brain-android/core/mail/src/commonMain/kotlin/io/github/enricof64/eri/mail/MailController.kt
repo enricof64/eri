@@ -155,10 +155,10 @@ class MailController(private val repo: MailRepository, private val scope: Corout
                 val boxes = runCatching { repo.mailboxes() }.getOrNull()
                 if (boxes != null) applyMailboxes(boxes)
                 val filter = _inbox.value.filter
-                val r = repo.refreshInbox(filter)
+                val r = try { repo.refreshInbox(filter) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { InboxResult(emptyList(), null, fromCache = true, error = MailError(MailErrorKind.SERVER, "bad_answer", "unexpected answer", e)) }
                 repo.wakeDue()
                 repo.cache.evict(repo.cacheSize(), nowMs())
-                _inbox.update { it.copy(items = r.items, nextCursor = r.nextCursor, offline = r.fromCache, error = r.error, refreshing = false, loading = false, accounts = boxes ?: it.accounts) }
+                _inbox.update { it.copy(items = r.items.distinctBy { i -> i.key }, nextCursor = r.nextCursor, offline = r.fromCache, error = r.error, refreshing = false, loading = false, accounts = boxes ?: it.accounts) }
                 counters()
             }
         }
@@ -212,7 +212,7 @@ class MailController(private val repo: MailRepository, private val scope: Corout
         val cursor = _inbox.value.nextCursor ?: return
         scope.launch {
             gate.withLock {
-                val r = repo.moreInbox(_inbox.value.filter, cursor)
+                val r = try { repo.moreInbox(_inbox.value.filter, cursor) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { InboxResult(emptyList(), cursor, fromCache = true, error = MailError(MailErrorKind.SERVER, "bad_answer", "unexpected answer", e)) }
                 _inbox.update { s -> s.copy(items = (s.items + r.items).distinctBy { it.key }, nextCursor = if (r.error == null) r.nextCursor else cursor, error = r.error ?: s.error) }
             }
         }
@@ -275,7 +275,7 @@ class MailController(private val repo: MailRepository, private val scope: Corout
     private fun showLocal() {
         val s = _inbox.value
         val r = repo.localInbox(s.filter)
-        _inbox.update { it.copy(items = r.items, offline = false, loading = false) }
+        _inbox.update { it.copy(items = r.items.distinctBy { i -> i.key }, offline = false, loading = false) }
         counters()
     }
 

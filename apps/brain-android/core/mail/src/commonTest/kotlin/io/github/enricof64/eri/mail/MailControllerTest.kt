@@ -237,3 +237,35 @@ class MailControllerTest {
         assertFalse(c.inbox.value.accounts.first { it.id == "old" }.send.enabled)
     }
 }
+
+/** An agent mailbox lists messages: a thread with several messages gives repeated thread ids, and a repeated list key crashes the lazy list. */
+class AgentMailboxListTest {
+    private var now = 1_798_000_000_000L
+    private val fake = FakeMailBackend({ now })
+
+    private class Rows(val inner: FakeMailBackend, val rows: List<ConversationItem>, val boom: Boolean = false) : MailBackend by inner {
+        override suspend fun boxMessages(mailbox: String, container: String?, cursor: String?, limit: Int): InboxPage {
+            if (boom) throw IllegalStateException("not a mail error")
+            return InboxPage(rows, null)
+        }
+    }
+
+    private fun row(id: String, thread: String, unread: Int) = ConversationItem(cid = thread, mailbox = AccountChip(id = "nova"), lastId = id, threadId = thread, unread = unread, date = "2026-12-0${id.last()}T10:00:00Z")
+
+    @Test fun twoMessagesOfOneThreadInAnAgentMailboxAreOneRowWithUniqueKeys() = runTest {
+        val rows = listOf(row("m3", "t1", 0), row("m2", "t1", 1), row("m1", "t2", 0))
+        val c = MailController(MailRepository(Rows(fake, rows), MemoryMailCache(), { now }), this) { now }
+        c.start(); advanceUntilIdle()
+        c.select(MailSelection.Folder("nova")); advanceUntilIdle()
+        val items = c.inbox.value.items
+        assertEquals(items.map { it.key }.distinct(), items.map { it.key }, "no repeated key")
+        assertEquals(2, items.size); assertEquals(2, items.first { it.cid == "t1" }.count); assertEquals(1, items.first { it.cid == "t1" }.unread)
+    }
+
+    @Test fun anUnexpectedFailureReadingAnAgentMailboxIsAnErrorStateNotACrash() = runTest {
+        val c = MailController(MailRepository(Rows(fake, emptyList(), boom = true), MemoryMailCache(), { now }), this) { now }
+        c.start(); advanceUntilIdle()
+        c.select(MailSelection.Folder("nova")); advanceUntilIdle()
+        assertNotNull(c.inbox.value.error); assertTrue(c.inbox.value.items.isEmpty()); assertFalse(c.inbox.value.loading)
+    }
+}
