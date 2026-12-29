@@ -172,6 +172,7 @@
     <string name="fin_budget_recurring_title">Abbonamenti e pagamenti ricorrenti</string>
     <string name="fin_budget_recurring_yearly">%1$s all’anno</string>
     <string name="fin_budget_recurring_peryear">%1$s all’anno</string>
+    <string name="fin_budget_recurring_share">la tua quota di %1$s</string>
     <string name="fin_budget_recurring_none">Nessun pagamento ricorrente trovato.</string>
     <string name="fin_budget_recurring_next">prossimo %1$s</string>
     <string name="fin_budget_recurring_note">Rilevati dai movimenti che si ripetono, non da un elenco scritto a mano. Un aumento di prezzo compare come importo nuovo.</string>

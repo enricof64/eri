@@ -19,6 +19,10 @@
         <item quantity="other">Forse: %1$d possibili pagamenti</item>
     </plurals>
     <string name="pl_subs_note">Qui si riporta solo ciò che è stato trovato. Nulla viene disdetto, sospeso o inviato a un esercente.</string>
+    <string name="pl_subs_shared_note">Il totale conta solo la tua quota di ciò che esce da un conto condiviso.</string>
+    <string name="pl_subs_share_of_total">La tua quota %1$s · su %2$s in tutto</string>
+    <string name="pl_subs_not_seen">Atteso il %1$s, non visto</string>
+    <string name="pl_subs_not_seen_title">Attesi e non visti</string>
     <string name="pl_subs_amount_cadence">%1$s · %2$s</string>
     <string name="pl_subs_row_desc">%1$s: %2$s, prossimo pagamento %3$s</string>
     <string name="pl_cad_weekly">ogni settimana</string>
