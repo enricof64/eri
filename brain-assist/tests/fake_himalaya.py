@@ -40,7 +40,7 @@ def main() -> int:
     headers = []
     while i < len(rest):
         a = rest[i]
-        if a in ("--account", "--folder", "--page-size"):
+        if a in ("--account", "--folder", "--page-size", "--destination"):
             opts[a] = rest[i + 1]
             i += 2
             continue
@@ -82,6 +82,14 @@ def main() -> int:
         hs = m.get("headers") or {}
         lines = [f"{h}: {hs[h]}" for h in headers if h in hs]
         print(json.dumps("\n".join(lines) + "\n\n" + (m.get("body") or "")))
+        return 0
+    if cmd == ("message", "export"):
+        m = next((x for x in folder if str(x["id"]) == pos[-1]), None)
+        if m is None or "raw" not in m or not isinstance(opts.get("--destination"), str):
+            sys.stderr.write("Error: cannot export message\n")
+            return 1
+        with open(opts["--destination"], "w", encoding="utf-8") as f:
+            f.write(m["raw"])
         return 0
     if cmd == ("message", "send"):
         if os.environ.get("MAIL_FAKE_SEND_FAIL"):
