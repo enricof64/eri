@@ -92,7 +92,7 @@ owner; a personal token is its own owner) and answer 503 `ledger.disabled` while
 | `GET /v1/ledger/search?project=&q=` | Full-text search of approaches and reasons inside the project. |
 | `POST /v1/ledger/feedback` | `{project, entry, helped}`; wrong twice withdraws the entry. |
 | `GET /v1/ledger/stats?project=` | The value counter, below. |
-| `POST /v1/ledger/claims` | **Planned, not implemented**: always 501 `ledger.claims_disabled`. |
+| `POST /v1/ledger/claims` | Advisory claims, see [below](#advisory-claims-for-parallel-agents). 501 while their flag is off. |
 
 MCP tools (eri-coding-mcp): `ledger_preflight`, `ledger_record`, `ledger_search`, `ledger_feedback`.
 
@@ -182,7 +182,7 @@ scopes decided by `project_agents.policy`; reading a project-visible store there
 detail, so it stays off until that is decided.
 
 **An external coding CLI (Claude Code and others) through the coding MCP.** The four tools are in the coding MCP's
-list (`ledger_preflight`, `ledger_record`, `ledger_search`, `ledger_feedback`; a test pins the names). A project can
+list (`ledger_preflight`, `ledger_record`, `ledger_search`, `ledger_feedback`, plus the claim tools; a test pins the names). A project can
 ask for them in its own `CLAUDE.md`, for example:
 
 ```markdown
@@ -194,12 +194,33 @@ When an attempt ends, call `ledger_record(project, subject, outcome, approach, e
 short reason for a failure. Never put secrets or file contents in it.
 ```
 
-## Planned: advisory claims for parallel agents
+## Advisory claims for parallel agents
 
-When crews run steps in parallel, two agents may start the same approach at the same time. The plan is an
-advisory, short-lived claim on (subject, approach) that a second agent can see and route around; it never
-blocks a person. Phase 1 only reserves the route (`POST /v1/ledger/claims`, 501); there is no table and no
-lease logic.
+When two agents work on the same project at once, one can say "I am working on X" and the other can see it. A claim
+is a **lease**, never a lock: it is information with an expiry, it never blocks anyone and an overlap is reported, not
+refused. Migration `0048_agent_ledger_claims` (one table, `agent_ledger_claim`, rollback in
+`packages/brain_core/db/rollback/`); switch `AGENT_LEDGER_CLAIMS_ENABLED` (off by default; while it is off the routes
+answer 501 `ledger.claims_disabled`, as the phase 1 stub did).
+
+| Route | Does |
+|---|---|
+| `POST /v1/ledger/claims` | `{project, subject, minutes?, note?, agent?, run_id?}`: claim, or renew when the same holder (agent + run) claims the same subject again. Answers the overlapping claims of **other** holders (fenced text + entries) and `conflict`. The claim is made anyway |
+| `GET /v1/ledger/claims?project=&subject=` | Live claims of the project, or only those overlapping `subject` |
+| `POST /v1/ledger/claims/release` | `{project, claim}`: end a claim early |
+
+MCP tools: `ledger_claim`, `ledger_claims`, `ledger_release` (the owner and the project come from the token, as for the
+other ledger tools).
+
+By code: **overlap** is the same subject, or a file and a directory that contains it, either way round (two files of one
+directory, a path that only shares a name prefix, another kind of subject, another project or another person do not
+overlap). The lease is 15 minutes by default and at most 60; a claim is live while it is neither released nor expired,
+so a crashed agent needs no clean-up. At most 50 live claims per project. Scope (owner, scope kind, project) is in the
+WHERE of every statement. Text is redacted on the way in, fenced as untrusted data on the way out.
+
+brain-assist uses it for **parallel crew coding slots** (`LEDGER_CLAIMS=1`, off by default; coding slots themselves are
+behind `CREWS_CODE_SLOTS`): before the session starts the slot claims `topic:code-session` on the project, adds the
+overlap, if any, to its task as an unverified data block, and releases the claim when the slot ends. Personal crews
+only.
 
 ## Extending to personal memory (design only, no code)
 
