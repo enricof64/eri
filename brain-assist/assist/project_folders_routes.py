@@ -57,7 +57,7 @@ async def folders(owner: Optional[str] = Query(None, max_length=64),
     if not acc.can_read(o):
         raise ApiError(403, "scope.denied", f"user '{o}' is not this profile nor one of its groups")
     prov = provider.strip().lower()
-    if prov not in pf.PROVIDERS:
+    if prov not in (pf.PROVIDER, pf.LOCAL):          # an ERI Files folder is not picked here (SPEC 1012)
         raise ApiError(422, "folders.provider_invalid", "unknown provider")
     path = pf.normalize_path(path)
     src = pf.source_owner(o, person, space_scope)

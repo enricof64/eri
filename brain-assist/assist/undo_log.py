@@ -178,6 +178,7 @@ REVERSIBILITY: Dict[str, Rev] = {
     "project_set_faces": Rev(IRREVERSIBLE),
     "project_move_chat": Rev(IRREVERSIBLE),
     "project_link": Rev(IRREVERSIBLE),
+    "project_link_folder": Rev(IRREVERSIBLE),
 }
 
 # Read-only, or ERI-internal and already versioned (`artifact`, `mostra_ui`, `convert_file`), or a

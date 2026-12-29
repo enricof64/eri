@@ -174,6 +174,9 @@ pub struct Config {
     /// `ERI_FILES_FOLDER_SHARING=1`: a folder of a space can be shared on its own (docs/dev/eri-files-folder-sharing.md). OFF by default:
     /// with it off, folder grants are never read as access and the folder-sharing routes answer 404.
     pub folder_sharing: bool,
+    /// `ERI_FILES_FOLDER_LINKS=1`: the Projects space (SPEC 1012): links from a project folder to folders elsewhere, favourites. OFF by
+    /// default: with it off those routes answer 404.
+    pub folder_links: bool,
     /// `ERI_FILES_PUBLIC_LINKS=1`: owners can publish a snapshot for people outside, through the public gateway
     /// (docs/dev/eri-files-share-links.md). OFF by default: with it off the `/v1/share-links` routes answer 404.
     pub public_links: bool,
@@ -315,6 +318,7 @@ impl Config {
                 None => get(src, "ERI_FILES_SESSION_JWKS_URL").is_none(),
             },
             folder_sharing,
+            folder_links: flag(src, "ERI_FILES_FOLDER_LINKS"),
             public_links: flag(src, "ERI_FILES_PUBLIC_LINKS"),
             share_volume,
             share_events_dir: get(src, "ERI_FILES_SHARE_EVENTS_DIR").map(PathBuf::from),

@@ -1,0 +1,323 @@
+# SPDX-License-Identifier: MPL-2.0
+"""SPEC 1012: the Projects space of ERI Files from the assistant's side. Invented people (alice, bob) and a fake Files server; no network."""
+import asyncio
+import json
+
+import httpx
+import pytest
+
+from assist import brain, orchestrator  # noqa: F401 — imports every tools module
+from assist import projects_space as ps
+from assist.auth import Principal
+from assist.errors import ApiError
+from assist.project_folders import normalize_folders
+from assist.tools import REGISTRY, ToolContext
+from assist.tools import project_tools as PT
+
+RealClient = ps.FilesClient
+UID = "0190aaaa-bbbb-7ccc-8ddd-eeeeeeeeeeee"
+TAX = "0190aaaa-bbbb-7ccc-8ddd-111111111111"
+SECRET_TOKEN = "service-token-must-not-leak"
+PID = "pr_01JABCDEFGHJKMNPQRSTVWXYZ0"
+
+
+def run(coro):
+    return asyncio.run(coro)
+
+
+class FakeFiles:
+    """The few Files routes the assistant uses, judged for alice only (X-Eri-Act-As)."""
+
+    def __init__(self):
+        self.calls, self.ensured, self.added = [], {}, []
+        # alice's spaces and folders: name -> id; "Taxes" is hers, "Shared stuff" is bob's, shared with her
+        self.spaces = [{"name": "personal-alice", "kind": "personal", "manage": True},
+                       {"name": "personal-bob", "kind": "personal", "manage": False},
+                       {"name": "projects-alice", "kind": "projects", "manage": True}]
+        self.tree = {("personal-alice", None): [{"id": TAX, "name": "Taxes", "is_dir": True}],
+                     ("personal-bob", None): [{"id": "0190aaaa-bbbb-7ccc-8ddd-222222222222", "name": "Shared stuff", "is_dir": True}],
+                     ("projects-alice", UID): [{"id": "f1", "name": "brief.md", "is_dir": False}],
+                     ("personal-alice", TAX): [{"id": "f2", "name": "2025.pdf", "is_dir": False}],
+                     ("personal-bob", "0190aaaa-bbbb-7ccc-8ddd-333333333333"): [{"id": "f3", "name": "secret.txt", "is_dir": False}]}
+        self.links = [{"id": 1, "label": "Taxes 2025", "state": "ok", "target": {"space": "personal-alice", "id": TAX, "name": "Taxes"}},
+                      {"id": 2, "label": "Hidden", "state": "unavailable", "target": None}]
+
+    def transport(self):
+        def h(req: httpx.Request) -> httpx.Response:
+            self.calls.append((req.method, req.url.path, dict(req.headers)))
+            assert req.headers["authorization"] == f"Bearer {SECRET_TOKEN}"
+            p = req.url.path
+            if p == "/v1/files/service/projects/ensure":
+                b = json.loads(req.content)
+                assert "x-eri-act-as" not in req.headers, "the service route is never an act-as call"
+                self.ensured[b["project_id"]] = b
+                return httpx.Response(200, json={"space": "projects-" + b["scope"], "id": UID, "name": b["name"], "created": True})
+            assert req.headers["x-eri-act-as"] == "alice"
+            if p == "/v1/files/spaces":
+                return httpx.Response(200, json={"spaces": self.spaces})
+            if p.endswith("/tree"):
+                sp = p.split("/")[3]
+                return httpx.Response(200, json={"items": self.tree.get((sp, req.url.params.get("parent")), [])})
+            if p.endswith("/links") and req.method == "GET":
+                return httpx.Response(200, json={"links": self.links})
+            if p.endswith("/links") and req.method == "POST":
+                b = json.loads(req.content)
+                self.added.append((p, b))
+                return httpx.Response(201, json={"id": 9})
+            return httpx.Response(404, json={"error": {"code": "not_found"}})
+        return httpx.MockTransport(h)
+
+    def client(self):
+        return RealClient("http://files.test", SECRET_TOKEN, transport=self.transport())
+
+
+def alice_act():
+    return ps.Act("alice", ("alice",), ("alice",))
+
+
+# ── the field ────────────────────────────────────────────────────────────────
+
+def test_files_provider_in_knowledge_folders():
+    ok = normalize_folders([{"provider": "files", "path": f"projects-alice:{UID.upper()}"}, {"provider": "files", "path": f"projects-alice:{UID}"}])
+    assert ok == [{"provider": "files", "path": f"projects-alice:{UID}"}]
+    for bad in ("/projects-alice/x", "projects-alice:nope", f"../x:{UID}", ""):
+        with pytest.raises(ApiError):
+            normalize_folders([{"provider": "files", "path": bad}])
+    mixed = normalize_folders([{"provider": "nextcloud", "path": "/A"}, {"provider": "files", "path": f"projects-alice:{UID}"}])
+    assert [f["provider"] for f in mixed] == ["nextcloud", "files"], "appended next to the others"
+
+
+def test_ref_roundtrip_and_space_name():
+    assert ps.parse_ref(ps.make_ref("projects-alice", UID)) == ("projects-alice", UID)
+    assert ps.parse_ref("projects-alice") is None
+    assert ps.projects_space_name("Nova+x") == "projects-nova-x"
+    assert ps.projects_space_name("++") == ""
+
+
+def test_enabled_needs_flag_url_and_token():
+    base = {"PROJECT_FILES_SPACE": "1", "PROJECT_FILES_URL": "http://f", "PROJECT_FILES_TOKEN": "t"}
+    assert ps.enabled(base)
+    for k in base:
+        assert not ps.enabled({x: y for x, y in base.items() if x != k})
+
+
+# ── acting as the person ─────────────────────────────────────────────────────
+
+def test_act_for_refuses_what_files_session_refuses():
+    p = Principal(user_id="alice", scopes=("alice", "family"), token_name="t", declared_scope="alice")
+    a = ps.act_for(p)
+    assert a and a.person == "alice" and set(a.read) == {"alice", "family"} and set(a.write) <= set(a.read)
+    assert ps.act_for(Principal(user_id="alice", scopes=("family",), token_name="t", declared_scope="alice")) is None
+    assert ps.act_for(Principal(user_id="all", scopes=("all",), token_name="t", declared_scope="all")) is None
+
+
+def test_the_token_stays_in_the_header_and_the_service_route_is_not_act_as():
+    f = FakeFiles()
+    c = f.client()
+    run(c.ensure("alice", PID, "Garden"))
+    run(c.spaces(alice_act()))
+    assert [x[1] for x in f.calls] == ["/v1/files/service/projects/ensure", "/v1/files/spaces"]
+    assert SECRET_TOKEN not in json.dumps(f.ensured)
+
+
+def test_a_files_error_is_a_stable_code():
+    t = httpx.MockTransport(lambda r: httpx.Response(403, json={"error": {"code": "shared_target"}}))
+    c = ps.FilesClient("http://files.test", "t", transport=t)
+    with pytest.raises(ps.FilesProblem) as e:
+        run(c.add_link(alice_act(), "projects-alice", UID, "personal-bob", "x"))
+    assert (e.value.code, e.value.status) == ("shared_target", 403)
+    c2 = ps.FilesClient("http://files.test", "t", transport=httpx.MockTransport(lambda r: (_ for _ in ()).throw(httpx.ConnectError("x"))))
+    with pytest.raises(ps.FilesProblem) as e:
+        run(c2.spaces(alice_act()))
+    assert e.value.code == "files_unreachable"
+
+
+# ── what the agent sees ──────────────────────────────────────────────────────
+
+def test_agent_view_lists_only_links_the_server_resolves_and_never_follows_them_further():
+    f = FakeFiles()
+    out = run(ps.agent_view(f.client(), alice_act(), [{"provider": "files", "path": f"projects-alice:{UID}"}]))
+    assert "brief.md" in out and "Linked folder «Taxes 2025»" in out and "2025.pdf" in out
+    assert "Hidden" not in out, "an unavailable link is not even named"
+    assert "secret.txt" not in out
+    trees = [c[1] for c in f.calls if c[1].endswith("/tree")]
+    assert len(trees) == 2, "the project folder and ONE linked folder: depth 1"
+    assert not any(c[0] != "GET" for c in f.calls)
+
+
+def test_agent_view_says_so_when_the_project_folder_is_not_reachable():
+    t = httpx.MockTransport(lambda r: httpx.Response(404, json={"error": {"code": "not_found"}}))
+    c = ps.FilesClient("http://files.test", "t", transport=t)
+    out = run(ps.agent_view(c, alice_act(), [{"provider": "files", "path": f"projects-alice:{UID}"}]))
+    assert "not available" in out
+
+
+# ── provisioning and the migration ───────────────────────────────────────────
+
+class FakeHistory:
+    def __init__(self, folders=None, present=True):
+        self.row = {"id": "hp1", "knowledge_folders": list(folders or [])} if present else None
+        self.updates = []
+
+    def project_for_brain(self, owner, pid):
+        return self.row
+
+    def update_project(self, pid, fields):
+        self.updates.append(fields)
+        self.row["knowledge_folders"] = fields["knowledge_folders"]
+
+
+class FakeBrain:
+    def __init__(self, exists=False, off=False):
+        self.links, self.exists, self.off = [], exists, off
+
+    async def set_project_link(self, sid, pid, uid, body):
+        if self.off:
+            raise ApiError(422, "project.storage_refs_off", "off")
+        if self.exists:
+            raise ApiError(409, "project.storage_ref_exists", "x")
+        self.links.append((sid, pid, uid, body))
+        return {}
+
+
+PROJECT = {"id": PID, "name": "Garden", "slug": "garden", "status": "active", "links": []}
+
+
+def test_dry_run_changes_nothing_and_says_what_it_would_do():
+    f, h, b = FakeFiles(), FakeHistory(), FakeBrain()
+    st = run(ps.provision(f.client(), "alice", PROJECT, h, b, apply=False))
+    assert st.actions == ["create folder and add files_ref", "add knowledge folder"]
+    assert not f.calls and not b.links and not h.updates
+
+
+def test_apply_creates_folder_ref_and_knowledge_folder_then_is_idempotent():
+    f, h, b = FakeFiles(), FakeHistory([{"provider": "nextcloud", "path": "/Work"}]), FakeBrain()
+    st = run(ps.provision(f.client(), "alice", PROJECT, h, b, apply=True))
+    ref = f"projects-alice:{UID}"
+    assert st.ref == ref
+    assert b.links == [("personal:alice", PID, "alice", {"kind": "files_ref", "ref": ref})]
+    assert h.row["knowledge_folders"] == [{"provider": "nextcloud", "path": "/Work"}, {"provider": "files", "path": ref}], "appended, not replaced"
+    # second run, from the state the first one left: nothing to do, no Files call
+    f2 = FakeFiles()
+    done = {**PROJECT, "links": [{"kind": "files_ref", "ref": ref}]}
+    st2 = run(ps.provision(f2.client(), "alice", done, h, b, apply=True))
+    assert st2.skipped == "already provisioned" and not f2.calls and len(b.links) == 1
+
+
+def test_a_project_with_five_folders_is_reported_not_changed():
+    five = [{"provider": "nextcloud", "path": f"/{i}"} for i in range(5)]
+    f, h, b = FakeFiles(), FakeHistory(five), FakeBrain()
+    st = run(ps.provision(f.client(), "alice", PROJECT, h, b, apply=True))
+    assert any("at the cap" in a for a in st.actions)
+    assert h.row["knowledge_folders"] == five
+    assert b.links, "the folder and the files_ref are still made"
+
+
+def test_exclusion_archived_and_missing_chat_project():
+    f, h, b = FakeFiles(), FakeHistory(), FakeBrain()
+    assert run(ps.provision(f.client(), "alice", {**PROJECT, "slug": "Studio-X"}, h, b, apply=True, exclude=["studio-x"])).skipped == "excluded space"
+    assert run(ps.provision(f.client(), "alice", {**PROJECT, "status": "archived"}, h, b, apply=True)).skipped == "archived"
+    assert not f.calls
+    st = run(ps.provision(f.client(), "alice", PROJECT, FakeHistory(present=False), b, apply=True))
+    assert "no chat project yet" in " ".join(st.actions) and b.links
+
+
+def test_storage_refs_off_and_existing_ref_do_not_fail():
+    f, h = FakeFiles(), FakeHistory()
+    st = run(ps.provision(f.client(), "alice", PROJECT, h, FakeBrain(off=True), apply=True))
+    assert any("PROJECT_STORAGE_REFS is off" in a for a in st.actions)
+    run(ps.provision(FakeFiles().client(), "alice", PROJECT, FakeHistory(), FakeBrain(exists=True), apply=True))
+
+
+def test_exclusions_come_from_the_environment_too(monkeypatch):
+    monkeypatch.setenv("PROJECT_FILES_SPACE_EXCLUDE", "Studio-X, other")
+    assert ps.excluded_spaces(["Extra"]) == ["extra", "other", "studio-x"]
+
+
+def test_cli_dry_run_prints_and_apply_refuses_when_off(monkeypatch, capsys):
+    async def rows(sid, uid):
+        return [PROJECT]
+    monkeypatch.setattr(brain, "space_projects", rows)
+    from assist.history import service as history
+    monkeypatch.setattr(history, "store", lambda: FakeHistory())
+    monkeypatch.delenv("PROJECT_FILES_SPACE", raising=False)
+    assert ps.main(["--person", "alice", "--dry-run"]) == 0
+    out = capsys.readouterr().out
+    assert "Garden" in out and "dry run, nothing changed" in out
+    assert ps.main(["--person", "alice", "--apply"]) == 2
+
+
+# ── the tool ─────────────────────────────────────────────────────────────────
+
+def ctx(user="alice", text="", turn="t1"):
+    return ToolContext(principal=Principal(user_id=user, scopes=(user,), token_name="t", declared_scope=user),
+                       user_text=text, turn_id=turn, conversation={"id": "c1", "owner": user})
+
+
+@pytest.fixture
+def tool_env(monkeypatch):
+    monkeypatch.setenv("SPACES_ENABLED", "1")
+    monkeypatch.setenv("PROJECT_FILES_SPACE", "1")
+    monkeypatch.setenv("PROJECT_FILES_URL", "http://files.test")
+    monkeypatch.setenv("PROJECT_FILES_TOKEN", SECRET_TOKEN)
+    PT.DRAFTS.clear()
+    f, b = FakeFiles(), FakeBrain()
+
+    async def spaces_of(uid):
+        return []
+
+    async def space_projects(sid, uid):
+        return [dict(PROJECT)] if sid == "personal:alice" else []
+    monkeypatch.setattr(brain, "person_spaces", spaces_of)
+    monkeypatch.setattr(brain, "space_projects", space_projects)
+    monkeypatch.setattr(brain, "set_project_link", b.set_project_link)
+    monkeypatch.setattr(ps, "FilesClient", f.client)
+    h = FakeHistory()
+    from assist.history import service as history
+    monkeypatch.setattr(history, "store", lambda: h)
+    return f, b, h
+
+
+def call(c, **args):
+    return run(REGISTRY["project_link_folder"].handler(c, args))
+
+
+def cid(out):
+    return out.split('confirm_id="')[1].split('"')[0]
+
+
+def test_the_tool_is_two_steps_and_links_as_the_person(tool_env):
+    f, b, h = tool_env
+    c = ctx()
+    out = call(c, project="Garden", space="personal-alice", folder="Taxes", label="Taxes 2025")
+    assert "LINK" in out and "nobody access" in out and not f.added
+    c2 = ctx(text="yes", turn="t2")
+    out2 = call(c2, project="Garden", confirm_id=cid(out))
+    assert "a link: nothing was moved" in out2
+    path, body = f.added[0]
+    assert path == f"/v1/files/projects-alice/items/{UID}/links"
+    assert body["target"] == TAX and body["target_space"] == "personal-alice" and body["allow_shared"] is False
+    assert [x[2]["x-eri-act-as"] for x in f.calls if x[1].endswith("/links") and x[0] == "POST"] == ["alice"]
+    # the only link written in the Brain is the project's OWN folder: a linked target is never a files_ref (SPEC 1012 D6)
+    assert [x[3]["ref"] for x in b.links] == [f"projects-alice:{UID}"]
+    # single use
+    assert "a link: nothing" not in call(ctx(text="yes", turn="t3"), project="Garden", confirm_id=cid(out))
+    assert len(f.added) == 1
+
+
+def test_a_folder_shared_with_the_person_is_said_so_and_needs_the_flag(tool_env):
+    f, b, h = tool_env
+    out = call(ctx(), project="Garden", space="personal-bob", folder="Shared stuff")
+    assert "shared with you, not yours" in out
+    call(ctx(text="yes", turn="t2"), project="Garden", confirm_id=cid(out))
+    assert f.added[0][1]["allow_shared"] is True
+
+
+def test_the_tool_refuses_unknown_folders_other_peoples_turns_and_when_off(tool_env, monkeypatch):
+    f, b, h = tool_env
+    assert "no single folder" in call(ctx(), project="Garden", space="personal-alice", folder="Nope")
+    assert "say which Files space" in call(ctx(), project="Garden", space="projects-alice", folder="x")
+    assert "say which Files space" in call(ctx(), project="Garden", folder="Taxes")
+    monkeypatch.delenv("PROJECT_FILES_SPACE")
+    assert "not turned on" in call(ctx(), project="Garden", space="personal-alice", folder="Taxes")
+    assert not f.added
