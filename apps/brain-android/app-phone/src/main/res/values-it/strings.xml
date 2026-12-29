@@ -115,6 +115,9 @@
     <string name="favourite_failed">Non sono riuscito ad aggiornare i preferiti: consenti la modifica dei contatti e riprova.</string>
     <string name="favourite_number_is">Numero preferito</string>
     <string name="favourite_number_set">Usa questo numero per i preferiti</string>
+    <string name="favourite_pick_title">Quale numero per i preferiti?</string>
+    <string name="favourite_pick_used_now">In uso ora</string>
+    <string name="favourite_pick_cancel">Annulla</string>
     <string name="copy_value">Copia</string>
     <string name="copied_value">Copiato</string>
     <string name="assistant_call_label">Chiamata vocale</string>
