@@ -71,9 +71,9 @@ def test_the_coding_slot_claims_adds_the_advisory_and_releases(server, monkeypat
     monkeypatch.setattr(code_task, "checkout", checkout)
     real = code_slot._run_slot
 
-    async def spy(p, crew, slot, text, c):
+    async def spy(p, crew, slot, text, c, proofs=None):
         seen["text"] = text
-        return await real(p, crew, slot, text, c)
+        return await real(p, crew, slot, text, c, proofs)
     monkeypatch.setattr(code_slot, "_run_slot", spy)
     p = SimpleNamespace(user_id="alice", space=None)
     with pytest.raises(ApiError):

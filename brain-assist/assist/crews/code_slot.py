@@ -86,13 +86,14 @@ async def run(p: Any, crew: Dict[str, Any], slot: Dict[str, Any], text: str, pro
         note = ledger_auto.overlap_note(claim_ans)
         text = text + ("\n\n" + note if note else "")
     try:
-        return await _run_slot(p, crew, slot, text, c)
+        return await _run_slot(p, crew, slot, text, c, proofs)
     finally:
         if claim_ans and claim_for:
             await ledger_auto.release(*claim_for, claim_ans.get("id"))
 
 
-async def _run_slot(p: Any, crew: Dict[str, Any], slot: Dict[str, Any], text: str, c: Dict[str, Any]) -> str:
+async def _run_slot(p: Any, crew: Dict[str, Any], slot: Dict[str, Any], text: str, c: Dict[str, Any],
+                    proofs: Optional[List[Dict[str, Any]]] = None) -> str:
     from ..code import routes as croutes
     from ..tickets import eri_work
     from ..tools import code_task
