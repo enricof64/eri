@@ -1,4 +1,4 @@
-## 1012. Wake word battery: speech gate on by default, tuned by an A/B on the real model (2026-12-29, branch `wake-battery-drain`)
+## 1014. Wake word battery: speech gate on by default, tuned by an A/B on the real model (2026-12-29, branch `wake-battery-drain`)
 
 **Problem.** An owner measurement (Android batterystats estimates) put the whole app at about 49 mAh/h while the wake word was listening (the figure also includes other foreground services of the app: a places fix service and the voice-interaction service, so the wake-word share is not isolated). The microphone is open all day and the keyword model (sherpa-onnx zipformer, 1 thread) runs on every 32 ms frame. The measurement was taken **without** the existing «Battery saver listening» mode (commit `ed1258254`: `GatedWakeWord` + background thread priority), which was off by default and easy to miss.
 
