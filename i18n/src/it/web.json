@@ -5450,7 +5450,7 @@
   "tab.chat.steps.consult_state_done": "Fatto",
   "tab.chat.steps.consult_state_failed": "Non riuscito",
   "tab.chat.steps.consult_why_keyword": "Interpellato perché le tue parole corrispondono alle sue parole chiave",
-  "tab.chat.steps.consult_why_model_choice": "ERI ha scelto questo agente per la tua richiesta",
+  "tab.chat.steps.consult_why_model_choice": "Scelto in automatico per la tua richiesta",
   "tab.chat.steps.consult_why_user_picked": "Hai chiesto tu questo agente",
   "tab.chat.steps.consult_group_one": "{count} specialista",
   "tab.chat.steps.consult_group_many": "{count} di specialisti",
