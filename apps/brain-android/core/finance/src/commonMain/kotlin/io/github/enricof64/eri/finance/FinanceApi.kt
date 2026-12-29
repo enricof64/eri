@@ -173,7 +173,7 @@ class FinanceApi(
         /** The contract's GET paths and nothing else (the account id is a plain token, so it needs no escaping). */
         val PATH_RX = Regex(
             "^(status|native/connections|overview|net-worth|allocation|accounts|movers|goals|cashflow|categories|sankey|recurring|budget|attention|household|household/split|assets|liabilities|envelopes|" +
-                "cashflow/(status|period|roles|transfers|recurring|occurrences|reserves|spendable|forecast|allocation|report)|" +
+                "cashflow/(status|period|roles|transfers|recurring|occurrences|reserves|spendable|forecast|allocation|report|tax)|" +
                 "accounts/[A-Za-z0-9_.\\-]{1,100}/(investment|bank))$",
         )
 

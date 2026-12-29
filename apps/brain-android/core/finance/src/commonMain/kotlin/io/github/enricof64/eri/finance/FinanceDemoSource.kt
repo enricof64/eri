@@ -39,6 +39,7 @@ class FinanceDemoSource : FinanceSource {
     override suspend fun fetch(path: String, query: Map<String, String>): String {
         if (path == "native/connections") return DEMO_CONNECTIONS
         if (path == "household") return household()
+        if (path == "cashflow/tax") return FinanceDemoTax.body(query["year"]?.toIntOrNull() ?: 0)
         if (path.startsWith("cashflow/")) return cashflow.body(path.removePrefix("cashflow/"))
             ?: throw FinanceException(FinanceFailure.NOT_FOUND, "finance.not_found", "no demo for this route")
         FinanceDemoBudgetJson.bodies[path]?.let { return it }
