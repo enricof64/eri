@@ -57,6 +57,7 @@ ASK_CALLER = ASK_CALLER_TOOL
 EVAL_KEY = "eval_consult_conv"  # an eval case of ask-back flows: the key its consult sessions live under
 ASK_KEY = "consult_ask"       # channel flag of a sub-turn that may use `ask_caller` (SPEC §154.12)
 ANSWER_CHARS = 4000
+HEAD_CHARS = 240          # the preview of a finished consult on its card (`answer_head`), SPEC §117
 QUESTION_CHARS = 400
 RETRY_MIN_LEFT_S = 20.0       # no retry with less than this left of the consult's time budget
 QUEUE_MAX = 6                 # questions a specialist may bundle in one `ask_caller`: the rest are dropped
@@ -572,6 +573,25 @@ async def _flag_step(ctx: ToolContext, call_id: str, **flags: Any) -> None:
         pass
 
 
+def answer_head(text: str, n: int = HEAD_CHARS) -> str:
+    """The first lines of a specialist's answer for its card: Markdown marks dropped, whitespace collapsed,
+    cut at a word boundary. Pure; '' for an empty answer."""
+    t = re.sub(r"(?m)^\s{0,3}(#{1,6}|>|[-*+]|\d+[.)])\s+", "", str(text or ""))
+    t = " ".join(t.replace("**", "").replace("__", "").replace("`", "").split())
+    if len(t) <= n:
+        return t
+    cut = t[:n - 1]
+    sp = cut.rfind(" ")
+    return (cut[:sp] if sp > n // 2 else cut).rstrip(" ,;:.-") + "…"
+
+
+def why_of(seen: Optional[str]) -> str:
+    """Why this agent was asked, for the card's muted line: `keyword` when a strong keyword match nudged this
+    conversation towards it, `model_choice` when ERI chose it unprompted, '' when unknown (an agent already
+    consulted here: the first reason is not kept)."""
+    return "keyword" if seen == "nudged" else "" if seen else "model_choice"
+
+
 async def _status(ctx: ToolContext, text: str) -> None:
     if ctx.emit is None:
         return
@@ -780,6 +800,7 @@ async def run(ctx: ToolContext, args: Dict[str, Any]) -> str:
                     f"{names}.", "consult.unknown_agent")
     name = str(a.get("name") or "")
     main = ctx.session
+    why = why_of(_conv_state(main).get(" ".join(name.split()).casefold())) if main is not None else ""
     mark_consulted(main, name)
     client = getattr(main, "client", "") or ""
     channel = dict(ctx.channel or {})
@@ -883,6 +904,8 @@ async def run(ctx: ToolContext, args: Dict[str, Any]) -> str:
         sub_session = new_sub(p, main)
         question = base
     log.info("consult agent=%s mode=%s session=%s", name, mode, cs.id if cs is not None else "-")
+    if why and cs is None and not bg:
+        await _flag_step(ctx, current_call_id(), why=why)        # the card's «why this agent» line (additive field)
     try:
         return await _consult(ctx, args, a, name, main, client, text, channel, conv, used, ask_ok, cs, sub_session,
                               question, cont, bg, mode)
@@ -1057,6 +1080,7 @@ async def _consult_run(ctx: ToolContext, args: Dict[str, Any], a: Dict[str, Any]
     answer = (res.text or "").strip()
     if not answer:
         return _err(f"{name} gave no answer.", "consult.empty")
+    await _flag_step(ctx, call_id, answer_head=answer_head(answer))      # the card's result preview (additive field)
     answer = _merge_sources(answer, res.sources or [], ctx.sources)
     lead = ""
     notes: List[str] = []

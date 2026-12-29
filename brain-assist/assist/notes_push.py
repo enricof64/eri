@@ -12,8 +12,8 @@
 2. **Note reminders («Ricordamelo»)** — `POST /v1/note-reminders {note_id,
    title, at}`; at `at` the person gets ONE notification through `notify()`
    (category `reminder`, so the channel follows their notification
-   preferences; app `notes`, link `brain://notes/note/<id>`; ERI Brain when
-   ERI Note's push is off, as for every app). A reminder fires once and is
+   preferences; app `notes`, link `brain://notes/note/<id>`; no ERI Brain
+   fallback: with ERI Note's push off nothing is sent). A reminder fires once and is
    then forgotten. The loop runs every [TICK_S] (`NOTE_REMINDERS_WORKER=0`
    turns it off; tests call `sweep()`).
 
@@ -223,7 +223,7 @@ async def sweep(now: Optional[float] = None) -> int:
         _save([r for r in rows if (r.get("at") or 0) > now])
     for r in due:
         try:
-            await notify.notify(str(r.get("user_id")), message(r), source="note-reminder", app=APP)
+            await notify.notify(str(r.get("user_id")), message(r), source="note-reminder", app=APP, app_fallback=False)
         except Exception:  # noqa: BLE001 - one failure must not stop the others
             log.exception("notes: reminder %s not notified", r.get("id"))
     return len(due)
