@@ -92,3 +92,18 @@ test('the page CSP allows the homeserver in connect-src only; start.sh substitut
   assert.equal((csp[0].match(/MATRIX_HOMESERVER_ORIGIN/g) || []).length, 1, 'not in img-src, media-src or script-src');
   assert.match(readFileSync(new URL('../start.sh', import.meta.url), 'utf8'), /\$\{MATRIX_HOMESERVER_ORIGIN\}/);
 });
+
+test('OFFICE_EDITOR_ORIGIN: one plain origin reaches the CSP form-action only; anything else is dropped', () => {
+  const run = env => { const out = join(mkdtempSync(join(tmpdir(), 'cfg-')), 'config.js');
+    return execFileSync('sh', ['-c', `SB_CONFIG_FILE="${out}"; . "${script}"; printf '%s' "$OFFICE_EDITOR_ORIGIN"`], { env: { PATH: process.env.PATH, ...env }, encoding: 'utf8' }); };
+  assert.equal(run({ OFFICE_EDITOR_ORIGIN: 'https://office.example.test' }), 'https://office.example.test');
+  assert.equal(run({ OFFICE_EDITOR_ORIGIN: 'https://a.example.test https://b.example.test' }), 'https://a.example.test', 'only the first origin');
+  for (const bad of ['', 'https://*.example.test', 'https://office.example.test/path', 'https://a.example.test; script-src *', 'javascript:alert(1)', 'office.example.test']) {
+    assert.equal(run({ OFFICE_EDITOR_ORIGIN: bad }).replace(/^https?:\/\/[A-Za-z0-9.:_-]+$/, ''), '', JSON.stringify(bad));
+  }
+  const csp = conf.split('\n').filter(l => /add_header Content-Security-Policy "default-src 'self'/.test(l));
+  assert.equal(csp.length, 1);
+  assert.match(csp[0], /form-action https:\/\/github\.com \$\{OFFICE_EDITOR_ORIGIN\};/);
+  assert.equal((csp[0].match(/OFFICE_EDITOR_ORIGIN/g) || []).length, 1, 'form-action only');
+  assert.match(readFileSync(new URL('../start.sh', import.meta.url), 'utf8'), /\$\{OFFICE_EDITOR_ORIGIN\}/);
+});

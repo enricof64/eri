@@ -22,6 +22,7 @@ from decimal import Decimal
 from typing import TYPE_CHECKING, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 from ...view import engine as _engine
+from . import taxonomy as _taxonomy
 from .types import (ONE, ZERO, FxPoint, FxSource, PositionDay, PriceKind, PricePoint, PriceSource, SnapshotDay,
                     ValueStatus)
 
@@ -386,8 +387,9 @@ def allocate(positions: Sequence[PositionDay], classes: Mapping[str, Classificat
         if dimension == "asset":
             add(p.instrument, (c.name if c and c.name else p.instrument), v)
         elif dimension == "type":
-            add(c.kind if c and c.kind else UNCLASSIFIED, c.kind if c and c.kind else UNCLASSIFIED, v,
-                bool(c and c.kind))
+            k = (c.kind if c and c.kind else UNCLASSIFIED)
+            k = "cash" if k == "cash_equivalent" else k            # a money-market fund counts as liquidity, like the cash balances
+            add(k, _taxonomy.label(k) if k != UNCLASSIFIED else k, v, k != UNCLASSIFIED)
         elif dimension == "class":
             k = c.asset_class if c and c.asset_class else UNCLASSIFIED
             add(k, k, v, k != UNCLASSIFIED)
@@ -413,7 +415,7 @@ def allocate(positions: Sequence[PositionDay], classes: Mapping[str, Classificat
             if dimension == "asset":
                 add(f"cash:{ccy}", f"Cash {ccy}", v)
             elif dimension == "type":
-                add("cash", "cash", v)
+                add("cash", _taxonomy.label("cash"), v)
             elif dimension == "class":
                 add("cash", "cash", v)
             else:

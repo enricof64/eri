@@ -24,7 +24,8 @@ MODES = ("off", "audit", "enforce")
 REPO_TOOLS = frozenset({"query_graph", "explain_node", "path_between", "affected_by", "get_graph_report",
                         "architecture_diagram", "get_project_doc", "save_project_doc"})
 PROJECT_TOOLS = frozenset({"log_coding_session", "recall_coding_sessions", "search_coding_sessions",
-                           "list_tickets", "create_ticket"})
+                           "list_tickets", "create_ticket",
+                           "ledger_preflight", "ledger_record", "ledger_search", "ledger_feedback"})
 SPANNING_TOOLS = frozenset({"list_repos"})
 WILDCARD = "*"
 

@@ -7,6 +7,8 @@
     python -m finance_agent.native.portfolio.cli recompute --person NAME [--account ID] [--full]
     python -m finance_agent.native.portfolio.cli instrument add|waiting|choose|map --person NAME ...
     python -m finance_agent.native.portfolio.cli instrument scale --person NAME --instrument ID --value percent|raw|NUMBER
+    python -m finance_agent.native.portfolio.cli instrument classify --person NAME [--apply] [--redo-auto]   (rule proposals; dry run by default)
+    python -m finance_agent.native.portfolio.cli instrument set-class --person NAME --instrument ID [--kind K] [--asset-class C]   (the person's choice)
     python -m finance_agent.native.portfolio.cli quotes preview|commit --person NAME --file F.csv [--kind manual|derived] [--factor X]
 
 Exit codes: 0 done, 1 done with something to look at (bad lines, rows waiting for an instrument, deferred requests), 2 refusal
@@ -50,14 +52,17 @@ def _parser() -> argparse.ArgumentParser:
     i.add_argument("--plan-id", default="")
     i.add_argument("--accept-doubtful", default="", help="comma separated fingerprints of doubtful rows to import anyway")
     n = sub.add_parser("instrument", help="create an instrument, list what waits for a decision, choose a listing, map an identifier")
-    n.add_argument("action", choices=("add", "waiting", "choose", "map", "scale"))
+    n.add_argument("action", choices=("add", "waiting", "choose", "map", "scale", "classify", "set-class"))
     n.add_argument("--person", required=True)
     n.add_argument("--currency", default="")
     n.add_argument("--ticker", default="")
     n.add_argument("--isin", default="")
     n.add_argument("--mic", default="")
     n.add_argument("--name", default="")
-    n.add_argument("--kind", default="equity")
+    n.add_argument("--kind", default="", help="add: the kind (else proposed from the name); set-class: the person's choice")
+    n.add_argument("--asset-class", default="", help="set-class: equity | bond | cash | commodity | crypto | real_estate | mixed | other")
+    n.add_argument("--apply", action="store_true", help="classify: store the proposals (default is a dry run); a manual choice is never touched")
+    n.add_argument("--redo-auto", action="store_true", help="classify: also re-propose what a rule classified before")
     n.add_argument("--manual", action="store_true", help="priced by hand: no provider is ever asked")
     n.add_argument("--scheme", default="", help="choose/map: isin | ticker | figi | wealthfolio | provider:<id>")
     n.add_argument("--value", default="", help="choose/map: the identifier; scale: percent | raw | a positive number")
@@ -187,6 +192,17 @@ async def _instrument(store: PortfolioStore, a: argparse.Namespace, out: Callabl
         c = ins.Candidate(**rows[0]["candidates"][a.pick])
         i = await ins.confirm(store, a.person, a.scheme, a.value, c, currency=a.currency)
         out(json.dumps({"instrument": i.id, "listing": i.listing}))
+        return EXIT_OK
+    if a.action == "classify":
+        rows = await ins.reclassify(store, a.person, apply=a.apply, redo_auto=a.redo_auto)
+        for r in rows:
+            out(json.dumps({"instrument": r.instrument, "from": [r.old_kind, r.old_class], "to": [r.kind, r.asset_class], "rule": r.rule}))
+        out(f"{len(rows)} instrument(s) examined, {sum(r.changes for r in rows)} would change" if not a.apply
+            else f"{len(rows)} instrument(s) classified")
+        return EXIT_OK
+    if a.action == "set-class":
+        i = await ins.set_class(store, a.person, a.instrument, kind=a.kind, asset_class=a.asset_class)
+        out(json.dumps({"instrument": i.id, "kind": i.kind, "asset_class": i.asset_class, "class_source": i.class_source}))
         return EXIT_OK
     if a.action == "scale":
         i = await ins.set_quote_scale(store, a.person, a.instrument, ins.parse_scale(a.value))

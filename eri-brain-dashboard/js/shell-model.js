@@ -95,6 +95,8 @@ export const HIDDEN_TABS = [
   { id: 'serve-a-te', icon: 'notifications', space: false, needs: ['needs_you'], optional: true, after: 'oggi' },
   // Crews (SPEC §854), right after the assistant's chat.
   { id: 'crews', icon: 'account_tree', space: false, needs: ['crews'], optional: true, after: 'chat' },
+  // Agents («who is doing what», «waits for you»): one page over the roster, crews, consults and code sessions.
+  { id: 'agenti', icon: 'smart_toy', space: false, needs: ['agents_activity'], optional: true, after: 'chat' },
   // Posta, the native mail client (SPEC §941), in the people group after Messaggi.
   { id: 'posta', icon: 'mail', space: false, needs: ['mail'], optional: true, after: 'messaggi', beta: true },
 ];

@@ -300,6 +300,21 @@ button.chat-title:hover { color: var(--accent); }
 .chat-consult-stop:hover { color: var(--red); border-color: var(--red); }
 .chat-consult-q { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text-2); }
 .chat-consult-error { margin: 8px 0 0; color: var(--red); overflow-wrap: anywhere; }
+/* the agent chip: a small state pill (dot + word) next to the time; the dot is the same in the group header */
+.chat-consult-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--text-dim); display: inline-block; }
+.chat-consult-chip { flex: none; display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px; border-radius: 999px;
+  border: 1px solid var(--border-2); font-size: 11px; color: var(--text-2); white-space: nowrap; }
+.chat-consult-chip--running .chat-consult-dot, .chat-consult-group--running > .chat-consult-group-head .chat-consult-dot { background: var(--cyan); animation: chat-consult-pulse 1.2s ease-in-out infinite; }
+.chat-consult-chip--waiting .chat-consult-dot, .chat-consult-group--waiting > .chat-consult-group-head .chat-consult-dot { background: var(--amber, #f59e0b); }
+.chat-consult-chip--done .chat-consult-dot, .chat-consult-group--done > .chat-consult-group-head .chat-consult-dot { background: var(--green, #22c55e); }
+.chat-consult-chip--failed .chat-consult-dot, .chat-consult-group--failed > .chat-consult-group-head .chat-consult-dot { background: var(--red, #f87171); }
+.chat-consult-chip--failed { color: var(--red, #f87171); border-color: var(--red, #f87171); }
+@keyframes chat-consult-pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .chat-consult-chip--running .chat-consult-dot, .chat-consult-group--running > .chat-consult-group-head .chat-consult-dot { animation: none; } }
+.chat-consult-group { margin: 6px 0; display: flex; flex-direction: column; gap: 2px; }
+.chat-consult-group-head { display: flex; align-items: center; gap: 8px; padding: 2px 4px; font-size: var(--f-s); color: var(--text-2); }
+.chat-consult-group-sum { font-family: var(--font-mono); font-size: 11px; color: var(--text-dim); }
+.chat-consult-group > .chat-consult { margin: 2px 0; }
 @media (max-width: 560px) { .chat-consult > summary { flex-wrap: wrap; } .chat-consult-main { flex-basis: calc(100% - 40px); } }
 /* SPEC §915.7: the chat board card (the cards of a multi-question message) */
 .chat-board-wrap { margin: 8px 0; }

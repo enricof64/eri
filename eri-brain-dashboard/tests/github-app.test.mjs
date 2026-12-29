@@ -47,7 +47,7 @@ test('the App is a PR target, never a new-repository one', () => {
   assert.deepEqual(forgeTargets(caps, 'publish').map(x => x.id), ['c1']);
 });
 
-test('nginx: the card routes are proxied, the runner-only token route is not; forms go to GitHub only', () => {
+test('nginx: the card routes are proxied, the runner-only token route is not; forms go to GitHub and the optional editor origin only', () => {
   const conf = read('../nginx.conf');
   const loc = conf.match(/location ~ "\^\/assist\/v1\/\((.*)\)\$" \{/);
   const re = new RegExp('^/assist/v1/(' + loc[1] + ')$');
@@ -55,6 +55,6 @@ test('nginx: the card routes are proxied, the runner-only token route is not; fo
     '/assist/v1/code/github-app/convert']) assert.ok(re.test(ok), ok);
   for (const no of ['/assist/v1/code/github-app/token', '/assist/v1/code/github-app/installations',
     '/assist/v1/code/github-app/x']) assert.ok(!re.test(no), no);
-  assert.ok(conf.includes("form-action https://github.com;"));
+  assert.ok(conf.includes("form-action https://github.com ${OFFICE_EDITOR_ORIGIN};"), "GitHub plus the (empty by default) office editor origin");
   assert.ok(!conf.includes("form-action 'none'"));
 });
