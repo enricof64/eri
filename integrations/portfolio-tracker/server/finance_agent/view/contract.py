@@ -23,7 +23,7 @@ from __future__ import annotations
 from datetime import date
 from typing import Any, Dict, List, Literal, Optional, Union
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_serializer
 
 CONTRACT_VERSION = "1"
 Day = date          # an alias for annotations of fields that are themselves called `date`
@@ -139,6 +139,14 @@ class AccountSummary(_M):
     as_of: Optional[date] = None
     active: bool = True
     institution: Optional[str] = None
+    tags: List[str] = []                          # badges the screens show: shared (joint account), card, rental (an asset's rent account)
+
+    @model_serializer(mode="wrap")
+    def _no_empty_tags(self, handler):            # an account without badges reads exactly as before the field existed
+        d = handler(self)
+        if not d.get("tags"):
+            d.pop("tags", None)
+        return d
 
 
 class Accounts(_M):

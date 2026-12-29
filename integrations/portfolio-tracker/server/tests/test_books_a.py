@@ -384,3 +384,13 @@ def test_the_store_enforces_both_caps_itself():
     run(s.allocate("alice", al("a2", "o1", 400), 1000, 1000))                               # the same pair again is the same row
     assert len(run(s.links("alice", ("confirmed",)))) == 2
     assert run(s.links("bob")) == []
+
+
+def test_account_update_sets_the_institution_of_any_non_joint_account(w):
+    c = w.ctx()
+    do("account_update", c, "alice", {"account_id": "a-brk", "institution": "Example Broker"})
+    assert next(a for a in run(w.native.accounts("alice")) if a.id == "a-brk").institution == "Example Broker"
+    _, again = do("account_update", c, "alice", {"account_id": "a-brk", "institution": "Example Broker"})
+    assert "already" in again
+    with pytest.raises(OpError):
+        registry.OPS["account_update"].validate({"account_id": "a-brk", "institution": "x" * 61})

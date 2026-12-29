@@ -12866,6 +12866,18 @@
       },
       "acc": {
         "tab_accounts": "Conti",
+        "kind": {
+          "bank": "Conto corrente",
+          "savings": "Risparmio",
+          "investment": "Investimenti",
+          "loan": "Prestito",
+          "other": "Altro"
+        },
+        "tag": {
+          "shared": "Cointestato",
+          "card": "Carta",
+          "rental": "Affitto"
+        },
         "filter": "Filtra per nome",
         "shown": "{count} mostrati",
         "total": "Totale",

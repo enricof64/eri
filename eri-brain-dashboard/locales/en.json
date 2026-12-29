@@ -12722,6 +12722,18 @@
       },
       "acc": {
         "tab_accounts": "Accounts",
+        "kind": {
+          "bank": "Current account",
+          "savings": "Savings",
+          "investment": "Investments",
+          "loan": "Loan",
+          "other": "Other"
+        },
+        "tag": {
+          "shared": "Shared",
+          "card": "Card",
+          "rental": "Rental"
+        },
         "filter": "Filter by name",
         "shown": "{count} shown",
         "total": "Total",
