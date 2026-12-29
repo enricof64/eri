@@ -186,3 +186,15 @@ python -m finance_agent.assets.wf_liability revert  --person P --revert-file rev
 Same rules as the assets command: preview is the default, commit needs the preview's number and writes the revert list first, a rerun adds nothing,
 an existing account is never overwritten, the wrapper id is never stored. The balance is stored as a negative number (a debt). `revert` switches the
 migrated accounts off (the store cannot delete an account); a full rollback is the dump taken before the run.
+
+## Readable account names and institutions
+
+Imported accounts can arrive with a placeholder name and no institution. The person edits both in the app (`account_update`, fields
+`name` and `institution`). For a batch the operator uses `python -m finance_agent.native.accounts_cli list|set --person NAME
+[--account ID --name N --institution I] [--apply]`: a dry run unless `--apply`, a name is replaced only while it is a placeholder
+(`Account`, `Conto`, ...) and an institution only while empty, unless `--force-name` / `--force-institution`. The Accounts and Net worth
+screens (web and app) group accounts by institution, biggest first, and show each account's type.
+
+Batch set-up of names, joint/card flags and a rental account: `accounts_cli plan --person NAME --plan-file F.json --revert-file R.json [--apply]`
+(file shape in the module docstring; the previous values are written to the revert file before the first write; `revert --apply` restores
+them). The account lists show `shared`, `card` and `rental` badges (`tags` of the accounts read).

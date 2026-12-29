@@ -2,6 +2,8 @@
 package io.github.enricof64.eri.chat
 
 import io.github.enricof64.eri.chatui.resources.Res
+import io.github.enricof64.eri.chatui.resources.integration_reason_bank_error
+import io.github.enricof64.eri.chatui.resources.integration_reason_consent_expired
 import io.github.enricof64.eri.chatui.resources.integration_reason_registry
 import io.github.enricof64.eri.chatui.resources.integration_reason_token_ok
 import io.github.enricof64.eri.chatui.resources.settings_place_links
@@ -90,5 +92,26 @@ class ChatSettingsTest {
         val server = ChatPrefs(showThinking = true, reasoningDefault = true)
         val result = ChatSettings.levelToMigrate(server, alreadyMigrated = false, listOf("low", "high"))
         assertEquals("low", result)
+    }
+
+    @Test fun linksIncludeTheBankFeeds() {
+        val items = listOf(
+            Integration("bank:a", "Example Bank", "bank", IntegrationState.NEEDS_ACTION, "consent_expired", "", "finance.connections", null, "finance", true, null, null),
+            Integration("kiwix", "Kiwix", "addon", IntegrationState.OFF, "", "", "", null, "", false, null, null),
+        )
+        assertEquals(listOf("bank:a"), ChatSettings.links(items).map { it.id })
+    }
+
+    @Test fun theNewReasonCodesHaveSentences() {
+        assertEquals(Res.string.integration_reason_consent_expired, ChatSettings.reasonRes("consent_expired"))
+        assertEquals(Res.string.integration_reason_bank_error, ChatSettings.reasonRes("bank_error"))
+    }
+
+    @Test fun updatedEpochPrefersLastOkAndIgnoresAFailingCheckTime() {
+        val base = Integration("a", "A", "personal", IntegrationState.CONNECTED, "registry", "", "", null, "", true, "2026-12-01T08:00:00Z", null)
+        assertEquals(1796112000.0, ChatSettings.updatedEpoch(base.copy(lastOkAt = "2026-12-01T08:00:00Z", checkedAt = "2026-12-09T08:00:00Z")))
+        assertEquals(1796112000.0, ChatSettings.updatedEpoch(base))                                    // working: the check time counts
+        assertNull(ChatSettings.updatedEpoch(base.copy(state = IntegrationState.NEEDS_ACTION)))        // failing and no last_ok_at: unknown
+        assertNull(ChatSettings.updatedEpoch(base.copy(lastOkAt = "not a date")))
     }
 }
