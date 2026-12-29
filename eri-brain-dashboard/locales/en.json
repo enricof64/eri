@@ -786,6 +786,14 @@
           "bank_stale": "No new data for several days",
           "bank_paused": "Sync paused"
         },
+        "updated": "Updated {when}",
+        "last_worked": "Last worked {when}",
+        "action": {
+          "reconnect": "Reconnect",
+          "retry": "Try again",
+          "configure": "Configure"
+        },
+        "banks_title": "Bank feeds",
         "server_env": "Set in the server environment",
         "github_title": "GitHub and forges",
         "tools_title": "Agent tools",
@@ -3154,6 +3162,19 @@
         "group_rest": "Other",
         "special": "Accounts and sign-ins",
         "trademark": "Logos are trademarks of their owners, used only to identify the service."
+      },
+      "unattended": {
+        "title": "Emergency stop for unattended agents",
+        "intro": "One switch for everything that runs without you watching: scheduled runs, routines and triggers. While it is on, none of them starts and a running crew stops before its next member. Chats and runs you start yourself are not touched.",
+        "state_on": "Stopped: unattended agents are not running.",
+        "state_off": "Off: unattended agents run as scheduled.",
+        "since": "Since {when}",
+        "stop": "Stop all unattended agents",
+        "resume": "Let them run again",
+        "stopped": "Unattended agents stopped.",
+        "resumed": "Unattended agents can run again.",
+        "refused": "This client cannot turn it off: use your own browser or app.",
+        "error": "Could not load the emergency stop: {message}"
       },
       "approvals": {
         "title": "Approvals of ERI Code",

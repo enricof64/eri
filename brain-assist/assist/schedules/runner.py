@@ -370,6 +370,14 @@ async def execute_run(rid: str, now: Optional[float] = None) -> Optional[Dict[st
         store.update_run(rid, {"status": "failed", "finished": time.time(), "error": "schedule deleted"})
         return store.get_run(rid)
 
+    # emergency stop of unattended agents: nothing starts by itself while it is on (every kind of run, routines too)
+    from .. import unattended_stop
+    stop = unattended_stop.refusal()
+    if stop:
+        store.update_run(rid, {"status": "skipped", "finished": time.time(), "error": stop})
+        store.update(sch["id"], {"last_run_at": time.time(), "last_status": "skipped", "last_error": stop}, touch=False)
+        return store.get_run(rid)
+
     # SPEC §106.2: a routine's run creates its ticket (assist/routines.py)
     if sch.get("kind") == "routine":
         from .. import routines
