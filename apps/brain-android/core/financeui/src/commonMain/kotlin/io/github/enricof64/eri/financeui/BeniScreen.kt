@@ -27,6 +27,7 @@ import io.github.enricof64.eri.finance.Assets
 import io.github.enricof64.eri.finance.BeniAsset
 import io.github.enricof64.eri.finance.BeniEntity
 import io.github.enricof64.eri.finance.BeniLiability
+import io.github.enricof64.eri.finance.BeniSheet
 import io.github.enricof64.eri.finance.BeniView
 import io.github.enricof64.eri.finance.Entities
 import io.github.enricof64.eri.finance.BeniGroups
@@ -44,7 +45,7 @@ import org.jetbrains.compose.resources.stringResource
 /**
  * Beni (SPEC §922, read only): totals one per currency (never added together), the assets with their valuation state, the debts and the
  * companies. A tap opens the detail of an asset (its valuations over time, purchase, linked debts, company stake) or of a debt (its terms).
- * Nothing here writes: a new valuation is entered on the server's own screens.
+ * The one write is a declared value: typed, reviewed in a dialog with the server's own sentence, then confirmed (BeniSheet.kt).
  */
 @Composable
 internal fun BeniScreen(session: FinanceSession) {
@@ -60,7 +61,11 @@ internal fun BeniScreen(session: FinanceSession) {
             asset != null -> {
                 BackButton(session.beni::close)
                 AssetDetailCard(asset, debts, style, onOpenDebt = session.beni::openLiability)
+                SheetFacts(asset, style)
+                UseCard(asset, style)
+                if (BeniSheet.isLet(asset)) ProfitCard(ui.profit, style)
                 ValuationsCard(ui.valuations, onRetry = session.beni::reload, style)
+                if (asset.stake == null) AddValueCard(asset, ui, onSubmit = session.beni::submitValue, onConfirm = session.beni::confirmValue, onCancel = session.beni::cancelValue, onDismiss = session.beni::dismissMessage, style = style)
             }
             debt != null -> {
                 BackButton(session.beni::close)
