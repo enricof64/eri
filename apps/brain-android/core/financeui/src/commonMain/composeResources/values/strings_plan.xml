@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Plan tab: subscriptions, «can I afford it?» and categorisation rules (SPEC 943, read only) -->
+    <string name="tab_plan">Plan</string>
+    <string name="pl_zone_subs">Subscriptions</string>
+    <string name="pl_zone_afford">Can I afford it?</string>
+    <string name="pl_zone_rules">Rules</string>
+
+    <string name="pl_subs_title">Recurring payments</string>
+    <string name="pl_subs_yearly">%1$s a year</string>
+    <string name="pl_subs_empty_title">No recurring payments found</string>
+    <string name="pl_subs_empty_body">ERI looks for the same merchant, at a regular interval and a similar amount, in your booked payments.</string>
+    <string name="pl_subs_calendar">Next payments</string>
+    <string name="pl_subs_ranking">Cost per year</string>
+    <string name="pl_subs_price">Price changes</string>
+    <string name="pl_subs_price_line">%1$s: %2$s → %3$s</string>
+    <string name="pl_subs_events">Worth a look</string>
+    <plurals name="pl_subs_maybe">
+        <item quantity="one">Maybe: %1$d possible payment</item>
+        <item quantity="other">Maybe: %1$d possible payments</item>
+    </plurals>
+    <string name="pl_subs_note">ERI reports what it finds. It never cancels, pauses or contacts a merchant.</string>
+    <string name="pl_subs_amount_cadence">%1$s · %2$s</string>
+    <string name="pl_subs_row_desc">%1$s: %2$s, next payment %3$s</string>
+    <string name="pl_cad_weekly">weekly</string>
+    <string name="pl_cad_biweekly">every two weeks</string>
+    <string name="pl_cad_monthly">monthly</string>
+    <string name="pl_cad_quarterly">quarterly</string>
+    <string name="pl_cad_semiannual">every six months</string>
+    <string name="pl_cad_annual">yearly</string>
+    <string name="pl_state_paused">paused</string>
+    <string name="pl_state_ended">ended</string>
+    <string name="pl_ev_price_up">Price went up</string>
+    <string name="pl_ev_price_down">Price went down</string>
+    <string name="pl_ev_late">Late</string>
+    <string name="pl_ev_ended_candidate">May have ended</string>
+    <string name="pl_ev_renewal">Renewal coming</string>
+    <string name="pl_ev_trial_to_paid">Trial turned paid</string>
+    <string name="pl_ev_overlap">Overlapping services</string>
+
+    <string name="pl_af_title">Can I afford it?</string>
+    <string name="pl_af_intro">Type an amount: ERI works out what would be left, step by step. It is arithmetic on your balances, not advice.</string>
+    <string name="pl_af_amount">Amount (%1$s)</string>
+    <string name="pl_af_date">Until (YYYY-MM-DD, optional)</string>
+    <string name="pl_af_go">Check</string>
+    <string name="pl_af_invalid">Type an amount above zero with at most two decimals, and a date as YYYY-MM-DD or nothing.</string>
+    <string name="pl_af_verdict_room">Yes, with room</string>
+    <string name="pl_af_verdict_tight">Tight: it fits</string>
+    <string name="pl_af_verdict_buffer">Only by using your buffer</string>
+    <string name="pl_af_verdict_no">No: the account would run short</string>
+    <string name="pl_af_verdict_unknown">Cannot say</string>
+    <string name="pl_af_after">Left until %2$s: %1$s</string>
+    <string name="pl_af_after_open">Left over: %1$s</string>
+    <string name="pl_af_steps">How it adds up</string>
+    <string name="pl_af_term_L">Cash on your spending accounts</string>
+    <string name="pl_af_term_I">Expected income</string>
+    <string name="pl_af_term_B">Safety buffer</string>
+    <string name="pl_af_term_R">Recurring payments due</string>
+    <string name="pl_af_term_E">Protected limits still unspent</string>
+    <string name="pl_af_term_V">Expected everyday spending</string>
+    <string name="pl_af_term_C">Card settlements pending</string>
+    <string name="pl_af_term_safe">Safe to spend</string>
+    <string name="pl_af_term_X">The amount</string>
+    <string name="pl_af_term_after">What is left</string>
+    <string name="pl_af_missing">Missing</string>
+    <string name="pl_af_asof">Balances as of %1$s</string>
+
+    <string name="pl_rules_title">Categorisation rules</string>
+    <string name="pl_rules_empty_title">No rules yet</string>
+    <string name="pl_rules_empty_body">A rule puts the movements of a merchant, or with some text, in a category. Ask ERI in the chat to add one.</string>
+    <plurals name="pl_rules_uncategorised">
+        <item quantity="one">%1$d movement has no category</item>
+        <item quantity="other">%1$d movements have no category</item>
+    </plurals>
+    <string name="pl_rules_origin_person">Yours</string>
+    <string name="pl_rules_origin_learned">Learned</string>
+    <string name="pl_rules_origin_accepted_llm">Suggested, then accepted</string>
+    <string name="pl_rules_ask">Asks first</string>
+    <string name="pl_rules_off">Off</string>
+    <string name="pl_rules_to">→ %1$s</string>
+    <plurals name="pl_rules_hits">
+        <item quantity="one">%1$d match so far</item>
+        <item quantity="other">%1$d matches so far</item>
+    </plurals>
+    <plurals name="pl_rules_now">
+        <item quantity="one">%1$d movement now</item>
+        <item quantity="other">%1$d movements now</item>
+    </plurals>
+    <string name="pl_rules_readonly">Read only here. To change a rule, ask ERI in the chat.</string>
+</resources>

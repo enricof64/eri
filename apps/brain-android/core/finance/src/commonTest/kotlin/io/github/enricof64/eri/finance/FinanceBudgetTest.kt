@@ -72,8 +72,8 @@ class FinanceBudgetTest {
     }
 
     @Test fun theNewPathsAreAllowedAndTheirWritesAreNot() {
-        for (ok in listOf("household/split", "assets", "liabilities", "envelopes")) assertTrue(FinanceApi.allowed(ok), ok)
-        for (bad in listOf("household/split/settings", "household/common", "household/split/settle", "assets/prepare", "assets/x", "entities")) assertTrue(!FinanceApi.allowed(bad), bad)
+        for (ok in listOf("household/split", "assets", "liabilities", "envelopes", "subscriptions", "affordability", "rules")) assertTrue(FinanceApi.allowed(ok), ok)
+        for (bad in listOf("household/split/settings", "household/common", "household/split/settle", "assets/prepare", "assets/x", "entities", "rules/1", "rules/prepare", "subscriptions/x", "affordability/x", "merchants/lookup", "native/plan/rule")) assertTrue(!FinanceApi.allowed(bad), bad)
     }
 
     @Test fun theAssetsSwitchOffIsDisabledNotAnError() = runTest {

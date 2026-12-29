@@ -17,7 +17,10 @@ import io.github.enricof64.eri.finance.FinanceTab
 import io.github.enricof64.eri.finance.cashflowEditable
 import io.github.enricof64.eri.finance.CashTabMode
 import io.github.enricof64.eri.finance.cashTabMode
+import io.github.enricof64.eri.finance.affordabilityVisible
 import io.github.enricof64.eri.finance.envelopesVisible
+import io.github.enricof64.eri.finance.rulesVisible
+import io.github.enricof64.eri.finance.subscriptionsVisible
 import io.github.enricof64.eri.finance.visibleTabs
 import io.github.enricof64.eri.financeui.resources.*
 import io.github.enricof64.eri.ui.theme.Space
@@ -29,6 +32,7 @@ private fun tabLabel(tab: FinanceTab, budgetOn: Boolean): String = stringResourc
         FinanceTab.OVERVIEW -> Res.string.tab_overview
         FinanceTab.CASHFLOW -> if (budgetOn) Res.string.bg_tab_budget else Res.string.tab_cashflow
         FinanceTab.SPENDING -> Res.string.tab_spending
+        FinanceTab.PLAN -> Res.string.tab_plan
         FinanceTab.BENI -> Res.string.tab_beni
         FinanceTab.TOTALS -> Res.string.tab_totals
         FinanceTab.SPLIT -> Res.string.tab_split
@@ -56,6 +60,12 @@ internal fun TabsHost(session: FinanceSession, status: FinanceStatus?, scope: Fi
                 else CashflowScreen(session, envelopes)
             }
             FinanceTab.SPENDING -> SpendingScreen(session)
+            FinanceTab.PLAN -> PlanScreen(
+                session,
+                subs = session.demo || status?.subscriptionsVisible() == true,
+                afford = session.demo || status?.affordabilityVisible() == true,
+                rules = session.demo || status?.rulesVisible() == true,
+            )
             FinanceTab.BENI -> BeniScreen(session)
             FinanceTab.TOTALS -> FamilyScreen(session)
             FinanceTab.SPLIT -> SplitScreen(session)
