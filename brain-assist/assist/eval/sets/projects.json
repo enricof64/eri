@@ -1,0 +1,62 @@
+{
+  "name": "projects",
+  "client": "app",
+  "_doc": "SPEC 1008 eval set for the `projects` pack: synthetic prompts only. Writes are drafts the person confirms, so a case checks the tool is chosen, not that it ran.",
+  "cases": [
+    {
+      "id": "project_list",
+      "category": "projects",
+      "question": "Which projects do I have?",
+      "expect": {
+        "args_valid": true,
+        "tools": [
+          "project_list"
+        ]
+      }
+    },
+    {
+      "id": "project_create",
+      "category": "projects",
+      "question": "Create a project called Nova launch with the launch face and move this chat into it.",
+      "expect": {
+        "args_valid": true,
+        "tools": [
+          "project_create"
+        ]
+      }
+    },
+    {
+      "id": "project_set_faces",
+      "category": "projects",
+      "question": "Add the client face to my project Nova launch.",
+      "expect": {
+        "args_valid": true,
+        "tools": [
+          "project_set_faces"
+        ]
+      }
+    },
+    {
+      "id": "project_move_chat",
+      "category": "projects",
+      "question": "Move this conversation into my project Nova launch.",
+      "expect": {
+        "args_valid": true,
+        "tools": [
+          "project_move_chat"
+        ]
+      }
+    },
+    {
+      "id": "project_link",
+      "category": "projects",
+      "question": "Link the repository https://git.example.org/nova/app to my project Nova launch.",
+      "expect": {
+        "args_valid": true,
+        "tools": [
+          "project_link"
+        ]
+      }
+    }
+  ]
+}
