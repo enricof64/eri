@@ -160,6 +160,8 @@ data class AssetPurchase(
     val date: String? = null,
     val fees: Double? = null,
     @SerialName("down_payment") val downPayment: Double? = null,
+    /** The acquisition breakdown (SPEC 922.13): notary, agency, furniture... A line without an amount is a cost still to price. */
+    val lines: List<AcquisitionLine> = emptyList(),
 )
 
 /** Ids only: the screens resolve them against the lists they already hold. */

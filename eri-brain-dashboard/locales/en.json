@@ -11676,7 +11676,8 @@
         "rental": "Rented out",
         "land": "Land",
         "other": "Other",
-        "for_sale": "For sale"
+        "for_sale": "For sale",
+        "garage": "Garage or parking space"
       },
       "rate": {
         "fixed": "fixed",
@@ -11732,7 +11733,10 @@
         "mortgage_interest": "Mortgage interest",
         "mortgage_principal": "Mortgage principal (not a cost)",
         "agency_fee": "Management and platform fees",
-        "other": "Other"
+        "other": "Other",
+        "condominium_extraordinary": "Condominium, extraordinary",
+        "works": "Works (improvements, repairs)",
+        "furnishing": "Furniture and fit-out"
       },
       "reg": {
         "title": "Use of the property",
@@ -11850,6 +11854,67 @@
       "proj": {
         "title": "Linked assets",
         "hidden": "A linked asset you cannot see"
+      },
+      "rt": {
+        "title": "Costs and return",
+        "explain": "Yields are an average per year on what the property cost you, before tax. A dash means a missing fact, not zero.",
+        "cost": "What it cost",
+        "cost_total": "Total acquisition cost",
+        "price": "Purchase price",
+        "fees": "Fees (lump sum)",
+        "to_add": "to add",
+        "no_price": "No purchase price yet, so there is no total.",
+        "incomplete": "Some costs are not priced yet: the total will grow when you add them.",
+        "ak": {
+          "notary": "Notary",
+          "agency": "Agency",
+          "furniture": "Furniture and fit-out",
+          "renovation": "Renovation",
+          "tax": "Purchase taxes",
+          "other": "Other cost"
+        },
+        "add_line": "Add a purchase cost",
+        "kind": "Kind",
+        "amount": "Amount",
+        "amount_opt": "Amount (leave empty if not known yet)",
+        "date": "Date",
+        "date_opt": "Date (optional)",
+        "add": "Add",
+        "save": "Save",
+        "remove": "Remove",
+        "run": "Running costs",
+        "run_month": "Per month, last 12 months",
+        "run_year": "Per year, last 12 months",
+        "run_none": "No running cost recorded yet.",
+        "run_missing": "No record yet for: {kinds}. The net figures are an upper bound until you add them.",
+        "inc": "Income",
+        "inc_total": "Income since the purchase",
+        "inc_none": "No income recorded yet.",
+        "ret": "Return",
+        "held": "Held for {years} years",
+        "gross": "Gross yield per year",
+        "net": "Net yield per year",
+        "net_loan": "Net yield after loan interest",
+        "coc": "Cash-on-cash per year",
+        "progress": "Recovered of the cash you put in",
+        "payback_on": "Paid back in",
+        "payback_left": "About {years} years left at the current pace.",
+        "years": "Year by year",
+        "year": "Year",
+        "partial": "(part of the year)",
+        "interest_missing": "not recorded",
+        "lines": "Dated costs and income you typed",
+        "lines_hint": "For facts that no bank movement carries, such as old platform payouts or a fixed rent period. Do not enter here what you also linked from the bank.",
+        "add_dated": "Add a dated line",
+        "section": "What is it",
+        "every_opt": "Repeats (optional)",
+        "until_opt": "Until (optional, with a repeat)",
+        "note_opt": "Note (optional)",
+        "every": {
+          "month": "every month",
+          "quarter": "every quarter",
+          "year": "every year"
+        }
       }
     },
     "mode": {
@@ -13746,7 +13811,9 @@
         "risky_confirm": "«{name}» can run programs. Download it anyway?",
         "extract_title": "{assistantName} found {n} things in this conversation",
         "extract_note": "Nothing is saved until you choose to send it to the Brain.",
-        "extract_soon": "Sending this to the Brain arrives in a later release."
+        "extract_soon": "Sending this to the Brain arrives in a later release.",
+        "expand_all": "Expand all",
+        "collapse_all": "Collapse all"
       },
       "empty": {
         "title": "Nothing here yet",
@@ -14454,7 +14521,79 @@
         "open_mailbox": "Open the mailbox (read only)",
         "banner": "You are looking at the agent mailbox \"{name}\". It is read only: nothing here can be moved, deleted or sent.",
         "back": "Back to my mailboxes",
-        "more": "Show more"
+        "more": "Show more",
+        "audit": {
+          "analysed": "Read",
+          "answered": "What it answered",
+          "asked": "What it was about",
+          "class": "Seen as: {k}",
+          "decision": {
+            "deferred": "Postponed",
+            "drafted": "Reply written, waiting for you",
+            "escalated": "Left for you",
+            "failed": "Failed",
+            "filed": "Filed",
+            "ignored": "Ignored",
+            "notified": "Told the owner",
+            "proposed": "Proposed an action",
+            "received": "Nothing to do",
+            "replied": "Replied",
+            "task": "Made a task",
+            "unseen": "Not looked at yet",
+            "would": "Would have acted (dry run)"
+          },
+          "needs_you": "Needs you",
+          "open_reply": "Open the reply",
+          "reason": {
+            "already_seen": "Already handled before.",
+            "automated": "Automatic or bulk mail.",
+            "blocked_sender": "The sender is on the block list.",
+            "deferred": "Postponed to the next run.",
+            "drafted": "A reply was written and waits for approval.",
+            "dry_run": "Dry run: shows what would have happened.",
+            "error": "Something failed while handling it.",
+            "filed": "Filed the document.",
+            "held_for_review": "Not sure who this is: held for you.",
+            "no_action": "Nothing needed doing.",
+            "no_question": "No question or request.",
+            "not_allowed": "The sender is not on the allow list.",
+            "notified": "Told the owner about it.",
+            "other": "Set aside by the mailbox rules.",
+            "prompt_injection": "The text tried to give orders to the assistant.",
+            "proposed": "Proposed an action for approval.",
+            "question": "A question was asked.",
+            "rate_limit": "A sending limit was reached.",
+            "recently_answered": "Answered a short time ago.",
+            "replied": "Answered the sender.",
+            "sender_rate_limit": "Too many replies to this sender today.",
+            "sender_unverified": "The sender could not be verified.",
+            "spam": "Looked like unsolicited bulk mail.",
+            "task": "Made a task from it."
+          },
+          "spam": {
+            "clean": "Not spam",
+            "spam": "Looks like spam",
+            "suspect": "Suspicious",
+            "unverified": "Not verified"
+          },
+          "title": "What the agent did",
+          "trust": {
+            "blocked": "Blocked sender",
+            "owner": "From the owner",
+            "trusted": "Trusted sender",
+            "unknown": "Unknown sender"
+          },
+          "unseen": "Not looked at yet",
+          "why": "Why"
+        },
+        "audit_filter": {
+          "all": "All",
+          "ignored": "Ignored",
+          "needs_you": "Needs you",
+          "not_replied": "Not replied",
+          "replied": "Replied"
+        },
+        "audit_filter_label": "What the agent did"
       },
       "explain": {
         "title": "Why did {assistantName} do this?",

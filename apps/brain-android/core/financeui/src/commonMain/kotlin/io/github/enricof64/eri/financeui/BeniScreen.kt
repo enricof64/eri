@@ -63,6 +63,7 @@ internal fun BeniScreen(session: FinanceSession) {
                 AssetDetailCard(asset, debts, style, onOpenDebt = session.beni::openLiability)
                 SheetFacts(asset, style)
                 UseCard(asset, style)
+                if (BeniSheet.hasReturn(asset)) ReturnCard(ui.ret, style)
                 if (BeniSheet.isLet(asset)) ProfitCard(ui.profit, style)
                 ValuationsCard(ui.valuations, onRetry = session.beni::reload, style)
                 if (asset.stake == null) AddValueCard(asset, ui, onSubmit = session.beni::submitValue, onConfirm = session.beni::confirmValue, onCancel = session.beni::cancelValue, onDismiss = session.beni::dismissMessage, style = style)

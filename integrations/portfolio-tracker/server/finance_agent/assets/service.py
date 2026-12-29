@@ -9,7 +9,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from ..view import contract as C
 from . import calc
-from .model import AssetRec, Link, Terms, Valuation
+from .model import AssetRec, Link, Terms, Valuation, insurance_at
 
 PROVIDER = "wealthfolio"
 
@@ -80,7 +80,8 @@ def compose(rec: AssetRec, vals: Sequence[Valuation], links: Sequence[Link], ter
         value=value, value_as_of=as_of, value_source=src, value_kind=kind, stale=stale, stale_days=days,  # type: ignore[arg-type]
         owners=[C.AssetOwner(person=o.person, share_percent=o.share_percent) for o in rec.owners], my_share_percent=mine,
         scope=rec.scope, value_total=value_total, review_interval_days=rec.review_interval_days,
-        purchase=C.AssetPurchase(price=pu.get("price"), date=calc_day(pu.get("date")), fees=pu.get("fees"), down_payment=pu.get("down_payment")) if pu else None,
+        purchase=C.AssetPurchase(price=pu.get("price"), date=calc_day(pu.get("date")), fees=pu.get("fees"), down_payment=pu.get("down_payment"),
+                                   lines=[C.AcquisitionLine(kind=x["kind"], amount=x.get("amount"), date=calc_day(x.get("date")), note=x.get("note")) for x in pu.get("lines", [])]) if pu else None,
         rental=rec.rental if rec.subtype == "rental" else None, attributes=dict(rec.attributes),
         links=C.AssetLinks(liabilities=liab_ids, accounts=by_kind("account"), documents=by_kind("document"), projects=projects),
         debt=d, equity=calc.equity(value, d) if d is not None else None, ltv=calc.ltv(value, d) if d is not None else None,
@@ -191,7 +192,10 @@ def liabilities(loans: Dict[str, LoanInfo], terms: Dict[str, Terms], links: Sequ
             principal_initial=t.principal_initial if t else None, rate_annual=t.rate_annual if t else None,
             rate_kind=t.rate_kind if t else None, instalment=t.instalment if t else None,  # type: ignore[arg-type]
             instalment_every=t.instalment_every if t else None, maturity_date=t.maturity_date if t else None,  # type: ignore[arg-type]
-            next_due=t.next_due if t else None, asset_ids=sorted(set(to_assets.get(lid, [])))))
+            next_due=t.next_due if t else None,
+            insurance_monthly=insurance_at(t.insurance, today) if t and t.insurance else None,
+            insurance_steps=[C.InsuranceStep(effective_from=d, monthly=v) for d, v in (t.insurance if t else ())],
+            asset_ids=sorted(set(to_assets.get(lid, [])))))
     return out
 
 

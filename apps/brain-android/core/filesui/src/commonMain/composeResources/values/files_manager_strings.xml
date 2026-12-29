@@ -57,6 +57,8 @@
     <string name="sort_entry_waiting">%1$d waiting</string>
     <string name="sort_entry_empty">Nothing waiting</string>
     <string name="sort_empty_title">Nothing to sort</string>
+    <string name="sort_scan">Scan</string>
+    <string name="sort_queued">Files you add here wait in To sort until you choose a folder for them.</string>
     <string name="sort_empty_body">Files you drop here wait until you choose a folder for them.</string>
     <string name="sort_suggest_all">Suggest folders</string>
     <string name="sort_suggesting">Looking…</string>

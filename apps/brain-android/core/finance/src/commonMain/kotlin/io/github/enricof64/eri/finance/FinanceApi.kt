@@ -227,7 +227,7 @@ class FinanceApi(
             "^(status|native/connections|books/classification|overview|net-worth|allocation|accounts|movers|goals|cashflow|categories|sankey|recurring|budget|attention|household|household/split|assets|liabilities|entities|envelopes|subscriptions|affordability|rules|" +
                 "cashflow/(status|period|roles|transfers|recurring|occurrences|reserves|spendable|forecast|allocation|report|activities|role-report)|" +
                 "cashflow/activities/[0-9]{1,9}/(ledger|plan)|" +
-                "accounts/[A-Za-z0-9_.\\-]{1,100}/(investment|bank)|assets/[A-Za-z0-9_.\\-]{1,100}/(valuations|profitability))$",
+                "accounts/[A-Za-z0-9_.\\-]{1,100}/(investment|bank)|assets/[A-Za-z0-9_.\\-]{1,100}/(valuations|profitability|return))$",
         )
 
         /** The server's codes (SPEC §900.1) first, then the plain HTTP status. */

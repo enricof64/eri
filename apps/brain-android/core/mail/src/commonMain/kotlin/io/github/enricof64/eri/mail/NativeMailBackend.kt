@@ -323,6 +323,9 @@ class NativeMailBackend(serverUrl: String, private val token: String, private va
     override suspend fun signals(mailbox: String, messageId: String): List<MessageSignal> =
         get(SignalsAnswer.serializer(), "mailboxes", mailbox, "messages", messageId, "signals").signals
 
+    override suspend fun agentAudit(mailbox: String, threadId: String): Map<String, AgentAudit> =
+        get(AgentAuditAnswer.serializer(), "mailboxes", mailbox, "threads", threadId, "agent-audit").audit
+
     override suspend fun savedSearches(): List<SavedSearch> = get(SavedAnswer.serializer(), "saved-searches").saved
 
     override suspend fun saveSearch(name: String, text: String): SavedSearch =

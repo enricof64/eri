@@ -81,3 +81,33 @@ export function whenLabel(ts, now = new Date(), lang = 'en') {
       : new Intl.DateTimeFormat(lang, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(d);
   } catch { return ''; }
 }
+
+/** The list filter of an agent's mailbox: what the agent did with the mail. */
+export const AUDIT_FILTERS = ['', 'replied', 'not_replied', 'needs_you', 'ignored'];
+
+/** Does one message (its compact audit, or none) pass the filter? A message the agent has not looked at yet counts as «not replied». */
+export function auditMatches(a, filter) {
+  if (!filter) return true;
+  const d = (a && a.decision) || 'unseen';
+  if (filter === 'replied') return d === 'replied';
+  if (filter === 'needs_you') return !!(a && a.needs_you);
+  if (filter === 'ignored') return d === 'ignored';
+  return d !== 'replied';
+}
+
+/**
+ * The line of thought in SHORT form, as steps the translator turns into words: analysed → classified → decision → why → asked/answered.
+ * Every step is a code and a few words (never the model's reasoning); a step with nothing to say is left out.
+ */
+export function auditSteps(a) {
+  if (!a) return [];
+  if (a.handled === false) return [{ id: 'decision', key: 'ag.audit.unseen' }];
+  const out = [{ id: 'analysed', key: 'ag.audit.analysed' }];
+  if (a.category && a.category !== 'trigger') out.push({ id: 'class', key: 'ag.audit.class', vars: { k: a.category } });
+  if (a.trust) out.push({ id: 'trust', key: `ag.audit.trust.${['trusted', 'owner', 'blocked', 'unknown'].includes(a.trust) ? a.trust : 'unknown'}` });
+  if (a.spam) out.push({ id: 'spam', key: `ag.audit.spam.${['clean', 'spam', 'suspect', 'unverified'].includes(a.spam) ? a.spam : 'clean'}` });
+  out.push({ id: 'decision', key: `ag.audit.decision.${AUDIT_DECISIONS.includes(a.decision) ? a.decision : 'received'}` });
+  return out;
+}
+export const AUDIT_DECISIONS = ['replied', 'drafted', 'ignored', 'escalated', 'filed', 'proposed', 'task', 'notified', 'received', 'deferred', 'failed', 'would', 'unseen'];
+export const AUDIT_REASONS = ['no_question', 'question', 'replied', 'drafted', 'filed', 'proposed', 'task', 'notified', 'dry_run', 'error', 'deferred', 'no_action', 'prompt_injection', 'spam', 'automated', 'sender_unverified', 'blocked_sender', 'not_allowed', 'already_seen', 'recently_answered', 'sender_rate_limit', 'rate_limit', 'held_for_review', 'other'];

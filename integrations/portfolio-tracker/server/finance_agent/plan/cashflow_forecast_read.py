@@ -220,8 +220,9 @@ async def assemble(*, person: str, today: date, days: int, paths: int, pay: Mapp
         if due is None:
             notes.append("a debt minimum has no date: it is not in the forecast")
             continue
-        items.append({"id": f"debt:{d.id}", "kind": "bill", "pool": "personal", "window": [due.isoformat()] * 2, "low_cents": d.min_payment_cents, "expected_cents": d.min_payment_cents,
-                      "high_cents": d.min_payment_cents, "p": 1.0, "repeat": {"every_months": 1}, "_label": d.label or "debt", "_source": "debt", "_account": "", "_state": "expected"})
+        out_cents = d.min_payment_cents + d.insurance_cents(due)       # the insurance in force at the next due date, apart from principal + interest
+        items.append({"id": f"debt:{d.id}", "kind": "bill", "pool": "personal", "window": [due.isoformat()] * 2, "low_cents": out_cents, "expected_cents": out_cents,
+                      "high_cents": out_cents, "p": 1.0, "repeat": {"every_months": 1}, "_label": d.label or "debt", "_source": "debt", "_account": "", "_state": "expected"})
     if sweep_months:                                                       # the side activity's sweeps to the personal pool, learned from history (cashflow_sweep)
         learned = SW.learn(pairs, pools, today, sweep_months)
         notes += SW.notes_for(learned, today)

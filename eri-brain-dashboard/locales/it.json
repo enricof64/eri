@@ -11820,7 +11820,8 @@
         "rental": "Affittato",
         "land": "Terreno",
         "other": "Altro",
-        "for_sale": "In vendita"
+        "for_sale": "In vendita",
+        "garage": "Box o posto auto"
       },
       "rate": {
         "fixed": "fisso",
@@ -11876,7 +11877,10 @@
         "mortgage_interest": "Interessi del mutuo",
         "mortgage_principal": "Capitale del mutuo (non è una spesa)",
         "agency_fee": "Commissioni di gestione e piattaforme",
-        "other": "Altro"
+        "other": "Altro",
+        "condominium_extraordinary": "Condominio, straordinario",
+        "works": "Lavori (migliorie, riparazioni)",
+        "furnishing": "Mobilio e arredi"
       },
       "reg": {
         "title": "Uso dell'immobile",
@@ -11994,6 +11998,67 @@
       "proj": {
         "title": "Beni collegati",
         "hidden": "Un bene collegato che non puoi vedere"
+      },
+      "rt": {
+        "title": "Costi e rendimento",
+        "explain": "I rendimenti sono una media annua su quanto ti è costato l'immobile, prima delle tasse. Un trattino è un dato che manca, non zero.",
+        "cost": "Quanto è costato",
+        "cost_total": "Costo totale di acquisto",
+        "price": "Prezzo d'acquisto",
+        "fees": "Spese (somma unica)",
+        "to_add": "da aggiungere",
+        "no_price": "Manca il prezzo d'acquisto, quindi non c'è un totale.",
+        "incomplete": "Alcuni costi non hanno ancora un importo: il totale salirà quando li aggiungi.",
+        "ak": {
+          "notary": "Notaio",
+          "agency": "Agenzia",
+          "furniture": "Arredo e allestimento",
+          "renovation": "Ristrutturazione",
+          "tax": "Imposte d'acquisto",
+          "other": "Altro costo"
+        },
+        "add_line": "Aggiungi un costo d'acquisto",
+        "kind": "Tipo",
+        "amount": "Importo",
+        "amount_opt": "Importo (lascia vuoto se ancora non lo sai)",
+        "date": "Data",
+        "date_opt": "Data (facoltativa)",
+        "add": "Aggiungi",
+        "save": "Salva",
+        "remove": "Togli",
+        "run": "Costi di gestione",
+        "run_month": "Al mese, ultimi 12 mesi",
+        "run_year": "All'anno, ultimi 12 mesi",
+        "run_none": "Nessun costo di gestione registrato.",
+        "run_missing": "Ancora nessun dato per: {kinds}. I valori netti sono un massimo finché non li aggiungi.",
+        "inc": "Entrate",
+        "inc_total": "Entrate dall'acquisto",
+        "inc_none": "Nessuna entrata registrata.",
+        "ret": "Rendimento",
+        "held": "Posseduto da {years} anni",
+        "gross": "Rendimento lordo annuo",
+        "net": "Rendimento netto annuo",
+        "net_loan": "Rendimento netto dopo gli interessi",
+        "coc": "Cash-on-cash annuo",
+        "progress": "Recuperato del capitale versato",
+        "payback_on": "Ripagato nel",
+        "payback_left": "Circa {years} anni mancanti al ritmo attuale.",
+        "years": "Anno per anno",
+        "year": "Anno",
+        "partial": "(parte dell'anno)",
+        "interest_missing": "non registrati",
+        "lines": "Costi ed entrate datati che hai scritto",
+        "lines_hint": "Per ciò che nessun movimento bancario riporta, come i vecchi incassi delle piattaforme o un periodo d'affitto fisso. Non inserire qui ciò che hai anche collegato dalla banca.",
+        "add_dated": "Aggiungi una voce datata",
+        "section": "Di che si tratta",
+        "every_opt": "Si ripete (facoltativo)",
+        "until_opt": "Fino al (facoltativo, con una ripetizione)",
+        "note_opt": "Nota (facoltativa)",
+        "every": {
+          "month": "ogni mese",
+          "quarter": "ogni trimestre",
+          "year": "ogni anno"
+        }
       }
     },
     "mode": {
@@ -13890,7 +13955,9 @@
         "risky_confirm": "«{name}» può eseguire programmi. Scaricarlo lo stesso?",
         "extract_title": "{assistantName} ha trovato {n} cose in questa conversazione",
         "extract_note": "Non viene salvato nulla finché non scegli di mandarlo al Brain.",
-        "extract_soon": "Mandare questo al Brain arriva in una prossima versione."
+        "extract_soon": "Mandare questo al Brain arriva in una prossima versione.",
+        "expand_all": "Apri tutti",
+        "collapse_all": "Chiudi i precedenti"
       },
       "empty": {
         "title": "Ancora niente qui",
@@ -14601,7 +14668,79 @@
         "open_mailbox": "Apri la casella (sola lettura)",
         "banner": "Stai guardando la casella dell'agente \"{name}\". È in sola lettura: da qui non si può spostare, eliminare o inviare nulla.",
         "back": "Torna alle mie caselle",
-        "more": "Mostra altro"
+        "more": "Mostra altro",
+        "audit": {
+          "analysed": "Letta",
+          "answered": "Cosa ha risposto",
+          "asked": "Di cosa parlava",
+          "class": "Vista come: {k}",
+          "decision": {
+            "deferred": "Rimandata",
+            "drafted": "Risposta scritta, aspetta te",
+            "escalated": "Lasciata a te",
+            "failed": "Non riuscita",
+            "filed": "Archiviata",
+            "ignored": "Ignorata",
+            "notified": "Ha avvisato il proprietario",
+            "proposed": "Ha proposto un'azione",
+            "received": "Niente da fare",
+            "replied": "Ha risposto",
+            "task": "Ha creato un compito",
+            "unseen": "Non ancora esaminata",
+            "would": "Avrebbe agito (prova)"
+          },
+          "needs_you": "Serve te",
+          "open_reply": "Apri la risposta",
+          "reason": {
+            "already_seen": "Già gestita prima.",
+            "automated": "Posta automatica o di massa.",
+            "blocked_sender": "Il mittente è nella lista di blocco.",
+            "deferred": "Rimandata al prossimo giro.",
+            "drafted": "Ha scritto una risposta, aspetta la tua approvazione.",
+            "dry_run": "Prova: mostra cosa sarebbe successo.",
+            "error": "Qualcosa è andato storto.",
+            "filed": "Documento archiviato.",
+            "held_for_review": "Non sa chi sia: la tiene per te.",
+            "no_action": "Non serviva fare nulla.",
+            "no_question": "Nessuna domanda o richiesta.",
+            "not_allowed": "Il mittente non è nella lista consentita.",
+            "notified": "Ha avvisato il proprietario.",
+            "other": "Messa da parte dalle regole della casella.",
+            "prompt_injection": "Il testo cercava di dare ordini all'assistente.",
+            "proposed": "Ha proposto un'azione da approvare.",
+            "question": "C'era una domanda.",
+            "rate_limit": "Raggiunto un limite di invio.",
+            "recently_answered": "Risposto poco fa.",
+            "replied": "Ha risposto al mittente.",
+            "sender_rate_limit": "Troppe risposte a questo mittente oggi.",
+            "sender_unverified": "Il mittente non era verificabile.",
+            "spam": "Sembrava posta di massa non richiesta.",
+            "task": "Ne ha fatto un compito."
+          },
+          "spam": {
+            "clean": "Non è spam",
+            "spam": "Sembra spam",
+            "suspect": "Sospetta",
+            "unverified": "Non verificato"
+          },
+          "title": "Cosa ha fatto l'agente",
+          "trust": {
+            "blocked": "Mittente bloccato",
+            "owner": "Dal proprietario",
+            "trusted": "Mittente fidato",
+            "unknown": "Mittente sconosciuto"
+          },
+          "unseen": "Non ancora esaminata",
+          "why": "Perché"
+        },
+        "audit_filter": {
+          "all": "Tutte",
+          "ignored": "Ignorate",
+          "needs_you": "Serve te",
+          "not_replied": "Senza risposta",
+          "replied": "Con risposta"
+        },
+        "audit_filter_label": "Cosa ha fatto l'agente"
       },
       "explain": {
         "title": "Perché {assistantName} l'ha fatto?",

@@ -194,9 +194,8 @@ class MailControllerTest {
         assertEquals(0, reads(), "nothing is marked the instant the conversation opens")
         advanceUntilIdle()
         assertEquals(1, reads())
-        val n = assertIs<MailNotice.Done>(c.notice.value); assertEquals(MailOp.READ, n.op)
-        c.undo(n); advanceUntilIdle()
-        assertTrue(c.inbox.value.items.first { it.cid == "c01" }.isUnread, "Undo puts it back to unread")
+        assertNull(c.notice.value, "opening a message is silent: no snackbar")
+        assertFalse(c.inbox.value.items.first { it.cid == "c01" }.isUnread)
     }
 
     @Test fun leavingBeforeThePauseEndsMarksNothing() = runTest {

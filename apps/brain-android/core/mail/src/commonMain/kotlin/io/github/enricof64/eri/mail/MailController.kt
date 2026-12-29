@@ -304,13 +304,13 @@ class MailController(private val repo: MailRepository, private val scope: Corout
         }
     }
 
-    /** Reading a conversation for a moment marks it read (setting on, mailbox writable); the snackbar offers Undo. Never when the person left first. */
+    /** Reading a conversation for a moment marks it read (setting on, mailbox writable); with no notice (opening a message means it is read; the person can mark it unread again). Never when the person left first. */
     private fun scheduleRead(item: ConversationItem) {
         if (!item.isUnread || !_inbox.value.markReadOnOpen || !repo.canWrite(item.mailbox.id)) return
         readJob = scope.launch {
             delay(readDelayMs)
             if (_thread.value?.item?.key != item.key || !repo.canWrite(item.mailbox.id)) return@launch
-            act(item, MailOp.READ)
+            act(item, MailOp.READ, silent = true)
         }
     }
 
@@ -416,13 +416,13 @@ class MailController(private val repo: MailRepository, private val scope: Corout
     }
 
     /** Archive, star, read. Applied at once; the notice carries the undo. */
-    fun act(item: ConversationItem, op: MailOp) {
+    fun act(item: ConversationItem, op: MailOp, silent: Boolean = false) {
         scope.launch {
             gate.withLock {
                 when (repo.act(item, op)) {
-                    ActResult.NOT_ALLOWED -> _notice.value = MailNotice.NoWrite
+                    ActResult.NOT_ALLOWED -> if (!silent) _notice.value = MailNotice.NoWrite
                     ActResult.NOTHING_TO_DO -> Unit
-                    else -> { _notice.value = MailNotice.Done(item, op); refreshListLocal() }
+                    else -> { if (!silent) _notice.value = MailNotice.Done(item, op); refreshListLocal() }
                 }
             }
             refresh()

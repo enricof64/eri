@@ -22,19 +22,29 @@ for (const theme of ['dark', 'light']) {
   });
 }
 
-// Status colours are used for text and icons. Dark passes AA everywhere; light misses it for some tones
-// (measured: rose 4.16 on bg, aqua 3.92 and amber 3.59 on s1). They are only ever paired with an icon or a
-// label, so the floor tested here is the 3:1 of WCAG non-text contrast, and the gap is listed in
-// docs/design/design-tokens.md rather than recoloured silently.
+// Status tones (--rose danger, --amber warn, --aqua ok, --lilac info) are used as text, icons and
+// 6-8px dots. WCAG AA: text 4.5:1 on bg/s1/s2 and on a chip tinted with 20% of the tone over s1/s2 (the
+// strongest tint the sheets use); non-text indicators 3:1 on bg/s1. Both themes.
+const hexRgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+const mix = (fg, bg, a) => { const f = hexRgb(fg), b = hexRgb(bg); return '#' + f.map((x, i) => Math.round(x * a + b[i] * (1 - a)).toString(16).padStart(2, '0')).join(''); };
+const TONES = ['rose', 'aqua', 'amber', 'lilac'];
 for (const theme of ['dark', 'light']) {
-  test(`status tones meet 3:1 on bg and s1 (${theme})`, () => {
+  test(`status tones meet 4.5:1 as text on surfaces and tinted chips (${theme})`, () => {
     const b = block(theme);
-    for (const tone of ['rose', 'aqua', 'amber', 'lilac'])
+    for (const tone of TONES) {
+      const c = tok(b, tone);
+      for (const surface of ['bg', 's1', 's2'])
+        assert.ok(ratio(c, tok(b, surface)) >= 4.5, `${theme}: ${tone} on ${surface} is ${ratio(c, tok(b, surface)).toFixed(2)}`);
+      for (const surface of ['s1', 's2']) {
+        const chip = mix(c, tok(b, surface), 0.2);
+        assert.ok(ratio(c, chip) >= 4.5, `${theme}: ${tone} on its chip over ${surface} is ${ratio(c, chip).toFixed(2)}`);
+      }
+    }
+  });
+  test(`status tones meet 3:1 as non-text indicators (${theme})`, () => {
+    const b = block(theme);
+    for (const tone of TONES)
       for (const surface of ['bg', 's1'])
-        assert.ok(ratio(tok(b, tone), tok(b, surface)) >= 3, `${theme}: ${tone} on ${surface} is ${ratio(tok(b, tone), tok(b, surface)).toFixed(2)}`);
+        assert.ok(ratio(tok(b, tone), tok(b, surface)) >= 3, `${theme}: ${tone} on ${surface}`);
   });
 }
-test('rose (danger) meets AA 4.5:1 on s1 in the dark theme', () => {
-  const b = block('dark');
-  assert.ok(ratio(tok(b, 'rose'), tok(b, 's1')) >= 4.5);
-});

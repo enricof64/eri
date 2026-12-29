@@ -115,3 +115,53 @@ test('received note: shown only when arrival and the sender date differ by more 
   assert.equal(receivedNote(h, { date: 'nope', sent_at: '2026-12-23T09:45:00Z' }, ctx), '');
   assert.ok(receivedNote(h, { date: '2026-12-23T10:00:00Z', sent_at: '2026-12-22T22:30:00Z' }, ctx).length > 0);
 });
+
+// ── conversation: expand / collapse all, and «what the agent did» ──────────────────────────────────────────
+import { auditHtml } from '../js/mail-app/reading.js';
+import { auditMatches, auditSteps, AUDIT_REASONS } from '../js/mail/agents-model.js';
+import { auditChipHtml, auditFilterHtml } from '../js/mail-app/list.js';
+
+test('thread: one button opens every message, then closes the older ones; the latest stays open', () => {
+  const h = makeH();
+  const t = th();
+  const closed = readingHtml(h, t, base());
+  assert.ok(closed.includes('data-act="thread-expand"') && closed.includes('Expand all') && closed.includes('aria-pressed="false"'));
+  const all = readingHtml(h, t, base({ open: new Set(t.messages.map(m => m.id)) }));
+  assert.ok(all.includes('Collapse all') && all.includes('aria-pressed="true"'));
+  assert.ok(!readingHtml(h, { ...t, messages: [t.messages[0]] }, base()).includes('data-act="thread-expand"'));
+});
+
+const AUD = { handled: true, decision: 'ignored', reason_code: 'automated', category: 'message', trust: 'unknown', spam: 'clean', needs_you: false, summary: 'A newsletter from Nova.', answered: '' };
+
+test('agent audit: short steps, the reason in words, what it was about, hide masks the free texts', () => {
+  const h = makeH();
+  const out = auditHtml(h, AUD, { hidden: false });
+  assert.ok(out.includes('What the agent did') && out.includes('Ignored') && out.includes('Automatic or bulk mail.') && out.includes('A newsletter from Nova.'));
+  assert.ok(!auditHtml(h, AUD, { hidden: true }).includes('Nova'));
+  assert.ok(!out.includes('<script'));
+});
+
+test('agent audit: a reply links to the sent message, an unseen mail says so, markup in a text stays text', () => {
+  const h = makeH();
+  const rep = auditHtml(h, { ...AUD, decision: 'replied', reply_id: 'h.1.3', answered: '<b>x</b>' }, { hidden: false });
+  assert.ok(rep.includes('data-audit-open="h.1.3"') && rep.includes('&lt;b&gt;') && !rep.includes('<b>x'));
+  const un = auditHtml(h, { handled: false, decision: 'unseen', reason_code: 'not_processed' }, { hidden: false });
+  assert.ok(un.includes('Not looked at yet') && !un.includes('Why'));
+  assert.equal(auditHtml(h, undefined, {}), '');
+});
+
+test('agent audit: the list filter and chips', () => {
+  const h = makeH();
+  const rows = [{ decision: 'replied' }, { decision: 'ignored' }, { decision: 'drafted', needs_you: true }, undefined];
+  assert.deepEqual(['', 'replied', 'not_replied', 'needs_you', 'ignored'].map(f => rows.filter(a => auditMatches(a, f)).length), [4, 1, 3, 1, 1]);
+  assert.ok(auditChipHtml(h, { decision: 'drafted', needs_you: true }).includes('ma-tag-warn') && auditChipHtml(h, undefined) === '');
+  assert.ok(auditFilterHtml(h, 'ignored').includes('data-audit-filter="needs_you"') && auditFilterHtml(h, 'ignored').includes('aria-pressed="true"'));
+  assert.ok(auditSteps({ handled: false }).length === 1 && AUDIT_REASONS.every(c => h.t(`mail.app.ag.audit.reason.${c}`)));
+});
+
+test('agent audit: every step key exists in both catalogs', () => {
+  for (const lang of ['en', 'it']) {
+    const h = makeH(lang);
+    for (const d of ['replied', 'drafted', 'ignored', 'escalated', 'unseen']) for (const st of auditSteps({ handled: true, decision: d, trust: 'owner', spam: 'suspect', category: 'x' })) h.t(`mail.app.${st.key}`, st.vars || {});
+  }
+});
