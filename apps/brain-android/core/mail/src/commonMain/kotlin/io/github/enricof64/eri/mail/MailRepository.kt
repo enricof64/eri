@@ -75,7 +75,7 @@ class MailRepository(
     suspend fun features(): MailFeatures {
         val f = try { backend.features() } catch (e: MailError) { return MailFeatures() }
         val ai = try { backend.aiFeatures() } catch (e: MailError) { AiFeatures() }
-        return f.copy(aiReplies = f.aiReplies || ai.replies, aiAsk = f.aiAsk || ai.ask, aiExtract = f.aiExtract || ai.extract, aiTranslate = f.aiTranslate || ai.translate)
+        return f.copy(aiReplies = f.aiReplies || ai.replies, aiAsk = f.aiAsk || ai.ask, aiExtract = f.aiExtract || ai.extract, aiTranslate = f.aiTranslate || ai.translate, aiFinanceOrder = f.aiFinanceOrder || ai.financeOrder)
     }
 
     /** A folder or an agent's mailbox, read online: nothing of it is folded into the offline Inbox. */

@@ -57,6 +57,7 @@ import io.github.enricof64.eri.mail.MailCodes
 import io.github.enricof64.eri.mail.MailController
 import io.github.enricof64.eri.mail.LangGuess
 import io.github.enricof64.eri.mail.MailError
+import io.github.enricof64.eri.mail.FinanceOrderSender
 import io.github.enricof64.eri.mail.MessageTranslator
 import io.github.enricof64.eri.mail.TranslateUi
 import io.github.enricof64.eri.mail.SenderCards
@@ -89,6 +90,8 @@ internal class MessageActions(
     val translator: MessageTranslator? = null,
     /** The phone's language («it»), to tell when a message is written in another one; blank = no bar. */
     val phoneLang: String = "",
+    /** «Send to the Finance agent» for single messages (only when the server offers it); null leaves the menu item out. */
+    val finance: FinanceOrderSender? = null,
 )
 
 /** The letter in the round avatar: the first letter or digit of the name, else of the address. */
@@ -154,6 +157,7 @@ internal fun MessageCard(
                         if (acts.unreadFromHere != null) DropdownMenuItem({ Text(stringResource(Res.string.msg_mark_unread_here)) }, onClick = { menu = false; acts.unreadFromHere.invoke(m) })
                         DropdownMenuItem({ Text(stringResource(Res.string.msg_show_original)) }, onClick = { menu = false; original = true })
                         if (tr != null && !m.text.isNullOrBlank() && trState !is TranslateUi.Ready) DropdownMenuItem({ Text(stringResource(Res.string.msg_translate)) }, onClick = { menu = false; tr.translate(m.id) })
+                        if (acts.finance != null) DropdownMenuItem({ Text(stringResource(Res.string.fin_send)) }, onClick = { menu = false; acts.finance.send(m.id) })
                         if (unsub != null && m.unsubscribe) DropdownMenuItem({ Text(stringResource(Res.string.msg_unsubscribe)) }, onClick = { menu = false; unsub.open(mailbox, m.id) })
                         if (!m.text.isNullOrBlank()) DropdownMenuItem({ Text(stringResource(Res.string.msg_copy_text)) }, onClick = { menu = false; acts.copy(m.text!!); note = "" })
                         if (acts.reportSpam != null) DropdownMenuItem({ Text(stringResource(Res.string.msg_report_spam)) }, onClick = { menu = false; acts.reportSpam.invoke(m) })
@@ -182,6 +186,7 @@ internal fun MessageCard(
                 Text(stringResource(Res.string.translate_bar, languageName(foreign), languageName(LangGuess.code(acts.phoneLang))), style = BrainType.meta, color = colors.aqua)
             }
             TranslateNotes(trState, onOriginal = { tr?.hide(m.id) })
+            if (acts.finance != null) FinanceOrderLine(acts.finance, m.id)
             Box(Modifier.padding(top = Space.sm)) {
                 if (trState is TranslateUi.Ready && !formatted) SelectionContainer { Text(trState.text, style = BrainType.body, color = colors.t1) }
                 else if (formatted && htmlHost != null) {

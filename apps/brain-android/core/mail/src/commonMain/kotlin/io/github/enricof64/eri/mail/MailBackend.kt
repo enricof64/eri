@@ -120,6 +120,9 @@ interface MailBackend {
     /** `POST .../messages/{id}/ai/translate` (only when `aiFeatures().translate`): one message in [lang]; read-only. Null = this backend has none. */
     suspend fun translateMessage(mailbox: String, messageId: String, lang: String): TranslateAnswer? = null
 
+    /** `GET|POST .../messages/{id}/ai/finance-order` (only when `aiFeatures().financeOrder`): [send] asks the server to prepare the order of this message and put ONE approval card on the phone; GET reads where it stands. Null = this backend has none. */
+    suspend fun financeOrder(mailbox: String, messageId: String, send: Boolean): FinanceOrderAnswer? = null
+
     /** `GET /v1/mail/mailboxes/{m}/messages/{id}/signals` (only when `features().signals`): facts about the message, never a verdict. */
     suspend fun signals(mailbox: String, messageId: String): List<MessageSignal> = emptyList()
 

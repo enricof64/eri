@@ -517,4 +517,16 @@
     <string name="queue_cancel">Cancel</string>
     <string name="queue_retry">Try again</string>
     <string name="translate_cut">The message is long: only the first part was translated.</string>
+    <string name="fin_send">Send to the Finance agent</string>
+    <string name="fin_sending">Sending to the Finance agent…</string>
+    <string name="fin_pending">Waiting for your approval on your phone. Nothing is recorded yet.</string>
+    <string name="fin_recorded">Recorded in ERI Finance.</string>
+    <string name="fin_rejected">Not recorded: you denied it, it expired, or it failed. You can send it again.</string>
+    <string name="fin_duplicate">Already in your portfolio. Nothing was added.</string>
+    <string name="fin_unavailable">Not available: the native portfolio or finance approvals are not switched on for you.</string>
+    <string name="fin_off">The Finance agent is switched off for this mailbox.</string>
+    <string name="fin_needs">More information is needed: %1$s</string>
+    <string name="fin_choices">Your accounts: %1$s</string>
+    <string name="fin_failed">Could not send (%1$s)</string>
+    <string name="fin_check">Check status</string>
 </resources>

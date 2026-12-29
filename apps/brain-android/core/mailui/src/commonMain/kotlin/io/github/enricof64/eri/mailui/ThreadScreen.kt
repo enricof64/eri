@@ -128,6 +128,7 @@ internal fun ThreadScreen(
     val doneUnread = stringResource(Res.string.msg_done_unread)
     val savedOffline = stringResource(Res.string.msg_queued)
     val translator = remember(item.key, inbox.features.aiTranslate) { if (inbox.features.aiTranslate && box?.isAgent != true) io.github.enricof64.eri.mail.MessageTranslator(c.backend, scope, item.mailbox.id) { env.phoneLanguage() } else null }
+    val finance = remember(item.key, inbox.features.aiFinanceOrder) { if (inbox.features.aiFinanceOrder && box?.isAgent != true) io.github.enricof64.eri.mail.FinanceOrderSender(c.backend, scope, item.mailbox.id) else null }
     val queued = c.queued.collectAsState().value.filter { it.mailbox == item.mailbox.id && it.cid == item.cid }
     val spamSent = stringResource(Res.string.msg_spam_sent)
     val acts = MessageActions(
@@ -141,7 +142,7 @@ internal fun ThreadScreen(
             scope.launch { msgNote = try { c.backend.filterFeedback(item.mailbox.id, m.id, FilterAction.SPAM); spamSent } catch (e: MailError) { "!" + e.code } }
         } else null,
         copy = { text -> clipboard.setText(AnnotatedString(text)) },
-        translator = translator, phoneLang = env.phoneLanguage(),
+        translator = translator, phoneLang = env.phoneLanguage(), finance = finance,
     )
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(start = Space.xs, end = Space.xs, top = Space.sm), verticalAlignment = Alignment.CenterVertically) {
@@ -196,7 +197,7 @@ internal fun ThreadScreen(
                 if (inbox.features.assistDraft && box?.isAgent != true && t.messages.size >= 3 && last != null) item("summary") {
                     SummaryCard(threadAi)
                 }
-                if (extract != null) item("extract") { ExtractCard(extract) }
+                if (extract != null) item("extract") { ExtractCard(extract, finance, last?.id) }
                 if (t.messages.size > 1) item("expand") {
                     Row(Modifier.fillMaxWidth().padding(horizontal = Space.margin), horizontalArrangement = Arrangement.End) {
                         TextButton(onClick = { expandAll = !expandAll; expandTick++ }, modifier = Modifier.heightIn(min = 48.dp)) {
