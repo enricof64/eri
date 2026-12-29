@@ -8,7 +8,7 @@ from typing import Mapping, Optional
 
 _ON = ("1", "true", "yes", "on")
 FEATURES = ("TRANSFERS", "ENVELOPES", "RULES", "LLM", "SUBSCRIPTIONS", "WEB_LOOKUP", "AFFORD", "CHARTS", "CASHFLOW")
-CASHFLOW_PARTS = ("ROLES", "RESERVES", "FORECAST", "YEAR", "ALERTS", "PLAN", "ACTIVITY", "INCOME", "TAX", "APPENDIX")   # docs/dev/eri-finance-cashflow.md 14.1
+CASHFLOW_PARTS = ("ROLES", "RESERVES", "FORECAST", "YEAR", "ALERTS", "PLAN", "ACTIVITY", "INCOME", "TAX", "APPENDIX", "SWEEP")   # docs/dev/eri-finance-cashflow.md 14.1
 
 
 def _on(env: Mapping[str, str], key: str) -> bool:
@@ -34,6 +34,15 @@ def cashflow_part(part: str, env: Optional[Mapping[str, str]] = None) -> bool:
         raise ValueError("unknown cash-flow part")
     e = os.environ if env is None else env
     return feature("CASHFLOW", e) and _on(e, f"FINANCE_PLAN_CASHFLOW_{part}")
+
+
+def sweep_months(env: Optional[Mapping[str, str]] = None) -> int:
+    """`FINANCE_PLAN_SWEEP_MONTHS`: how many trailing months of side-activity sweeps feed the forecast (2 to 24, default 6)."""
+    e = os.environ if env is None else env
+    try:
+        return max(2, min(24, int((e.get("FINANCE_PLAN_SWEEP_MONTHS") or "6").strip())))
+    except ValueError:
+        return 6
 
 
 def stale_days(env: Optional[Mapping[str, str]] = None) -> int:
