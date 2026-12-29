@@ -658,7 +658,7 @@ async def job_contacts_backup(params: Dict[str, Any]) -> Dict[str, Any]:
 
 async def job_finance_weekly(params: Dict[str, Any]) -> Dict[str, Any]:
     """The weekly portfolio brief (page in the Brain + one short notification). Off unless `FINANCE_WEEKLY_BRIEF` is on."""
-    from .finance import weekly_brief
+    from . import finance_weekly_brief as weekly_brief
     return await weekly_brief.job_finance_weekly(params)
 
 

@@ -10,7 +10,7 @@ import pytest
 
 from assist import brain, jobs, notify, websearch
 from assist.errors import ApiError
-from assist.finance import weekly_brief as wb
+from assist import finance as finance_area, finance_weekly_brief as wb
 
 TZ = ZoneInfo("UTC")
 SUNDAY_EVENING = datetime(2026, 12, 27, 19, 30, tzinfo=TZ)     # 2026-12-27 is a Sunday
@@ -57,8 +57,8 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setenv("FINANCE_WEEKLY_BRIEF_MACRO_QUERIES", "central bank rates this week")
     rec = SimpleNamespace(queries=[], docs=[], notes=[], llm=[], now=SUNDAY_EVENING)
 
-    async def target_for(uid):
-        return "http://fin", {}
+    async def view_target(uid):
+        return "http://fin/app/view/v1", {}
 
     async def search(q, **kw):
         rec.queries.append(q)
@@ -82,7 +82,7 @@ def env(tmp_path, monkeypatch):
         rec.notes.append((uid, payload, kw))
         return SimpleNamespace(delivered=True)
 
-    monkeypatch.setattr(wb.finance_view, "target_for", target_for)
+    monkeypatch.setattr(finance_area, "view_target", view_target)
     monkeypatch.setattr(wb.http, "client", lambda: FakeClient())
     monkeypatch.setattr(websearch, "search", search)
     monkeypatch.setattr(wb.job_models, "chat", chat)
@@ -184,10 +184,10 @@ async def test_model_down_lists_the_news_unrated(env, monkeypatch):
 
 @pytest.mark.asyncio
 async def test_net_worth_unreadable_is_an_error_not_silence(env, monkeypatch):
-    async def target_for(uid):
+    async def view_target(uid):
         raise ApiError(501, "finance.unavailable", "x")
 
-    monkeypatch.setattr(wb.finance_view, "target_for", target_for)
+    monkeypatch.setattr(finance_area, "view_target", view_target)
     r = await wb.job_finance_weekly({})
     assert r["status"] == "error" and not env.docs and not env.notes
 

@@ -32,12 +32,12 @@ from datetime import date, datetime, timedelta
 from typing import Any, Dict, List, Optional, Tuple
 from zoneinfo import ZoneInfo
 
-from .. import brain, http, job_models, notify, owner, websearch
-from ..config import settings
-from ..errors import ApiError
-from ..lang import person_language
-from ..untrusted import wrap_untrusted
-from . import view as finance_view
+from . import brain, http, job_models, notify, owner, websearch
+from .config import settings
+from .errors import ApiError
+from .lang import person_language
+from .untrusted import wrap_untrusted
+from . import finance as finance_area
 
 log = logging.getLogger("brain-assist.finance-weekly")
 
@@ -253,7 +253,7 @@ def _pct(r: Optional[float], signed: bool = True) -> str:
 # ── reading the contract ───────────────────────────────────────────────────────────────────────────────────────
 
 async def _get(base: str, headers: Dict[str, str], path: str, params: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
-    url = base + finance_view.UPSTREAM + "/" + path
+    url = base + "/" + path
     if params:
         from urllib.parse import urlencode
         url += "?" + urlencode(params)
@@ -269,7 +269,7 @@ async def _get(base: str, headers: Dict[str, str], path: str, params: Optional[D
 async def collect(uid: str) -> Dict[str, Any]:
     lang = person_language(uid)
     """Everything the brief says, as plain data. A route that fails leaves a line in `gaps`; only the net worth is essential."""
-    base, headers = await finance_view.target_for(uid)
+    base, headers = await finance_area.view_target(uid)
     gaps: List[str] = []
     out: Dict[str, Any] = {"lang": lang, "gaps": gaps, "periods": {}, "movers": {}, "alloc": {}, "positions": [], "income": [], "attention": []}
 
@@ -678,7 +678,7 @@ async def job_finance_weekly(params: Dict[str, Any]) -> Dict[str, Any]:
     without sending or storing anything; `force` skips the day/time check (not the once-a-week one)."""
     if not enabled():
         return {"status": "ok", "delivered": 0, "detail": "off (FINANCE_WEEKLY_BRIEF)"}
-    if not finance_view.enabled():
+    if not finance_area.enabled():
         return {"status": "ok", "delivered": 0, "detail": "the finance view is not enabled (FINANCE_VIEW_ENABLED)"}
     now = _now()
     slot = due_slot(now)
