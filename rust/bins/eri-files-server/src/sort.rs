@@ -319,15 +319,58 @@ pub fn is_bound_inbox(store: &Store, m: &Meta) -> bool {
             .unwrap_or(false)
 }
 
+/// The folder every device's downloads land in, inside the inbox (`<inbox>/Downloads/<device label>/`, docs/dev/eri-files-downloads.md).
+fn is_downloads_dir(m: &Meta) -> bool {
+    m.is_dir && m.name.eq_ignore_ascii_case("downloads")
+}
+
 fn waiting(store: &Store, inbox: &Meta) -> Vec<Meta> {
-    let mut v: Vec<Meta> = store
-        .children(inbox.id)
-        .unwrap_or_default()
-        .into_iter()
-        .filter(|m| !m.is_dir && !m.name.starts_with('.'))
-        .collect();
+    let kids = store.children(inbox.id).unwrap_or_default();
+    let mut v: Vec<Meta> = Vec::new();
+    for m in kids {
+        if m.name.starts_with('.') {
+            continue;
+        }
+        if !m.is_dir {
+            v.push(m);
+        } else if is_downloads_dir(&m) {
+            // the files of the Downloads folder and of each device folder in it (one level down); nothing is created or moved
+            for d in store.children(m.id).unwrap_or_default() {
+                if d.name.starts_with('.') {
+                    continue;
+                }
+                if !d.is_dir {
+                    v.push(d);
+                } else {
+                    v.extend(
+                        store
+                            .children(d.id)
+                            .unwrap_or_default()
+                            .into_iter()
+                            .filter(|x| !x.is_dir && !x.name.starts_with('.')),
+                    );
+                }
+            }
+        }
+    }
     v.sort_by(|a, b| b.mtime_ns.cmp(&a.mtime_ns).then(a.name.cmp(&b.name)));
     v
+}
+
+/// Is this file one of those `waiting` lists: in the inbox itself or in its `Downloads` folder (or a device folder of it)?
+fn is_waiting(store: &Store, m: &Meta, inbox: &Meta) -> bool {
+    if m.is_dir || m.name.starts_with('.') {
+        return false;
+    }
+    if m.parent == inbox.id {
+        return true;
+    }
+    let up = |id: i64| store.get(id).ok().flatten();
+    let Some(p) = up(m.parent) else { return false };
+    if is_downloads_dir(&p) && p.parent == inbox.id {
+        return true;
+    }
+    p.is_dir && up(p.parent).is_some_and(|g| is_downloads_dir(&g) && g.parent == inbox.id)
 }
 
 // ---- GET /v1/files/sort and POST /v1/files/sort/open ------------------------------------------
@@ -825,7 +868,7 @@ fn suggest_blocking(app: &App, pr: &Principal, ids: &[[u8; 16]]) -> Result<Value
             .get_uid(uid)
             .ok()
             .flatten()
-            .filter(|m| m.parent == inbox.id && !m.is_dir)
+            .filter(|m| is_waiting(store, m, &inbox))
         else {
             results.push(json!({"item_id": item_id, "error": "not_found"}));
             continue;
@@ -1004,7 +1047,7 @@ fn move_blocking(app: &App, pr: &Principal, b: &Value) -> Result<Value, ApiErr> 
         .get_uid(&uid)
         .ok()
         .flatten()
-        .filter(|m| m.parent == inbox.id && !m.is_dir)
+        .filter(|m| is_waiting(store, m, &inbox))
         .ok_or_else(|| {
             err(
                 StatusCode::NOT_FOUND,

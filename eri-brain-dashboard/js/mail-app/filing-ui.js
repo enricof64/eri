@@ -58,6 +58,8 @@ function cardHtml(h, p, ctx) {
 
 /** The panel of one message. `st`: { phase: idle|loading|done|error, items, skipped, busy:Set, pick:Set, tree, error }. */
 export function filingHtml(h, st, ctx = {}) {
+  if (st.auto && st.phase === 'done' && !(st.items || []).length) return '';        // opened on its own and nothing relevant: say nothing
+  if (st.auto && st.phase === 'loading') return '';
   const titleHtml = `<h3>${icon('folder_open')}<span>${escHtml(h.t('mail.app.file.title'))}</span></h3>`;
   let bodyHtml;
   if (st.phase === 'loading') bodyHtml = `<p class="ma-muted" role="status">${escHtml(h.t('mail.app.file.loading'))}</p>`;
@@ -87,11 +89,12 @@ export function createFiling(host, d) {
   const fresh = () => ({ phase: 'idle', items: [], busy: new Set(), pick: new Set(), error: '' });
   const find = mid => panels.get(mid) || panels.set(mid, fresh()).get(mid);
 
-  async function propose(mid, mailbox) {
+  async function propose(mid, mailbox, auto = false) {
     const st = find(mid);
     st.phase = 'loading'; st.error = ''; paint(mid);
     try { const r = await source.filing.propose(mailbox, mid); st.items = (r.items || []).map(normProposal); st.phase = 'done'; }
-    catch (e) { st.phase = 'error'; st.error = errorKind(e); }
+    catch (e) { st.phase = auto ? 'idle' : 'error'; st.error = errorKind(e); }          // an automatic ask that fails leaves the manual button, never an alarm
+    st.auto = !!auto;
     paint(mid);
   }
   async function act(mid, mailbox, pid, action, folder) {
@@ -127,7 +130,14 @@ export function createFiling(host, d) {
 
   return {
     /** Called after the reading pane was painted: the slots are new elements, so draw what each message already has. */
-    mount() { host.querySelectorAll('[data-filing-slot]').forEach(s => { find(s.dataset.filingSlot); paint(s.dataset.filingSlot); }); },
+    mount() {
+      host.querySelectorAll('[data-filing-slot]').forEach(s => {
+        const mid = s.dataset.filingSlot, st = find(mid);
+        paint(mid);
+        // opening a message with attachments asks the server once; the server proposes only for relevant mail and attachments
+        if (d.auto && st.phase === 'idle' && !st.tried && !d.hidden()) { st.tried = true; propose(mid, s.dataset.mailbox, true); }
+      });
+    },
     forget() { panels.clear(); tree = null; },
     state: panels,
   };
