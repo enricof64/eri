@@ -599,7 +599,7 @@ async def flush(recipient: str, list_key: str, now: Optional[float] = None) -> D
         res = await notify_mod.notify(route.target, {"type": "system", "title": title, "body": body[:1000],
                                                   "deep_link": link},
                                   channel="push", category="message", source="tasks:shared",
-                                  app=PUSH_APP, fallback=False)
+                                  app=PUSH_APP, fallback=False, app_fallback=False)
         ok = res.delivered
         used = (res.channels.get("push") or {}).get("app") or res.app
     except Exception:  # noqa: BLE001

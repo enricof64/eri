@@ -7,8 +7,11 @@
     python -m finance_agent.native.portfolio.cli recompute --person NAME [--account ID] [--full]
     python -m finance_agent.native.portfolio.cli instrument add|waiting|choose|map --person NAME ...
     python -m finance_agent.native.portfolio.cli instrument scale --person NAME --instrument ID --value percent|raw|NUMBER
+    python -m finance_agent.native.portfolio.cli instrument venue --person NAME --instrument ID --mic MIC [--apply]   (re-key the listing, its prices and coverage; dry run by default; undo = run it again with the old MIC)
     python -m finance_agent.native.portfolio.cli instrument classify --person NAME [--apply] [--redo-auto]   (rule proposals; dry run by default)
     python -m finance_agent.native.portfolio.cli instrument set-class --person NAME --instrument ID [--kind K] [--asset-class C]   (the person's choice)
+    python -m finance_agent.native.portfolio.cli activity correct --person NAME --activity-id ID [--day D] [--quantity Q] [--unit-price P] [--fee F] [--dry-run]
+    python -m finance_agent.native.portfolio.cli activity void|restore --person NAME --activity-id ID
     python -m finance_agent.native.portfolio.cli quotes preview|commit --person NAME --file F.csv [--kind manual|derived] [--factor X]
 
 Exit codes: 0 done, 1 done with something to look at (bad lines, rows waiting for an instrument, deferred requests), 2 refusal
@@ -30,7 +33,8 @@ from ..store import StoreError, dsn_from_env
 from . import importer_roles as ir
 from .pricesync import PriceSync, build_pricing_registry
 from .recompute import recompute_account, recompute_person
-from .store import PgMarketLedger, PgPortfolioStore, PortfolioStore, portfolio_enabled
+from .store import PgMarketLedger, PgPortfolioStore, PortfolioError, PortfolioStore, portfolio_enabled
+from .types import ActivityType
 
 EXIT_OK, EXIT_LOOK, EXIT_REFUSED = 0, 1, 2
 
@@ -52,7 +56,7 @@ def _parser() -> argparse.ArgumentParser:
     i.add_argument("--plan-id", default="")
     i.add_argument("--accept-doubtful", default="", help="comma separated fingerprints of doubtful rows to import anyway")
     n = sub.add_parser("instrument", help="create an instrument, list what waits for a decision, choose a listing, map an identifier")
-    n.add_argument("action", choices=("add", "waiting", "choose", "map", "scale", "classify", "set-class"))
+    n.add_argument("action", choices=("add", "waiting", "choose", "map", "scale", "classify", "set-class", "venue"))
     n.add_argument("--person", required=True)
     n.add_argument("--currency", default="")
     n.add_argument("--ticker", default="")
@@ -61,13 +65,22 @@ def _parser() -> argparse.ArgumentParser:
     n.add_argument("--name", default="")
     n.add_argument("--kind", default="", help="add: the kind (else proposed from the name); set-class: the person's choice")
     n.add_argument("--asset-class", default="", help="set-class: equity | bond | cash | commodity | crypto | real_estate | mixed | other")
-    n.add_argument("--apply", action="store_true", help="classify: store the proposals (default is a dry run); a manual choice is never touched")
+    n.add_argument("--apply", action="store_true", help="classify, venue: store the change (default is a dry run); a manual choice is never touched")
     n.add_argument("--redo-auto", action="store_true", help="classify: also re-propose what a rule classified before")
     n.add_argument("--manual", action="store_true", help="priced by hand: no provider is ever asked")
     n.add_argument("--scheme", default="", help="choose/map: isin | ticker | figi | wealthfolio | provider:<id>")
     n.add_argument("--value", default="", help="choose/map: the identifier; scale: percent | raw | a positive number")
     n.add_argument("--pick", type=int, default=-1, help="choose: the number of the candidate shown by `waiting`")
     n.add_argument("--instrument", default="", help="map, scale: the instrument id")
+    c = sub.add_parser("activity", help="operator correction of one activity: correct (a new row that supersedes the old one), void, restore")
+    c.add_argument("action", choices=("correct", "void", "restore"))
+    c.add_argument("--person", required=True)
+    c.add_argument("--activity-id", required=True)
+    c.add_argument("--day", default="", help="correct: the new date (YYYY-MM-DD)")
+    c.add_argument("--quantity", default="", help="correct: the new quantity")
+    c.add_argument("--unit-price", default="", help="correct: the new unit price")
+    c.add_argument("--fee", default="", help="correct: the new fee")
+    c.add_argument("--dry-run", action="store_true", help="correct: validate and print what would change, write nothing")
     q = sub.add_parser("quotes", help="one-time CSV quote import (date,isin_or_symbol,price,currency): preview, then commit")
     q.add_argument("mode", choices=("preview", "commit"))
     q.add_argument("--person", required=True)
@@ -102,6 +115,8 @@ async def run(argv: Sequence[str], *, store: Optional[PortfolioStore] = None, re
         await store.ensure_schema()                                  # idempotent: the portfolio tables exist before anything uses them
         if a.cmd == "instrument":
             return await _instrument(store, a, out)
+        if a.cmd == "activity":
+            return await _activity(store, a, out)
         if a.cmd == "sync":
             if registry is None:
                 if a.dry_run:
@@ -170,6 +185,55 @@ async def run(argv: Sequence[str], *, store: Optional[PortfolioStore] = None, re
         return EXIT_REFUSED
 
 
+async def _activity(store: PortfolioStore, a: argparse.Namespace, out: Callable[[str], None]) -> int:
+    """The same operations as the person's screen, for an operator without a session. Nothing is deleted: a correction is a new
+    row that supersedes the old one, a void is a flag; undo a correction by voiding the NEW id (the old row is live again)."""
+    from decimal import Decimal, InvalidOperation
+    from . import entry as en
+    try:
+        if a.action == "void":
+            out(json.dumps(await en.void_activity(store, a.person, a.activity_id), sort_keys=True))
+            return EXIT_OK
+        if a.action == "restore":
+            out(json.dumps(await en.restore_activity(store, a.person, a.activity_id), sort_keys=True))
+            return EXIT_OK
+        old = await store.activity(a.person, a.activity_id)
+        if old is None:
+            out("refused: unknown activity")
+            return EXIT_REFUSED
+        ch: dict = {}
+        if a.day:
+            ch["day"] = date.fromisoformat(a.day)
+        for flag, key in (("quantity", "quantity"), ("unit_price", "unit_price"), ("fee", "fee")):
+            v = getattr(a, flag)
+            if v:
+                try:
+                    ch[key] = Decimal(v)
+                except InvalidOperation:
+                    out(f"refused: {flag} is not a number")
+                    return EXIT_REFUSED
+        if not ch:
+            out("refused: nothing to change")
+            return EXIT_REFUSED
+        if old.type in (ActivityType.BUY, ActivityType.SELL) and ("quantity" in ch or "unit_price" in ch):
+            ch.setdefault("amount", Decimal(0))              # a stored total would be stale
+        base = dict(account_id=old.account_id, day=old.day, type=old.type, instrument=old.instrument, quantity=old.quantity,
+                    unit_price=old.unit_price, amount=old.amount, fee=old.fee, tax=old.tax, currency=old.currency, fx_rate=old.fx_rate,
+                    subtype=old.subtype, split_ratio=old.split_ratio, note=old.note, flow=old.flow, pair_id=old.pair_id, rank=0)
+        args = en.SupersedeArgs(**{**base, **ch, "replaces": old.id})
+        en.require_enabled()
+        en.validate(args)
+        if a.dry_run:
+            out(json.dumps({"dry_run": True, "replaces": old.id, "changes": sorted(ch)}, sort_keys=True))
+            return EXIT_OK
+        r = await en.supersede_activity(store, a.person, args, created_by="operator")
+        out(json.dumps(r, sort_keys=True))
+        return EXIT_OK
+    except (en.PortfolioError, ValueError) as e:
+        out(f"refused: {type(e).__name__}: {str(e)[:160]}")
+        return EXIT_REFUSED
+
+
 async def _instrument(store: PortfolioStore, a: argparse.Namespace, out: Callable[[str], None]) -> int:
     from . import instruments as ins
     if a.action == "add":
@@ -203,6 +267,16 @@ async def _instrument(store: PortfolioStore, a: argparse.Namespace, out: Callabl
     if a.action == "set-class":
         i = await ins.set_class(store, a.person, a.instrument, kind=a.kind, asset_class=a.asset_class)
         out(json.dumps({"instrument": i.id, "kind": i.kind, "asset_class": i.asset_class, "class_source": i.class_source}))
+        return EXIT_OK
+    if a.action == "venue":
+        try:
+            p = await ins.set_venue(store, a.person, a.instrument, a.mic, apply=a.apply)
+        except PortfolioError as e:
+            out(f"refused: {str(e)[:160]}")
+            return EXIT_REFUSED
+        out(json.dumps({"instrument": p.instrument, "from": p.old_mic, "to": p.new_mic, "listing_from": p.old_listing,
+                        "listing_to": p.new_listing, "prices": p.prices, "coverage": p.coverage,
+                        "applied": bool(a.apply and p.changes), "moved": p.moved}, sort_keys=True))
         return EXIT_OK
     if a.action == "scale":
         i = await ins.set_quote_scale(store, a.person, a.instrument, ins.parse_scale(a.value))

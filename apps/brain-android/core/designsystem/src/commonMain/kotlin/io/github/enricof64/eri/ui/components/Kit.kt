@@ -69,23 +69,35 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
+import io.github.enricof64.eri.ui.theme.Elevation
 import io.github.enricof64.eri.ui.theme.Radii
 
 // Shared components of design system v1 (DESIGN.md «Components to share»).
 // Monochrome: colour only from data (dots, rings, sparklines) and the orb.
 
-/** Card: radius 22, padding 16×18, 1 px `line` border, s1, no shadow. */
+/** The four card looks (web `.card`, `.card--subtle`, `.card--panel`, `.card--raised`). */
+enum class CardTone { Default, Subtle, Panel, Raised }
+
+/**
+ * Card: radius 22, padding 16×18, 1 px border. [tone] picks the look: Default = s1 + `line`
+ * (flat, as before); Subtle = no fill; Panel = s2 fill (a page section); Raised = `line2` border + shadow.
+ */
 @Composable
 fun BrainCard(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
     padding: PaddingValues = PaddingValues(horizontal = 18.dp, vertical = 16.dp),
+    tone: CardTone = CardTone.Default,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val c = BrainTheme.colors
     val shape = RoundedCornerShape(Radii.card)
+    val fill = when (tone) { CardTone.Subtle -> Color.Transparent; CardTone.Panel -> c.s2; else -> c.s1 }
+    val border = if (tone == CardTone.Raised) c.line2 else c.line
     Column(
-        modifier.fillMaxWidth().clip(shape).background(c.s1).border(1.dp, c.line, shape)
+        modifier.fillMaxWidth()
+            .then(if (tone == CardTone.Raised) Modifier.shadow(Elevation.e2, shape, clip = false) else Modifier)
+            .clip(shape).background(fill).border(1.dp, border, shape)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(padding),
         content = content,

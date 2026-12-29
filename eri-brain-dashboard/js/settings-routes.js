@@ -47,6 +47,7 @@ export const ROUTES = {
   setup:         { legacy: 'setup',        admin: m('me-connections', 'setup'),    member: m('me-connections', 'setup') },
   chat:          { legacy: 'chat',         admin: m('me-chat', 'prefs'),           member: m('me-chat', 'prefs') },
   mymodels:      { legacy: 'mymodels',     admin: m('me-chat', 'keys'),            member: m('me-chat', 'keys') },
+  usage:         { legacy: 'usage',         admin: m('me-chat', 'usage'),           member: m('me-chat', 'usage') },
   proattivo:     { legacy: 'proattivo',    admin: m('me-notifications', 'proactive'), member: m('me-notifications', 'proactive') },
   sicurezza:     { legacy: 'sicurezza',     admin: m('me-chat', 'safety'),         member: m('me-chat', 'safety') },
   telefono:      { legacy: 'telefono',     admin: m('me-devices', 'appset'),       member: m('me-devices', 'appset') },

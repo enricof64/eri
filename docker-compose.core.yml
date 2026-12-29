@@ -150,6 +150,7 @@ services:
       # The office editor service (docs/operate/office-editor.md): one https origin, no path. Empty (default) = CSP form-action stays GitHub only
       # and the web Files page cannot open the editor. It is where the page POSTs the edit token.
       OFFICE_EDITOR_ORIGIN: ${OFFICE_EDITOR_ORIGIN:-}
+      FILES_PROXY_SECRET: ${FILES_PROXY_SECRET:-}
       MESSAGES_WEB_URL: ${MESSAGES_WEB_URL:-}   # the dedicated Messages web app's origin (docs/dev/messages-web-app.md); empty = no link
       ASSIST_PROXY_SECRET: ${ASSIST_PROXY_SECRET:-}
       ASSIST_LAN_EMAIL: ${ASSIST_LAN_EMAIL:-}

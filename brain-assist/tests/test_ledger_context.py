@@ -90,7 +90,7 @@ def test_code_context_gets_the_block_after_the_cap(server, monkeypatch):
     monkeypatch.setenv("CODE_MEMORY_CHARS", "50")
     monkeypatch.setattr(memory, "_local_sessions", lambda *a, **k: ["- earlier " + "x" * 200])
     text, info = go(memory.context_block("alice", "worktree", "projects/Nova", "fix src/app/db.py", sid="s1"))
-    assert info["ledger"] is True and "## Already tried (agent ledger)" in text and text.count(untrusted.CLOSE) == 1
+    assert info.get("ledger") is True and "## Already tried (agent ledger)" in text and text.count(untrusted.CLOSE) == 1
 
 
 def test_a_crew_brief_carries_the_block_as_data(monkeypatch):

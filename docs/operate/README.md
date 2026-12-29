@@ -11,6 +11,7 @@ stack safely (reverse proxy, OIDC, backups) read [`../deploy/README.md`](../depl
 | [configuration.md](configuration.md) | What the common variables do, by section. The complete list of every variable is generated on demand, not stored in git: [how](configuration.md#complete-variable-list-generated). |
 | [service-health.md](service-health.md) | The health card and pill: how the list builds itself from the configuration, states, how to add a service, scheduled-job freshness. |
 | [env/README.md](env/README.md) | Every other environment variable, by area (brain-assist, ingest, APIs, integrations, ERI Code, host scripts, compose and tests): default and what it does. A new variable is documented there in the same PR. |
+| [llm-context-telemetry.md](llm-context-telemetry.md) | Optional size-only row per model call (system, tools, messages, tool results, tokens, cache ratio), the bounded Prometheus counters and the dashboard file. Off by default. |
 | [hardening.md](hardening.md) | Before ERI is reachable from anything but your own computer: what is safe by default, reverse proxy with TLS, VPN, firewall (Docker bypasses ufw), rotating every secret, what never to expose (ERI Code, hostd, docker-proxy), and a checklist with commands. |
 | [providers.md](providers.md) | What is behind the calendar, tasks, notes and contacts (Nextcloud is one provider among others), how to choose per person, what turns off without Nextcloud, moving notes, an 8 GB install without it. |
 | [update-signing.md](update-signing.md) | How `eri update` verifies who built the CLI (pinned Ed25519 key, mandatory signature), where the signing key lives, and how to rotate it. |
@@ -58,6 +59,7 @@ stack safely (reverse proxy, OIDC, backups) read [`../deploy/README.md`](../depl
 | [model-names.md](model-names.md) | Connecting an LLM endpoint and choosing the models. |
 | [privacy.md](privacy.md) | Where your private data goes. |
 | [finance-native.md](finance-native.md) | ERI Finance in native mode (and the service's [log policy](finance-native.md#logs-no-query-string-no-body): no query string in any access line), with [portfolio](finance-portfolio.md), [portfolio store](finance-portfolio-store.md), [plan](finance-plan.md), [books](finance-books.md), [market data](finance-market-data.md), [host jobs](finance-cron.md), [history import](finance-history-import.md) and [cutover](finance-cutover.md). |
+| [finance-weekly-brief.md](finance-weekly-brief.md) | The weekly portfolio brief (`finance-weekly` job): figures from the finance view, risks, ranked news, a page in the Brain and one notification. Off by default. |
 | [finance-app-login.md](finance-app-login.md) | Signing in from the ERI Finance phone app: the one redirect address to add at the identity provider, deploy order, check, failures, rollback. |
 | [google-calendar-mirror.md](google-calendar-mirror.md) | The Google calendar mirror: operator guide. |
 | [vikunja-migration.md](vikunja-migration.md) | Migrating tasks from Vikunja to CalDAV (optional). |

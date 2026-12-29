@@ -10,7 +10,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
-from typing import Any, Dict
+from typing import Any, Dict, List, Optional
 
 from ..errors import ApiError
 
@@ -47,7 +47,24 @@ async def on_run_done(r: Dict[str, Any], ev: Dict[str, Any]) -> bool:
     return False
 
 
-async def run(p: Any, crew: Dict[str, Any], slot: Dict[str, Any], text: str) -> str:
+def _proofs(out: List[Dict[str, Any]], sid: str, ev: Dict[str, Any], pr: Optional[str]) -> None:
+    """Evidence for the blind verifier from the run's end event: the session's last check (a MACHINE signal: its `ok` is the
+    exit status the runner measured) and the PR. Nothing here is text an agent wrote about itself."""
+    from .. import blind_verify
+    chk = ev.get("check") if isinstance(ev.get("check"), dict) else None
+    if chk and isinstance(chk.get("ok"), bool):
+        e = blind_verify.evidence("check:" + "".join(c for c in sid if c.isalnum() or c in "_-")[:24],
+                                  str(chk.get("cmd") or chk.get("tail") or "")[:400], machine=True, passed=chk["ok"])
+        if e:
+            out.append(e)
+    n = (pr or "").rstrip("/").rsplit("/", 1)[-1]
+    if n.isdigit():
+        e = blind_verify.evidence("pr:" + n[:12])
+        if e:
+            out.append(e)
+
+
+async def run(p: Any, crew: Dict[str, Any], slot: Dict[str, Any], text: str, proofs: Optional[List[Dict[str, Any]]] = None) -> str:
     if not enabled():
         raise ApiError(409, "crews.code_slots_off", "coding slots are not enabled on this server (CREWS_CODE_SLOTS)")
     from ..tools import code_task
@@ -99,4 +116,6 @@ async def _run_slot(p: Any, crew: Dict[str, Any], slot: Dict[str, Any], text: st
     finally:
         _WAIT.pop(sid, None)
     pr = str(ev.get("pr_url") or "") or None
+    if proofs is not None:
+        _proofs(proofs, sid, ev, pr)
     return eri_work._summary(ev, pr)

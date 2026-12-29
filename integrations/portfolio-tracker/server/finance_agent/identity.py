@@ -37,6 +37,8 @@ from typing import Any, Dict, Optional
 
 from fastapi import HTTPException, Request
 
+from . import wfswitch
+
 USER_RX = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,63}$")
 _KEYS: Dict[str, Any] = {}
 _REPLAY: Any = None
@@ -58,7 +60,9 @@ def _norm(u: str) -> str:
 
 
 def allowed_wf() -> Dict[str, bool]:
-    out = {}
+    out: Dict[str, bool] = {}
+    if not wfswitch.enabled():                  # FINANCE_WEALTHFOLIO_ENABLED=0: no URL is allowed, so nothing can be opened
+        return out
     d = _norm(os.environ.get("WEALTHFOLIO_URL", ""))
     if d:
         out[d] = True
@@ -75,7 +79,10 @@ class Caller:
     connectors: Dict[str, Any] = field(default_factory=dict, repr=False)
 
     def wealthfolio(self) -> Optional[Dict[str, str]]:
-        """{url, password} of this person's Wealthfolio, or None."""
+        """{url, password} of this person's Wealthfolio, or None (also when the source is switched off:
+        `FINANCE_WEALTHFOLIO_ENABLED=0`, see `wfswitch`)."""
+        if not wfswitch.enabled():
+            return None
         c = self.connectors.get("wealthfolio")
         if isinstance(c, dict) and c.get("password"):
             url = _norm(str(c.get("url") or "")) or _norm(os.environ.get("WEALTHFOLIO_URL", ""))

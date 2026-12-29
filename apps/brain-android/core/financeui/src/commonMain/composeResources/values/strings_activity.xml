@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- activities (read only) -->
+    <string name="act_link">Activities</string>
+    <string name="act_link_hint">The books of a let flat or a side job: income, costs, tax set aside.</string>
+    <string name="act_title">Activities</string>
+    <string name="act_intro">Each activity has its own income, costs and tax reserve. It never counts in what you can spend and moves no money. To create one or change its rules, use the web.</string>
+    <string name="act_not_available">Not available on your server yet.</string>
+    <string name="act_empty_title">No activities yet</string>
+    <string name="act_empty_body">Create one on the web, for example for a let flat, and its books show up here.</string>
+    <string name="act_kind_rental">Rental</string>
+    <string name="act_kind_self_employed">Self-employed</string>
+    <string name="act_kind_other">Other</string>
+    <string name="act_ledger_title">Books by month</string>
+    <string name="act_ledger_empty">No movements yet.</string>
+    <string name="act_ledger_no_account">No account is linked to this activity.</string>
+    <string name="act_ledger_year">Net of %1$s</string>
+    <string name="act_ledger_line">In %1$s · Costs %2$s · Tax %3$s</string>
+    <string name="act_ledger_estimate">Estimates from your account movements, not a tax return.</string>
+    <string name="act_plan_title">Set aside and forecast</string>
+    <string name="act_plan_avg_net">Average net per month</string>
+    <string name="act_plan_tax_month">Tax to set aside per month</string>
+    <string name="act_plan_reserves">Reserves per month</string>
+    <string name="act_plan_sweepable">Free to move per month</string>
+    <string name="act_plan_free">Free next month</string>
+    <string name="act_plan_lumpy">Yearly costs</string>
+    <string name="act_plan_per_month">%1$s per month</string>
+    <string name="act_plan_thin">Less than three months of movements: the averages are rough.</string>
+    <string name="act_plan_note">A forecast, not a promise. Nothing is moved for you.</string>
+    <string name="act_report_title">By account role</string>
+    <string name="act_report_sub">Month %1$s</string>
+    <string name="act_report_line">In %1$s · Out %2$s</string>
+    <string name="act_report_activities">Activities</string>
+    <string name="act_report_several">Some accounts have more than one role, so the lines can overlap.</string>
+    <!-- movements of a bank account: search, filters, detail -->
+    <string name="mv_title">Find movements</string>
+    <string name="mv_search">Search</string>
+    <string name="mv_search_clear">Clear the search</string>
+    <string name="mv_dir_all">All</string>
+    <string name="mv_dir_in">In</string>
+    <string name="mv_dir_out">Out</string>
+    <string name="mv_period_any">Any time</string>
+    <string name="mv_period_month">This month</string>
+    <string name="mv_period_quarter">3 months</string>
+    <string name="mv_period_year">This year</string>
+    <string name="mv_cat_all">All categories</string>
+    <string name="mv_matched">%1$d of %2$d movements</string>
+    <string name="tx_open">Open %1$s</string>
+    <string name="tx_date">Date</string>
+    <string name="tx_type">Type</string>
+    <string name="tx_category">Category</string>
+    <string name="tx_account">Account</string>
+    <string name="tx_description">Description</string>
+    <string name="tx_uncategorised">Not categorised</string>
+    <string name="tx_close">Close</string>
+    <string name="tx_type_income">Income</string>
+    <string name="tx_type_expense">Expense</string>
+    <string name="tx_type_transfer">Transfer</string>
+    <string name="tx_type_investment">Investment</string>
+    <string name="tx_type_other">Other</string>
+</resources>

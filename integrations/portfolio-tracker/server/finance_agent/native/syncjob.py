@@ -21,6 +21,7 @@ import asyncio
 import contextlib
 import hashlib
 import logging
+import re
 import math
 import os
 import sys
@@ -349,6 +350,7 @@ class PassReport:
     alarms_pending: int = 0         # due but not delivered (notifier down): tried again next pass
     needs_review: int = 0           # accounts whose bank rows wait for a person (derive refused / ledger unsure): not a bank failure
     planned: List[str] = field(default_factory=list)       # --dry-run: one line per connection that would run
+    error_classes: List[str] = field(default_factory=list)  # the stored class of every failed connection, for the summary line
 
 
 def days_left(end: Optional[datetime], now: datetime) -> Optional[int]:
@@ -356,6 +358,16 @@ def days_left(end: Optional[datetime], now: datetime) -> Optional[int]:
     if end is None:
         return None
     return math.ceil((end - now).total_seconds() / 86400)
+
+
+_PROVIDER_CODE = re.compile(r"\bprovider_error(?::[0-9A-Za-z_]+)*")
+
+
+def _error_detail(errors) -> str:
+    """The stored class of a provider failure: `provider_error` plus the HTTP status, the call and the provider's enum code when the
+    report carries them (`provider_error:400:transactions`). Never a message. Several failures: the first one."""
+    m = _PROVIDER_CODE.search(" ".join(errors))
+    return m.group(0) if m else "provider_error"
 
 
 def classify(rep, conn_after: Optional[Connection], blocked: bool = False) -> Tuple[str, str]:
@@ -371,7 +383,7 @@ def classify(rep, conn_after: Optional[Connection], blocked: bool = False) -> Tu
                              ("derive_required", "derive_required"), ("derive: ambiguous", "derive_blocked"), ("raw ledger", "raw_ledger")):
             if needle in text:
                 return code, code
-        return "provider_error", "provider_error"
+        return "provider_error", _error_detail(rep.errors)
     if rep.accounts:
         return "ok", ""
     if blocked or any(d.rpartition(": ")[2] in ("blocked", "rate_limited") for d in rep.deferred):
@@ -480,11 +492,17 @@ async def run_pass(store: NativeStore, status: SyncStatusStore, provider_for: Ca
         except Exception as e:  # noqa: BLE001 - one connection never stops the others; the type only, never the message
             code, cls, blocked_until, after = "unexpected", "unexpected", None, c
             log.warning("sync crashed conn=%s (%s)", ref(c.id), type(e).__name__)
-        row.update(person=c.person, provider=c.provider, last_run_at=now, last_result=code, last_error_class=cls)
+        row.update(person=c.person, provider=c.provider, last_run_at=now, last_result=code)
+        if code in FAILURES or code == "needs_review":
+            row["last_error_class"] = cls
+        elif code == "ok":
+            row["last_error_class"] = ""
+        # a neutral result (deferred, not due) says nothing about the failure before it: its class stays until a success or a new failure
         if code in FAILURES:
             row["failure_streak"] = int(row["failure_streak"]) + 1
             row["next_run_at"] = max(now + next_delay(row["failure_streak"], base, cap), blocked_until or now)
             rep.failed += 1
+            rep.error_classes.append(cls)
         elif code == "ok":
             row["failure_streak"], row["last_success_at"] = 0, now
             row["next_run_at"] = now + base
@@ -623,7 +641,8 @@ async def _main(argv: Optional[List[str]] = None) -> int:  # thin wrapper over r
         for line in rep.planned:
             print("plan:", line)
     print(f"persons={rep.persons} connections={rep.connections} synced={rep.synced} not_due={rep.skipped_not_due} failed={rep.failed} "
-          f"alarms_sent={rep.alarms_sent} alarms_pending={rep.alarms_pending} needs_review={rep.needs_review}")
+          f"alarms_sent={rep.alarms_sent} alarms_pending={rep.alarms_pending} needs_review={rep.needs_review}"
+          + (f" errors={','.join(sorted(set(rep.error_classes)))}" if rep.error_classes else ""))
     if not args.dry_run and rep.synced:
         await _link_transfers()
     return 0

@@ -173,3 +173,41 @@ def test_property_and_debts_of_the_wrapper_are_added_only_while_the_native_side_
     ad2 = NativeAdapter(store2, "carol", wrapper=FakeWf(extras=True), aliases=MemoryAliases({}))
     nw2 = run(ad2.net_worth("1M", TODAY))
     assert nw2.history[-1].net == {t.view: t.value for t in nw2.totals}["net"]
+
+
+def test_switched_off_source_never_leaves_a_silent_zero(monkeypatch):
+    """FINANCE_WEALTHFOLIO_ENABLED=0: no wrapper is passed, the accounts it used to fill have no value, and the overview names the
+    reason (never a quiet zero, never a request to the wrapper)."""
+    monkeypatch.setenv("FINANCE_WEALTHFOLIO_ENABLED", "0")
+    ad = unvalued_adapter(None, MemoryAliases({"w-a": "acc-inv", "w-b": "acc-inv2"}))
+    nw = run(ad.net_worth("1M", TODAY))
+    assert any("Wealthfolio source is off" in w and "missing" in w for w in nw.meta.warnings)
+    assert any("NOT in these totals" in w for w in nw.meta.warnings)
+    monkeypatch.setenv("FINANCE_WEALTHFOLIO_ENABLED", "1")
+    nw = run(unvalued_adapter(None, MemoryAliases({})).net_worth("1M", TODAY))
+    assert not any("source is off" in w for w in nw.meta.warnings)
+
+
+def test_list_detail_allocation_goals_and_overview_agree_on_aliased_investments_and_name_their_source():
+    """The five-zeros report: every view reads the SAME value for an aliased investment account the native ledger cannot value,
+    says it comes from Wealthfolio, and an account the wrapper values at zero is called out instead of looking broken."""
+    ad = unvalued_adapter(FakeWf(), MemoryAliases({"w-a": "acc-inv", "w-b": "acc-inv2"}))
+    lst = run(ad.accounts(TODAY))
+    acc = {a.id: a for a in lst.accounts}
+    assert any("valued from Wealthfolio" in w for w in lst.meta.warnings) and any(s.id == "wealthfolio" for s in lst.meta.sources)
+    nw = run(ad.net_worth("1M", TODAY))
+    assert sum(c.value for c in nw.components if c.key == "investment") == acc["acc-inv"].value + acc["acc-inv2"].value == 80000
+    assert run(ad.allocation("class", TODAY)).total == nw.totals[0].value
+    det = run(ad.investment_account("acc-inv", "ALL", TODAY))                  # the fake has no detail endpoints: the value-only fallback
+    assert det.account.value == acc["acc-inv"].value == 50000
+    assert any(s.id == "wealthfolio" for s in det.meta.sources) and any("valued from Wealthfolio" in w for w in det.meta.warnings)
+
+
+def test_an_aliased_account_the_wrapper_values_at_zero_is_called_out():
+    class Zero(FakeWf):
+        async def current(self, account=""):
+            return {"accounts": [{"accountId": "w-a", "totalValueBase": 0.0}, {"accountId": "w-b", "totalValueBase": 30000.0}]}
+    ad = unvalued_adapter(Zero(), MemoryAliases({"w-a": "acc-inv", "w-b": "acc-inv2"}))
+    lst = run(ad.accounts(TODAY))
+    assert {a.id: a.value for a in lst.accounts}["acc-inv"] == 0 and {a.id: a.value for a in lst.accounts}["acc-inv2"] == 30000
+    assert any("holds no value" in w for w in lst.meta.warnings)

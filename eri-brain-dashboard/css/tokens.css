@@ -184,7 +184,7 @@ html[data-theme="light"] {
 
   /* component tokens: Button */
   --btn-radius: var(--r-tag);
-  --btn-min-h: 44px;
+  --btn-min-h: var(--hit-min);
   --btn-border: var(--border-strong);
 }
 

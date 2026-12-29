@@ -81,3 +81,33 @@ export function groupByCategory(entries, order = []) {
 /** Display order of the categories (backend slugs). */
 export const CATEGORY_ORDER = ['posta', 'eventi', 'contatti', 'documenti', 'note', 'wiki', 'foto', 'media',
   'casa', 'cucina', 'finanza', 'salute', 'posizione', 'viaggi', 'notifiche', 'ai'];
+
+/**
+ * What a card says under its name, from one item of GET /v1/integrations (pure; `t` and `ago` are passed in).
+ * - `updated`: «Updated 5 minutes ago» while it works; «Last worked …» when it needs attention and the server knows when.
+ * - `error`: the plain-language reason, translated from `reason_code` (the server's Italian `message` is only the fallback).
+ * - `actions`: `reconnect` / `retry` / `configure` from the server's `actions[]`; `configure` only when `configure` is true
+ *   (cards that already have their own «Manage» button do not need it).
+ * Old servers (no new fields) give `{updated: '', error: <reason text>, actions: []}`: nothing breaks.
+ */
+export function cardLines(it, { t, ago, configure = true } = {}) {
+  if (!it) return { updated: '', error: '', actions: [] };
+  const when = it.last_ok_at || '';
+  const ok = it.state === 'connected' || it.state === 'provided_by_server';
+  let updated = '';
+  if (ok) {
+    const at = when || it.checked_at || '';
+    if (at) updated = t('tab.sistema.int.updated', { when: ago(at) });
+  } else if (it.state === 'needs_action' && when) {
+    updated = t('tab.sistema.int.last_worked', { when: ago(when) });
+  }
+  let error = '';
+  if (it.state === 'needs_action') {
+    const code = it.reason_code || it.reason;
+    error = t(`tab.sistema.int.reason.${code}`, it.reason_args || {}, it.message || '');
+  }
+  const actions = (Array.isArray(it.actions) ? it.actions : [])
+    .filter(a => a && ['reconnect', 'retry', 'configure'].includes(a.id) && (a.id !== 'configure' || configure))
+    .map(a => ({ id: a.id, label: t(`tab.sistema.int.action.${a.id}`), web: a.web || '' }));
+  return { updated, error, actions };
+}
