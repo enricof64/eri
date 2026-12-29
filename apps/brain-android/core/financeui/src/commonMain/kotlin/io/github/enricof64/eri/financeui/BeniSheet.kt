@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import io.github.enricof64.eri.finance.AssetProfitability
+import io.github.enricof64.eri.finance.AssetReturn
 import io.github.enricof64.eri.finance.BeniAsset
 import io.github.enricof64.eri.finance.BeniSheet
 import io.github.enricof64.eri.finance.BeniUi
@@ -84,6 +85,7 @@ private fun useLabel(subtype: String?): String? = subtype?.let {
             "rental" -> Res.string.beni_use_rental
             "for_sale" -> Res.string.beni_use_for_sale
             "land" -> Res.string.beni_use_land
+            "garage" -> Res.string.beni_use_garage
             else -> Res.string.beni_use_other
         },
     )
@@ -144,6 +146,9 @@ private fun kindLabel(k: String): String = stringResource(
         "mortgage_interest" -> Res.string.beni_ck_mortgage_interest
         "mortgage_principal" -> Res.string.beni_ck_mortgage_principal
         "agency_fee" -> Res.string.beni_ck_agency_fee
+        "condominium_extraordinary" -> Res.string.rt_ck_extraordinary
+        "works" -> Res.string.rt_ck_works
+        "furnishing" -> Res.string.rt_ck_furnishing
         else -> Res.string.beni_ck_other
     },
 )
@@ -256,4 +261,112 @@ internal fun AddValueCard(x: BeniAsset, ui: BeniUi, onSubmit: (BeniSheet.ValueIn
             containerColor = c.s1,
         )
     }
+}
+
+@Composable
+private fun acqLabel(k: String): String = stringResource(
+    when (k) {
+        "notary" -> Res.string.rt_ak_notary
+        "agency" -> Res.string.rt_ak_agency
+        "furniture" -> Res.string.rt_ak_furniture
+        "renovation" -> Res.string.rt_ak_renovation
+        "tax" -> Res.string.rt_ak_tax
+        else -> Res.string.rt_ak_other
+    },
+)
+
+@Composable
+private fun Head(textRes: org.jetbrains.compose.resources.StringResource) {
+    Text(stringResource(textRes), style = BrainType.overline, color = BrainTheme.colors.t3, modifier = Modifier.padding(top = Space.md))
+}
+
+/**
+ * Costs and return of a property (SPEC 922.13): what it cost to get, what it costs to run, what it brought in, and the return, over the whole holding and
+ * the last years. Every figure is the server's; a figure it could not compute is shown as «not available», never as 0. Few numbers per block, a label on each.
+ */
+@Composable
+internal fun ReturnCard(load: FinanceLoad<AssetReturn>, style: NumberStyle) {
+    val c = BrainTheme.colors
+    BrainCard {
+        Text(stringResource(Res.string.rt_title), style = BrainType.cardTitle, color = c.t1)
+        when (load) {
+            is FinanceLoad.Loading -> Text(stringResource(Res.string.rt_loading), style = BrainType.bodySmall, color = c.t3, modifier = Modifier.padding(top = Space.sm))
+            is FinanceLoad.Unavailable -> Text(stringResource(Res.string.rt_off), style = BrainType.bodySmall, color = c.t2, modifier = Modifier.padding(top = Space.sm))
+            is FinanceLoad.Ready -> ReturnBody(load.data, style)
+        }
+    }
+}
+
+@Composable
+private fun ReturnBody(r: AssetReturn, style: NumberStyle) {
+    val c = BrainTheme.colors
+    val ccy = r.currency
+    fun pct(v: Double?): String? = v?.let { ChartMath.percent(it / 100.0, style) }
+    Text(stringResource(Res.string.rt_explain), style = BrainType.meta, color = c.t3, modifier = Modifier.padding(top = Space.xs))
+    // 1. what it cost
+    Head(Res.string.rt_cost_title)
+    val a = r.acquisition
+    if (a.total == null) Text(stringResource(Res.string.rt_cost_no_price), style = BrainType.bodySmall, color = c.amber)
+    else Row2(stringResource(Res.string.rt_cost_total), FinanceFormat.money(a.total!!, ccy, style))
+    a.price?.let { Row2("  " + stringResource(Res.string.rt_cost_price), FinanceFormat.money(it, ccy, style)) }
+    a.fees?.let { Row2("  " + stringResource(Res.string.rt_cost_fees), FinanceFormat.money(it, ccy, style)) }
+    a.lines.forEach { l ->
+        Row2("  " + acqLabel(l.kind), l.amount?.let { FinanceFormat.money(it, ccy, style) } ?: stringResource(Res.string.rt_cost_to_add))
+    }
+    if (a.total != null && !a.complete) Text(stringResource(Res.string.rt_cost_incomplete), style = BrainType.meta, color = c.amber)
+    // 2. what it costs to run
+    Head(Res.string.rt_run_title)
+    if (r.yearlyRunningCost == null) Text(stringResource(Res.string.rt_run_none), style = BrainType.bodySmall, color = c.t2)
+    else {
+        r.monthlyRunningCost?.let { Row2(stringResource(Res.string.rt_run_month), FinanceFormat.money(it, ccy, style)) }
+        Row2(stringResource(Res.string.rt_run_year), FinanceFormat.money(r.yearlyRunningCost!!, ccy, style))
+        r.costsByKind.forEach { (k, v) -> Row2("  " + kindLabel(k), FinanceFormat.money(v, ccy, style)) }
+    }
+    if (r.missing.isNotEmpty() && r.operatingCosts != null) {
+        Text(stringResource(Res.string.rt_run_missing, r.missing.map { kindLabel(it) }.joinToString(", ")), style = BrainType.meta, color = c.amber)
+    }
+    // 3. what it brought in
+    Head(Res.string.rt_inc_title)
+    if (r.income == null) Text(stringResource(Res.string.rt_inc_none), style = BrainType.bodySmall, color = c.t2)
+    else {
+        Row2(stringResource(Res.string.rt_inc_total), FinanceFormat.money(r.income!!, ccy, style))
+        r.incomeByKind.forEach { (k, v) -> Row2("  " + kindLabel(k), FinanceFormat.money(v, ccy, style)) }
+    }
+    // 4. the return
+    Head(Res.string.rt_ret_title)
+    val na = stringResource(Res.string.not_available)
+    r.yearsHeld?.let { Text(stringResource(Res.string.rt_ret_held, FinanceFormat.number(it, style)), style = BrainType.meta, color = c.t3) }
+    Row2(stringResource(Res.string.rt_ret_gross), pct(r.avgGrossYield) ?: na)
+    Row2(stringResource(Res.string.rt_ret_net), pct(r.avgNetYield) ?: na)
+    if (r.hasLoan) Row2(stringResource(Res.string.rt_ret_net_loan), pct(r.avgNetYieldAfterInterest) ?: na)
+    Row2(stringResource(Res.string.rt_ret_coc), pct(r.cashOnCash) ?: na)
+    r.paybackProgress?.let { Row2(stringResource(Res.string.rt_ret_progress), pct(it) ?: na) }
+    r.paybackDate?.let { Row2(stringResource(Res.string.rt_ret_payback_on), it.take(7)) }
+    r.paybackYearsRemaining?.let { Text(stringResource(Res.string.rt_ret_payback_left, FinanceFormat.number(it, style)), style = BrainType.meta, color = c.t2) }
+    r.meta.warnings.forEach { Text(it, style = BrainType.meta, color = c.amber) }
+    // 5. year by year, the last three only
+    val years = BeniSheet.lastYears(r)
+    if (years.isNotEmpty()) {
+        Head(Res.string.rt_year_title)
+        years.forEachIndexed { i, y ->
+            if (i > 0) HorizontalDivider(color = c.line)
+            Column(Modifier.fillMaxWidth().padding(vertical = Space.xs)) {
+                Text(if (y.partial) stringResource(Res.string.rt_year_partial, y.year.toString()) else y.year.toString(), style = BrainType.body, color = c.t1)
+                Text(
+                    stringResource(Res.string.rt_year_line, moneyOrDash(y.income, ccy, style), moneyOrDash(y.operatingCosts, ccy, style)),
+                    style = BrainType.meta, color = c.t3,
+                )
+                Text(
+                    listOfNotNull(
+                        pct(y.grossYield)?.let { stringResource(Res.string.rt_ret_gross) + " " + it },
+                        pct(y.netYield)?.let { stringResource(Res.string.rt_ret_net) + " " + it },
+                    ).joinToString(" · "),
+                    style = BrainType.meta, color = c.t2,
+                )
+                if ("mortgage_interest" in y.missing) Text(stringResource(Res.string.rt_year_interest_missing), style = BrainType.meta, color = c.amber)
+            }
+        }
+    }
+    Text(stringResource(Res.string.rt_edit_web), style = BrainType.meta, color = c.t3, modifier = Modifier.padding(top = Space.sm))
+    BasisLine(r.basis)
 }

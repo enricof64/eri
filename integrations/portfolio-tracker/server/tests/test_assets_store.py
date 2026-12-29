@@ -29,7 +29,7 @@ def test_the_schema_file_is_additive_idempotent_and_has_a_rollback():
     assert c.count("CREATE INDEX") + c.count("CREATE UNIQUE INDEX") == c.count("INDEX IF NOT EXISTS")
     assert not re.search(r"\bDROP\b|\bTRUNCATE\b|\bDELETE FROM\b|\bUPDATE finance\.|\bALTER\b", c)
     down = code("schema_assets_rollback.sql")
-    for t in ("asset", "asset_owner", "asset_valuation", "liability_terms", "asset_link", "asset_rule", "valuation_setting", "valuation_audit", "provider_health"):
+    for t in ("asset", "asset_owner", "asset_valuation", "liability_terms", "asset_link", "asset_rule", "asset_line", "valuation_setting", "valuation_audit", "provider_health"):
         assert f"DROP TABLE IF EXISTS finance.{t};" in down and f"finance.{t}" in c
     assert "version = 922" in down and "(922)" in c
     assert "REFERENCES finance.account" not in c                              # a wrapper liability is not an account row
@@ -130,6 +130,13 @@ def test_live_assets_schema_applies_twice_rolls_back_and_the_store_works():
         assert await pgs.drop_pending("alice", "live-1", w.id) is True
         with pytest.raises(StoreError):
             await pgs.add_valuation("bob", Valuation("live-1", date(2026, 1, 1), 1.0, "EUR"))
+        # dated lines (SPEC 922.13): the owner only, newest-proof ordering, delete scoped to the asset
+        from finance_agent.assets.model import Line
+        ln = await pgs.add_line("alice", Line("live-1", "cost", "insurance", 240.0, date(2026, 1, 15), None, "year", "n"))
+        assert [(x.kind, x.every, x.amount) for x in await pgs.lines("alice", "live-1")] == [("insurance", "year", 240.0)] and await pgs.lines("bob", "live-1") == []
+        with pytest.raises(StoreError):
+            await pgs.add_line("bob", Line("live-1", "cost", "other", 1.0, date(2026, 1, 1)))
+        assert await pgs.delete_line("bob", "live-1", ln.id) is False and await pgs.delete_line("alice", "live-1", ln.id) is True
         # liability terms (no foreign key: a provider id)
         await pgs.put_terms("alice", Terms("loan-x", "alice", 100.0, 90.0, date(2026, 10, 1), 3.5, "fixed", 700.0, "month", date(2040, 1, 1), date(2026, 11, 1), "manual"))
         await pgs.put_terms("alice", Terms("loan-x", "alice", 100.0, 80.0, date(2026, 10, 2)))

@@ -84,6 +84,16 @@ def _not_stake(rec: M.AssetRec) -> None:
         raise ValueError("a stake takes its movements with the stake operations")
 
 
+OWN_USE = ("residence_primary", "residence_secondary", "garage")
+
+
+def _use_check(rec: M.AssetRec, kind: Optional[str]) -> None:
+    """A property declared for the owner's own use takes only what belongs to the property: condominium (ordinary and extraordinary) and works, plus the loan.
+    Bills, insurance and the furniture are the owner's own costs. A let property, or one with no declared use, takes every kind (what was linked before is untouched)."""
+    if rec.category == "real_estate" and rec.subtype in OWN_USE and kind in calc.COST_KINDS and kind not in calc.RESIDENCE_COSTS + calc.FINANCING:
+        raise ValueError(f"{kind} is not a cost of a property for your own use: condominium and works only")
+
+
 async def _check_rev(ctx: Ctx, person: str, rec: M.AssetRec, a: Dict[str, Any]) -> None:
     if a.get("rev") and a["rev"] != await (await _store(ctx)).rev(person, rec.id):
         raise StaleRequest("the asset changed since the request")
@@ -135,6 +145,11 @@ def _fields(a: Dict[str, Any], person: str, base: Optional[M.AssetRec] = None) -
     if "owners" in a:
         out["owners"] = M.clean_owners(a["owners"], person)
     sub = out.get("subtype", base.subtype if base else None)
+    pur = out["purchase"] if "purchase" in out else (base.purchase if base else None)
+    if any(x.get("kind") == "furniture" for x in (pur or {}).get("lines", [])) and sub != "rental" and person != "_":
+        raise ValueError("furniture and fit-out is a cost of a let property only")
+    if (out.get("attributes") or {}).get("appurtenance_of") and (out.get("attributes") or {}).get("appurtenance_of") == (base.id if base else None):
+        raise ValueError("a property cannot be its own appurtenance")
     if out.get("rental") and sub != "rental":
         raise ValueError("the rental block needs subtype=rental")
     if sub == "rental" and (out.get("category", base.category if base else "real_estate")) != "real_estate":
@@ -458,6 +473,7 @@ async def _p_tx(ctx: Ctx, person: str, a: Dict[str, Any]) -> Prepared:
     _not_stake(rec)
     rows = await _eligible(ctx, person, rec, a["transactions"])
     if not a.get("remove"):
+        _use_check(rec, a["cost_kind"])
         _kind_sign(a["cost_kind"], rows)
     s = await _store(ctx)
     for l in await s.links(person, None, "transaction"):
@@ -518,6 +534,8 @@ async def _readable_account(ctx: Ctx, person: str, rec: M.AssetRec, account: str
 async def _p_default(ctx: Ctx, person: str, a: Dict[str, Any]) -> Prepared:
     rec = await _rec(ctx, person, a["asset"])
     _not_stake(rec)
+    if not a.get("remove"):
+        _use_check(rec, a.get("cost_kind"))
     await _readable_account(ctx, person, rec, a["account"])
     return await _prep(ctx, person, rec, ("Stop" if a.get("remove") else "Start") + f" treating the movements of one account as {a.get('cost_kind', 'linked')} of a {rec.category.replace('_', ' ')}; each one waits for your confirmation.")
 
@@ -554,7 +572,7 @@ async def apply_defaults(ctx: Ctx, person: str, rec: M.AssetRec, account: str, k
     return n
 
 
-RULE_KEYS = {"asset", "account", "contains", "min", "max", "cost_kind", "delete_rule"}
+RULE_KEYS = {"asset", "account", "contains", "category", "min", "max", "cost_kind", "delete_rule"}
 
 
 def _v_rule(a: Dict[str, Any]) -> Dict[str, Any]:
@@ -562,8 +580,10 @@ def _v_rule(a: Dict[str, Any]) -> Dict[str, Any]:
     if a.get("delete_rule") is None:
         if a.get("cost_kind") not in calc.COST_KINDS + calc.INCOME_KINDS:
             raise OpError("cost_kind: " + " | ".join(calc.INCOME_KINDS + calc.COST_KINDS))
-        if not (a.get("account") or a.get("contains")):
-            raise OpError("a rule needs an account or a text to match")
+        if not (a.get("account") or a.get("contains") or a.get("category")):
+            raise OpError("a rule needs an account, a category or a text to match")
+        if a.get("category") and len(str(a["category"]).strip()) > 80:
+            raise OpError("the category is at most 80 characters")
         if a.get("contains") and len(str(a["contains"]).strip()) < 3:
             raise OpError("the text to match is at least 3 characters")
         for k in ("min", "max"):
@@ -579,6 +599,8 @@ def rule_matches(m: Dict[str, Any], t: Any) -> bool:
         return False
     if m.get("contains") and str(m["contains"]).lower() not in f"{t.desc} {t.merchant}".lower():
         return False
+    if m.get("category") and str(m["category"]).strip().lower() != str(getattr(t, "category", "") or "").strip().lower():
+        return False
     amt = abs(t.cents) / 100.0
     return not ((m.get("min") is not None and amt < m["min"]) or (m.get("max") is not None and amt > m["max"]))
 
@@ -589,6 +611,7 @@ async def _p_rule(ctx: Ctx, person: str, a: Dict[str, Any]) -> Prepared:
     _not_stake(rec)
     if a.get("delete_rule") is not None:
         return await _prep(ctx, person, rec, "Delete a movement rule of a " + rec.category.replace("_", " ") + ".")
+    _use_check(rec, a["cost_kind"])
     if a.get("account"):
         await _readable_account(ctx, person, rec, a["account"])
     m = _match(a)
@@ -597,7 +620,7 @@ async def _p_rule(ctx: Ctx, person: str, a: Dict[str, Any]) -> Prepared:
 
 
 def _match(a: Dict[str, Any]) -> Dict[str, Any]:
-    return {k: (M.money(a[k], k) if k in ("min", "max") else str(a[k]).strip()) for k in ("account", "contains", "min", "max") if a.get(k) not in (None, "")}
+    return {k: (M.money(a[k], k) if k in ("min", "max") else str(a[k]).strip()) for k in ("account", "contains", "category", "min", "max") if a.get(k) not in (None, "")}
 
 
 async def _candidates(ctx: Ctx, person: str, rec: M.AssetRec, m: Dict[str, Any], kind: str):
@@ -794,7 +817,49 @@ async def _x_est(ctx: Ctx, person: str, a: Dict[str, Any]) -> str:
     return "Estimate setting saved."
 
 
-_ALL = [Op("asset_create", _val(_v_create), _p_create, _x_create), Op("asset_update", _val(_v_update), _p_update, _x_update),
+# ── dated running-cost and income lines (SPEC 922.13) ───────────────────────
+
+LINE_KEYS = {"asset", "section", "kind", "amount", "date", "until", "every", "note", "delete_line"}
+
+
+def _v_line(a: Dict[str, Any]) -> Dict[str, Any]:
+    a = _only(a, LINE_KEYS, {"asset"})
+    if a.get("delete_line") is not None:
+        try:
+            int(a["delete_line"])
+        except (TypeError, ValueError):
+            raise OpError("delete_line is the number of a line") from None
+    else:
+        M.clean_line(a, "x", "rental")                      # the kind is checked against the use of the property when it is prepared
+    return a
+
+
+@_wrap
+async def _p_line(ctx: Ctx, person: str, a: Dict[str, Any]) -> Prepared:
+    rec = await _rec(ctx, person, a["asset"])
+    _not_stake(rec)
+    if a.get("delete_line") is not None:
+        return await _prep(ctx, person, rec, "Delete a dated line of a " + rec.category.replace("_", " ") + ".")
+    n = M.clean_line(a, rec.id, rec.subtype)
+    return await _prep(ctx, person, rec, f"Add a dated {n.section} line ({n.kind}, {n.amount}{', every ' + n.every if n.every else ''}) to a {rec.category.replace('_', ' ')}.")
+
+
+@_wrap
+async def _x_line(ctx: Ctx, person: str, a: Dict[str, Any]) -> str:
+    rec = await _rec(ctx, person, a["asset"])
+    _not_stake(rec)
+    await _check_rev(ctx, person, rec, a)
+    s = await _store(ctx)
+    if a.get("delete_line") is not None:
+        await s.delete_line(person, rec.id, int(a["delete_line"]))
+        return "Line deleted."
+    n = M.clean_line(a, rec.id, rec.subtype)
+    if not any((x.section, x.kind, x.amount, x.on_date, x.until, x.every) == (n.section, n.kind, n.amount, n.on_date, n.until, n.every) for x in await s.lines(person, rec.id)):
+        await s.add_line(person, n)
+    return "Line saved."
+
+
+_ALL = [Op("asset_line_set", _val(_v_line), _p_line, _x_line), Op("asset_create", _val(_v_create), _p_create, _x_create), Op("asset_update", _val(_v_update), _p_update, _x_update),
        Op("asset_delete", _val(_v_delete), _p_delete, _x_delete), Op("asset_set_value", _val(_v_value), _p_value, _x_value),
        Op("asset_accept_estimate", _val(_v_accept), _p_accept, _x_accept), Op("asset_ignore_estimate", _val(_v_accept), _p_ignore, _x_ignore),
        Op("asset_link_liability", _val(_v_liab), _p_liab, _x_liab), Op("asset_liability_terms", _val(_v_terms), _p_terms, _x_terms),
@@ -818,6 +883,7 @@ CARD_TEXT = {
     "asset_confirm_links": "Confirm proposed movements of one of your assets.", "asset_link_document": "Link a document to one of your assets.",
     "asset_link_project": "Link a project to one of your assets.", "asset_confirm_payment": "Mark an invoice of one of your assets as paid.",
     "asset_refresh_estimates": "Ask the estimate providers for one of your assets.",
+    "asset_line_set": "Change a dated cost or income line of one of your assets.",
     "asset_estimate_setting": "Change how estimates are handled for one of your assets.",
 }
 assert set(CARD_TEXT) == set(ASSET_OPS)

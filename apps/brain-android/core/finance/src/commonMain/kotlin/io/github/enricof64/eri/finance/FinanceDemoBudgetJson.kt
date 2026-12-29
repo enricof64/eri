@@ -56,6 +56,16 @@ object FinanceDemoBudgetJson {
 "months":33,"months_with_income":33,"financing":7200.0,"cash_flow":10200.0,"monthly_avg_noi":527.27,
 "basis":{"includes":["60 confirmed movement(s)"],"excludes":["0 unconfirmed movement(s)","tax"],"source":"ERI asset links","as_of":"2026-12-29","note":""}}"""
 
+    private const val RENTAL_RETURN = """{$META,"asset_id":"as-rental","currency":"EUR",
+"acquisition":{"price":70000.0,"lines":[{"kind":"notary","amount":2800.0,"date":"2024-03-20"},{"kind":"furniture","note":"to buy"}],"lines_total":2800.0,"total":72800.0,"complete":false,"missing":["furniture"]},
+"start":"2024-04-01","end":"2026-12-29","years_held":2.75,"has_loan":false,"income":19800.0,"income_by_kind":{"rent":14400.0,"rent_short":5400.0},"operating_costs":1500.0,
+"costs_by_kind":{"condominium":1500.0},"noi":18300.0,"avg_gross_yield":9.89,"avg_net_yield":9.14,"cash_invested":72800.0,"cash_on_cash":9.14,"cumulative_cash_flow":18300.0,
+"payback_progress":25.14,"payback_years_remaining":8.2,
+"by_year":[{"year":2025,"months":12,"partial":false,"income":7200.0,"operating_costs":600.0,"interest":0.0,"principal":0.0,"noi":6600.0,"net_after_interest":6600.0,"cash_flow":6600.0,"gross_yield":9.89,"net_yield":9.07,"missing":[]},
+{"year":2026,"months":12,"partial":false,"income":7200.0,"operating_costs":600.0,"interest":0.0,"principal":0.0,"noi":6600.0,"net_after_interest":6600.0,"cash_flow":6600.0,"gross_yield":9.89,"net_yield":9.07,"missing":[]}],
+"missing":["property_tax","insurance"],"lines":[],"monthly_running_cost":50.0,"yearly_running_cost":600.0,"n_confirmed":60,"n_lines":0,
+"basis":{"includes":["60 confirmed movement(s)","0 typed line(s)","acquisition breakdown"],"excludes":["unconfirmed movements","tax"],"source":"ERI asset","as_of":"2026-12-29","note":""}}"""
+
     private fun valuations(id: String, rows: String) = """{$META,"asset_id":"$id","valuations":[$rows],
 "basis":{"includes":["manual (2026-11-30)"],"excludes":[],"source":"demo","as_of":"2026-12-22","note":"a manual value dated after an estimate always wins"}}"""
 
@@ -95,6 +105,7 @@ object FinanceDemoBudgetJson {
 {"id":1,"date":"2019-05-20","amount":250000.0,"currency":"EUR","source":"purchase","kind":"declared","accepted":true}"""),
         "assets/as-rental/valuations" to valuations("as-rental", """{"id":8,"date":"2026-11-01","amount":90000.0,"currency":"EUR","source":"manual","kind":"declared","accepted":true}"""),
         "assets/as-rental/profitability" to RENTAL_PROFIT,
+        "assets/as-rental/return" to RENTAL_RETURN,
         "assets/as-car/valuations" to valuations("as-car", """{"id":5,"date":"2026-06-02","amount":9500.0,"currency":"EUR","source":"provider:demo","kind":"estimate","accepted":true,"low":8800.0,"high":10200.0,"method":"market comparison"}"""),
         "assets/as-watch/valuations" to valuations("as-watch", """{"id":6,"date":"2026-09-15","amount":3200.0,"currency":"EUR","source":"manual","kind":"declared","accepted":true}"""),
         "assets/as-studio/valuations" to valuations("as-studio", """{"id":7,"date":"2026-12-01","amount":25000.0,"currency":"EUR","source":"manual","kind":"declared","accepted":true}"""),

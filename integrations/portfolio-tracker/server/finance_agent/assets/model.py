@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-from .calc import COST_KINDS, INCOME_KINDS
+from .calc import ACQ_KINDS, COST_KINDS, INCOME_KINDS, line_kinds
 
 CATEGORIES = ("real_estate", "vehicle", "watch", "precious_metal", "art", "collection", "jewellery", "business", "other")
 STAKE_CATEGORY = "equity_stake"       # SPEC 926: allowed only with FINANCE_ENTITIES_ENABLED
@@ -20,7 +20,7 @@ def allowed_categories():
     return CATEGORIES + (STAKE_CATEGORY,) if enabled() else CATEGORIES
 
 
-SUBTYPES = ("residence_primary", "residence_secondary", "rental", "for_sale", "land", "other")
+SUBTYPES = ("residence_primary", "residence_secondary", "rental", "for_sale", "land", "garage", "other")
 STATUSES = ("held", "sold", "archived")
 LINK_KINDS = ("liability", "account", "document", "project", "transaction", "invoice_payment")
 DOC_ROLES = ("deed", "insurance", "invoice", "lease", "certificate", "tax", "other")
@@ -284,9 +284,14 @@ def clean_rental(r: Any) -> Dict[str, Any]:
     return out
 
 
+PURCHASE_LINES_MAX = 20
+
+
 def clean_purchase(p: Any) -> Dict[str, Any]:
-    if not isinstance(p, dict) or set(p) - {"price", "date", "fees", "down_payment"}:
-        raise ValueError("purchase is {price, date, fees, down_payment}")
+    """`lines` (SPEC 922.13) is the acquisition breakdown: `[{kind, amount|null, date, note}]`. `amount: null` is a cost still to price (the furniture
+    bought later); a cost that does not exist (no agency) is simply not listed. `fees` stays the old single lump."""
+    if not isinstance(p, dict) or set(p) - {"price", "date", "fees", "down_payment", "lines"}:
+        raise ValueError("purchase is {price, date, fees, down_payment, lines}")
     out: Dict[str, Any] = {}
     for k in ("price", "fees", "down_payment"):
         if p.get(k) not in (None, ""):
@@ -294,7 +299,64 @@ def clean_purchase(p: Any) -> Dict[str, Any]:
     d = day(p.get("date"), "purchase date")
     if d:
         out["date"] = d.isoformat()
+    if p.get("lines") not in (None, ""):
+        rows = p["lines"]
+        if not isinstance(rows, list) or len(rows) > PURCHASE_LINES_MAX:
+            raise ValueError(f"lines is a list of up to {PURCHASE_LINES_MAX} acquisition lines")
+        lines = []
+        for x in rows:
+            if not isinstance(x, dict) or set(x) - {"kind", "amount", "date", "note"} or x.get("kind") not in ACQ_KINDS:
+                raise ValueError("a purchase line is {kind: " + " | ".join(ACQ_KINDS) + ", amount, date, note}")
+            row: Dict[str, Any] = {"kind": x["kind"], "amount": money(x.get("amount"), "amount", allow_none=True)}
+            ld = day(x.get("date"), "line date")
+            if ld:
+                row["date"] = ld.isoformat()
+            if x.get("note"):
+                row["note"] = text(x["note"], "note", 200)
+            lines.append(row)
+        if lines:
+            out["lines"] = lines
     return out
+
+
+LINE_SECTIONS = ("cost", "income")
+LINE_EVERY = ("month", "quarter", "year")
+
+
+@dataclass
+class Line:
+    """A dated fact the person typed about a property that no bank movement carries: a running cost, a rent period, an old platform payout (SPEC 922.13).
+    One amount on `on_date`, or a series (`every`) from `on_date` to `until`. Never added on top of a linked movement of the same thing: see the docs."""
+    asset_id: str
+    section: str                                  # cost | income
+    kind: str                                     # a COST_KINDS key, or an INCOME_KINDS key
+    amount: float
+    on_date: date
+    until: Optional[date] = None
+    every: Optional[str] = None
+    note: str = ""
+    created_by: str = ""
+    id: int = 0
+
+
+def clean_line(a: Any, asset_id: str, subtype: Optional[str] = "rental") -> Line:
+    section = a.get("section")
+    if section not in LINE_SECTIONS:
+        raise ValueError("section: " + " | ".join(LINE_SECTIONS))
+    kinds = INCOME_KINDS if section == "income" else line_kinds(subtype)
+    if a.get("kind") not in kinds:
+        raise ValueError("kind: " + " | ".join(kinds))
+    amount = money(a.get("amount"), "amount")
+    if amount is None or amount <= 0:
+        raise ValueError("amount is a positive number")
+    on = day(a.get("date"), "date", allow_none=False)
+    until = day(a.get("until"), "until")
+    every = a.get("every") or None
+    if every is not None and every not in LINE_EVERY:
+        raise ValueError("every: " + " | ".join(LINE_EVERY))
+    if until is not None and (every is None or until < on):
+        raise ValueError("until needs every, and is not before the date")
+    return Line(asset_id, section, a["kind"], amount, on, until, every, text(a.get("note"), "note", 200, required=False))
 
 
 def clean_attributes(a: Any) -> Dict[str, Any]:

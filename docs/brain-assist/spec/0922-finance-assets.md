@@ -124,3 +124,21 @@ All of it is OFF by default behind `FINANCE_ASSETS_ENABLED` (slice 1's flag); wi
 **Phase 8, valuation providers.** Built: the `ValuationProvider` interface, registry, `Estimate`, the errors, per-asset opt-in (`valuation_setting`, `auto_accept` false), unaccepted `kind=estimate` rows, approve (`asset_accept_estimate`) and discard (`asset_ignore_estimate`, the one delete a valuation allows, only before acceptance), older estimates ignored, a manual value dated later wins, a failing provider recorded and skipped, the audit row (provider, asset, time; never a body), and the reference adapter `metals` (weight × fineness × a per-gram price read from a host file: no network at all). The provider receives only the category, the currency and the descriptive attributes it needs. Refresh is a button (`POST assets/{id}/valuations/refresh`), nothing runs on a schedule. Added after the first pass: per-provider health in `finance.provider_health` (not `finance.data_health`, whose key is an account with a foreign key; one row per provider with state, last success and the error CLASS name, shown on `assets/providers` and on the asset page), the installer mapping `FINANCE_ASSETS_PROVIDER_MAP` (category to provider ids; it only SUGGESTS, a provider is still called only for an asset the person opted in), the op `asset_refresh_estimates` and the asset page's Estimates card (turn on or off per asset, ask now). NOT built: an open-data zone-table adapter for real estate (terms and coverage of any real source were not checked).
 
 **Phase 9** (Kotlin core and app screens): out of scope of this branch, not started.
+
+### 922.13 Property costs and return (2026-12-29, additive)
+
+What a property cost to get, what it costs to run, what it brought in, and the return over the whole holding and per year. Everything is additive and nothing that was
+computed before changes (`/profitability` and its figures are untouched; there is no flag).
+
+- **Acquisition breakdown**: `purchase.lines` (jsonb of `finance.asset.purchase`, no DDL): `[{kind, amount|null, date?, note?}]`, `kind` in `notary | agency | furniture | renovation | tax | other`,
+  at most 20. `amount: null` is a cost known to exist and not priced yet (furniture bought later): it is named in `acquisition.missing` and the total is flagged incomplete, never counted as 0.
+  A cost that does not exist (no agency) is simply not a line. Total = `price + fees + priced lines`; `fees` is the old single lump, do not enter the same cost in both. Written with `asset_update`.
+- **Dated lines**: table `finance.asset_line` (`section` cost|income, `kind`, `amount > 0`, `on_date`, optional `every` month|quarter|year and `until`, `note`), for facts no bank movement carries
+  (running costs, an old platform payout, a fixed-rent period). Op `asset_line_set` (add, or `delete_line`); a person's own screen only, not an agent op; the card sentence has no figure.
+  A rule may also match the bank `category` (`asset_rule_set`, key `category`).
+- **Read**: `GET /assets/{id}/return` (`AssetReturn`): acquisition, whole-holding figures, `by_year[]`, typed lines, last-twelve-month running cost, `missing` cost kinds.
+- **Definitions** (the golden tests are `tests/test_assets_return.py`): cost basis = acquisition total; gross yield = income / basis; net yield = (income - operating costs) / basis; the whole-holding
+  yields are an **average per year** (total / years held), never a ten-year total; a year's yield is not annualised and says `partial`; operating costs exclude the loan; interest is separate and,
+  with a loan linked and none recorded for a year, is **missing** (so the figures after interest are missing too); cash invested = acquisition total, or with a loan the down payment plus the
+  acquisition costs other than the price; cash-on-cash = average yearly (income - operating costs - interest - principal) / cash invested; payback = first month the cumulative (income - operating
+  costs - interest - principal) reaches the cash invested, else a progress percentage and, only when the pace is positive, a labelled projection. No purchase date: no whole-holding figure.

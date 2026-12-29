@@ -3,6 +3,7 @@
 DROP TABLE IF EXISTS finance.provider_health;
 DROP TABLE IF EXISTS finance.valuation_audit;
 DROP TABLE IF EXISTS finance.valuation_setting;
+DROP TABLE IF EXISTS finance.asset_line;
 DROP TABLE IF EXISTS finance.asset_rule;
 DROP TABLE IF EXISTS finance.asset_link;
 DROP TABLE IF EXISTS finance.liability_terms;

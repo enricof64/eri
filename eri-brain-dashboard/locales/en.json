@@ -11676,7 +11676,8 @@
         "rental": "Rented out",
         "land": "Land",
         "other": "Other",
-        "for_sale": "For sale"
+        "for_sale": "For sale",
+        "garage": "Garage or parking space"
       },
       "rate": {
         "fixed": "fixed",
@@ -11732,7 +11733,10 @@
         "mortgage_interest": "Mortgage interest",
         "mortgage_principal": "Mortgage principal (not a cost)",
         "agency_fee": "Management and platform fees",
-        "other": "Other"
+        "other": "Other",
+        "condominium_extraordinary": "Condominium, extraordinary",
+        "works": "Works (improvements, repairs)",
+        "furnishing": "Furniture and fit-out"
       },
       "reg": {
         "title": "Use of the property",
@@ -11850,6 +11854,67 @@
       "proj": {
         "title": "Linked assets",
         "hidden": "A linked asset you cannot see"
+      },
+      "rt": {
+        "title": "Costs and return",
+        "explain": "Yields are an average per year on what the property cost you, before tax. A dash means a missing fact, not zero.",
+        "cost": "What it cost",
+        "cost_total": "Total acquisition cost",
+        "price": "Purchase price",
+        "fees": "Fees (lump sum)",
+        "to_add": "to add",
+        "no_price": "No purchase price yet, so there is no total.",
+        "incomplete": "Some costs are not priced yet: the total will grow when you add them.",
+        "ak": {
+          "notary": "Notary",
+          "agency": "Agency",
+          "furniture": "Furniture and fit-out",
+          "renovation": "Renovation",
+          "tax": "Purchase taxes",
+          "other": "Other cost"
+        },
+        "add_line": "Add a purchase cost",
+        "kind": "Kind",
+        "amount": "Amount",
+        "amount_opt": "Amount (leave empty if not known yet)",
+        "date": "Date",
+        "date_opt": "Date (optional)",
+        "add": "Add",
+        "save": "Save",
+        "remove": "Remove",
+        "run": "Running costs",
+        "run_month": "Per month, last 12 months",
+        "run_year": "Per year, last 12 months",
+        "run_none": "No running cost recorded yet.",
+        "run_missing": "No record yet for: {kinds}. The net figures are an upper bound until you add them.",
+        "inc": "Income",
+        "inc_total": "Income since the purchase",
+        "inc_none": "No income recorded yet.",
+        "ret": "Return",
+        "held": "Held for {years} years",
+        "gross": "Gross yield per year",
+        "net": "Net yield per year",
+        "net_loan": "Net yield after loan interest",
+        "coc": "Cash-on-cash per year",
+        "progress": "Recovered of the cash you put in",
+        "payback_on": "Paid back in",
+        "payback_left": "About {years} years left at the current pace.",
+        "years": "Year by year",
+        "year": "Year",
+        "partial": "(part of the year)",
+        "interest_missing": "not recorded",
+        "lines": "Dated costs and income you typed",
+        "lines_hint": "For facts that no bank movement carries, such as old platform payouts or a fixed rent period. Do not enter here what you also linked from the bank.",
+        "add_dated": "Add a dated line",
+        "section": "What is it",
+        "every_opt": "Repeats (optional)",
+        "until_opt": "Until (optional, with a repeat)",
+        "note_opt": "Note (optional)",
+        "every": {
+          "month": "every month",
+          "quarter": "every quarter",
+          "year": "every year"
+        }
       }
     },
     "mode": {

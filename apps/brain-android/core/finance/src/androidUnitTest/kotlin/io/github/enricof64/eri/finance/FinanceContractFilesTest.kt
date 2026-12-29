@@ -59,7 +59,7 @@ class FinanceContractFilesTest {
         val roots = schema["responses"]!!.jsonObject.keys - "Meta"
         assertEquals(
             setOf("NetWorth", "Allocation", "Accounts", "InvestmentAccount", "Movers", "Goals", "BankAccount", "Cashflow", "Categories",
-                "Sankey", "Recurring", "Budget", "Attention", "Overview", "Household", "HouseholdSplit", "Assets", "Liabilities", "AssetValuations", "Entities", "AssetProfitability"),
+                "Sankey", "Recurring", "Budget", "Attention", "Overview", "Household", "HouseholdSplit", "Assets", "Liabilities", "AssetValuations", "Entities", "AssetProfitability", "AssetReturn"),
             roots - NOT_IN_THE_APPS_YET,
             "a response was added to the contract: model it in FinanceModels.kt and add an example",
         )
@@ -205,6 +205,11 @@ class FinanceContractFilesTest {
             elementNames(AssetValuations.serializer()) to props(responses("AssetValuations")),
             elementNames(AssetProfitability.serializer()) to props(responses("AssetProfitability")),
             elementNames(AssetMonth.serializer()) to props(defs("AssetMonth")),
+            elementNames(AssetReturn.serializer()) to props(responses("AssetReturn")),
+            elementNames(AssetAcquisition.serializer()) to props(defs("AssetAcquisition")),
+            elementNames(AcquisitionLine.serializer()) to props(defs("AcquisitionLine")),
+            elementNames(AssetLine.serializer()) to props(defs("AssetLine")),
+            elementNames(AssetReturnYear.serializer()) to props(defs("AssetReturnYear")),
             elementNames(MarketIndicator.serializer()) to props(defs("MarketIndicator")),
             elementNames(AssetValuation.serializer()) to props(defs("AssetValuation")),
             elementNames(AssetStake.serializer()) to props(defs("AssetStake")),
@@ -234,6 +239,7 @@ class FinanceContractFilesTest {
         strict.decodeFromString(Entities.serializer(), bodies.getValue("entities"))
         for (k in bodies.keys.filter { it.endsWith("/valuations") }) strict.decodeFromString(AssetValuations.serializer(), bodies.getValue(k))
         for (k in bodies.keys.filter { it.endsWith("/profitability") }) strict.decodeFromString(AssetProfitability.serializer(), bodies.getValue(k))
+        for (k in bodies.keys.filter { it.endsWith("/return") }) strict.decodeFromString(AssetReturn.serializer(), bodies.getValue(k))
         fun req(o: JsonObject) = o["required"]!!.jsonArray.map { it.jsonPrimitive.content }
         val split = Json.parseToJsonElement(bodies.getValue("household/split")).jsonObject
         assertTrue(split.keys.containsAll(req(responses("HouseholdSplit"))))
