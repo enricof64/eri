@@ -158,6 +158,30 @@
      "default": null,
      "title": "Equity"
     },
+    "gain": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Gain"
+    },
+    "gain_percent": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Gain Percent"
+    },
     "id": {
      "title": "Id",
      "type": "string"
@@ -200,6 +224,18 @@
     "name": {
      "title": "Name",
      "type": "string"
+    },
+    "notes": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Notes"
     },
     "owners": {
      "items": {

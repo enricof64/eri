@@ -649,6 +649,9 @@ class Asset(_M):
     equity: Optional[float] = None            # value (my share) - debt
     ltv: Optional[float] = None               # debt / value, percent
     pending_estimate: Optional[AssetValuation] = None
+    gain: Optional[float] = None              # my share of (value_total - purchase price); None without both
+    gain_percent: Optional[float] = None      # (value_total - price) / price, percent
+    notes: Optional[str] = None               # the person's own free text
     stake: Optional[AssetStake] = None        # SPEC 926: only for an `equity_stake`, only with FINANCE_ENTITIES_ENABLED
 
 

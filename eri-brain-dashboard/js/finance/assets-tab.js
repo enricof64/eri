@@ -10,6 +10,7 @@
  */
 import { escHtml } from './esc.js';
 import { basisHtml } from './screens.js';
+import { lineArea } from './charts.js';
 
 const DASH = '—';
 const CATS = ['real_estate', 'vehicle', 'watch', 'precious_metal', 'art', 'collection', 'jewellery', 'business', 'other', 'equity_stake'];
@@ -101,6 +102,50 @@ function estimateBanner(a, h) {
     `<button type="button" class="fx-btn" data-fx-as-ignore="${escHtml(String(p.id))}">${escHtml(h.t('finance.as.estimate.ignore'))}</button></div>`;
 }
 
+/** The property sheet of a `real_estate` asset (SPEC 922): purchase and gain, ownership, the linked mortgage with its rate, the declared values over time, the notes. */
+function propertyCard(d, h) {
+  const a = d.asset;
+  if (a.category !== 'real_estate') return '';
+  const line = (k, v) => `<div class="fx-row"><div class="fx-l"><span>${escHtml(h.t(k))}</span></div><div class="fx-r"><span class="fx-num">${escHtml(v)}</span></div></div>`;
+  const pu = a.purchase || {};
+  let html = `<section class="fx-card"><div class="fx-grp"><h2>${escHtml(h.t('finance.as.card.title'))}</h2></div>`;
+  if (pu.price !== undefined && pu.price !== null || pu.date || pu.fees !== undefined && pu.fees !== null || pu.down_payment !== undefined && pu.down_payment !== null) {
+    html += `<h3>${escHtml(h.t('finance.as.card.purchase'))}</h3>`;
+    if (pu.price !== undefined && pu.price !== null) html += line('finance.as.card.price', num(pu.price, a.currency, h));
+    if (pu.date) html += line('finance.as.card.date', h.day(pu.date, 'medium'));
+    if (pu.fees !== undefined && pu.fees !== null) html += line('finance.as.card.fees', num(pu.fees, a.currency, h));
+    if (pu.down_payment !== undefined && pu.down_payment !== null) html += line('finance.as.card.down', num(pu.down_payment, a.currency, h));
+  }
+  if (a.value_total !== undefined && a.value_total !== null && a.value_total !== a.value) html += line('finance.as.card.value_total', num(a.value_total, a.currency, h));
+  if (a.gain !== undefined && a.gain !== null) html += line('finance.as.card.gain', `${num(a.gain, a.currency, h)} (${pct(a.gain_percent, h)})`);
+  const owners = a.owners || [];
+  if (owners.length) {
+    const sum = owners.reduce((n, o) => n + o.share_percent, 0);
+    html += `<h3>${escHtml(h.t('finance.as.card.owners'))}</h3>` + owners.map(o => `<div class="fx-row"><div class="fx-l"><span>${escHtml(o.person)}</span></div><div class="fx-r"><span class="fx-num">${escHtml(pct(o.share_percent, h))}</span></div></div>`).join('');
+    if (sum < 99.995) html += line('finance.as.card.others', pct(100 - sum, h));
+  }
+  const debts = ((d.liabilities && d.liabilities.liabilities) || []).filter(l => (l.asset_ids || []).includes(a.id));
+  for (const l of debts) {
+    html += `<h3>${escHtml(h.t('finance.as.card.mortgage'))}: ${escHtml(l.name)}</h3>`;
+    if (l.principal_residual !== undefined && l.principal_residual !== null) html += line('finance.as.card.residual', num(l.principal_residual, l.currency, h));
+    if (l.principal_initial !== undefined && l.principal_initial !== null) html += line('finance.as.card.initial', num(l.principal_initial, l.currency, h));
+    if (l.rate_annual !== undefined && l.rate_annual !== null) html += line('finance.as.card.rate', `${l.rate_annual}%${l.rate_kind ? ' ' + h.t(`finance.as.rate.${l.rate_kind}`) : ''}`);
+    if (l.instalment) html += line('finance.as.card.instalment', `${h.money(l.instalment, { currency: l.currency })}/${h.t(`finance.as.every.${l.instalment_every || 'month'}`)}`);
+    if (l.next_due) html += line('finance.as.card.next_due', h.day(l.next_due, 'medium'));
+    if (l.maturity_date) html += line('finance.as.card.maturity', h.day(l.maturity_date, 'medium'));
+  }
+  if (debts.length && a.equity !== undefined && a.equity !== null) html += line('finance.as.card.equity', num(a.equity, a.currency, h));
+  const vals = ((d.valuations && d.valuations.valuations) || []).filter(v => v.accepted).slice().sort((x, y) => String(x.date).localeCompare(String(y.date)));
+  const pts = vals.map(v => ({ date: v.date, value: v.amount }));
+  if (pu.price && pu.date && !vals.some(v => v.date <= pu.date)) pts.unshift({ date: pu.date, value: pu.price });
+  const chart = lineArea(pts, { fmt: v => h.money(v, { currency: a.currency }), label: h.t('finance.as.card.chart'), gid: 'fxas' });
+  if (chart) html += `<h3>${escHtml(h.t('finance.as.card.chart'))}</h3>${chart}`;
+  const attrs = Object.entries(a.attributes || {});
+  if (attrs.length) html += `<h3>${escHtml(h.t('finance.as.card.details'))}</h3>` + attrs.map(([k, v]) => `<div class="fx-row"><div class="fx-l"><span>${escHtml(k.replace(/_/g, ' '))}</span></div><div class="fx-r"><span class="fx-num">${escHtml(String(v))}</span></div></div>`).join('');
+  if (a.notes) html += `<h3>${escHtml(h.t('finance.as.card.notes'))}</h3><p class="fx-muted">${escHtml(a.notes)}</p>`;
+  return html + '</section>';
+}
+
 function profitCard(p, a, h) {
   if (!p) return '';
   const warnHtml = (p.meta.warnings || []).map(w => `<p class="fx-hint">${escHtml(w)}</p>`).join('');
@@ -174,6 +219,7 @@ export function renderDetail(d, st, h) {
   const formHtml = a.scope ? `<div class="fx-form"><h3>${escHtml(h.t('finance.as.setvalue.title'))}</h3>` +
     `<label class="fx-lbl" for="fx-as-amt">${escHtml(h.t('finance.as.f.value'))}</label><input id="fx-as-amt" class="fx-field" type="number" min="0" step="0.01" inputmode="decimal" autocomplete="off">` +
     `<label class="fx-lbl" for="fx-as-vdate">${escHtml(h.t('finance.as.f.date'))}</label><input id="fx-as-vdate" class="fx-field" type="date">` +
+    `<label class="fx-lbl" for="fx-as-vnote">${escHtml(h.t('finance.as.setvalue.note'))}</label><input id="fx-as-vnote" class="fx-field" maxlength="200" autocomplete="off">` +
     `<button type="button" class="fx-btn" data-fx-as-setvalue>${escHtml(h.t('finance.as.setvalue.save'))}</button></div>` : '';
   html += `${formHtml}</section>`;
   const vals = (d.valuations && d.valuations.valuations) || [];
@@ -183,6 +229,7 @@ export function renderDetail(d, st, h) {
       (v.kind === 'estimate' ? `<span class="fx-chip">${escHtml(h.t('finance.as.kind.estimate'))}</span>` : '') + (v.accepted ? '' : `<span class="fx-chip fx-chip-warn">${escHtml(h.t('finance.as.estimate.pending'))}</span>`) +
       `</div><div class="fx-r"><span class="fx-num">${escHtml(h.money(v.amount, { currency: v.currency }))}</span></div></div>`).join('') + basisHtml(d.valuations.basis, h) + '</section>';
   }
+  html += propertyCard(d, h);
   if (a.subtype === 'rental') html += profitCard(d.profitability, a, h);
   html += (a.scope ? '' : attachCard(a, h)) + (a.scope ? estimatesCard(d.providers, h) : '') + txCard(d.transactions, h) + docsCard(d.documents, d.reconciliation, h);
   return html;
@@ -217,7 +264,7 @@ export function createAssetsTab({ client, st, h, get, reload }) {
     const safe = async (name, params) => { try { return await get(name, params); } catch (e) { if (e && e.name === 'AbortError') throw e; return null; } };
     const base = `assets/${encodeURIComponent(id)}`;
     const asset = (await get(base)).asset;
-    const out = { asset, valuations: await safe(`${base}/valuations`), profitability: null, transactions: await safe(`${base}/transactions`),
+    const out = { asset, valuations: await safe(`${base}/valuations`), liabilities: await safe('liabilities'), profitability: null, transactions: await safe(`${base}/transactions`),
       documents: await safe(`${base}/documents`), reconciliation: null };
     out.providers = asset.scope ? await safe('assets/providers', { category: asset.category, asset: id }) : null;
     if (asset.subtype === 'rental') out.profitability = await safe(`${base}/profitability`);
@@ -239,7 +286,7 @@ export function createAssetsTab({ client, st, h, get, reload }) {
       st.as.form = false;
       write('asset_create', args);
     }
-    else if (q('[data-fx-as-setvalue]')) { const args = { asset: st.as.open, amount: val('fx-as-amt') }; if (val('fx-as-vdate')) args.date = val('fx-as-vdate'); write('asset_set_value', args); }
+    else if (q('[data-fx-as-setvalue]')) { const args = { asset: st.as.open, amount: val('fx-as-amt') }; if (val('fx-as-vdate')) args.date = val('fx-as-vdate'); if (val('fx-as-vnote').trim()) args.note = val('fx-as-vnote').trim(); write('asset_set_value', args); }
     else if ((n = q('[data-fx-as-accept]'))) write('asset_accept_estimate', { asset: st.as.open, valuation_id: Number(n.dataset.fxAsAccept) });
     else if ((n = q('[data-fx-as-ignore]'))) write('asset_ignore_estimate', { asset: st.as.open, valuation_id: Number(n.dataset.fxAsIgnore) });
     else if ((n = q('[data-fx-as-attach]'))) {

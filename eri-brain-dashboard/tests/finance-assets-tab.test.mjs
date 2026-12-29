@@ -144,3 +144,21 @@ test('the list is drawn in the server sections with a subtotal per currency; no 
   const partial = renderList({ assets: { ...assets, groups: [{ key: 'valuables', asset_ids: ['ast_2'], totals: [], count_no_value: 1 }] }, liabilities: null }, {}, h);
   assert.ok(partial.includes('data-fx-as-open="ast_1"') && partial.includes('data-fx-as-open="ast_2"'));
 });
+
+test('the property sheet: purchase, gain, owners and the rest, the mortgage with its rate, the value chart, notes; nothing invented', () => {
+  const home = { ...flat, owners: [{ person: 'alice', share_percent: 50 }], purchase: { price: 200000, date: '2020-05-04', fees: 14000, down_payment: 40000 }, gain: 50000, gain_percent: 50,
+    attributes: { area_m2: 64 }, notes: 'Second floor, no lift' };
+  const d = { asset: home, valuations: { meta, asset_id: 'ast_1', basis, valuations: [
+    { id: 1, date: '2022-10-01', amount: 250000, currency: 'EUR', source: 'manual', kind: 'declared', accepted: true },
+    { id: 2, date: '2026-10-01', amount: 300000, currency: 'EUR', source: 'manual', kind: 'declared', accepted: true }] },
+  liabilities: { meta, liabilities: [{ id: 'l1', name: 'Mortgage Alpha', currency: 'EUR', principal_residual: 80000, principal_initial: 160000, rate_annual: 3.5, rate_kind: 'fixed', instalment: 700, instalment_every: 'month', maturity_date: '2040-01-05', asset_ids: ['ast_1'] },
+    { id: 'l2', name: 'Other loan', currency: 'EUR', principal_residual: 5, asset_ids: ['ast_9'] }], totals: [], basis } };
+  const html = renderDetail(d, {}, h);
+  assert.doesNotMatch(html, /NaN|undefined|\[object|>null<|Infinity/);
+  for (const t of ['Property sheet', 'Bought for', 'Purchase costs', 'Down payment', 'Gain on purchase', 'Ownership', 'Others', 'Mortgage: Mortgage Alpha', 'Interest rate', '3.5% fixed', 'Ends on', 'Second floor, no lift', 'area m2', '<svg']) assert.ok(html.includes(t), t);
+  assert.ok(!html.includes('Other loan'));
+  const bare = renderDetail({ asset: { ...flat, category: 'vehicle', subtype: null }, valuations: null }, {}, h);
+  assert.ok(!bare.includes('Property sheet'));
+  const none = renderDetail({ asset: { ...flat, purchase: null, owners: [], attributes: {}, gain: null }, valuations: null }, {}, h);
+  assert.doesNotMatch(none, /NaN|undefined|Gain on purchase|Bought for/);
+});

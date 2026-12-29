@@ -72,3 +72,11 @@ def test_each_co_owner_sees_their_share_of_the_linked_loan():
     c = service.compose(sole, [Valuation(asset_id="h2", on_date=date(2026, 6, 1), amount=100000.0, currency="EUR", source="manual", kind="declared", accepted=True)],
                         [Link(kind="liability", target_id="l1", asset_id="h2", allocation_percent=50.0)], {}, loans, "alice", date(2026, 10, 1))
     assert c.debt == 100000.0
+
+
+@pytest.mark.parametrize("value,price,share,want", [
+    (300000, 200000, 50, (50000.0, 50.0)), (150000, 200000, 100, (-50000.0, -25.0)), (100000, 100000, None, (0.0, 0.0)),
+    (None, 200000, 50, (None, None)), (300000, None, 50, (None, None)), (300000, 0, 50, (None, None)),
+])
+def test_gain_since_purchase_is_the_whole_gain_times_my_share(value, price, share, want):
+    assert calc.gain(value, price, share) == want
