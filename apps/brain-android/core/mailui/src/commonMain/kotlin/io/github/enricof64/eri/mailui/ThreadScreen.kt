@@ -111,7 +111,6 @@ internal fun ThreadScreen(
     val scope = rememberCoroutineScope()
     val noSubject = stringResource(Res.string.no_subject)
     val askLabel = stringResource(Res.string.thread_ai_open)
-    val draftLabel = stringResource(Res.string.draft_ai_button)
     val last = t.messages.lastOrNull()
     val filterDone = stringResource(Res.string.fb_done)
     var filterNote by remember(item.key) { mutableStateOf<String?>(null) }
@@ -158,7 +157,7 @@ internal fun ThreadScreen(
     )
     var barHeight by remember { mutableStateOf(0) }
     val density = LocalDensity.current
-    val showDraft = aiOn && canSend && last != null
+    val showOrb = aiOn && last != null
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(start = Space.xs, end = Space.xs, top = Space.sm), verticalAlignment = Alignment.CenterVertically) {
@@ -176,7 +175,6 @@ internal fun ThreadScreen(
                     Text(item.mailbox.label.ifBlank { item.mailbox.address }, style = BrainType.meta, color = colors.t3, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-            if (aiOn) IconButton(onClick = { askOpen = true }) { EriOrb(size = 28.dp, animate = false, modifier = Modifier.semantics { contentDescription = askLabel }) }
             if (writable) {
                 IconButton(onClick = { c.act(item, MailOp.ARCHIVE); c.close() }) { Icon(Icons.Rounded.Archive, stringResource(Res.string.action_archive), tint = colors.t1) }
                 IconButton(onClick = { c.act(item, MailOp.TRASH); c.close() }) { Icon(Icons.Rounded.Delete, stringResource(Res.string.action_trash), tint = colors.t1) }
@@ -210,7 +208,7 @@ internal fun ThreadScreen(
             t.messages.isEmpty() && t.loading -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = colors.t2, strokeWidth = 2.dp, modifier = Modifier.size(24.dp))
             }
-            else -> LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = if (showDraft) 72.dp else 0.dp)) {
+            else -> LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = if (showOrb) 72.dp else 0.dp)) {
                 if (inbox.features.assistDraft && box?.isAgent != true && t.messages.size >= 3 && last != null) item("summary") {
                     SummaryCard(threadAi)
                 }
@@ -248,17 +246,17 @@ internal fun ThreadScreen(
             }
         } else if (!canSend && box != null && !box.isAgent && last != null && !embedded) SwitchBanner(box, MailboxFlag.SEND, c, stringResource(Res.string.cannot_send_hint))
     }
-    // the assistant: ONLY the orb, a round button at the bottom right above the bar (no label; the description is for the screen reader)
-    if (showDraft) Box(
+    // the assistant: ONE round orb at the bottom right above the bar (ask + draft a reply); no label, the description is for the screen reader
+    if (showOrb) Box(
         Modifier.align(Alignment.BottomEnd).padding(end = Space.margin, bottom = with(density) { barHeight.toDp() } + Space.sm)
             .size(56.dp).shadow(6.dp, CircleShape).clip(CircleShape).background(colors.s2)
-            .clickable(role = Role.Button, onClick = { draftOpen = true })
-            .semantics { contentDescription = draftLabel },
+            .clickable(role = Role.Button, onClick = { askOpen = true })
+            .semantics { contentDescription = askLabel },
         contentAlignment = Alignment.Center,
-    ) { EriOrb(size = 44.dp, animate = false) }
+    ) { EriOrb(size = 44.dp) }
     }
     SwitchDialog(inbox, c)
-    if (askOpen && last != null) ThreadAskSheet(ask, dialogue, item.mailbox.id, last.id, inbox.tone) { askOpen = false }
+    if (askOpen && last != null) ThreadAskSheet(ask, dialogue, item.mailbox.id, last.id, inbox.tone, onDraft = if (canSend) ({ askOpen = false; draftOpen = true }) else null) { askOpen = false }
     if (draftOpen && last != null) ThreadDraftSheet(draft, inbox.tone, canReplyAll = t.messages.any { it.to.size + it.cc.size > 1 }, onUse = { text, all ->
         draftOpen = false
         session.compose.start(item.mailbox.id, if (all) ComposeMode.REPLY_ALL else ComposeMode.REPLY, last.id, body = text, threadId = tid)

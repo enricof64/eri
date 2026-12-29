@@ -88,7 +88,7 @@ class MailShotsTest(private val lang: String, private val dark: Boolean) {
         val out = System.getenv("MAIL_SHOTS_DIR")
         val session = MailSession.demo(scope) { now }
         rule.mainClock.autoAdvance = true
-        rule.setContent { BrainTheme(if (dark) ThemeMode.DARK else ThemeMode.LIGHT) { MailRoot(env(), session, onLeave = {}, initialScreen = screen) } }
+        rule.setContent { androidx.compose.runtime.CompositionLocalProvider(io.github.enricof64.eri.ui.components.LocalOrbAnimationsEnabled provides false) { BrainTheme(if (dark) ThemeMode.DARK else ThemeMode.LIGHT) { MailRoot(env(), session, onLeave = {}, initialScreen = screen) } } }
         rule.waitUntil(5_000) { session.controller.inbox.value.items.isNotEmpty() }
         before()
         rule.waitForIdle()

@@ -50,7 +50,7 @@ class MailUiTest {
 
     private fun show(session: MailSession = MailSession.demo(scope, { now }), lock: AppLockController = AppLockController.off()): MailSession {
         cur = session
-        rule.setContent { BrainTheme { MailRoot(env(lock), session, onLeave = {}) } }
+        rule.setContent { androidx.compose.runtime.CompositionLocalProvider(io.github.enricof64.eri.ui.components.LocalOrbAnimationsEnabled provides false) { BrainTheme { MailRoot(env(lock), session, onLeave = {}) } } }
         return session
     }
 
