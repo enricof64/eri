@@ -168,6 +168,7 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
     fun switchTab(t: Tab) { tab = t; open = null; selectedRecentId = null; selectedContactId = null }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    var showPerms by rememberSaveable { mutableStateOf(false) }
     var granted by remember { mutableStateOf(PERMISSIONS.associateWith { app.provider.has(it) }) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         granted = PERMISSIONS.associateWith { p -> app.provider.has(p) }
@@ -202,6 +203,7 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
         if (ok && d != null) saveContact(d) else if (!ok) Toast.makeText(ctx, writeDenied, Toast.LENGTH_LONG).show()
     }
     LaunchedEffect(Unit) { if (granted.values.any { !it }) ask.launch(PERMISSIONS) }
+    if (showPerms) PermissionsDialog(onDismiss = { showPerms = false }, onChanged = { granted = PERMISSIONS.associateWith { app.provider.has(it) }; vm.reload() })
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         installed = vm.installedWhatsApps()
         hasClone = io.github.enricof64.eri.phone.data.WhatsAppClone.find(ctx) != null
@@ -462,7 +464,7 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
                         BackHandler { settings = false }
                         SettingsHeader(stringResource(Res.string.open_settings)) { settings = false }
                         EriScreen(app, vm, ui.connected, isDefault, assistantName, onConnect, onPreview = { settings = false; preview = (previewName to "+00 000 000 000") },
-                            onPermissions = { ask.launch(PERMISSIONS) })
+                            onPermissions = { showPerms = true })
                         return@Column
                     }
                     Header(stringResource(when (tab) {
