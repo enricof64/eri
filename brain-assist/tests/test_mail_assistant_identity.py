@@ -48,8 +48,8 @@ def listing(client):
 
 def test_the_assistant_mailbox_carries_its_name_and_alias_from_config_not_from_the_app(client, world):
     box = listing(client)["assistant"]
-    assert box["owner_kind"] == "agent" and box["label"] == "Nova" and box["address"] == "nova@example.org"
-    assert box["identity"] == {"name": "Nova", "address": "nova@example.org", "aliases": ["nova@example.org", "nova.team@example.org"],
+    assert box["owner_kind"] == "agent" and box["label"] == "Nova" and box["address"] == "assistant@example.com"
+    assert box["identity"] == {"name": "Nova", "address": "assistant@example.com", "aliases": ["nova@example.org", "nova.team@example.org"],
                                "primary": "assistant@example.com"}
 
 
@@ -68,7 +68,8 @@ def test_no_alias_and_the_default_name_changes_nothing(client, world, monkeypatc
 
 def test_a_new_alias_on_the_server_shows_without_an_app_update(client, world, monkeypatch):
     monkeypatch.setenv("MAIL_AUTOREPLY_ALIASES", "luna@example.org")
-    assert listing(client)["assistant"]["address"] == "luna@example.org"
+    box = listing(client)["assistant"]
+    assert box["address"] == "assistant@example.com" and box["identity"]["aliases"] == ["luna@example.org"]
 
 
 def _frames(sigs):
@@ -100,3 +101,14 @@ def test_the_stream_says_mailboxes_changed_once_per_change_with_a_count_only():
 
 def test_the_first_look_is_a_baseline_not_an_event():
     assert not [c for c in _frames([(2, "a"), (2, "a")]) if "mailboxes_changed" in c]
+
+
+def test_the_per_person_table_is_the_source_of_the_name_and_a_foreign_assistant_is_not_shown(client, world, monkeypatch):
+    import json
+    table = {"assistants": [{"person": "erin", "name": "Vesper", "account": "assistant", "aliases": ["vesper@example.org"]}]}
+    monkeypatch.setenv("MAIL_ASSISTANTS", json.dumps(table))
+    box = listing(client)["assistant"]
+    assert box["label"] == "Vesper" and box["address"] == "assistant@example.com" and box["identity"]["primary"] == "assistant@example.com" and box["identity"]["aliases"] == ["vesper@example.org"]
+    table["assistants"][0]["person"] = "someone-else"
+    monkeypatch.setenv("MAIL_ASSISTANTS", json.dumps(table))
+    assert "identity" not in listing(client)["assistant"]

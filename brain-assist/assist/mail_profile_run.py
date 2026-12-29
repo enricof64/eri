@@ -27,7 +27,7 @@ from datetime import date, timedelta
 from typing import Any, Dict, List, Optional, Tuple
 
 from . import mail_agent_ledger as ledger
-from . import himalaya, job_models, notify, mail_autoreply as ma, mail_bot_cap, mail_intake, mail_profile_actions as pa, mail_profile_attach as att
+from . import himalaya, job_models, notify, mail_autoreply as ma, mail_bot_cap, mail_intake, mail_owner_reply, mail_profile_actions as pa, mail_profile_attach as att
 from . import injection, mail_abuse_autoreply as aar, mail_profile_tools as tools_mod, mail_profiles as mp, mail_report_intake as ri, mail_rules, mail_text
 from .errors import ApiError
 from .mailclient.send import switch as send_switch
@@ -504,8 +504,11 @@ async def _run_account(g, doc, acc, plist, dry, out, backend, source, scanner, s
             if baseline:
                 mark("baseline")
                 continue
-            st, why_i = await mail_intake.try_handle(acc, env, msg, dry=dry, out=out, item=item, source=source, scanner=scanner,
-                                                     authserv=g["authserv"])
+            # the person writing to their own assistant (authenticated, no attachment) is a conversation; off unless MAIL_OWNER_REPLY_MODE
+            st, why_i = await mail_owner_reply.handle(acc, env, msg, dry=dry, out=out, item=item, authserv=g["authserv"], never=g["never"])
+            if st is None:
+                st, why_i = await mail_intake.try_handle(acc, env, msg, dry=dry, out=out, item=item, source=source, scanner=scanner,
+                                                         authserv=g["authserv"])
             if st is not None:                      # an owner's mail: intake decides, no profile and no secretary reply
                 if st == "handled":
                     mark("intake")

@@ -946,6 +946,8 @@
           "birthdays_desc": "Scrive il promemoria dei compleanni del giorno.",
           "news_digest": "Rassegna notizie",
           "news_digest_desc": "Ordina i feed e scrive le edizioni delle notizie.",
+          "finance_brief": "Riepilogo settimanale del portafoglio",
+          "finance_brief_desc": "Scrive il riepilogo della domenica sul portafoglio e ordina le notizie della settimana. Legge i tuoi dati: si usa un modello locale.",
           "proactive": "Suggerimenti proattivi",
           "proactive_desc": "Decide cosa propone {assistantName} senza che venga chiesto.",
           "self_review": "Autoverifica settimanale",
@@ -3411,7 +3413,48 @@
       "retag_label": "Tag separati da virgola",
       "retag_placeholder": "tag1, tag2, coding",
       "retag_saved": "Tag aggiornati",
-      "details_sum": "Decisioni {d} · File {f} · Prossimi passi {n}"
+      "details_sum": "Decisioni {d} · File {f} · Prossimi passi {n}",
+      "ledger": {
+        "toggle_sessions": "Sessioni",
+        "toggle_ledger": "Provato dagli agenti",
+        "pick_project": "Scegli un progetto per vedere cosa hanno provato gli agenti",
+        "off": "Il registro degli agenti non è attivo su questo server",
+        "empty": "Per ora non c'è niente di registrato per questo progetto",
+        "summary": "Falliti {failed} · riusciti in parte {partial} · riusciti {worked} · stesso fallimento di nuovo {again}",
+        "more": "Ci sono più voci di quelle mostrate",
+        "outcome": {
+          "failed": "Fallito",
+          "partial": "Riuscito in parte",
+          "worked": "Riuscito"
+        },
+        "trust": {
+          "machine_verified": "Verificato da un controllo",
+          "agent_reported": "Riferito da un agente",
+          "person_confirmed": "Confermato da una persona"
+        },
+        "again": "Stesso fallimento di nuovo: {count}",
+        "after_warning": "Di nuovo dopo l'avviso: {count}",
+        "stale": "Il codice è cambiato da allora",
+        "contradicted": "Contraddetto",
+        "expires": "Scade tra {days} giorni",
+        "action": {
+          "confirm": "È giusto",
+          "correct": "Correggi",
+          "archive": "Archivia"
+        },
+        "done": {
+          "confirm": "Confermato",
+          "correct": "Corretto",
+          "archive": "Archiviato"
+        },
+        "correct_title": "Correggi questa voce",
+        "outcome_label": "Com'è andata",
+        "reason_label": "Perché",
+        "reason_placeholder": "Perché è fallito, in una frase breve",
+        "reason_needed": "Un tentativo fallito ha bisogno di un motivo breve",
+        "archive_title": "Archiviare questa voce?",
+        "archive_hint": "Gli agenti non saranno più avvisati. Lo stesso tentativo potrà essere registrato di nuovo più avanti."
+      }
     },
     "finanza": {
       "region": "Finanza",
@@ -6779,6 +6822,13 @@
           "cancel": "Annulla",
           "empty": "Scrivi prima il valore.",
           "error": "Impossibile salvare. Riprova."
+        },
+        "strip": {
+          "title": "Agenti al lavoro",
+          "running": "{n} in corso",
+          "waiting": "{n} aspettano te",
+          "queued": "{n} in coda",
+          "more": "Altre {n} nell'elenco qui sotto."
         }
       },
       "ask": {
@@ -11769,7 +11819,9 @@
         "residence_secondary": "Seconda casa",
         "rental": "Affittato",
         "land": "Terreno",
-        "other": "Altro"
+        "other": "Altro",
+        "for_sale": "In vendita",
+        "garage": "Box o posto auto"
       },
       "rate": {
         "fixed": "fisso",
@@ -11786,9 +11838,110 @@
         "estimate": "Stima",
         "declared": "Dichiarato"
       },
+      "card": {
+        "title": "Scheda immobile",
+        "purchase": "Acquisto",
+        "price": "Comprato a",
+        "date": "Comprato il",
+        "fees": "Costi di acquisto",
+        "down": "Anticipo",
+        "value_total": "Intero immobile oggi",
+        "gain": "Plusvalenza sull'acquisto (tua quota)",
+        "owners": "Proprietà",
+        "others": "Altri",
+        "mortgage": "Mutuo",
+        "residual": "Ancora da pagare",
+        "initial": "Importo preso",
+        "rate": "Tasso di interesse",
+        "instalment": "Rata",
+        "maturity": "Scade il",
+        "next_due": "Prossima rata",
+        "equity": "Il tuo capitale netto",
+        "notes": "Note",
+        "details": "Dati inseriti",
+        "chart": "Valore dichiarato nel tempo"
+      },
       "setvalue": {
+        "note": "Nota (facoltativa)",
         "title": "Registra un nuovo valore",
         "save": "Registra il valore"
+      },
+      "ck": {
+        "rent": "Affitto (contratto fisso)",
+        "rent_short": "Affitti brevi (accrediti delle piattaforme)",
+        "condominium": "Condominio",
+        "property_tax": "Tasse sull'immobile",
+        "insurance": "Assicurazione",
+        "maintenance": "Manutenzione",
+        "utilities": "Utenze",
+        "mortgage_interest": "Interessi del mutuo",
+        "mortgage_principal": "Capitale del mutuo (non è una spesa)",
+        "agency_fee": "Commissioni di gestione e piattaforme",
+        "other": "Altro",
+        "condominium_extraordinary": "Condominio, straordinario",
+        "works": "Lavori (migliorie, riparazioni)",
+        "furnishing": "Mobilio e arredi"
+      },
+      "reg": {
+        "title": "Uso dell'immobile",
+        "use": "Uso",
+        "howlet": "Come è affittato",
+        "mode": {
+          "fixed": "Affitto fisso",
+          "short_term": "Affitti brevi",
+          "mixed": "Entrambi"
+        },
+        "since": "Affittato dal",
+        "rent": "Affitto atteso al mese",
+        "day": "Giorno abituale dell'affitto (1-31)",
+        "account": "Conto che riceve gli incassi",
+        "no_account": "Nessuno",
+        "keywords": "Parole nei pagamenti delle piattaforme (separate da virgola)",
+        "keywords_hint": "Gli accrediti di quel conto che contengono una di queste parole sono proposti come affitto breve; gli altri accrediti come affitto fisso. Confermi tu ogni movimento.",
+        "save": "Salva uso",
+        "invest_hint": "Un immobile in locazione è un investimento: ha la sua analisi di redditività.",
+        "proposed": "Salvato. I movimenti sono proposti qui sotto, da confermare."
+      },
+      "tx": {
+        "mark": "Segna come",
+        "mark_go": "Segna",
+        "title": "Movimenti collegati",
+        "unconfirmed": "Da confermare",
+        "confirm_all": "Conferma {count} proposti",
+        "counted": "{yes} movimenti confermati contati, {no} in attesa di conferma esclusi."
+      },
+      "rule": {
+        "title": "Riconosci i movimenti dal testo",
+        "text": "Testo nella descrizione (almeno 3 lettere)",
+        "kind": "Trattalo come",
+        "add": "Aggiungi regola"
+      },
+      "an": {
+        "period": "Dall'inizio a oggi",
+        "by_source": "Entrate per fonte",
+        "monthly": "Mese per mese: entrate e spese",
+        "months_income": "Mesi con entrate",
+        "months_value": "{yes} su {all}",
+        "avg": "Netto medio al mese",
+        "avg_hint": "Affitto meno spese correnti, prima del mutuo. Non viene sommato da solo al budget mensile: i soldi contano quando arrivano su un tuo conto (per esempio con un giroconto dal conto dell'affitto), così lo stesso affitto non è mai contato due volte.",
+        "financing": "Mutuo pagato nel periodo",
+        "cash_flow": "Dopo il mutuo",
+        "y_purchase": "Rendimento lordo sul prezzo di acquisto",
+        "yn_purchase": "Rendimento netto sul prezzo di acquisto",
+        "costs": "Spese per tipo",
+        "no_occupancy": "L'occupazione degli affitti brevi non si ricava dai soli accrediti.",
+        "table": "Mese, entrate, spese, netto"
+      },
+      "mi": {
+        "title": "Indicatore di mercato (facoltativo)",
+        "value": "Superficie x prezzo di riferimento",
+        "vs": "{pct} rispetto al valore che hai dichiarato",
+        "note": "Solo un'indicazione da un prezzo al metro quadro che hai scritto tu. Non è una stima e non cambia mai il tuo valore dichiarato né nessun totale.",
+        "area": "Superficie (m2)",
+        "price": "Prezzo di riferimento al m2",
+        "source": "Da dove viene il prezzo",
+        "save": "Salva indicatore",
+        "clear": "Togli indicatore"
       },
       "history": "Storico dei valori",
       "rental": {
@@ -11803,12 +11956,6 @@
         "net": "Rendimento netto"
       },
       "cash_on_cash": "Rendimento sul capitale versato",
-      "tx": {
-        "title": "Movimenti collegati",
-        "unconfirmed": "Da confermare",
-        "confirm_all": "Conferma {count} proposti",
-        "counted": "{yes} movimenti confermati contati, {no} in attesa di conferma esclusi."
-      },
       "docs": {
         "title": "Documenti",
         "unavailable": "Un documento collegato non è disponibile",
@@ -11851,6 +11998,67 @@
       "proj": {
         "title": "Beni collegati",
         "hidden": "Un bene collegato che non puoi vedere"
+      },
+      "rt": {
+        "title": "Costi e rendimento",
+        "explain": "I rendimenti sono una media annua su quanto ti è costato l'immobile, prima delle tasse. Un trattino è un dato che manca, non zero.",
+        "cost": "Quanto è costato",
+        "cost_total": "Costo totale di acquisto",
+        "price": "Prezzo d'acquisto",
+        "fees": "Spese (somma unica)",
+        "to_add": "da aggiungere",
+        "no_price": "Manca il prezzo d'acquisto, quindi non c'è un totale.",
+        "incomplete": "Alcuni costi non hanno ancora un importo: il totale salirà quando li aggiungi.",
+        "ak": {
+          "notary": "Notaio",
+          "agency": "Agenzia",
+          "furniture": "Arredo e allestimento",
+          "renovation": "Ristrutturazione",
+          "tax": "Imposte d'acquisto",
+          "other": "Altro costo"
+        },
+        "add_line": "Aggiungi un costo d'acquisto",
+        "kind": "Tipo",
+        "amount": "Importo",
+        "amount_opt": "Importo (lascia vuoto se ancora non lo sai)",
+        "date": "Data",
+        "date_opt": "Data (facoltativa)",
+        "add": "Aggiungi",
+        "save": "Salva",
+        "remove": "Togli",
+        "run": "Costi di gestione",
+        "run_month": "Al mese, ultimi 12 mesi",
+        "run_year": "All'anno, ultimi 12 mesi",
+        "run_none": "Nessun costo di gestione registrato.",
+        "run_missing": "Ancora nessun dato per: {kinds}. I valori netti sono un massimo finché non li aggiungi.",
+        "inc": "Entrate",
+        "inc_total": "Entrate dall'acquisto",
+        "inc_none": "Nessuna entrata registrata.",
+        "ret": "Rendimento",
+        "held": "Posseduto da {years} anni",
+        "gross": "Rendimento lordo annuo",
+        "net": "Rendimento netto annuo",
+        "net_loan": "Rendimento netto dopo gli interessi",
+        "coc": "Cash-on-cash annuo",
+        "progress": "Recuperato del capitale versato",
+        "payback_on": "Ripagato nel",
+        "payback_left": "Circa {years} anni mancanti al ritmo attuale.",
+        "years": "Anno per anno",
+        "year": "Anno",
+        "partial": "(parte dell'anno)",
+        "interest_missing": "non registrati",
+        "lines": "Costi ed entrate datati che hai scritto",
+        "lines_hint": "Per ciò che nessun movimento bancario riporta, come i vecchi incassi delle piattaforme o un periodo d'affitto fisso. Non inserire qui ciò che hai anche collegato dalla banca.",
+        "add_dated": "Aggiungi una voce datata",
+        "section": "Di che si tratta",
+        "every_opt": "Si ripete (facoltativo)",
+        "until_opt": "Fino al (facoltativo, con una ripetizione)",
+        "note_opt": "Nota (facoltativa)",
+        "every": {
+          "month": "ogni mese",
+          "quarter": "ogni trimestre",
+          "year": "ogni anno"
+        }
       }
     },
     "mode": {
@@ -13747,7 +13955,9 @@
         "risky_confirm": "«{name}» può eseguire programmi. Scaricarlo lo stesso?",
         "extract_title": "{assistantName} ha trovato {n} cose in questa conversazione",
         "extract_note": "Non viene salvato nulla finché non scegli di mandarlo al Brain.",
-        "extract_soon": "Mandare questo al Brain arriva in una prossima versione."
+        "extract_soon": "Mandare questo al Brain arriva in una prossima versione.",
+        "expand_all": "Apri tutti",
+        "collapse_all": "Chiudi i precedenti"
       },
       "empty": {
         "title": "Ancora niente qui",
@@ -14458,7 +14668,79 @@
         "open_mailbox": "Apri la casella (sola lettura)",
         "banner": "Stai guardando la casella dell'agente \"{name}\". È in sola lettura: da qui non si può spostare, eliminare o inviare nulla.",
         "back": "Torna alle mie caselle",
-        "more": "Mostra altro"
+        "more": "Mostra altro",
+        "audit": {
+          "analysed": "Letta",
+          "answered": "Cosa ha risposto",
+          "asked": "Di cosa parlava",
+          "class": "Vista come: {k}",
+          "decision": {
+            "deferred": "Rimandata",
+            "drafted": "Risposta scritta, aspetta te",
+            "escalated": "Lasciata a te",
+            "failed": "Non riuscita",
+            "filed": "Archiviata",
+            "ignored": "Ignorata",
+            "notified": "Ha avvisato il proprietario",
+            "proposed": "Ha proposto un'azione",
+            "received": "Niente da fare",
+            "replied": "Ha risposto",
+            "task": "Ha creato un compito",
+            "unseen": "Non ancora esaminata",
+            "would": "Avrebbe agito (prova)"
+          },
+          "needs_you": "Serve te",
+          "open_reply": "Apri la risposta",
+          "reason": {
+            "already_seen": "Già gestita prima.",
+            "automated": "Posta automatica o di massa.",
+            "blocked_sender": "Il mittente è nella lista di blocco.",
+            "deferred": "Rimandata al prossimo giro.",
+            "drafted": "Ha scritto una risposta, aspetta la tua approvazione.",
+            "dry_run": "Prova: mostra cosa sarebbe successo.",
+            "error": "Qualcosa è andato storto.",
+            "filed": "Documento archiviato.",
+            "held_for_review": "Non sa chi sia: la tiene per te.",
+            "no_action": "Non serviva fare nulla.",
+            "no_question": "Nessuna domanda o richiesta.",
+            "not_allowed": "Il mittente non è nella lista consentita.",
+            "notified": "Ha avvisato il proprietario.",
+            "other": "Messa da parte dalle regole della casella.",
+            "prompt_injection": "Il testo cercava di dare ordini all'assistente.",
+            "proposed": "Ha proposto un'azione da approvare.",
+            "question": "C'era una domanda.",
+            "rate_limit": "Raggiunto un limite di invio.",
+            "recently_answered": "Risposto poco fa.",
+            "replied": "Ha risposto al mittente.",
+            "sender_rate_limit": "Troppe risposte a questo mittente oggi.",
+            "sender_unverified": "Il mittente non era verificabile.",
+            "spam": "Sembrava posta di massa non richiesta.",
+            "task": "Ne ha fatto un compito."
+          },
+          "spam": {
+            "clean": "Non è spam",
+            "spam": "Sembra spam",
+            "suspect": "Sospetta",
+            "unverified": "Non verificato"
+          },
+          "title": "Cosa ha fatto l'agente",
+          "trust": {
+            "blocked": "Mittente bloccato",
+            "owner": "Dal proprietario",
+            "trusted": "Mittente fidato",
+            "unknown": "Mittente sconosciuto"
+          },
+          "unseen": "Non ancora esaminata",
+          "why": "Perché"
+        },
+        "audit_filter": {
+          "all": "Tutte",
+          "ignored": "Ignorate",
+          "needs_you": "Serve te",
+          "not_replied": "Senza risposta",
+          "replied": "Con risposta"
+        },
+        "audit_filter_label": "Cosa ha fatto l'agente"
       },
       "explain": {
         "title": "Perché {assistantName} l'ha fatto?",

@@ -4,6 +4,13 @@ package io.github.enricof64.eri.filesui
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material.icons.filled.DocumentScanner
+import androidx.compose.material.icons.filled.Scanner
+import androidx.compose.material.icons.filled.UploadFile
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -96,39 +103,60 @@ private fun reasonText(s: SortSuggestion): String = when (s.reasonCode) {
 @Composable
 internal fun SortScreen(env: FilesEnv, onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
-    val ctl = remember(env) { SortController(env.backend) }
+    val ctl = remember(env) { SortController(env.backend, env.locale) }
     val state by ctl.state.collectAsState()
     LaunchedEffect(ctl) { ctl.load() }
     val spaces by produceState<List<Space>>(emptyList(), env) { value = (env.repo.spaces() as? FilesLoad.Ready)?.data.orEmpty() }
     var pickFor by remember { mutableStateOf<String?>(null) }
     val siblings = state.rows.map { it.item.name }
-    val add = env.uploads?.let { up ->
-        env.local.rememberFilePicker { files ->
-            scope.launch {
-                val folder = ctl.open() ?: return@launch
-                for (f in files) up.enqueue(folder.space, folder.path, f.name, f.size, f.ref, siblings)
-                env.kickUploads?.invoke()
-            }
+    // everything added here lands in the To sort folder: the destination is this screen, nothing asks for a space
+    val uploads = env.uploads
+    var queuedNotice by remember { mutableStateOf(false) }
+    fun queue(files: List<PickedFile>) {
+        val up = uploads ?: return
+        scope.launch {
+            val folder = ctl.open() ?: return@launch
+            for (f in files) up.enqueue(folder.space, folder.path, f.name, f.size, f.ref, siblings)
+            env.kickUploads?.invoke()
+            queuedNotice = true
         }
+    }
+    val add = if (uploads != null) env.local.rememberFilePicker { queue(it) } else null
+    val scan = if (uploads != null) env.local.rememberDocumentScanner { queue(listOf(it)) } else null
+    val netScan = if (uploads != null) rememberNetScanner(env) { queue(listOf(it)) } else null
+    var addMenu by remember { mutableStateOf(false) }
+    if (uploads != null) {
+        val done by uploads.finished.collectAsState()
+        LaunchedEffect(done) { if (done > 0) ctl.load() }
     }
     Dialog(onClose, FullScreen) {
         Surface(Modifier.fillMaxSize()) {
+          Box(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().screenInsets()) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.back)) }
                     Text(stringResource(Res.string.sort_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).semantics { heading() })
                     IconButton({ scope.launch { ctl.load() } }) { Icon(Icons.Default.Refresh, stringResource(Res.string.retry)) }
-                    if (add != null) IconButton(add) { Icon(Icons.Default.Add, stringResource(Res.string.action_upload)) }
                 }
                 when (state.phase) {
                     SortController.Phase.LOADING -> LinearProgressIndicator(Modifier.fillMaxWidth())
                     SortController.Phase.FAILED -> state.error?.let { ErrorBox(it) { scope.launch { ctl.load() } } }
                     SortController.Phase.UNAVAILABLE -> Text(stringResource(Res.string.sort_empty_title), Modifier.padding(24.dp))
-                    SortController.Phase.READY -> SortList(env, ctl, state, spaces) { pickFor = it }
+                    SortController.Phase.READY -> SortList(env, ctl, state, spaces, scan ?: add) { pickFor = it }
                 }
             }
+            if (add != null || scan != null || netScan != null) Box(Modifier.align(Alignment.BottomEnd).padding(16.dp)) {
+                FloatingActionButton({ addMenu = true }) { Icon(Icons.Default.Add, stringResource(Res.string.action_add)) }
+                DropdownMenu(addMenu, { addMenu = false }) {
+                    if (scan != null) DropdownMenuItem({ Text(stringResource(Res.string.action_scan_document)) }, { addMenu = false; scan() }, leadingIcon = { Icon(Icons.Default.DocumentScanner, null) })
+                    if (netScan != null) DropdownMenuItem({ Text(stringResource(Res.string.netscan_title)) }, { addMenu = false; netScan() }, leadingIcon = { Icon(Icons.Default.Scanner, null) })
+                    if (add != null) DropdownMenuItem({ Text(stringResource(Res.string.action_upload)) }, { addMenu = false; add() }, leadingIcon = { Icon(Icons.Default.UploadFile, null) })
+                }
+            }
+          }
         }
     }
+    if (queuedNotice) AlertDialog({ queuedNotice = false }, text = { Text(stringResource(Res.string.sort_queued)) }, confirmButton = { TextButton({ queuedNotice = false }) { Text(stringResource(Res.string.dialog_ok)) } })
     val rowId = pickFor
     if (rowId != null) {
         val row = state.rows.firstOrNull { it.id == rowId }
@@ -162,7 +190,7 @@ internal fun SortScreen(env: FilesEnv, onClose: () -> Unit) {
 }
 
 @Composable
-private fun SortList(env: FilesEnv, ctl: SortController, state: SortController.State, spaces: List<Space>, pick: (String) -> Unit) {
+private fun SortList(env: FilesEnv, ctl: SortController, state: SortController.State, spaces: List<Space>, firstAdd: (() -> Unit)?, pick: (String) -> Unit) {
     val scope = rememberCoroutineScope()
     if (state.moved > 0) Text(stringResource(Res.string.sort_moved, state.moved), Modifier.padding(horizontal = 16.dp, vertical = 4.dp), color = MaterialTheme.colorScheme.primary)
     if (state.needConfirm > 0) Text(stringResource(Res.string.sort_need_confirm, state.needConfirm), Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
@@ -170,6 +198,7 @@ private fun SortList(env: FilesEnv, ctl: SortController, state: SortController.S
         Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(Res.string.sort_empty_title), style = MaterialTheme.typography.titleMedium)
             Text(stringResource(Res.string.sort_empty_body), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (firstAdd != null) Button(firstAdd, Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(stringResource(Res.string.sort_scan)) }
         }
         return
     }

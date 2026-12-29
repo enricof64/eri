@@ -453,7 +453,7 @@ def test_the_agent_path_runs_only_the_five_named_operations_as_the_cards_owner(b
     assert set(made) == {"activity_id", "day"} and set(fix) == {"activity_id", "replaces"}        # ids and dates only: no name, no amount
     assert len(acts) == 2 and next(x for x in acts if x.id == fix["activity_id"]).supersedes == made["activity_id"]
     assert alias == "ins-a" and a.cost_basis_method == CostMethod.HIFO and a.dirty_from == date.min
-    assert E.AGENT_OPERATIONS == ("finance_activity_create", "finance_activity_supersede", "finance_quote_set", "finance_instrument_map", "finance_cost_basis_set")
+    assert E.AGENT_OPERATIONS == ("finance_activity_create", "finance_activity_supersede", "finance_quote_set", "finance_instrument_map", "finance_cost_basis_set", "finance_order_record")
 
 
 def test_a_row_can_only_be_corrected_once_two_live_successors_would_count_twice(be, on):

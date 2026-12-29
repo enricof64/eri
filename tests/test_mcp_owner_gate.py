@@ -151,6 +151,9 @@ CODING_TOOLS = [
     ("ledger_record", {"project": "p", "subject": "file:a.py", "outcome": "failed", "approach": "a", "evidence": ["commit:abc1234"]}),
     ("ledger_search", {"project": "p", "query": "q"}),
     ("ledger_feedback", {"project": "p", "entry": 1, "helped": True}),
+    ("ledger_claim", {"project": "p", "subject": "file:a.py"}),
+    ("ledger_release", {"project": "p", "claim": 1}),
+    ("ledger_claims", {"project": "p"}),
 ]
 
 

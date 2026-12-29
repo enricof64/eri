@@ -72,7 +72,7 @@ import time
 from datetime import date, timedelta
 from typing import Any, Dict, Optional, Tuple
 
-from . import himalaya, injection, job_models, llm, mail_agent_ledger as ledger, mail_bot_cap, mail_intake, mail_rules, mail_text, notify, owner
+from . import himalaya, injection, job_models, llm, mail_agent_ledger as ledger, mail_bot_cap, mail_intake, mail_owner_reply, mail_rules, mail_text, notify, owner
 from .config import settings
 from .errors import ApiError
 from .untrusted import wrap_untrusted
@@ -553,7 +553,11 @@ async def _run(cfg: Dict[str, Any], acc: himalaya.Account, dry: bool,
                 mark("baseline")
                 _skip(out, "linea di base (primo giro)")
                 continue
-            st, why_i = await mail_intake.try_handle(acc, env, msg, dry=dry, out=out, item=item, authserv=cfg["authserv"])
+            # the person writing to their own assistant (owner / partner, authenticated, no attachments) is a conversation; otherwise an
+            # owner's forward goes to the document intake as before. Off unless MAIL_OWNER_REPLY_MODE is set (SPEC §941.5F).
+            st, why_i = await mail_owner_reply.handle(acc, env, msg, dry=dry, out=out, item=item, authserv=cfg["authserv"], never=cfg["never"])
+            if st is None:
+                st, why_i = await mail_intake.try_handle(acc, env, msg, dry=dry, out=out, item=item, authserv=cfg["authserv"])
             if st is not None:                      # an owner's mail: intake decides, the secretary reply never runs
                 if st == "handled":
                     mark("intake")

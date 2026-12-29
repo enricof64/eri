@@ -43,6 +43,8 @@ class Classifier(Protocol):
 _NOREPLY = re.compile(r"^(?:no[-_.]?reply|do[-_.]?not[-_.]?reply|notifications?|alerts?|mailer-daemon|bounce[s]?)\b", re.I)
 _TRANSACTIONAL = re.compile(r"\b(?:invoice|receipt|order|shipment|shipped|delivery|tracking|booking|reservation|ticket|"
                             r"payment|statement|password reset|verification code|your code)\b", re.I)
+_SERVICE = re.compile(r"\b(?:workflow run|pipeline|build (?:failed|passed|succeeded)|run (?:failed|cancell?ed|succeeded)|"
+                      r"check suite|deploy(?:ment)? (?:failed|succeeded)|job (?:failed|succeeded))\b", re.I)
 _PROMO = re.compile(r"(?:\b\d{1,2}\s?%\s?off\b|\bsale\b|\bdiscount\b|\bpromo(?:tion)?\b|\blimited time\b|\bfree shipping\b|\boffer\b)", re.I)
 
 
@@ -54,11 +56,13 @@ class RulesClassifier:
         if f.own:
             return Verdict("people", 0.6, "own_message", 2)
         text = f"{f.subject} {f.snippet}"
+        local = (f.from_addr or "").split("@", 1)[0]
         if f.list_id:
             if _PROMO.search(text):
                 return Verdict("promo", 0.8, "list_id+promo_words", 2)
+            if _NOREPLY.match(local) or _SERVICE.search(f.subject):     # a service's own events (CI, alerts) carry List-Id: not a newsletter
+                return Verdict("transactional" if _TRANSACTIONAL.search(text) else "notification", 0.75, "list_id+service_sender", 2)
             return Verdict("newsletter", 0.85, "list_id", 2)
-        local = (f.from_addr or "").split("@", 1)[0]
         if _NOREPLY.match(local):
             if _TRANSACTIONAL.search(text):
                 return Verdict("transactional", 0.8, "noreply+transactional_words", 2)

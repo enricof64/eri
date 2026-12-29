@@ -85,6 +85,9 @@ class Box:
         self.kind = str(row.get("kind") or "personal") if str(row.get("kind") or "personal") in ("personal", "work", "shared") else "personal"
         self.is_agent = himalaya.is_autoreply(acc)
         self.supported = acc.source in ("google", "connector", "microsoft")
+        # The assistant's own mailbox (set up on the server, not connected by a person): opened READ ONLY through himalaya. It is NOT
+        # `supported`: that flag is what lets a mailbox be written to, synced into the store or sent from.
+        self.agent_readable = self.is_agent and acc.source == "legacy"
 
     @property
     def is_file(self) -> bool:
@@ -178,6 +181,9 @@ def backend_for(box: Box) -> Any:
         return filemail.NULL
     if backend_factory is not None:
         return backend_factory(box.user, box.acc, box.row)
+    if getattr(box, "agent_readable", False):
+        from .adapters.himalaya_agent import HimalayaReadAdapter
+        return HimalayaReadAdapter(box.acc)
     key = (box.user, box.id)
     hit = _BACKENDS.get(key)
     now = time.monotonic()

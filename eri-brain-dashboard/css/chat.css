@@ -888,6 +888,10 @@ button.pp-card:hover { border-color: var(--border-2); background: var(--surface-
 .code-warn { color: var(--amber); font-size: var(--f-s); }
 .code-list { display: flex; flex-direction: column; gap: var(--s-2); }
 .code-card { width: 100%; text-align: left; }
+.code-strip { display: flex; flex-direction: column; gap: var(--s-2); margin-bottom: var(--s-3); }
+.code-strip-head { display: flex; align-items: baseline; gap: var(--s-2); flex-wrap: wrap; }
+.code-strip-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--s-2); }
+.code-strip-tile { text-align: left; }
 .code-card .chat-card-top strong { flex: 1; }
 .code-chip { flex: none; font-size: var(--f-xs); padding: 2px 8px; border-radius: var(--r-pill); border: 1px solid var(--border);
   color: var(--text-muted); white-space: nowrap; }

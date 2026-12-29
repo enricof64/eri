@@ -174,4 +174,6 @@ class FilesEnv(
      * files into `Da sistemare/Downloads/<label>` of the chosen space (docs/dev/eri-files-downloads.md). Null = the host does not offer it.
      */
     val downloadsLabel: String? = null,
+    /** The app language (`it`, `en`): the To sort folder is named in it when the server makes the folder on the first add. Null = the server decides. */
+    val locale: String? = null,
 )

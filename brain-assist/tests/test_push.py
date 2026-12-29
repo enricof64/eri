@@ -398,3 +398,12 @@ def test_mail_is_a_push_app_of_its_own(client, fake):
     r = client.post("/v1/app/push/register", headers=h, json={"endpoint": EP, "device_id": "pixel9", "instance": "p1", "app": "mail"})
     assert r.status_code == 200, r.text
     assert client.post("/v1/app/push/register", headers=h, json={"endpoint": EP, "device_id": "pixel9", "instance": "p1", "app": "mails"}).status_code == 422
+
+
+def test_finance_is_a_push_app_of_its_own(client, fake):
+    """ERI Finance registers with `app = "finance"` (not a 422, not a silent Second Brain), and the aliases map to it."""
+    assert push.norm_app("finance", strict=True) == "finance" and push.norm_app("ERI-Finance") == "finance"
+    h = _tok(fake)
+    r = client.post("/v1/app/push/register", headers=h, json={"endpoint": EP, "device_id": "pixel9", "instance": "p1", "app": "finance"})
+    assert r.status_code == 200, r.text
+    assert client.post("/v1/app/push/register", headers=h, json={"endpoint": EP, "device_id": "pixel9", "instance": "p1", "app": "finances"}).status_code == 422

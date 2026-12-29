@@ -42,6 +42,7 @@ JOBS: Tuple[Job, ...] = (
     Job("briefing", "brain-assist", seed_env=("JOBS_MODEL",)),
     Job("birthdays", "brain-assist", seed_env=("JOBS_MODEL",)),
     Job("news_digest", "brain-assist", data="public", seed_env=("NEWS_DIGEST_MODEL", "NEWS_MODEL", "JOBS_MODEL")),
+    Job("finance_brief", "brain-assist"),
     Job("proactive", "brain-assist", seed_env=("PROACTIVE_MODEL",)),
     Job("self_review", "brain-assist", seed_env=("SELF_REVIEW_MODEL",)),
     Job("memory_end", "brain-assist", seed_env=("MEMORY_END_SESSION_MODEL",)),

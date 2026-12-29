@@ -178,3 +178,17 @@ test('the demo source answers the whole flow without a server', async () => {
   assert.equal((await s.attText.set('demo-gmail', true)).enabled, true);
   assert.equal((await s.attText.get('demo-gmail')).state, 'waiting');
 });
+
+test('opening a message asks once when the panel is automatic; a message with nothing relevant draws nothing, a failure leaves the manual button', async () => {
+  const h = makeH('en');
+  for (const [reply, expect] of [[{ items: [raw()] }, 'data-filing="approve"'], [{ items: [], skipped: [{ id: 'p0', reason: 'junk_mail' }] }, ''], [null, 'data-filing="propose"']]) {
+    let n = 0;
+    const source = { filing: { propose: async () => { n++; if (!reply) throw new Error('down'); return reply; } } };
+    const { host, slot } = fakeHost();
+    const ctl = createFiling(host, { source, h, toast: () => {}, hidden: () => false, auto: true });
+    ctl.mount(); ctl.mount();
+    await new Promise(r => setTimeout(r, 5));
+    assert.equal(n, 1, 'asked once, not on every redraw');
+    if (expect) assert.ok(slot.innerHTML.includes(expect)); else assert.equal(slot.innerHTML, '');
+  }
+});

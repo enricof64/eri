@@ -190,6 +190,10 @@ function liveSource(client) {
       audit: (mailbox, opts) => client.aiAudit(mailbox, opts),
       explain: (mailbox, body, opts) => client.aiExplain(mailbox, body, opts),
     },
+    agentAudit: {
+      thread: (mailbox, tid, opts) => client.agentAuditThread(mailbox, tid, opts),
+      list: (mailbox, opts) => client.agentAuditList(mailbox, opts),
+    },
     /** The agents' reply drafts: read through the existing read-only routes, decided on the existing owner routes. */
     agents: {
       list: opts => client.agents(opts),

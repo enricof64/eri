@@ -63,6 +63,11 @@ def max_rows() -> int:
         return 5000
 
 
+# structured decision record (added after the first release: an older file gets the columns on first open)
+_EXTRA_COLS = (("reason_code", "TEXT NOT NULL DEFAULT ''"), ("reason_human", "TEXT NOT NULL DEFAULT ''"), ("decision", "TEXT NOT NULL DEFAULT ''"),
+               ("spam", "TEXT NOT NULL DEFAULT ''"), ("trust", "TEXT NOT NULL DEFAULT ''"))
+
+
 def _db() -> sqlite3.Connection:
     p = path()
     os.makedirs(os.path.dirname(p) or ".", exist_ok=True)
@@ -70,6 +75,12 @@ def _db() -> sqlite3.Connection:
     c.row_factory = sqlite3.Row
     if p not in _READY:
         c.executescript(_SCHEMA)
+        have = {r["name"] for r in c.execute("PRAGMA table_info(entry)")}
+        for col, ddl in _EXTRA_COLS:
+            if col not in have:
+                c.execute(f"ALTER TABLE entry ADD COLUMN {col} {ddl}")
+        c.execute("CREATE INDEX IF NOT EXISTS ix_entry_ref ON entry(account, ref)")
+        c.commit()
         _READY.add(p)
     return c
 
@@ -140,6 +151,72 @@ def outcome_of(item: Dict[str, Any], shadow: bool) -> str:
     return "received"
 
 
+# ── the decision record: a code, a short human reason, a spam verdict, a trust level. Never the chain of thought ────────────────────
+
+DECISIONS = ("replied", "drafted", "ignored", "escalated", "filed", "proposed", "task", "notified", "received", "deferred", "failed", "would")
+# (pattern over the job's own short reason, code, canned human reason). First match wins; the human text is neutral and carries no mail content.
+_REASONS = (
+    (re.compile(r"prompt_injection|instruct", re.I), "prompt_injection", "The text tried to give orders to the assistant: set aside."),
+    (re.compile(r"spam", re.I), "spam", "Looked like unsolicited bulk mail: ignored."),
+    (re.compile(r"automat|noreply|no-reply|newsletter|bulk|\blist\b", re.I), "automated", "Automatic or bulk mail: not answered."),
+    (re.compile(r"spf|dkim|dmarc|auth|verific", re.I), "sender_unverified", "The sender could not be verified: not answered."),
+    (re.compile(r"blocco|block|deny", re.I), "blocked_sender", "The sender is on the block list."),
+    (re.compile(r"allow", re.I), "not_allowed", "The sender is not on the allow list."),
+    (re.compile(r"già vista|already seen", re.I), "already_seen", "Already handled before."),  # i18n:allow matches the jobs' own Italian reason text
+    (re.compile(r"già risposta|recent", re.I), "recently_answered", "This conversation was answered a short time ago."),  # i18n:allow matches the jobs' own Italian reason text
+    (re.compile(r"troppe|per sender|too many", re.I), "sender_rate_limit", "Too many replies to this sender today."),
+    (re.compile(r"limite|ceiling|limit", re.I), "rate_limit", "A sending limit was reached: retried later."),
+    (re.compile(r"ambiguous|unsure|review|stranger", re.I), "held_for_review", "Not sure who or what this is: held for review."),
+    (re.compile(r"question|domand", re.I), "question", "A question was asked."),
+)
+_HUMAN = {"no_question": "No question or request: nothing to answer.", "question": "A question was asked.", "replied": "Answered the sender.",
+          "drafted": "A reply was written and waits for approval.", "filed": "Filed the document.", "proposed": "Proposed an action for approval.",
+          "task": "Made a task from it.", "notified": "Told the owner about it.", "dry_run": "Dry run: shows what would have happened.",
+          "error": "Something failed while handling it.", "deferred": "Postponed to the next run.", "no_action": "Nothing needed doing."}
+_CODE = re.compile(r"[a-z][a-z0-9_]{0,39}")
+
+
+def decision_of(item: Dict[str, Any], outcome: str, shadow: bool) -> Dict[str, str]:
+    """The structured record of one handled mail: `{decision, reason_code, reason_human, spam, trust}`. Derived from what the job already
+    decides (its outcome, its short reason, its flags): a code and canned neutral wording, never mail text or the model's reasoning."""
+    reason = str(item.get("reason") or "")
+    code = str(item.get("reason_code") or "")
+    code = code if _CODE.fullmatch(code) else ""
+    human = ""
+    if not code and reason:
+        for rx, c, h in _REASONS:
+            if rx.search(reason):
+                code, human = c, h
+                break
+        else:
+            code, human = "other", "Set aside by the mailbox rules."
+    elif code:
+        human = next((h for rx, c, h in _REASONS if c == code), "") or _HUMAN.get(code, "")
+    if outcome == "discarded":
+        decision = "ignored"
+        if code in ("held_for_review",):
+            decision = "escalated"
+    elif outcome == "shadow":
+        decision = "would"
+    elif outcome in ("proposed", "filed", "drafted", "replied", "task", "notified", "deferred", "failed"):
+        decision = outcome
+    else:
+        decision = "received"
+    if not code:
+        code = {"replied": "replied", "drafted": "drafted", "filed": "filed", "proposed": "proposed", "task": "task", "notified": "notified",
+                "would": "dry_run", "failed": "error", "deferred": "deferred"}.get(decision, "no_question" if decision == "received" else "no_action")
+        human = _HUMAN.get(code, "")
+    if decision == "notified" and item.get("kind") == "unsure":
+        decision = "escalated"
+    if not human:
+        human = "Set aside by the mailbox rules." if decision == "ignored" else _HUMAN.get(decision, "")
+    kind = str(item.get("kind") or "")
+    spam = "spam" if code == "spam" or kind == "spam" else "suspect" if code in ("prompt_injection",) or kind == "prompt_injection" else \
+        "unverified" if code == "sender_unverified" else ("clean" if kind or decision in ("replied", "drafted", "filed", "task") else "")
+    trust = "trusted" if item.get("trusted") else "blocked" if code == "blocked_sender" else "owner" if item.get("via") == "intake" else "unknown"
+    return {"decision": decision, "reason_code": code, "reason_human": human, "spam": spam, "trust": trust}
+
+
 _ADDR = re.compile(r"[A-Za-z0-9._%+'-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 
 
@@ -184,6 +261,7 @@ def record_items(source: str, owner: str, account: str, items: Iterable[Dict[str
                            "filed": json.dumps({str(a)[:20]: int(b) for a, b in (it.get("filed") or {}).items()}), "proposed": _clip(it.get("proposed"), 20), "approval": _clip(it.get("approval"), 40),
                            "task": _clip(it.get("task"), 60), "notified": int(bool(it.get("notified"))), "trusted": int(bool(it.get("trusted"))),
                            "reason": _scrub(it.get("reason"), 120), "warning": _scrub(it.get("warning"), 120), "error": _scrub(it.get("error"), 120),
+                           **decision_of(it, out, shadow),
                            "summary": _seal(k, lk, "summary", _clip(it.get("summary"), 400)),
                            "reply": _seal(k, lk, "reply", str(it.get("reply_text") or it.get("reply") or "")[:2000])}
                     cols = list(row)
@@ -223,6 +301,7 @@ def _row(r: sqlite3.Row, k: Optional[bytes], texts: bool) -> Dict[str, Any]:
          "tools": json.loads(r["tools"]), "tools_denied": r["tools_denied"], "reply_mode": r["reply_mode"], "replied": bool(r["replied"]),
          "draft_id": r["draft_id"], "filed": json.loads(r["filed"]), "proposed": r["proposed"], "approval": r["approval"], "task": r["task"], "notified": bool(r["notified"]),
          "trusted": bool(r["trusted"]), "reason": r["reason"], "warning": r["warning"], "error": r["error"],
+         "decision": r["decision"], "reason_code": r["reason_code"], "reason_human": r["reason_human"], "spam": r["spam"], "trust": r["trust"],
          "texts_kept": bool(r["summary"] or r["reply"])}
     if texts:
         d["summary"] = _open(k, r["key"], "summary", r["summary"]) or ""
@@ -255,6 +334,23 @@ def entries(*, agents: Optional[List[str]] = None, owner: Optional[str] = None, 
             return [_row(r, k, texts) for r in c.execute(f"SELECT * FROM entry WHERE {' AND '.join(w)} AND outcome<>'baseline' ORDER BY ts_last DESC LIMIT ?", a)]
         finally:
             c.close()
+
+
+def by_ref(account: str, refs: List[str], *, texts: bool = True) -> Dict[str, Dict[str, Any]]:
+    """{ref: the newest row} for the mails of one mailbox (the ref is the id the job read the mail with)."""
+    if not refs:
+        return {}
+    k = _key() if texts else None
+    out: Dict[str, Dict[str, Any]] = {}
+    with _LOCK:
+        c = _db()
+        try:
+            for r in c.execute("SELECT * FROM entry WHERE account=? AND ref IN (%s) AND outcome<>'baseline' ORDER BY ts_last ASC" % ",".join("?" * len(refs)),
+                               [account, *refs]):
+                out[r["ref"]] = _row(r, k, texts)
+        finally:
+            c.close()
+    return out
 
 
 def get(entry_id: str, *, texts: bool = True) -> Optional[Dict[str, Any]]:
