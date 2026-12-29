@@ -178,6 +178,23 @@ Only accepting creates anything: a date becomes an event in the person's calenda
 commitment of the sender's contact written as `proposed` (the CRM still asks the person to open it; `409 mail.no_contact` when the sender is
 no contact). The model is local only: a cloud alias is refused whatever the mailbox allows. No mail content is logged.
 
+### Send to the Finance agent (orders)
+
+Behind `MAIL_AI_FINANCE_ORDER` (off) and the mailbox setting `extraction` (a person's `off` wins); `GET /v1/mail/ai/features` reports it as `finance_order`.
+`POST /v1/mail/mailboxes/{mailbox}/messages/{mid}/ai/finance-order` means «this message is an order I made: record it». It is a fixed job, not an agent run
+with tools: one LOCAL model call (a cloud alias is refused) reads the message and the text of up to two attachments that the attachment gate DELIVERED,
+all as one DATA block, and answers a fixed JSON. The CODE then keeps only the values the text itself holds (numbers read in either decimal convention, an
+ambiguous `1.250` is asked about, never guessed; the date, the ISIN or ticker, the account and the buy/sell wording must be printed; the instrument kind must not
+contradict the text). The finance service prepares the activity READ-ONLY (own account and instrument only, duplicate by the ledger's fingerprint) and the
+same `finance_write` approval card as the assistant mailbox goes to the phone (`finance_order_record`). An instrument the person does not have yet is part of the
+card text («this also adds it as ETF»), never created on its own. A bond is recorded by its settled total, never by a guessed percent price.
+
+Answer: `{state, summary?, missing?, choices?, approval_id?}` with `state` one of `pending` (the card waits on the phone), `needs_info` (`missing` says what to
+add or fix), `duplicate` (already in the ledger), `unavailable` (the native portfolio or finance writes are not on for this person), `off`. `GET` on the same path
+returns `{state}` read live from the card: `none` | `pending` | `recorded` | `rejected` (denied, expired or failed) | `needs_info` | `duplicate`. Sending the
+same message again while a card waits or after it was recorded returns that state (`again: true`), so there is never a second card. Rate limit: 10 per minute.
+The record of what was sent lives in the sealed AI vault (no key file, no record: the answer still comes back). Nothing is logged but the state.
+
 ### Semantic index (M6, opt in)
 
 Behind `MAIL_AI_SEMANTIC` (off) AND the mailbox setting `semantic_index` (off): a vector per message from its subject, sender name and snippet,

@@ -197,6 +197,8 @@ data class MailFeatures(
     @SerialName("ai_extract") val aiExtract: Boolean = false,
     /** Translating one message (`/messages/{id}/ai/translate`) is on; filled in from `/v1/mail/ai/features`. */
     @SerialName("ai_translate") val aiTranslate: Boolean = false,
+    /** «Send to the Finance agent» (`/messages/{id}/ai/finance-order`) is on; filled in from `/v1/mail/ai/features`. */
+    @SerialName("ai_finance_order") val aiFinanceOrder: Boolean = false,
     /** Calendar invitations are read (`/messages/{id}/invite`). */
     val invites: Boolean = false,
     /** They can be answered (`/messages/{id}/invite/answer`): the server also needs [invites]. */

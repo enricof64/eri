@@ -156,6 +156,8 @@ noise away from the assistant.
 |---|---|
 | The secretary reply | `MAIL_AUTOREPLY_MODE` (`dry_run` by default, `live` to send) |
 | Mail from you, forwarded | `MAIL_INTAKE_MODE` (`dry_run` by default) |
+| A forwarded order proposed in the native portfolio | `MAIL_INTAKE_FINANCE_TARGET` (`wrapper` by default, `native` to opt in) |
+| «Send to the Finance agent» in the Mail app | `MAIL_AI_FINANCE_ORDER` (off by default) |
 | Triage | `MAIL_TRIAGE_MODE` (`off` or `dry_run`) |
 | The abuse auto-reply | `MAIL_ABUSE_AUTOREPLY` (off by default) |
 | The mail client | `MAIL_CLIENT_ENABLED` |

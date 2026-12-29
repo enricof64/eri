@@ -174,6 +174,7 @@ Used only by the evaluation tooling, never by the running service.
 | `MAIL_ASSIST_ENABLED` | on | Kill switch of the mail writing help (`POST /v1/mail/assist/draft` and the `mail_assist` feature flag). `0`/`false`/`off` turns it off. |
 | `MAIL_ASSIST_RATE_PER_HOUR` | `30` | Writing-help requests per person per hour. |
 | `MAIL_AI_REPLY_CONTEXT` | unset (off) | `1` lets reply drafting read the Brain read-only: CRM contact of the sender, busy times (no titles) and a few memories. |
+| `MAIL_AI_FINANCE_ORDER` | unset (off) | `1` switches on «Send to the Finance agent» in ERI Mail (`POST|GET .../messages/{id}/ai/finance-order`): a message that is an order the person made becomes ONE approval card for the native portfolio. Local model only; nothing is recorded before the person approves on the phone. Needs `FINANCE_WRITES_ENABLED`. |
 | `MAIL_AI_EXTRACT` | unset (off) | `1` switches on extraction proposals (dates, tasks, commitments); each one is created only when the person accepts it. Local model only. |
 | `MAIL_AI_SEMANTIC` | unset (off) | `1` allows the opt-in semantic index of a mailbox (also needs the mailbox's own setting). Local embeddings only. |
 | `MAIL_AI_BRIEF` | unset (off) | `1` adds a line to the daily brief's mail section: how many messages need a reply and how many extraction proposals wait. Counts only, read from the sealed store; no model call. |
