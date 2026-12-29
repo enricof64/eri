@@ -5,13 +5,14 @@ import kotlin.math.sqrt
 
 /**
  * A very cheap speech detector: frame energy against a slowly tracked noise floor. It is only a gate
- * in front of the wake-word model, so it is tuned to let too much through rather than too little.
+ * in front of the wake-word model, so it is tuned to let too much through rather than too little. The values
+ * come from an A/B on the real model with synthetic speech (`scripts/voice-eval/kws_gate_ab.py`).
  */
 class EnergyVad(
     /** Never call a frame speech below this RMS (PCM16 scale), whatever the floor. */
-    private val minRms: Double = 60.0,
-    /** Speech = this many times the tracked noise floor (2.5 is about 8 dB). */
-    private val ratio: Double = 2.5,
+    private val minRms: Double = 25.0,
+    /** Speech = this many times the tracked noise floor (1.5 is about 3.5 dB). */
+    private val ratio: Double = 1.5,
 ) {
     private var floor = 0.0
     private var primed = false
@@ -40,8 +41,8 @@ class EnergyVad(
 class GatedWakeWord(
     private val inner: WakeWord,
     private val vad: EnergyVad = EnergyVad(),
-    private val preRollMs: Int = 400,
-    private val hangoverMs: Int = 800,
+    private val preRollMs: Int = 800,
+    private val hangoverMs: Int = 1200,
 ) : WakeWord {
     private val ring = ArrayDeque<ShortArray>()
     private var ringMs = 0

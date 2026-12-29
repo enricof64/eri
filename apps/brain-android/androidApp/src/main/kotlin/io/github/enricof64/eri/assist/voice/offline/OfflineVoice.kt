@@ -54,8 +54,8 @@ data class OfflineVoiceSettings(
     val preference: VoicePreference = VoicePreference.AUTO,
     val wifiOnly: Boolean = true,
     val wakeWord: Boolean = false,
-    /** «Battery saver listening»: speech gate in front of the wake-word model + background thread priority. Off until proven on a phone. */
-    val batterySaver: Boolean = false,
+    /** «Battery saver listening»: speech gate in front of the wake-word model + background thread priority. On by default since 2026-12-29 (app-wide drain with the mode off was estimated at ~49 mAh/h on one phone). */
+    val batterySaver: Boolean = true,
     /** Quale parola di attivazione ([VoicePacks.WAKE_WORDS], per id). */
     val wakePhrase: String = VoicePacks.WAKE_WORD.id,
     /** Lingua della voce; null = quella del telefono (se it/fr/en), altrimenti italiano. */
@@ -140,7 +140,7 @@ class OfflineVoice(private val context: Context, private val appScope: Coroutine
         preference = runCatching { VoicePreference.valueOf(prefs.getString("preference", null) ?: "AUTO") }.getOrDefault(VoicePreference.AUTO),
         wifiOnly = prefs.getBoolean("wifi_only", true),
         wakeWord = prefs.getBoolean("wake_word", false),
-        batterySaver = prefs.getBoolean("wake_battery_saver", false),
+        batterySaver = prefs.getBoolean("wake_battery_saver", true),
         // un valore salvato non più nel catalogo diventa la predefinita (VoicePacks.migrateWakeWordId)
         wakePhrase = VoicePacks.migrateWakeWordId(prefs.getString("wake_phrase", null)),
         lang = VoiceLang.fromCode(prefs.getString("lang", null)),

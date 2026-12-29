@@ -38,7 +38,7 @@ class GatedWakeWordTest {
     private val rnd = Random(7)
     private val quiet = 10      // room noise
     /** A keyword with a SOFT onset: two frames below the speech threshold, then the loud body (~1 s). */
-    private val keyword = listOf(40, 40) + List(30) { 400 + (it % 3) * 100 }
+    private val keyword = listOf(20, 20) + List(30) { 400 + (it % 3) * 100 }
 
     private fun feed(g: GatedWakeWord, amps: List<Int>): Boolean {
         var hit = false
