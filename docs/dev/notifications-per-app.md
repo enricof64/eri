@@ -13,6 +13,18 @@ later, ERI Phone and ERI Finance) each show their own notifications, from their 
 | Android receivers | `AppPushService` subclasses: `BrainPushService`, `ChatPushService`, `NotesPushService`, `TasksPushService`, `MailPushService` | Each app registers its own endpoint (`*PushManager`, instance = profile id) and builds its own notification. ERI Phone and ERI Finance have no push receiver yet. |
 | Brain router | `core/network/.../nav/BrainRoute.kt` | Every `brain://` link is parsed here. `MainActivity` hands chat, projects, files links to the owning app (`ChatHandoff`, `FilesHandoff`). Before this change `brain://mail` was `Unknown`: toast «Link non riconosciuto: apro Oggi». |
 
+## ERI Chat (done)
+
+* **Server policy in one place.** `notify()` takes the app's own policy when the caller says nothing (`notify_owner.no_fallback`; env
+  `NOTIFY_NO_FALLBACK_APPS`, default `mail,tasks`): the listed apps never fall back to ERI Brain. ERI Chat is **not** in the default list on purpose:
+  it also carries the briefing, the news and the approvals, so a person who has not switched push on in ERI Chat would lose them. Switch it on with
+  `NOTIFY_NO_FALLBACK_APPS=mail,tasks,chat` once every phone has ERI Chat registered.
+* **Mark read.** A conversation notification has Open and Mark read (a broadcast to ERI Chat's own receiver: clears this phone's unread dot, tells the
+  server's seen cursor, removes the notification). A typed reply stays in the conversation, one tap away (no inline reply: it would need a second send path).
+* **Settings.** Settings > Notifications has a button to Android's channel page for answers, approvals and other, and a line on quiet hours.
+* **Grouping.** Not added: each conversation already has one notification that a newer answer replaces, and the launcher badge counts the drawer, so an
+  extra summary per group would add a number nobody opened.
+
 ## What changed for ERI Mail (this PR)
 
 * **Only ERI Mail shows new-mail alerts.** The server no longer falls back to ERI Brain when ERI Mail is not registered (nothing is sent; the
