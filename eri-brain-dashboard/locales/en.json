@@ -939,6 +939,8 @@
           "birthdays_desc": "Writes the birthday reminder of the day.",
           "news_digest": "News digest",
           "news_digest_desc": "Ranks the feeds and writes the news editions.",
+          "finance_brief": "Weekly portfolio brief",
+          "finance_brief_desc": "Writes the Sunday summary of your portfolio and ranks the week's news. Reads your figures: a local model is used.",
           "proactive": "Proactive suggestions",
           "proactive_desc": "Decides what {assistantName} proposes without being asked.",
           "self_review": "Weekly self-review",

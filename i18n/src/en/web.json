@@ -663,6 +663,8 @@
   "tab.sistema.models.job.birthdays_desc": "Writes the birthday reminder of the day.",
   "tab.sistema.models.job.news_digest": "News digest",
   "tab.sistema.models.job.news_digest_desc": "Ranks the feeds and writes the news editions.",
+  "tab.sistema.models.job.finance_brief": "Weekly portfolio brief",
+  "tab.sistema.models.job.finance_brief_desc": "Writes the Sunday summary of your portfolio and ranks the week's news. Reads your figures: a local model is used.",
   "tab.sistema.models.job.proactive": "Proactive suggestions",
   "tab.sistema.models.job.proactive_desc": "Decides what {assistantName} proposes without being asked.",
   "tab.sistema.models.job.self_review": "Weekly self-review",
