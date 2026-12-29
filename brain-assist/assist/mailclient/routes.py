@@ -67,9 +67,12 @@ def _identity(box: V.Box) -> Optional[Dict[str, Any]]:
     alias to show."""
     if not box.is_agent or box.acc.name.lower() != himalaya.autoreply_account():
         return None
-    from .. import assistant_identity
-    name = assistant_identity.name_for(box.user)
-    aliases = list(himalaya.autoreply_aliases())
+    from .. import assistant_identity, mail_assistants
+    a = mail_assistants.for_account(box.acc.name)           # the per-person table is the one source of the name and the aliases
+    if a is not None and a.person != box.user:
+        return None                                          # another person's assistant is never shown under this person's name
+    name = mail_assistants.name_of(a) if a is not None else assistant_identity.name_for(box.user)
+    aliases = list(a.aliases if a is not None else himalaya.autoreply_aliases())
     if assistant_identity.is_default(name) and not aliases:
         return None
     return {"name": name, "address": aliases[0] if aliases else box.address, "aliases": aliases, "primary": box.address}
