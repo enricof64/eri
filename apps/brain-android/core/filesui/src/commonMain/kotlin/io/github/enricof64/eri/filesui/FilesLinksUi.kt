@@ -41,7 +41,7 @@ import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * One link inside a project folder (SPEC 1011): a folder that lives elsewhere. It opens the REAL folder; an unavailable one is greyed and
+ * One link inside a project folder (SPEC 1012): a folder that lives elsewhere. It opens the REAL folder; an unavailable one is greyed and
  * says only "Not available" (the server never tells why). [onRemove] is null for a person who may not change the project folder.
  */
 @Composable

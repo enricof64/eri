@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MPL-2.0
-"""SPEC 1011: the Projects space of ERI Files from the assistant's side. Invented people (alice, bob) and a fake Files server; no network."""
+"""SPEC 1012: the Projects space of ERI Files from the assistant's side. Invented people (alice, bob) and a fake Files server; no network."""
 import asyncio
 import json
 
@@ -298,7 +298,7 @@ def test_the_tool_is_two_steps_and_links_as_the_person(tool_env):
     assert path == f"/v1/files/projects-alice/items/{UID}/links"
     assert body["target"] == TAX and body["target_space"] == "personal-alice" and body["allow_shared"] is False
     assert [x[2]["x-eri-act-as"] for x in f.calls if x[1].endswith("/links") and x[0] == "POST"] == ["alice"]
-    # the only link written in the Brain is the project's OWN folder: a linked target is never a files_ref (SPEC 1011 D6)
+    # the only link written in the Brain is the project's OWN folder: a linked target is never a files_ref (SPEC 1012 D6)
     assert [x[3]["ref"] for x in b.links] == [f"projects-alice:{UID}"]
     # single use
     assert "a link: nothing" not in call(ctx(text="yes", turn="t3"), project="Garden", confirm_id=cid(out))

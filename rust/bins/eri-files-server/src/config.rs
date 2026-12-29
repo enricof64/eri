@@ -174,7 +174,7 @@ pub struct Config {
     /// `ERI_FILES_FOLDER_SHARING=1`: a folder of a space can be shared on its own (docs/dev/eri-files-folder-sharing.md). OFF by default:
     /// with it off, folder grants are never read as access and the folder-sharing routes answer 404.
     pub folder_sharing: bool,
-    /// `ERI_FILES_FOLDER_LINKS=1`: the Projects space (SPEC 1011): links from a project folder to folders elsewhere, favourites. OFF by
+    /// `ERI_FILES_FOLDER_LINKS=1`: the Projects space (SPEC 1012): links from a project folder to folders elsewhere, favourites. OFF by
     /// default: with it off those routes answer 404.
     pub folder_links: bool,
     /// `ERI_FILES_PUBLIC_LINKS=1`: owners can publish a snapshot for people outside, through the public gateway

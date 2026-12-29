@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-//! SPEC 1011 over real HTTP, invented data: the Projects space, links that grant nothing, favourites, the move preview.
+//! SPEC 1012 over real HTTP, invented data: the Projects space, links that grant nothing, favourites, the move preview.
 
 use eri_files_core::httpc;
 use eri_files_core::members::Role;

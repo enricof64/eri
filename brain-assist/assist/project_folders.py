@@ -50,7 +50,7 @@ log = logging.getLogger("brain-assist.project_folders")
 
 PROVIDER = "nextcloud"
 LOCAL = local.PROVIDER
-FILES = "files"              # an ERI Files folder, `<space>:<item uid>` (SPEC 1011): the project's own folder in the Projects space
+FILES = "files"              # an ERI Files folder, `<space>:<item uid>` (SPEC 1012): the project's own folder in the Projects space
 PROVIDERS = (PROVIDER, LOCAL, FILES)
 FILES_REF = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}:[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$")
 TOOL_NAME = "project_files"
@@ -681,7 +681,7 @@ class TurnFolders:
     citations: List[Dict[str, Any]] = field(default_factory=list)     # retrieved
     read: List[Dict[str, Any]] = field(default_factory=list)          # read by the tool
     scopes: List[str] = field(default_factory=list)                   # readable RAG owners
-    files: List[Dict[str, str]] = field(default_factory=list)         # ERI Files folders (SPEC 1011): listed as the person, no RAG
+    files: List[Dict[str, str]] = field(default_factory=list)         # ERI Files folders (SPEC 1012): listed as the person, no RAG
 
     @property
     def nc_folders(self) -> List[Dict[str, str]]:
@@ -1017,7 +1017,7 @@ async def _tool_search(tf: TurnFolders, scope: Optional[Tuple[Dict[str, str], st
 
 
 async def _files_listing(ctx: ToolContext, tf: TurnFolders, action: str) -> str:
-    """The project's ERI Files folder and the folders it links (SPEC 1011.7), listed AS THE PERSON: the Files server judges every read, so a
+    """The project's ERI Files folder and the folders it links (SPEC 1012.7), listed AS THE PERSON: the Files server judges every read, so a
     linked folder the person may not read is not even named. A turn that is not a plain person's turn (a work space, a shared folder, an agent
     token, the service credential) sees nothing of it. List only: reading the files themselves is not offered yet."""
     from . import projects_space as ps

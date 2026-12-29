@@ -61,7 +61,7 @@ pub(crate) fn chain_in(c: &Connection, id: i64) -> Result<Vec<i64>> {
     Ok(out)
 }
 
-/// The ancestors of `id` (itself first), for a caller outside the crate (SPEC 1011 move preview).
+/// The ancestors of `id` (itself first), for a caller outside the crate (SPEC 1012 move preview).
 pub fn chain_ids(st: &Store, id: i64) -> Result<Vec<i64>> {
     st.read(|c| chain_in(c, id))
 }

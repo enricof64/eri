@@ -270,7 +270,7 @@ CREATE TABLE share_link_item(
 CREATE INDEX share_link_item_uid ON share_link_item(item_uid);
 ";
 
-/// v12 (SPEC 1011, the Projects space): which folder is a project's, links from a project folder to folders that live elsewhere, and a
+/// v12 (SPEC 1012, the Projects space): which folder is a project's, links from a project folder to folders that live elsewhere, and a
 /// person's favourites. None of it is a tree entry: a link names its target by `(space, item uid)` and grants nothing, and no table here is
 /// read by the access checks. Additive; one-way like v6..v11. `eri-files rebuild` carries the rows over by space name (`Store::carry_over`).
 const MIGRATE_V12: &str = "

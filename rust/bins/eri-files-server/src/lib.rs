@@ -296,7 +296,7 @@ async fn authenticate(
         let a = app.auth.clone();
         tokio::task::spawn_blocking(move || a.touch_device(&t));
     }
-    // SPEC 1011.7: the installation's service credential may act AS a person on a few routes, with that person's own scopes (never `all`).
+    // SPEC 1012.7: the installation's service credential may act AS a person on a few routes, with that person's own scopes (never `all`).
     let p = match act_as(&p, &req) {
         Ok(p) => p,
         Err(r) => return r,
@@ -317,7 +317,7 @@ async fn authenticate(
 
 /// `X-Eri-Act-As: <scope>` with `X-Eri-Act-Read` / `X-Eri-Act-Write` (comma lists of scopes) on a request made with the owner credential:
 /// the request is then judged as that person, with exactly those scopes, never as the owner. Only on the routes of `act_as_route_ok`
-/// (reading a folder, and the links of SPEC 1011); anywhere else the header is a 403, and from anybody but the owner credential too.
+/// (reading a folder, and the links of SPEC 1012); anywhere else the header is a 403, and from anybody but the owner credential too.
 /// The service credential could do all of this anyway: acting as a person REDUCES its reach, which is why a tool of the assistant uses it
 /// to link a folder "as the person" instead of with the whole credential.
 fn act_as(p: &Principal, req: &Request) -> Result<Principal, Response> {
@@ -369,7 +369,7 @@ fn act_as(p: &Principal, req: &Request) -> Result<Principal, Response> {
     })
 }
 
-/// The routes `act_as` serves: read a folder or an item, and the links routes of SPEC 1011.
+/// The routes `act_as` serves: read a folder or an item, and the links routes of SPEC 1012.
 pub fn act_as_route_ok(method: &axum::http::Method, path: &str) -> bool {
     use axum::http::Method;
     let seg: Vec<&str> = path.trim_matches('/').split('/').collect();

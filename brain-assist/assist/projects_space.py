@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: MPL-2.0
-"""The Projects space of ERI Files (SPEC 1011): one folder per project, links to folders that live elsewhere, and what the project
+"""The Projects space of ERI Files (SPEC 1012): one folder per project, links to folders that live elsewhere, and what the project
 agent sees of them.
 
 * **Provisioning.** `provision(...)` makes the folder of a project (idempotent, bound by the project id on the Files side), then the
   `files_ref` link, then the `knowledge_folders` entry `{provider: "files", path: "<space>:<uid>"}`. Each step skips what is already there.
 * **Acting as the person.** Every read and every link the assistant makes goes to the Files server with the service credential PLUS
-  `X-Eri-Act-As` and the person's own scopes: the server then judges the request as that person on a few routes (SPEC 1011.7). A link
+  `X-Eri-Act-As` and the person's own scopes: the server then judges the request as that person on a few routes (SPEC 1012.7). A link
   grants nothing and the agent sees a linked folder only where the server says the person may read it.
 * **Migration.** `python -m assist.projects_space --person P --dry-run|--apply [--exclude-space NAME ...]`.
 
@@ -296,7 +296,7 @@ async def migrate(person: str, *, apply: bool, exclude: Iterable[str] = (), only
 
 def main(argv: Optional[List[str]] = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m assist.projects_space",
-                                 description="Create the Projects folders of a person's projects in ERI Files (SPEC 1011).")
+                                 description="Create the Projects folders of a person's projects in ERI Files (SPEC 1012).")
     ap.add_argument("--person", required=True, help="the person's user id (their own personal space is migrated)")
     g = ap.add_mutually_exclusive_group(required=True)
     g.add_argument("--dry-run", action="store_true", help="print what would be done and change nothing")

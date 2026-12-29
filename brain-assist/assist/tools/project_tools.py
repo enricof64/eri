@@ -431,7 +431,7 @@ async def _link(ctx: ToolContext, args: Dict[str, Any]) -> str:
                   f"Link {kind} «{ref[:200]}» to the project «{proj.get('name')}» ({_space_label(sp)}).")
 
 
-# ── project_link_folder (SPEC 1011.7) ───────────────────────────────────────
+# ── project_link_folder (SPEC 1012.7) ───────────────────────────────────────
 
 FILES_OFF = "The Projects space of ERI Files is not turned on on this server."
 

@@ -117,7 +117,7 @@ interface FilesBackend {
     suspend fun setFolderMember(space: String, folderId: String, member: String, role: SpaceRole): Unit = throw FilesError.Unsupported("folder sharing")
     suspend fun removeFolderMember(space: String, folderId: String, member: String): Unit = throw FilesError.Unsupported("folder sharing")
 
-    // ---- links in a project folder and favourites (FOLDER_LINKS, SPEC 1011) ----
+    // ---- links in a project folder and favourites (FOLDER_LINKS, SPEC 1012) ----
     /** The links of the project folder [folderId], each resolved for the caller (`state` ok or unavailable). */
     suspend fun folderLinks(space: String, folderId: String): LinksResponse = throw FilesError.Unsupported("folder links")
     /** A link from [folderId] to the folder [target] of [targetSpace]. [allowShared]: the person confirmed that the target is shared with them, not theirs. */

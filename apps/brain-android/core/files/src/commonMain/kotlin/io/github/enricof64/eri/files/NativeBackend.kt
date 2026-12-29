@@ -355,7 +355,7 @@ class NativeBackend(
         if (!r.status.isSuccess()) throw fail(r)
     }
 
-    // ---- links in a project folder and favourites (SPEC 1011) ----
+    // ---- links in a project folder and favourites (SPEC 1012) ----
     override suspend fun folderLinks(space: String, folderId: String): LinksResponse =
         decode(get("$base/${seg(space)}/items/${seg(folderId)}/links"), LinksResponse.serializer())
 

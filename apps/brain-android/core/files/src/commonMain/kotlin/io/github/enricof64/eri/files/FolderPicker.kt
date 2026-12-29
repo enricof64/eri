@@ -22,7 +22,7 @@ class FolderPicker(
     private val disabled: (space: String, path: String) -> Boolean = { _, _ -> false },
     now: () -> Long = { 0L },
     /**
-     * The picker of a LINK (SPEC 1011): it offers every space the person can read (not only where they write), but never a Projects space
+     * The picker of a LINK (SPEC 1012): it offers every space the person can read (not only where they write), but never a Projects space
      * (a link into a project folder is not a thing) nor a space seen only through shared folders. The folder chosen is only read.
      */
     private val forLink: Boolean = false,

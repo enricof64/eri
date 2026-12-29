@@ -25,7 +25,7 @@ enum class Capability {
     SHARE_FOLDER,
     /** Offers of a space or folder with an accept/decline answer, and the person's own devices (`/v1/files/invitations`, `/devices`). Learned with a probe: a server older than schema v8 has neither. */
     INVITATIONS,
-    /** Links inside a project folder, and favourites (`/links`, `/favourites`, SPEC 1011). Learned with a probe: the server has them only when its switch is on. */
+    /** Links inside a project folder, and favourites (`/links`, `/favourites`, SPEC 1012). Learned with a probe: the server has them only when its switch is on. */
     FOLDER_LINKS,
     /** Advisory locks (`locked_by`). */
     LOCKS,

@@ -243,7 +243,7 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Uni
     // the capabilities the server states by itself (folder sharing) are asked once per screen; until it answers the action stays hidden
     var capsRev by remember { mutableStateOf(0) }
     LaunchedEffect(env) { env.backend.refreshCapabilities(); capsRev++ }
-    // SPEC 1011: links are asked for only inside the folders of a Projects space, and only when the server has them
+    // SPEC 1012: links are asked for only inside the folders of a Projects space, and only when the server has them
     LaunchedEffect(spaces, capsRev) {
         val on = Capability.FOLDER_LINKS in env.backend.capabilities
         ctl.linkSpaces = if (on) (spaces as? FilesLoad.Ready)?.data.orEmpty().filter { it.kind == FolderLinks.PROJECTS_KIND }.map { it.name }.toSet() else emptySet()

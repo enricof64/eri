@@ -4,7 +4,7 @@ package io.github.enricof64.eri.files
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-/** Where a link points, as the server resolved it FOR THIS PERSON (SPEC 1011). Absent when the person may not read the target. */
+/** Where a link points, as the server resolved it FOR THIS PERSON (SPEC 1012). Absent when the person may not read the target. */
 @Serializable
 data class LinkTarget(
     val space: String,

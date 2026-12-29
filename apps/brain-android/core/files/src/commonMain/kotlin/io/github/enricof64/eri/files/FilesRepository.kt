@@ -93,7 +93,7 @@ class FilesRepository(
         }
 
     /**
-     * The links of a project folder (SPEC 1011), resolved for the person. NOT served from the cache when the server cannot be reached: a link
+     * The links of a project folder (SPEC 1012), resolved for the person. NOT served from the cache when the server cannot be reached: a link
      * list is the live one, and an old answer could name a target the person has lost since. A failure is simply "no links".
      */
     suspend fun links(space: String, folderId: String): LinksResponse? = try {

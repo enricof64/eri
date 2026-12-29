@@ -24,7 +24,7 @@ data class BrowseState(
     val offline: FilesOffline? = null,
     val error: FilesError? = null,
     val pinned: Set<String> = emptySet(),
-    /** The links of a project folder (SPEC 1011): shown above the files, never part of [entries], never pinned or synced. */
+    /** The links of a project folder (SPEC 1012): shown above the files, never part of [entries], never pinned or synced. */
     val links: List<FolderLink> = emptyList(),
     /** May the person add or remove links here (write on the project folder). */
     val linksWritable: Boolean = false,

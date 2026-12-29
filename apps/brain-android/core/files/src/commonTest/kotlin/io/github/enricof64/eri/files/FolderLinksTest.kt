@@ -10,7 +10,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** SPEC 1011 on the app side: links above the files, opening the real target, an unavailable link, favourites. Invented data only. */
+/** SPEC 1012 on the app side: links above the files, opening the real target, an unavailable link, favourites. Invented data only. */
 class FolderLinksTest {
     private val fake = FakeBackend().also { it.addProjectsSpace("projects-alice") }
     private val repo = FilesRepository(fake, "alice", MemoryFilesCache(), now = { 1_800_000_000_000L })

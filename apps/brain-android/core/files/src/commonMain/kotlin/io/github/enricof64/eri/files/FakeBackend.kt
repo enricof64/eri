@@ -479,7 +479,7 @@ class FakeBackend(
         if (id == null) st.trash.clear() else if (!st.trash.removeAll { it.first == id }) throw FilesError.NotFound("no such trash entry")
     }
 
-    // ---- links in a project folder and favourites (SPEC 1011): the server's rules, in memory ----
+    // ---- links in a project folder and favourites (SPEC 1012): the server's rules, in memory ----
     /** A space of kind `projects`, owned by the caller. A link can only live in a folder of one. */
     fun addProjectsSpace(name: String) = addSpace(name, "demo", SpaceRole.OWNER, null, kind = "projects")
 

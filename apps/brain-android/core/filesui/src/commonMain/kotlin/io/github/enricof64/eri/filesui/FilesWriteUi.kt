@@ -39,7 +39,7 @@ internal sealed interface WriteDialog {
     data class ShareLink(val item: FileItem) : WriteDialog
     data class Info(val entry: io.github.enricof64.eri.files.Entry) : WriteDialog
     data object NewTextFile : WriteDialog
-    /** SPEC 1011: link a folder that lives elsewhere into this project folder. */
+    /** SPEC 1012: link a folder that lives elsewhere into this project folder. */
     data object LinkFolder : WriteDialog
     /** The folder chosen is shared with the person, not theirs: ask before linking it. */
     data class ConfirmSharedLink(val dest: io.github.enricof64.eri.files.Destination) : WriteDialog

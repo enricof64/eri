@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-//! The Projects space (SPEC 1011): links from a project folder to folders that live elsewhere, favourites, the service route that
+//! The Projects space (SPEC 1012): links from a project folder to folders that live elsewhere, favourites, the service route that
 //! creates a person's space and a project's folder, and the preview of a move.
 //!
 //! * A link GRANTS NOTHING. Every answer resolves the target with the CALLER's own rights, per request, through the same
@@ -338,7 +338,7 @@ async fn ensure(State(app): A, axum::Extension(pr): Pr, Json(b): Json<Value>) ->
 // ---- the preview of a move -----------------------------------------------------------------------------
 
 /// `GET .../items/{uid}/move-preview?to=<folder uid>`: what moving this folder INTO another folder of the same space would touch.
-/// Read-only. A move to another space does not exist (SPEC 1011.6): `can_move:false, reason:"other_space"`.
+/// Read-only. A move to another space does not exist (SPEC 1012.6): `can_move:false, reason:"other_space"`.
 async fn move_preview(
     State(app): A,
     axum::Extension(pr): Pr,

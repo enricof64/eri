@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-//! The Projects space (SPEC 1011): which folder is a project's, links from a project folder to folders that live elsewhere, and a
+//! The Projects space (SPEC 1012): which folder is a project's, links from a project folder to folders that live elsewhere, and a
 //! person's favourites.
 //!
 //! * A link is a ROW, never a tree entry: it is not in `tree`, `changes`, WebDAV, sync, search, versions or trash. It names its
