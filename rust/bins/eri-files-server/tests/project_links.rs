@@ -707,11 +707,24 @@ fn the_owner_credential_can_act_as_a_person_on_a_few_routes_only() {
             "alice",
             "alice",
             "GET",
-            "/v1/files/spaces",
+            "/v1/files/stats",
             b""
         )
         .status,
         403
+    );
+    let sp = json_of(&act(
+        &s.owner,
+        "alice",
+        "alice",
+        "alice",
+        "GET",
+        "/v1/files/spaces",
+        b"",
+    ));
+    assert!(
+        sp.to_string().contains("projects-alice") && !sp.to_string().contains("personal-bob"),
+        "only alice's spaces"
     );
     assert_eq!(
         act(&s.owner, "alice", "bob", "bob", "GET", &link, b"").status,
