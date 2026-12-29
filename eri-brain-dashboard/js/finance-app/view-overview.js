@@ -220,7 +220,7 @@ function accountsHtml(data, h) {
     const rowsHtml = g.accounts.map(a => {
       const kind = accountKind(a);
       const nameHtml = kind === 'other' ? escHtml(a.name) : `<a href="${escHtml(routeHref('accounts', a.id))}">${escHtml(a.name)}</a>`;
-      const kindLabel = h.t('finance.app.acc.kind.' + (['bank', 'savings', 'investment', 'loan'].includes(a.kind) ? a.kind : 'other'));
+      const kindLabel = [h.t('finance.app.acc.kind.' + (['bank', 'savings', 'investment', 'loan'].includes(a.kind) ? a.kind : 'other')), ...(a.tags || []).filter(t => ['shared', 'card', 'rental'].includes(t)).map(t => h.t('finance.app.acc.tag.' + t))].join(' · ');
       return `<li><span>${nameHtml} <span class="fa-muted">${escHtml(kindLabel)}</span></span>${String(amtHtml(h, a.value))}</li>`;
     }).join('');
     return `<div class="fa-agroup"><div class="fa-agroup-h"><h3>${escHtml(g.group || h.t('finance.app.other'))}</h3>${String(amtHtml(h, g.total))}${String(barHtml(g.total / grand))}</div><ul class="fa-rows">${rowsHtml}</ul></div>`;

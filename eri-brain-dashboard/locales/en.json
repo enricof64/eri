@@ -12639,6 +12639,7 @@
         "joint": "Joint accounts"
       },
       "acc": {
+        "tag": {"shared": "Shared", "card": "Card", "rental": "Rental"},
         "kind": {"bank": "Current account", "savings": "Savings", "investment": "Investments", "loan": "Loan", "other": "Other"},
         "tab_accounts": "Accounts",
         "filter": "Filter by name",

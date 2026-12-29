@@ -139,6 +139,7 @@ class AccountSummary(_M):
     as_of: Optional[date] = None
     active: bool = True
     institution: Optional[str] = None
+    tags: List[str] = []                          # badges the screens show: shared (joint account), card, rental (an asset's rent account)
 
 
 class Accounts(_M):

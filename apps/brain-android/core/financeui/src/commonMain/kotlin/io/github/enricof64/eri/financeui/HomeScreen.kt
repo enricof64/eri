@@ -110,6 +110,14 @@ private fun AccountsCard(acc: Accounts, style: NumberStyle, onOpen: (AccountSumm
 }
 
 @Composable
+private fun tagLabel(tag: String): String? = when (tag) {
+    "shared" -> stringResource(Res.string.tag_shared)
+    "card" -> stringResource(Res.string.tag_card)
+    "rental" -> stringResource(Res.string.tag_rental)
+    else -> null
+}
+
+@Composable
 private fun AccountRow(a: AccountSummary, style: NumberStyle, onOpen: (AccountSummary) -> Unit) {
     val c = BrainTheme.colors
     // only investment and bank accounts have a detail (the controller refuses the others)
@@ -123,7 +131,7 @@ private fun AccountRow(a: AccountSummary, style: NumberStyle, onOpen: (AccountSu
         Spacer(Modifier.width(Space.md))
         Column(Modifier.weight(1f)) {
             Text(a.name, style = BrainType.body, color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            val sub = listOfNotNull(kindLabel(a.kind), a.asOf?.let { stringResource(Res.string.as_of, it) }).joinToString(" · ")
+            val sub = (listOf(kindLabel(a.kind)) + a.tags.mapNotNull { tagLabel(it) } + listOfNotNull(a.asOf?.let { stringResource(Res.string.as_of, it) })).joinToString(" · ")
             if (sub.isNotEmpty()) Text(sub, style = BrainType.meta, color = c.t3, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Text(FinanceFormat.money(a.value, a.currency, style), style = BrainType.body, color = c.t1, maxLines = 1)

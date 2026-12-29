@@ -199,4 +199,7 @@
     <string name="conn_failed">The request could not be sent. Check the connection and try again.</string>
     <string name="conn_off">This is not enabled on this server.</string>
     <string name="conn_dismiss">OK</string>
+    <string name="tag_shared">Shared</string>
+    <string name="tag_card">Card</string>
+    <string name="tag_rental">Rental</string>
 </resources>
