@@ -143,7 +143,8 @@ async def get_run(job: str, p: Principal = Depends(require_principal)):
     except ValueError:
         meta = {}
     return {"job": bgtasks._public(r, full=True),
-            "progress": {k: meta.get(k) for k in ("slots", "round", "approved", "gate", "gates", "direct")}, "gate_open": bool(gate.pending(job))}
+            "progress": {k: meta.get(k) for k in ("slots", "round", "approved", "gate", "gates", "direct")},
+            **({"stop_cause": meta["stop_cause"]} if meta.get("stop_cause") else {}), "gate_open": bool(gate.pending(job))}
 
 
 @router.post("/runs/{job}/gate")

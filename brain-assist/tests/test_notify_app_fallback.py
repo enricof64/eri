@@ -46,3 +46,19 @@ def test_notify_uses_the_apps_policy_when_the_caller_says_nothing(monkeypatch):
         asyncio.run(notify.notify("erin", {"title": "t", "body": f"b{i}", "type": "system"}, channel="push", category="message",
                                   source="test:policy", app=app, fallback=False, immediate=True))
     assert seen == [("chat", False), ("brain", True), ("notes", True)]
+
+def test_a_checkin_never_falls_back_to_second_brain(monkeypatch):
+    """ERI Task owns check-ins: with no ERI Task registration nothing goes to ERI Brain."""
+    from assist import checkins
+    seen = {}
+
+    class _Res:
+        delivered = True
+
+    async def fake_notify(user, payload, **kw):
+        seen.update(kw)
+        return _Res()
+    monkeypatch.setattr(notify, "notify", fake_notify)
+    out = asyncio.run(checkins._deliver(checkins.Route("push", "erin", "e***"), {"id": "ck1"}, "Take the pill"))
+    assert out["ok"] is True
+    assert seen["app"] == "tasks" and seen["app_fallback"] is False

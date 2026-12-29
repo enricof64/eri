@@ -22,6 +22,8 @@ from typing import Any, Dict, List, Optional
 
 import httpx
 
+from . import wfswitch
+
 PROTOCOL = "2025-03-26"
 TOKEN_ENV = "FINANCE_WF_MCP_TOKEN_FILE"
 URL_ENV = "FINANCE_WF_MCP_URL"
@@ -79,6 +81,8 @@ def bound_base() -> str:
 def native_url(caller_base: str) -> str:
     """The MCP endpoint to use for a caller whose Wealthfolio is `caller_base`, or "" (use REST). Native only when the token
     is readable AND the caller's instance is the one the token was bound to: another person's Wealthfolio never gets it."""
+    if not wfswitch.enabled():                  # FINANCE_WEALTHFOLIO_ENABLED=0: nothing is written to the wrapper, native or REST
+        return ""
     bound = bound_base()
     if not bound or _base(caller_base) != bound or token_status() != "on":
         return ""

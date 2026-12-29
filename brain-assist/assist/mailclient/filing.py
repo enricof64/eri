@@ -295,6 +295,25 @@ class Proposals:
         finally:
             c.close()
 
+    def saved_with(self, sha: str, folder: str, limit: int = 500) -> Optional[Dict[str, Any]]:
+        """A proposal of this mailbox already SAVED with the same content (sha-256) into the same folder, or None (the same file from another message)."""
+        if not os.path.exists(self.path):
+            return None
+        c = self._c()
+        try:
+            rows = c.execute("SELECT id, enc FROM proposal WHERE state='saved' ORDER BY ts DESC LIMIT ?", (limit,)).fetchall()
+            for r in rows:
+                try:
+                    d = self._open(r["id"], r["enc"])
+                except Exception:  # noqa: BLE001 - one unreadable row never blocks a save
+                    continue
+                sv = d.get("saved") or {}
+                if sv.get("sha256") == sha and sv.get("folder") == folder:
+                    return sv
+            return None
+        finally:
+            c.close()
+
     def set_state(self, pid: str, state: str, doc: Dict[str, Any]) -> None:
         c = self._c()
         try:
@@ -440,6 +459,21 @@ def is_useful(att: Any) -> Optional[str]:
 
 def op_id(mailbox: str, mid: str, aid: str, folder: str) -> str:
     return hashlib.sha256(f"eri-mail-filing|{mailbox}|{mid}|{aid}|{folder}".encode()).hexdigest()[:40]
+
+
+def origin_fields(env: Any) -> Dict[str, str]:
+    """The «where did this come from» text put on the saved file's document card (sender, date, subject). Plain text, bounded; control characters out."""
+    def clean(v: Any, n: int) -> str:
+        return "".join(c if c.isprintable() else " " for c in str(v or "")).strip()[:n]
+    who = clean(getattr(env, "from_name", "") or getattr(env, "from_addr", ""), 120)
+    addr = clean(getattr(env, "from_addr", ""), 120)
+    day = clean(getattr(env, "date", ""), 10)
+    subject = clean(getattr(env, "subject", ""), 200)
+    summary = clean(f"E-mail from {who} <{addr}>, {day}: {subject}" if addr and addr != who else f"E-mail from {who}, {day}: {subject}", 500)
+    out = {"summary": summary}
+    if who:
+        out["correspondent"] = who
+    return out
 
 
 def safe_name(name: str) -> str:

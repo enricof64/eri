@@ -14,6 +14,7 @@ import { t } from '../i18n.js';
 import { matches } from './conn-model.js';
 import { closeDlg as close, openDlg as open, stateHtml } from './conn-ui.js';
 import { reloadCurrentForms } from './connector-forms.js';
+import { invalidateIntegrations } from './core.js';
 
 
 /** Hide what does not match the search box; groups with nothing visible go too. */
@@ -54,7 +55,7 @@ export function wireHub(hub, { pick }) {
     else if (b.dataset.connPick !== undefined) {
       close(b.closest('dialog'));
       pick(b.dataset.connPick);
-    } else if (b.dataset.connRetry !== undefined) reloadCurrentForms();
+    } else if (b.dataset.connRetry !== undefined) { invalidateIntegrations(); reloadCurrentForms(); }
     else if (b.dataset.connClear !== undefined) {
       const q = hub.querySelector('[data-conn-q]'); if (q) { q.value = ''; applyFilter(hub); q.focus(); }
     }

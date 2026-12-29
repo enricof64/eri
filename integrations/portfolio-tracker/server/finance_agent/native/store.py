@@ -112,13 +112,19 @@ def _twin_cents(amount: Any) -> int:
 
 
 def _twin_text(text: str) -> str:
-    return " ".join((text or "").upper().split())
+    """The ledger's own normalised description (`dedup.norm_desc`): the key the raw ledger matched the movement on, so a bank that
+    words a line a little differently from the history import (or adds a date or a card mask) is still the same movement."""
+    from . import dedup
+    return dedup.norm_desc(text or "")
 
 
-async def drop_derived_twins(store: "NativeStore", account_id: str, rows: Sequence[FeedTransaction]) -> List[FeedTransaction]:
-    """The rows of a direct write that are NOT already in the store as a derived (`raw:<id>`) copy. Same canonical key as the
-    derive layer's first tier (day, signed cents, folded text), as a multiset: two identical coffees against one derived
-    copy leave one to write. `rows` carry their fingerprints already."""
+async def drop_derived_twins(store: "NativeStore", account_id: str, rows: Sequence[FeedTransaction],
+                             held: Optional[List[FeedTransaction]] = None) -> List[FeedTransaction]:
+    """The rows of a direct write that are NOT already in the store as a derived (`raw:<id>`) copy. Canonical key: day, signed cents,
+    the ledger's normalised text, as a multiset: two identical coffees against one derived copy leave one to write. A row whose text is
+    only SIMILAR (the ledger's «ask» band, same day and amount, one derived copy left over) is the ledger's `doubtful` case: it is not
+    copied silently, it goes to `held` (when given) for a person to decide. `rows` carry their fingerprints already."""
+    from . import dedup
     rows = list(rows)
     if not rows:
         return rows
@@ -126,17 +132,25 @@ async def drop_derived_twins(store: "NativeStore", account_id: str, rows: Sequen
     if not twins:
         return rows
     have = {r["transaction_id"] for r in await store.transactions([account_id], min(t.booked_at for t in rows), max(t.booked_at for t in rows))}
-    out = []
-    for t in rows:
-        if t.fingerprint in have:
-            out.append(t)                  # its own copy is stored: the store ignores it, and it must not use up a twin
-            continue
-        k = (t.booked_at, _twin_cents(round(t.amount, 2)), _twin_text(t.description or t.counterparty))
+    key = lambda t: (t.booked_at, _twin_cents(round(t.amount, 2)), _twin_text(t.description or t.counterparty))  # noqa: E731
+    fresh = [t for t in rows if t.fingerprint not in have]          # its own copy stored: the store ignores it, and it must not use up a twin
+    claimed: set = set()
+    for t in fresh:                                                  # strict tier first: a similar line never takes an exact line's twin
+        k = key(t)
         if twins.get(k, 0) > 0:
             twins[k] -= 1
+            claimed.add(id(t))
+    for t in fresh:
+        if id(t) in claimed:
             continue
-        out.append(t)
-    return out
+        day, cents, text = key(t)
+        best = max(((dedup.similarity(text, k[2]), k) for k, n in twins.items() if n > 0 and k[0] == day and k[1] == cents),
+                   default=None, key=lambda x: x[0])
+        if best and best[0] >= dedup.ASK_SCORE and held is not None:
+            twins[best[1]] -= 1
+            claimed.add(id(t))
+            held.append(t)
+    return [t for t in rows if id(t) not in claimed]
 
 
 def raw_row(account_id: str, source: str, t: FeedTransaction) -> Dict[str, Any]:

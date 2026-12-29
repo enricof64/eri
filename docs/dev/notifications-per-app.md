@@ -44,7 +44,20 @@ later, ERI Phone and ERI Finance) each show their own notifications, from their 
   registers the scheme in its manifest and opens the conversation after the app lock. ERI Brain parses it (`BrainRoute.Mail`) and hands it to
   ERI Mail by package (`MailHandoff`); with ERI Mail not installed it says so instead of «unknown».
 
-## Plan for the other apps (not in this PR)
+## ERI Task (done)
+
+* **Only ERI Task shows task alerts.** Shared-list changes (`tasks:shared`) and check-ins now send with `app_fallback=False`: without an ERI Task
+  registration nothing goes to ERI Brain (ERI Task checks again when it is opened). The in-app switch text says so.
+* **Own channels, own settings.** Shared lists (`shared_lists_v1`) and reminders (`reminders`); Settings > Notifications has a button to Android's
+  channel page for each (sound, mute, per-channel Do Not Disturb) and a line on the server's quiet hours.
+* **Grouping.** One Android group per shared list (`TasksNotifLogic.groupKey`) plus a summary that carries no list name, person or title.
+* **Buttons.** Check-ins keep Yes / Snooze (a broadcast to ERI Task's own receiver); task reminders keep Done / Snooze 1 h (local alarms). A shared-list
+  alert has no button: the tap opens the list or the task.
+* **Links.** `brain://tasks/list/<key>[/task/<uid>]` opens ERI Task (the tap is an explicit intent); ERI Brain's own Tasks section is unchanged.
+* **Not done here.** The shared-list push still carries the batch text (it is also what the archive, the iPhone and the browser show); moving it to a
+  count-only push with a preview built from the phone's own sync is a separate server contract change.
+
+## Plan for the other apps
 
 1. **Server: topic per app, no silent fallback.** Add a per-category `app_fallback` policy in `notify_owner` (today only the mail alert opts out):
    chat/notes/tasks events go to their own app and fall back to ERI Brain only while the app is not yet registered, with `app_fallback` in the

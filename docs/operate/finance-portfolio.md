@@ -71,6 +71,11 @@ provider is asked. An unmapped or ambiguous instrument goes to the **review list
 the waiting rows come in, the others are already present. `--create-instruments` creates the missing ones from exactly what Wealthfolio states (a valid ISIN or a ticker,
 plus the quote currency); anything less stays on the review list.
 
+**Correcting one activity from the command line** (an operator without an app session; the person's screens do the same through the approval card):
+`portfolio.cli activity correct --person NAME --activity-id ID [--day D] [--quantity Q] [--unit-price P] [--fee F] [--dry-run]` writes a NEW row that
+supersedes the old one (the old row stays, for the audit trail) and marks the account dirty; run `recompute` after it. Undo = `activity void` on the NEW id
+(the old row is live again); `activity restore` undoes a void. Output is ids and counts only. Take a database dump first.
+
 **Cost-basis method and currency** of each account are read from Wealthfolio when it states them (`methods --person NAME --account ID`) and are only **proposed**;
 `methods ... --apply` is your explicit confirmation. When Wealthfolio states none, the checker assumes its documented default, FIFO.
 
@@ -170,3 +175,13 @@ The export is for the owner's own session: keep the file as you would a bank sta
 
 The Postgres statements of the switch store and the schema text run only against a fake driver in CI (as in slice P3): run `ensure_schema` once on a copy of the database before the first switch. No flag was flipped and no provider was called.
 <!-- slice P6: end -->
+
+## Bring the categories you already chose (operator section)
+
+Off unless `FINANCE_WF_CATEGORY_IMPORT=1` (and the native store is on). `python -m finance_agent.native.wf_categories preview|commit --person NAME --wf-db FILE` reads the
+category assignments from a **copy** of the wrapper's database (opened read-only, never the live file) and records, for each category you set **by hand**, one learner example
+(a correction: merchant key and category, no amount, no description). It puts no category on a movement and creates no rule; the learner then starts from your history instead
+of from nothing. The history of the bank accounts was imported from the host workflow, so there is no shared id: a label is matched to a native movement of the same account
+(history alias), day and signed amount, identical movements being paired one to one. `preview` prints counts only (labels, matched, new, already present, skipped by reason);
+`commit --expect-new N` refuses unless N is the preview's number, and a second run adds nothing. Skipped on purpose: categories the wrapper's own rules assigned, the wrapper's
+«internal transfer» category (ERI links the two movements of a transfer instead), labels with no matching movement or no merchant.
