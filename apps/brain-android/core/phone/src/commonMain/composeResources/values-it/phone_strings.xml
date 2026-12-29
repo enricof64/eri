@@ -149,7 +149,7 @@
     <string name="pick_contact_none">Nessun contatto trovato</string>
     <string name="pick_contact_search">Cerca per nome o numero</string>
     <string name="pick_sim">Con quale SIM?</string>
-    <string name="pill_hint">Tieni premuto l'orb (in alto a destra, o il tasto chiama) per parlare con %1$s: «chiama mamma su WhatsApp», «chi era il numero di ieri?».</string>
+    <string name="pill_hint">Tieni premuto l'orb (nella barra in basso, o il tasto chiama) per parlare con %1$s: «chiama mamma su WhatsApp», «chi era il numero di ieri?».</string>
     <string name="pill_missing">La pillola di %1$s vuole ERI Brain come assistente del telefono.</string>
     <string name="post_dial">Inviare i toni %1$s?</string>
     <string name="postcode">CAP</string>

@@ -161,7 +161,7 @@
     <string name="pick_contact_search">Search by name or number</string>
     <string name="pick_sim">Which SIM?</string>
     <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
-    <string name="pill_hint">Long press the orb (top right, or the call button) to talk to %1$s: «chiama mamma su WhatsApp», «chi era il numero di ieri?».</string>
+    <string name="pill_hint">Long press the orb (in the bottom bar, or the call button) to talk to %1$s: «chiama mamma su WhatsApp», «chi era il numero di ieri?».</string>
     <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="pill_missing">%1$s's pill needs ERI Brain as the phone's assistant.</string>
     <string name="post_dial">Send the tones %1$s?</string>

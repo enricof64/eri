@@ -201,7 +201,16 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
         if (ok && del != null && writer.delete(del)) vm.reload()
         if (ok && d != null) saveContact(d) else if (!ok) Toast.makeText(ctx, writeDenied, Toast.LENGTH_LONG).show()
     }
-    LaunchedEffect(Unit) { if (granted.values.any { !it }) ask.launch(PERMISSIONS) }
+    // The system questions come after one sentence that says what they are for (they used to open with no context).
+    var explainPermissions by rememberSaveable { mutableStateOf(granted.values.any { !it }) }
+    if (explainPermissions) {
+        AlertDialog(
+            onDismissRequest = { explainPermissions = false },
+            text = { Text(stringResource(R.string.perm_intro)) },
+            confirmButton = { TextButton(onClick = { explainPermissions = false; ask.launch(PERMISSIONS) }) { Text(stringResource(R.string.perm_intro_continue)) } },
+            dismissButton = { TextButton(onClick = { explainPermissions = false }) { Text(stringResource(R.string.perm_intro_not_now)) } },
+        )
+    }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         installed = vm.installedWhatsApps()
         hasClone = io.github.enricof64.eri.phone.data.WhatsAppClone.find(ctx) != null

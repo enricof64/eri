@@ -112,6 +112,9 @@
     <string name="video_failed">Impossibile avviare la videochiamata</string>
     <!-- p2.10: «Scheda contatto» restyling (DESIGN.md §3/§4) -->
     <string name="contact_read_only">Questo contatto esiste solo in account di sola lettura (WhatsApp, una rubrica in sola lettura): qui non si può modificare.</string>
+    <string name="perm_intro">ERI Phone mostra le chiamate recenti e i contatti e fa le chiamate. Android ora chiederà l\'accesso a registro chiamate, contatti, telefono e dispositivi vicini (Bluetooth) per poterlo fare. Puoi cambiare scelta più tardi nelle schede.</string>
+    <string name="perm_intro_continue">Continua</string>
+    <string name="perm_intro_not_now">Non ora</string>
     <string name="favourite_failed">Non sono riuscito ad aggiornare i preferiti: consenti la modifica dei contatti e riprova.</string>
     <string name="favourite_number_is">Numero preferito</string>
     <string name="favourite_number_set">Usa questo numero per i preferiti</string>
