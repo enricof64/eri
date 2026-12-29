@@ -178,6 +178,22 @@ class MailController(private val repo: MailRepository, private val scope: Corout
         }
     }
 
+    /**
+     * While the app is in front: the list is read now (short cache), then kept current from the server's own word, `mailboxes_changed` on its
+     * event stream. A server with the stream off, or a connection that drops, is looked at again after a growing wait (5 s up to 10 min), and
+     * each look also reads the list: the stream is the fast path, never the only one. Cancel it when the app leaves the front.
+     */
+    suspend fun followServer() {
+        var wait = 5_000L
+        while (true) {
+            refreshMailboxes()
+            val t0 = nowMs()
+            runCatching { repo.backend.mailboxEvents().collect { refreshMailboxes(force = true) } }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+            wait = if (nowMs() - t0 >= 30_000L) 5_000L else (wait * 2).coerceAtMost(600_000L)
+            kotlinx.coroutines.delay(wait)
+        }
+    }
+
     /** Takes the server's list as the truth: what is gone disappears (and a selection that pointed at it falls back to «all accounts»). */
     private fun applyMailboxes(boxes: List<MailboxInfo>) {
         val ids = boxes.map { it.id }.toSet()

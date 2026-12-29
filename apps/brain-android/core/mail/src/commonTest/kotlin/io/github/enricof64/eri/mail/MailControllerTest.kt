@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.mail
 
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -72,6 +73,32 @@ class MailControllerTest {
         backend.offline = true; now += MAILBOXES_TTL_MS + 1
         c.refreshMailboxes(force = true); advanceUntilIdle()
         assertEquals(4, c.inbox.value.accounts.size); assertEquals(at, c.inbox.value.mailboxesAt)
+    }
+
+    @Test fun theServersWordOnItsEventStreamKeepsTheListCurrentWithoutAnAppUpdate() = runTest {
+        val c = MailController(repo, this) { now }
+        c.start(); advanceUntilIdle()
+        val follow = launch { c.followServer() }
+        runCurrent()
+        backend.mailboxList.add(MailboxInfo("vesper", "Vesper", "vesper@example.org", "imap", "live", ownerKind = "agent"))
+        backend.serverEvents.emit(Unit); runCurrent()
+        assertEquals(listOf("nova", "vesper"), c.inbox.value.agents.map { it.id })
+        backend.mailboxList.removeAll { it.id == "vesper" }
+        backend.serverEvents.emit(Unit); runCurrent()
+        assertEquals(listOf("nova"), c.inbox.value.agents.map { it.id })
+        follow.cancel()
+    }
+
+    @Test fun followingTheServerReadsTheListAtOnceAndStopsWhenTheAppLeavesTheFront() = runTest {
+        val c = MailController(repo, this) { now }
+        c.start(); advanceUntilIdle()
+        backend.mailboxList.add(MailboxInfo("vesper", "Vesper", "vesper@example.org", "imap", "live", ownerKind = "agent"))
+        now += MAILBOXES_TTL_MS + 1
+        val follow = launch { c.followServer() }
+        runCurrent()
+        assertEquals(listOf("nova", "vesper"), c.inbox.value.agents.map { it.id }, "the list was read on return to the front")
+        follow.cancel(); advanceUntilIdle()
+        assertTrue(follow.isCancelled)
     }
 
     @Test fun aNotificationLinkOpensTheConversationByItsIdsWithoutQueueingAChange() = runTest {

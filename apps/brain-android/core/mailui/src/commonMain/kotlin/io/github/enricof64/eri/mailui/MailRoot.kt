@@ -58,12 +58,16 @@ private val WIDE = 840.dp
 @Composable
 fun MailRoot(env: MailAppEnv, session: MailSession, onLeave: () -> Unit, initialScreen: MailScreen = MailScreen.INBOX) {
     val c = session.controller
+    val scope0 = rememberCoroutineScope()
     val composer = session.compose
     LaunchedEffect(session) { c.start() }
     LaunchedEffect(session, env) { env.refreshSignal.collect { c.refresh() } }
-    // the server's list of mailboxes is the truth: while the app is open it is read again now and then (a short cache spares the server),
-    // so an address or alias added or removed on the server appears or goes without an app update
-    LaunchedEffect(session) { while (true) { kotlinx.coroutines.delay(60_000L); c.refreshMailboxes() } }
+    // the server's list of mailboxes is the truth: read on return to the front, then kept current from its event stream (a slow look as the
+    // fallback); stopped while the app is in the background
+    androidx.lifecycle.compose.LifecycleResumeEffect(session) {
+        val follow = scope0.launch { c.followServer() }
+        onPauseOrDispose { follow.cancel() }
+    }
     val inbox by c.inbox.collectAsState()
     val thread by c.thread.collectAsState()
     val search by c.search.collectAsState()
