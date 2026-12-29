@@ -128,6 +128,9 @@ interface MailBackend {
     /** `GET /v1/mail/mailboxes/{m}/messages/{id}/signals` (only when `features().signals`): facts about the message, never a verdict. */
     suspend fun signals(mailbox: String, messageId: String): List<MessageSignal> = emptyList()
 
+    /** `GET .../mailboxes/{m}/threads/{id}/agent-audit` (an agent's mailbox only): {message id: what the agent did}. Empty = this backend has none. */
+    suspend fun agentAudit(mailbox: String, threadId: String): Map<String, AgentAudit> = emptyMap()
+
     // ── saved searches, reply templates, labels (the inbox and search extras; every default is «this backend has none») ──
 
     /** `GET /v1/mail/saved-searches` (only when `features().savedSearches`). */

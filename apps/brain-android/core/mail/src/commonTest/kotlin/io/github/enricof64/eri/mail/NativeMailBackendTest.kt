@@ -57,6 +57,16 @@ class NativeMailBackendTest {
         assertEquals("from:bob invoice", seen[0].url.parameters["q"]); assertEquals("3", seen[3].url.parameters["cursor"])
     }
 
+    @Test fun theAgentAuditIsOneReadOnlyGetOfTheConversationAndUnknownCodesAreNeverShownRaw() = runTest {
+        val got = api(body = """{"audit":{"h.1.7":{"handled":true,"decision":"ignored","reason_code":"automated","reason":"Automatic mail","spam":"clean","trust":"unknown","needs_you":false,"future":1},"h.1.8":{"handled":false,"decision":"unseen"},"h.1.9":{"decision":"brand_new","reason_code":"brand_new_code","trust":"x"}}}""")
+            .agentAudit("assistant", "hs.abc")
+        val r = seen.single()
+        assertEquals(HttpMethod.Get, r.method); assertEquals("/v1/mail/mailboxes/assistant/threads/hs.abc/agent-audit", r.url.encodedPath)
+        assertEquals("ignored", got.getValue("h.1.7").shownDecision); assertEquals("automated", got.getValue("h.1.7").shownReason)
+        assertEquals("unseen", got.getValue("h.1.8").shownDecision)
+        val odd = got.getValue("h.1.9"); assertEquals("received", odd.shownDecision); assertEquals("", odd.shownReason); assertEquals("", odd.shownTrust)
+    }
+
     @Test fun anActionSendsTheIdempotencyKeyAndOnlyTheContractsBody() = runTest {
         val res = api(body = """{"undo_id":"u1","applied":["i:1"],"failed":[{"id":"i:2","code":"mail.provider"}]}""")
             .actions("home", listOf(OutOp(MailOp.ARCHIVE, listOf("i:1", "i:2"))), "o-abc")
