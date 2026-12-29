@@ -136,6 +136,19 @@ class FinanceControllersTest {
         assertTrue(source.reads.any { it == "budget?month=2026-02" })
     }
 
+    @Test fun openingACategoryReadsItsExpensesFromTheBankAccountsAndClosingDropsThem() = runTest {
+        val c = BudgetController(repo, this)
+        c.setTab(BudgetTab.CATEGORIES); advanceUntilIdle()
+        c.openCategory("Groceries"); advanceUntilIdle()
+        assertTrue(source.reads.any { it.startsWith("accounts/") && it.contains("/bank?") && it.contains("category=Groceries") && it.contains("direction=out") }, source.reads.toString())
+        val d = c.state.value.drill
+        assertIs<FinanceLoad.Ready<List<FinanceTransaction>>>(d)
+        assertTrue(d.data.all { it.category == "Groceries" })
+        c.openCategory(null)
+        assertNull(c.state.value.category)
+        assertIs<FinanceLoad.Loading>(c.state.value.drill)
+    }
+
     @Test fun budgetReloadReadsTheOpenTabAgain() = runTest {
         val c = BudgetController(repo, this)
         c.start(); advanceUntilIdle()
