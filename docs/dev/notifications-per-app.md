@@ -80,6 +80,7 @@ a build; they have not been seen on a device (Android 13+ permission prompt, the
 * **Own channel for reminders** (`note_reminders_v1`, heads-up) next to the shipped `notes_v1`; Settings > Notifications has a button to Android's page for each.
 * **Button.** A reminder of one note has «In 1 h»: a new reminder for the same note one hour on, created from the phone with ERI Note's own token; no app opens.
 * **Links.** `brain://notes/note/<id>` opens ERI Note (unchanged).
+
 ## ERI Finance (done: receiver and channels; no alert is produced yet)
 
 * `finance` is a push app of its own (`push.APPS`, aliases `eri-finance`, `eri_finance`; `PushApp.FINANCE`), so a registration made with it is no longer refused.
