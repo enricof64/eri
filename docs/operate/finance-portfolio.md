@@ -71,6 +71,11 @@ provider is asked. An unmapped or ambiguous instrument goes to the **review list
 the waiting rows come in, the others are already present. `--create-instruments` creates the missing ones from exactly what Wealthfolio states (a valid ISIN or a ticker,
 plus the quote currency); anything less stays on the review list.
 
+**Correcting one activity from the command line** (an operator without an app session; the person's screens do the same through the approval card):
+`portfolio.cli activity correct --person NAME --activity-id ID [--day D] [--quantity Q] [--unit-price P] [--fee F] [--dry-run]` writes a NEW row that
+supersedes the old one (the old row stays, for the audit trail) and marks the account dirty; run `recompute` after it. Undo = `activity void` on the NEW id
+(the old row is live again); `activity restore` undoes a void. Output is ids and counts only. Take a database dump first.
+
 **Cost-basis method and currency** of each account are read from Wealthfolio when it states them (`methods --person NAME --account ID`) and are only **proposed**;
 `methods ... --apply` is your explicit confirmation. When Wealthfolio states none, the checker assumes its documented default, FIFO.
 

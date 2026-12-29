@@ -34,7 +34,23 @@ enum class NotesPushAction {
     }
 }
 
-/** ERI Note's notification channel (one: notes are not urgent). */
-object NotesPushChannel {
-    const val ID = "notes_v1"
+/**
+ * ERI Note's notification channels. A note reminder («Remind me») is something the person asked for at a time, so it gets its own channel
+ * (sound and mute apart from the rest); everything else keeps the original one. Ids never change once shipped.
+ */
+enum class NotesPushChannel(val id: String, val importance: io.github.enricof64.eri.shared.push.ChannelImportance) {
+    NOTES("notes_v1", io.github.enricof64.eri.shared.push.ChannelImportance.DEFAULT),
+    REMINDERS("note_reminders_v1", io.github.enricof64.eri.shared.push.ChannelImportance.HIGH);
+
+    companion object {
+        fun forMessage(type: String): NotesPushChannel = if (type.lowercase() == "reminder") REMINDERS else NOTES
+    }
+}
+
+/** The quick snooze offered on a reminder notification (pure, unit-tested). */
+object NotesSnooze {
+    const val HOUR_S = 3600L
+
+    /** The reminder's new time, epoch seconds: one hour from [nowS]. */
+    fun at(nowS: Long): Long = (nowS + HOUR_S) / 60 * 60
 }

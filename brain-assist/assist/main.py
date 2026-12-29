@@ -79,6 +79,7 @@ from .agents.activity_routes import router as agents_activity_router
 from .crews.routes import router as crews_router
 from .graph_refresh import router as graph_refresh_router
 from .approval_policy_settings import router as approval_policy_router
+from .unattended_stop import router as unattended_stop_router
 from .filing.routes import router as filing_router
 from .filing.cards_routes import router as filing_cards_router
 from .filing.session_routes import router as filing_session_router
@@ -439,6 +440,7 @@ app.include_router(project_memory_router)  # memory of a shared work project, th
 app.include_router(shared_folders_router)  # shared chat folders (SPEC §805, SHARED_FOLDERS)
 app.include_router(_voice.live_router)         # Live Brain View: SSE + memory->node resolver, off by default (SPEC §221)
 app.include_router(approval_policy_router)   # the approval policy of ERI Code (before `/v1/app/settings/{…}`)
+app.include_router(unattended_stop_router)   # emergency stop of unattended agents (owner only; before `/v1/app/settings/{…}`)
 app.include_router(filing_cards_router)
 app.include_router(filing_session_router)
 if _filing_custodian.enabled():            # the Files custodian's tools (SPEC §999.9b): FILING_CUSTODIAN, off by default

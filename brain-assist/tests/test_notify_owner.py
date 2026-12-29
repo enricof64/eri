@@ -181,3 +181,9 @@ def test_a_timer_is_readable_on_the_lock_screen_even_with_the_generic_default(mo
     run(notify.notify("alice", {"title": "Timer finito", "body": "Pasta"}, channel="push",
                       category="reminder", source="timer", app="chat"))
     assert got[-1]["lock"] == "public"
+
+
+def test_call_notes_belong_to_eri_phone():
+    """The notes of the calls the server processed are ERI Phone's (it produced the recordings), not ERI Brain's."""
+    assert notify_owner.resolve({"deep_link": "brain://calls/c1"}, "calls", "message") == ("phone", "source")
+    assert "phone" in notify_owner.APPS

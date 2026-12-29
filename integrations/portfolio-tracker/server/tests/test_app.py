@@ -311,5 +311,7 @@ def test_openapi_shape():
           # market/advisory tools that read the caller's holdings (finance_agent/market/api.py)
           "risk_metrics", "portfolio_stress", "benchmark_comparison", "dividend_calendar", "earnings_calendar",
           "news_for_holdings"}
-    assert optional == set(ops) - wf
+    from finance_agent.native import legacy_ops
+    # the ten reads that have a native twin (answered without the wrapper when its source is off) stay callable without the connector
+    assert optional == (set(ops) - wf) | set(legacy_ops.NATIVE_TWINS)
     assert "title" not in json.dumps(doc["paths"])

@@ -36,7 +36,7 @@ def _on(monkeypatch):
 
 def _entry_row(approach="retry the upload", reason="times out", outcome="failed"):
     return (7, "file", "src/app/db.py", outcome, approach, reason, "agent_reported", 0.4, 2, 1, 0,
-            datetime(2026, 12, 1, tzinfo=timezone.utc), "", 1)
+            datetime(2026, 12, 1, tzinfo=timezone.utc), "", 1, "")
 
 
 def _routes():
@@ -45,6 +45,7 @@ def _routes():
                                               "approach": "x", "reason": "y", "evidence": ["commit:abc1234"]}),
             ("GET", "/v1/ledger/search?project=nova&q=x", None),
             ("POST", "/v1/ledger/feedback", {"project": "nova", "entry": 1, "helped": True}),
+            ("POST", "/v1/ledger/machine", {"project": "nova", "signal": {"kind": "pr", "state": "merged", "pr": 3}}),
             ("GET", "/v1/ledger/stats?project=nova", None),
             ("POST", "/v1/ledger/claims", {"project": "nova"})]
 
@@ -139,7 +140,7 @@ def test_preflight_wraps_ledger_text_as_untrusted_data(client, monkeypatch):
 def test_preflight_text_is_capped(client, monkeypatch):
     _on(monkeypatch)
     rows = [(i, "file", "src/app/db.py", "failed", ("attempt %d " % i) + "w" * 280, "r" * 190, "agent_reported", 0.4, 1, 0, 0,
-             datetime(2026, 12, 1, tzinfo=timezone.utc), "", 1) for i in range(20)]
+             datetime(2026, 12, 1, tzinfo=timezone.utc), "", 1, "") for i in range(20)]
     FAKE_DB.handler = lambda sql, params: rows if "FROM agent_ledger_entry e JOIN" in " ".join(sql.split()) else None
     r = client.get("/v1/ledger/preflight", headers=SVC, params={"project": "nova", "subject": "file:src/app/db.py", "user_id": "alice", "limit": 20})
     assert r.status_code == 200 and len(r.json()["text"]) < core.PREFLIGHT_CHARS + 400

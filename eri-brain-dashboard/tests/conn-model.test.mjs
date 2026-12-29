@@ -90,3 +90,37 @@ test('conn-ui.js evaluates without a temporal-dead-zone error (its module-level 
   assert.match(m.tileHtml('github', 'GitHub'), /<svg [^>]*aria-hidden="true"/);
   assert.match(m.tileHtml('prowlarr', 'Prowlarr'), /conn-tile--mono/);
 });
+
+// ── card lines (updated when, plain error, actions) ─────────────────────────
+import { cardLines } from '../js/settings/conn-model.js';
+const T = (key, vars, fb) => ({ 'tab.sistema.int.updated': 'Updated {when}', 'tab.sistema.int.last_worked': 'Last worked {when}',
+  'tab.sistema.int.reason.consent_expiring': 'Ends soon ({days})', 'tab.sistema.int.reason.needs_reauth': 'Link again',
+  'tab.sistema.int.action.reconnect': 'Reconnect', 'tab.sistema.int.action.retry': 'Try again', 'tab.sistema.int.action.configure': 'Configure' }[key] ?? fb ?? key)
+  .replace(/\{(\w+)\}/g, (_, k) => (vars || {})[k]);
+const ago = v => `ago(${v})`;
+
+test('card lines: a working card says when it was updated and offers only Configure', () => {
+  const l = cardLines({ state: 'connected', last_ok_at: 'A', actions: [{ id: 'configure', web: '/?settings=x' }] }, { t: T, ago });
+  assert.deepEqual(l, { updated: 'Updated ago(A)', error: '', actions: [{ id: 'configure', label: 'Configure', web: '/?settings=x' }] });
+  assert.deepEqual(cardLines({ state: 'connected', checked_at: 'B', actions: [] }, { t: T, ago }).updated, 'Updated ago(B)');
+});
+
+test('card lines: a card that needs action shows the translated reason, the last good time and Reconnect', () => {
+  const it = { state: 'needs_action', reason: 'consent_expiring', reason_code: 'consent_expiring', reason_args: { days: 5 }, message: 'it text',
+    last_ok_at: 'C', actions: [{ id: 'reconnect', web: '/?tab=finanza' }, { id: 'configure', web: '/?tab=finanza' }] };
+  const l = cardLines(it, { t: T, ago, configure: false });
+  assert.equal(l.error, 'Ends soon (5)');
+  assert.equal(l.updated, 'Last worked ago(C)');
+  assert.deepEqual(l.actions.map(a => a.id), ['reconnect']);                 // «Configure» dropped where the card has «Manage»
+});
+
+test('card lines: an unknown reason falls back to the server message; an old server (no new fields) breaks nothing', () => {
+  assert.equal(cardLines({ state: 'needs_action', reason: 'brand_new', message: 'Fallback' }, { t: T, ago }).error, 'Fallback');
+  assert.deepEqual(cardLines({ state: 'off', reason: 'not_set' }, { t: T, ago }), { updated: '', error: '', actions: [] });
+  assert.deepEqual(cardLines(null, { t: T, ago }), { updated: '', error: '', actions: [] });
+});
+
+test('card lines: unknown or malformed actions are dropped', () => {
+  const l = cardLines({ state: 'off', actions: [{ id: 'delete' }, null, { id: 'retry' }] }, { t: T, ago });
+  assert.deepEqual(l.actions.map(a => a.id), ['retry']);
+});

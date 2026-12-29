@@ -71,6 +71,26 @@ def test_diff_and_fingerprint(env):
     assert sh("git", "-C", ws.path, "diff", "--cached", "--name-only").strip() == ""
 
 
+def test_changed_blob_ids_follow_the_content_of_each_changed_file(env):
+    ws = _wt(env)
+    assert workspace.changed_blob_ids(ws) == []
+    p = os.path.join(ws.path, "app.py")
+    with open(p, "w") as f:
+        f.write("x = 2\ny = 3\n")
+    a = workspace.changed_blob_ids(ws)
+    assert [x["path"] for x in a] == ["app.py"] and len(a[0]["fp"]) == 16
+    assert a[0]["fp"] == sh("git", "-C", ws.path, "hash-object", "app.py").strip()[:16]
+    assert workspace.changed_blob_ids(ws) == a                       # same content, same fingerprint
+    with open(p, "w") as f:
+        f.write("x = 2\ny = 4\n")
+    assert workspace.changed_blob_ids(ws)[0]["fp"] != a[0]["fp"]     # new content, new fingerprint
+    for i in range(6):
+        with open(os.path.join(ws.path, f"n{i}.py"), "w") as f:
+            f.write(f"v = {i}\n")
+    assert len(workspace.changed_blob_ids(ws, limit=3)) == 3         # capped
+    assert sh("git", "-C", ws.path, "diff", "--cached", "--name-only").strip() == ""
+
+
 def test_keep_commits_on_branch_and_removes_worktree(env):
     ws = _wt(env)
     with open(os.path.join(ws.path, "app.py"), "w") as f:

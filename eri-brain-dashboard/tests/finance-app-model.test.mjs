@@ -103,3 +103,11 @@ test('flattenLedger keeps the day; familyModel keeps a non-sharing member as nul
   assert.equal(fam.members.find(m => !m.isMe).shared, true);
   assert.equal(familyModel(null), null);
 });
+
+test('accounts: groups by institution, biggest group and biggest account first, no institution last', () => {
+  const g = accountGroups({ accounts: [
+    { id: 'a', name: 'A', kind: 'bank', value: 100, group: 'Example Bank' }, { id: 'b', name: 'B', kind: 'investment', value: 900, group: 'Sample Credit' },
+    { id: 'c', name: 'C', kind: 'bank', value: 5000, group: '' }, { id: 'd', name: 'D', kind: 'bank', value: 300, group: 'Example Bank' } ] });
+  assert.deepEqual(g.map(x => x.group), ['Sample Credit', 'Example Bank', '']);
+  assert.deepEqual(g[1].accounts.map(a => a.id), ['d', 'a']);
+});

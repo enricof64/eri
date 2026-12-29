@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import base64
 import json
+import re
 import time
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
@@ -28,6 +29,7 @@ from urllib.parse import quote
 from .providers import (AdoptionError, BankFeedProvider, BudgetExceeded, ConsentExpired, NotConfigured, ProviderError, RateLimited,
                         RawFeedRow, RevokeError, register, secret)
 
+_ENUM = re.compile(r"^[A-Z][A-Z0-9_]{2,48}$")
 BASE_URL = "https://api.enablebanking.com"
 MAX_PAGES = 60
 
@@ -131,16 +133,21 @@ class EnableBankingProvider(BankFeedProvider):
             await self.gate.after(endpoint, r.status_code, _retry_after(r))
         if r.status_code >= 400:
             text = ""                                 # read only to classify; it never reaches an exception message
+            enum = ""                                 # the documented `error` enum (WRONG_TRANSACTIONS_PERIOD...): a code, safe to keep
             try:
                 d = r.json()
                 text = str(d.get("error") or d.get("message") or "")[:120]
-            except ValueError:
+                enum = str(d.get("error") or "")
+            except (ValueError, AttributeError):
                 pass
             if r.status_code == 429:
                 raise _with_status(RateLimited("Enable Banking rate limit: try again later", _retry_after(r)), 429)
             if r.status_code in (401, 403) and ("expired" in text.lower() or "session" in text.lower()):
                 raise _with_status(ConsentExpired("the consent is over: link the bank again"), r.status_code)
-            raise _with_status(ProviderError(f"Enable Banking answered {r.status_code}"), r.status_code)
+            err = _with_status(ProviderError(f"Enable Banking answered {r.status_code}"), r.status_code)
+            err.endpoint = endpoint or None
+            err.detail = enum if _ENUM.match(enum) else None
+            raise err
         if not r.content:                             # a successful DELETE answers 204 with no body
             return {}
         try:
