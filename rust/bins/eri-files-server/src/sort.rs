@@ -415,12 +415,28 @@ async fn status(State(app): A, axum::Extension(pr): Pr) -> R {
     Ok(Json(v).into_response())
 }
 
-async fn open(State(app): A, axum::Extension(pr): Pr, body: Option<Json<Value>>) -> R {
+/// The language to name the folder in: the `locale` of the body, else the first tag of `Accept-Language`, else empty (English).
+fn open_locale(body: Option<&Value>, headers: &axum::http::HeaderMap) -> String {
+    body.and_then(|b| b["locale"].as_str())
+        .filter(|l| !l.trim().is_empty())
+        .or_else(|| {
+            headers
+                .get(axum::http::header::ACCEPT_LANGUAGE)
+                .and_then(|v| v.to_str().ok())
+                .and_then(|v| v.split(',').next())
+        })
+        .map(|l| l.trim().to_owned())
+        .unwrap_or_default()
+}
+
+async fn open(
+    State(app): A,
+    axum::Extension(pr): Pr,
+    headers: axum::http::HeaderMap,
+    body: Option<Json<Value>>,
+) -> R {
     gate(&app, &pr)?;
-    let locale = body
-        .as_ref()
-        .and_then(|b| b["locale"].as_str().map(str::to_owned))
-        .unwrap_or_default();
+    let locale = open_locale(body.as_ref().map(|b| &b.0), &headers);
     let a = app.clone();
     let v = blocking(move || {
         ensure_inbox(&a, &pr, &locale)?;
@@ -1210,6 +1226,19 @@ async fn do_move(State(app): A, axum::Extension(pr): Pr, Json(b): Json<Value>) -
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn open_names_the_folder_from_the_body_then_the_header() {
+        use axum::http::{header::ACCEPT_LANGUAGE, HeaderMap, HeaderValue};
+        let mut h = HeaderMap::new();
+        assert_eq!(open_locale(None, &h), "");
+        h.insert(ACCEPT_LANGUAGE, HeaderValue::from_static("it-IT,it;q=0.9,en;q=0.8"));
+        assert_eq!(folder_name(&open_locale(None, &h)), "Da sistemare");
+        let body = json!({"locale": "en"});
+        assert_eq!(folder_name(&open_locale(Some(&body), &h)), "To sort");
+        let blank = json!({"locale": " "});
+        assert_eq!(open_locale(Some(&blank), &h), "it-IT");
+    }
 
     #[test]
     fn norm_folds_case_and_punctuation() {

@@ -64,7 +64,10 @@ members, a folder grant) is flagged `shared` and needs `confirm_audience`.
   two suggested folders as one-tap **Move to ...** buttons with the reason in plain words, **Other folder...** (the usual folder picker,
   any space the person may write) and **Not now**. **Suggest folders** asks for the files without an answer; the selection and
   **Move N selected** take the top suggestion of each, never a folder other people can see (those wait for a one-by-one confirmation).
-* **Add** (the plus in the list) uploads files straight into To sort; `open` makes the folder first.
+* **Add**: the screen always has the "+" button (scan with the camera, scan from a network scanner, upload files). Whatever is added goes
+  into To sort without asking for a space: the destination is the screen. `open` makes the folder first, with the app language
+  (`FilesEnv.locale`); without a `locale` in the body the server uses the first tag of `Accept-Language`, and English as the last resort.
+  An empty list shows one large **Scan** action. A finished upload reloads the list.
 * Not done: the share sheet and the document scanner still ask for a folder as before. `SortController.open()` and the folder in
   `SortStatus` are the seam a "Save to To sort" target needs.
 

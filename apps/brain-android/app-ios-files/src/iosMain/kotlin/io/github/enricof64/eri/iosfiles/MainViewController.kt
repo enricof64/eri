@@ -80,6 +80,7 @@ fun MainViewController(): UIViewController {
             SqlPinStore(db, owner), host, ::nowMs, demo, uploads, null, names = IosNameNormalizer,
             account = account, onExitDemo = onExitDemo, downloadsLabel = io.github.enricof64.eri.files.DeviceLabel.IPHONE,
             devices = if (demo) null else netDevices,
+            locale = platform.Foundation.NSLocale.currentLocale.languageCode,
         )
 
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
