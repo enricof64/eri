@@ -713,3 +713,64 @@ fn the_filing_policy_inbox_is_shared_and_its_rules_come_first() {
     assert_eq!(r["suggestions"][0]["folder_path"], "Insurance");
     assert_eq!(r["suggestions"][0]["reason_code"], "rule");
 }
+
+#[test]
+fn files_downloaded_by_a_device_wait_in_the_list_and_can_be_suggested_and_moved() {
+    let s = start(&[]);
+    world(&s);
+    let _ = open_inbox(&s, &["loose.pdf"]);
+    for d in [
+        "To sort/Downloads",
+        "To sort/Downloads/Mac",
+        "To sort/Elsewhere",
+    ] {
+        mkdir(&s, "personal-alice", d);
+    }
+    put(
+        &s,
+        "personal-alice",
+        "To sort/Downloads/Mac/bill-may.pdf",
+        b"m",
+    );
+    put(&s, "personal-alice", "To sort/Downloads/loose-dl.pdf", b"l");
+    put(&s, "personal-alice", "To sort/Elsewhere/hidden.pdf", b"e");
+    let (_, v) = call(&s, "GET", &s.alice, "/v1/files/sort", &Value::Null);
+    let names: Vec<&str> = v["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["name"].as_str().unwrap())
+        .collect();
+    assert!(
+        names.contains(&"loose.pdf")
+            && names.contains(&"bill-may.pdf")
+            && names.contains(&"loose-dl.pdf"),
+        "{names:?}"
+    );
+    assert!(
+        !names.contains(&"hidden.pdf"),
+        "only Downloads is read, not any subfolder"
+    );
+    assert_eq!(v["count"], 3);
+    let id = v["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|i| i["name"] == "bill-may.pdf")
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let r = suggest(&s, &[id.clone()]);
+    assert!(r["error"].is_null(), "{r}");
+    let (st, mv) = call(
+        &s,
+        "POST",
+        &s.alice,
+        "/v1/files/sort/move",
+        &json!({"item_id": id, "space": "personal-alice", "path": "Home/Bills"}),
+    );
+    assert_eq!(st, 200, "{mv}");
+    assert!(item_named(&s, "personal-alice", "Home/Bills/bill-may.pdf").is_some());
+    assert!(item_named(&s, "personal-alice", "To sort/Downloads/Mac/bill-may.pdf").is_none());
+}

@@ -447,13 +447,32 @@ def allowed_for(f: Folder, sensitive: str, prefs: Dict[str, Any]) -> bool:
     return f.own or bool((prefs["hints"].get(f.uid) or {}).get("sensitive_ok"))
 
 
+# the mail filter's labels whose attachments are never proposed: junk, promotions, newsletters, a suspected lure
+JUNK_LABELS = frozenset({"spam", "promotions", "newsletter", "phishing_suspected"})
+# names of pictures that decorate a message (signature, logo, banner, tracking pixel, social icon, the numbered image a mail program invents)
+_DECOR = re.compile(r"(^|[^a-z])(logo|signature|signatur|banner|spacer|pixel|tracking|icon|facebook|linkedin|twitter|instagram)([^a-z]|$)|^image\d{1,3}\.[a-z]{3,4}$|^(outlook|att)[-_ ]?[0-9a-z]{4,}\.[a-z]{3,4}$", re.I)
+
+
 def is_useful(att: Any) -> Optional[str]:
     """None when the attachment is worth a proposal, else the reason it is not (a code)."""
     ext = _ext(att.name)
     if ext not in USEFUL_EXT:
-        return "not_a_document"
-    if ext in IMAGE_EXT and int(att.size or 0) < MIN_IMAGE_BYTES:
-        return "small_image"
+        return "not_a_document"          # includes calendar invites (.ics), contact cards (.vcf), archives, programs
+    if ext in IMAGE_EXT:
+        if int(att.size or 0) < MIN_IMAGE_BYTES:
+            return "small_image"
+        if _DECOR.search(att.name or ""):
+            return "decorative_image"
+    return None
+
+
+def message_relevance(env: Any, label: str) -> Optional[str]:
+    """None when the MESSAGE is worth proposing from, else a code: the mail filter calls it junk, a promotion, a newsletter or a lure, or it
+    carries a list id (bulk mail). The person can still save by hand from the mail's own attachment menu; ERI never offers."""
+    if label in JUNK_LABELS:
+        return "junk_mail"
+    if getattr(env, "list_id", ""):
+        return "bulk_mail"
     return None
 
 
