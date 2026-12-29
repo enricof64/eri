@@ -33,6 +33,7 @@ pages assume you have read it.
 | [brain-assist-split.md](brain-assist-split.md) | plan to split brain-assist by area, with the measured boundaries and what stage 1 (import cycle) did |
 | [code-quality-notes.md](code-quality-notes.md) | know what the 2026-12 code-quality audit left deliberately undone (cycles, god functions, status codes, hooks) |
 | [developer-knobs.md](developer-knobs.md) | variables only tests and benchmarks read (golden files, benchmarks, test doubles), and the operator-chosen name patterns |
+| [agent-ledger.md](agent-ledger.md) | understand or extend the shared per-project record of what agents tried (API, MCP tools, scope and trust rules, how to turn it on, the personal-memory extension) |
 | [security.md](security.md) | touch identity, credentials, outbound HTTP or write operations |
 | [privacy-guard.md](privacy-guard.md) | understand why a commit/push was blocked for personal data, or set the guard up on your machine |
 | [deploy.md](deploy.md) | run your own instance |
