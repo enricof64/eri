@@ -2,6 +2,7 @@
 package io.github.enricof64.eri.chat
 
 import io.github.enricof64.eri.chat.conversation.ConsultCardModel
+import io.github.enricof64.eri.chat.conversation.ConsultGroupModel
 import io.github.enricof64.eri.shared.history.ChatStep
 import io.github.enricof64.eri.shared.model.BrainJson
 import kotlin.test.Test
@@ -57,5 +58,19 @@ class ConsultCardModelTest {
         val sub = (1..9).joinToString(",") { """{"id":"$it","name":"t$it","status":"ok"}""" }
         val m = ConsultCardModel.of(step("""{"id":"c","kind":"tool","status":"ok","agent":"A","sub":[$sub]}"""), 0)
         assertEquals(listOf("t6", "t7", "t8", "t9"), m.recent(4).map { it.name })
+    }
+
+    @Test fun parallelConsultsAreSummarisedAndTheGroupFollowsTheMostUrgentState() {
+        val steps = listOf(
+            step("""{"id":"a","kind":"tool","name":"consult_agent","status":"running","agent":"ERI Fiscale","at":1000}"""),
+            step("""{"id":"b","kind":"tool","name":"consult_agent","status":"ok","ms":900,"agent":"ERI Casa"}"""),
+            step("""{"id":"c","kind":"tool","name":"consult_agent","status":"error","agent":"ERI Ops"}"""),
+        )
+        val g = ConsultGroupModel.of(steps, nowMs = 2000)
+        assertEquals(3, g.count)
+        assertEquals(listOf(1, 0, 1, 1), listOf(g.running, g.waiting, g.failed, g.done))
+        assertEquals(ConsultCardModel.State.RUNNING, g.state)
+        assertEquals(ConsultCardModel.State.FAILED, ConsultGroupModel.of(steps.drop(1), 0).state)
+        assertEquals(ConsultCardModel.State.DONE, ConsultGroupModel.of(listOf(steps[1]), 0).state)
     }
 }

@@ -202,4 +202,28 @@
     <string name="tag_shared">Shared</string>
     <string name="tag_card">Card</string>
     <string name="tag_rental">Rental</string>
+    <!-- overview cards: attention, allocation, goals, movers -->
+    <string name="attention_title">Needs attention</string>
+    <string name="attention_since">Since %1$s</string>
+    <string name="sev_info">Info</string>
+    <string name="sev_warn">Warning</string>
+    <string name="sev_alert">Alert</string>
+    <string name="alloc_title">Allocation</string>
+    <string name="alloc_dim_class">Class</string>
+    <string name="alloc_dim_type">Type</string>
+    <string name="alloc_dim_asset">Asset</string>
+    <string name="alloc_total">Total</string>
+    <string name="alloc_other">Other</string>
+    <string name="alloc_none">No allocation available yet.</string>
+    <string name="alloc_desc">Allocation by %1$s: %2$s</string>
+    <string name="alloc_coverage">Covers %1$s of your money; the rest could not be classified.</string>
+    <string name="goals_title">Goals</string>
+    <string name="goal_of">%1$s of %2$s</string>
+    <string name="goal_achieved">Achieved</string>
+    <string name="goal_on_track">On track</string>
+    <string name="goal_behind">Behind plan</string>
+    <string name="goal_by">By %1$s</string>
+    <string name="movers_title">Movers</string>
+    <string name="movers_best">Best</string>
+    <string name="movers_worst">Worst</string>
 </resources>

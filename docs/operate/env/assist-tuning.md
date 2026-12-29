@@ -36,6 +36,7 @@ These cap how long a chat turn waits for optional context. When a budget runs ou
 | `BG_WAIT_POLL_S` | `1.0` | Seconds between polls while a turn waits on a background task. Minimum 0.05. Related: `BG_WAIT_IN_TURN_S`, `BG_STATUS_WAIT_S` (read in the same module, not covered here). |
 | `WORK_STATUS_TIMEOUT_S` | `90` | Seconds allowed for generating a project status when it is refreshed. Minimum 10. Related: `WORK_STATUS_MIN_REFRESH_S` (default 300). |
 | `CREWS_CODE_TIMEOUT_S` | `1800` | Seconds a crew waits for an ERI Code session slot to finish. Clamped to 60-14400. Only used when crew code slots are on (`CREWS_CODE_SLOTS`). |
+| `AGENTS_ACTIVITY` | off | Turns on `GET /v1/agents/activity`, the read-only list of who is doing what (agents, crew runs, consults, code sessions, mail agents). While off the route answers 404 and the web menu does not list the «Agents» section. |
 | `CODE_CLI_STREAM_TICK_S` | `1.0` | Seconds between polls of a remote CLI session stream. Minimum 0.02. Lower means snappier output and more load. |
 | `HEALTH_GEN_TIMEOUT_S` | `30` | Seconds the health endpoint's generation probe waits for a model; it must leave room for a cold model load. |
 | `HEALTH_GEN_CACHE_S` | `300` | Seconds the generation probe result is cached. Keep it long: the probe is a real (tiny) completion and can wake or swap a local model. |
@@ -174,3 +175,4 @@ Used only by the evaluation tooling, never by the running service.
 | `DICTATION_MAX_PER_USER` | `6` | Open dictation sockets per person. |
 | `DICTATION_MAX_PER_IP` | `100` | Open dictation sockets per client address (high on purpose: behind a proxy every web user shares one address). |
 | `ASSIST_RATE_VOICE` | `60` | Spoken or typed turns per minute and person on the assistant's socket, and dictations per minute (`0` turns the tier off). |
+| `USAGE_PAGE` | `on` | `GET /v1/usage`, the per-day / model / agent usage view (SPEC §1007). `off`, `0`, `false` or `no` makes the route answer 404. |

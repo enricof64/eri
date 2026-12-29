@@ -5,16 +5,19 @@
  * here is stored, and a count of 0 draws nothing.
  */
 
-export const KINDS = ['approval', 'ask', 'agent_proposal', 'failed_run', 'connector', 'draft', 'digest', 'proposed_done'];
+export const KINDS = ['approval', 'ask', 'agent_proposal', 'failed_run', 'connector', 'draft', 'digest', 'proposed_done',
+  'crew_gate', 'code_waiting', 'bank_consent'];
 
 /** Material Symbols name of a kind (fonts/material-symbols.txt). */
 export const KIND_ICON = {
   approval: 'task_alt', ask: 'help', agent_proposal: 'smart_toy', failed_run: 'error',
   connector: 'link_off', draft: 'edit_note', digest: 'inbox', proposed_done: 'task_alt',
+  crew_gate: 'rate_review', code_waiting: 'terminal', bank_consent: 'account_balance_wallet',
 };
 
 /** Sources the server may report in `degraded` (collector names). */
-export const SOURCES = ['approvals', 'ask', 'proposals', 'schedules', 'connectors', 'proactive'];
+export const SOURCES = ['approvals', 'ask', 'proposals', 'schedules', 'connectors', 'proactive', 'crew_gates', 'code_sessions', 'bank',
+  'integrations'];
 
 /**
  * The server's JSON → what the section draws. Tolerant on purpose: a missing field is empty, an unknown kind keeps
@@ -55,6 +58,9 @@ export function destination(item) {
     case 'schedule': return { tab: 'chat', view: 'auto-schedules' };   // the Scheduled page, where the failed run is listed
     case 'connector': return { tab: 'sistema', section: 'servizi' };
     case 'proactive': return { tab: 'sistema', section: 'proattivo' };
+    case 'crew_run': return { tab: 'crews' };   // the run and its gate are on the crew's page
+    case 'code_session': return { tab: 'chat' };   // a session without a chat: ERI Code lives in the chat
+    case 'finance': return { tab: 'finanza' };   // the bank connections are on the Finance page
     default: return null;
   }
 }

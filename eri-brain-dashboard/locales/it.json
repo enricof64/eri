@@ -116,7 +116,8 @@
       "altro": "Gestione",
       "lavagna-agente": "Lavagna agente",
       "crews": "Crew",
-      "posta": "Posta"
+      "posta": "Posta",
+      "agenti": "Agenti"
     },
     "ask_the_brain": "Chiedi al brain…",
     "beta": "BETA",
@@ -321,7 +322,10 @@
         "connector": "Connettore",
         "draft": "Bozza",
         "digest": "Riepilogo",
-        "proposed_done": "Da verificare"
+        "proposed_done": "Da verificare",
+        "crew_gate": "Revisione squadra",
+        "code_waiting": "Sessione di codice",
+        "bank_consent": "Consenso bancario"
       },
       "source": {
         "approvals": "approvazioni",
@@ -329,7 +333,11 @@
         "proposals": "proposte degli agenti",
         "schedules": "attività pianificate",
         "connectors": "connettori",
-        "proactive": "bozze e riepilogo"
+        "proactive": "bozze e riepilogo",
+        "crew_gates": "revisioni delle squadre",
+        "code_sessions": "sessioni di codice",
+        "bank": "consensi bancari",
+        "integrations": "collegamenti"
       }
     },
     "cerca": {
@@ -765,7 +773,25 @@
           "probe_ok": "Attivo",
           "probe_failed": "Configurato ma non risponde",
           "token_ok": "Token valido",
-          "token_failed": "Token rifiutato o scaduto"
+          "token_failed": "Token rifiutato o scaduto",
+          "missing_fields": "Mancano: {fields}",
+          "server_env": "Fornito dal server",
+          "reuses": "Usa le credenziali di {name}",
+          "server_declared": "Fornito dal server",
+          "ingest_ran": "Fornito dal server",
+          "disabled": "Spento",
+          "broken": "Da ricollegare",
+          "needs_reauth": "Da ricollegare: il fornitore non permette più di leggere l'account",
+          "sync_errors": "Alcuni calendari non si sincronizzano",
+          "token_unchecked": "Token salvato (non ancora verificato)",
+          "tool_error": "Ultima chiamata non riuscita",
+          "tools_ok": "Attivo",
+          "default": "Predefinito del modello",
+          "consent_expired": "Il consenso della banca è scaduto: ricollega la banca",
+          "consent_expiring": "Il consenso della banca scade presto (giorni rimasti: {days})",
+          "bank_error": "Ultima sincronizzazione non riuscita",
+          "bank_stale": "Nessun dato nuovo da alcuni giorni",
+          "bank_paused": "Sincronizzazione in pausa"
         },
         "server_env": "Si imposta nell'ambiente del server",
         "github_title": "GitHub e forge",
@@ -6810,6 +6836,13 @@
         "consult_failed_n_other": "{count} non riuscite",
         "consult_stop": "Ferma",
         "consult_stop_label": "Ferma la risposta (e {agent} con lei)",
+        "consult_state_running": "Al lavoro",
+        "consult_state_waiting": "In attesa",
+        "consult_state_done": "Fatto",
+        "consult_state_failed": "Non riuscito",
+        "consult_group_one": "{count} specialista",
+        "consult_group_many": "{count} di specialisti",
+        "consult_group_other": "{count} specialisti",
         "auto_approved": "Approvato in automatico: {what}",
         "auto_readonly": "auto (sola lettura): {what}",
         "permission": "Modalità: {mode}",
@@ -10266,6 +10299,28 @@
       "open": "Apri ERI Files",
       "denied": "Non hai accesso a ERI Files.",
       "unavailable": "ERI Files non è disponibile su questa installazione."
+    },
+    "agenti": {
+      "waiting": "Aspetta te",
+      "now": "In corso ora",
+      "none": "Nessun agente al lavoro in questo momento.",
+      "quiet": "Altri {n} fermi o in pausa.",
+      "degraded": "Non letto: {sources}. Non vuol dire «niente in corso».",
+      "error": "Non riesco a caricare gli agenti: {message}",
+      "state": {
+        "working": "Al lavoro",
+        "waiting": "Aspetta te",
+        "failed": "Non riuscito",
+        "paused": "In pausa",
+        "idle": "Fermo"
+      },
+      "source": {
+        "roster": "agenti",
+        "crews": "squadre in corso",
+        "consults": "consulenze",
+        "code": "sessioni di codice",
+        "mail": "agenti di posta"
+      }
     }
   },
   "connector": {
