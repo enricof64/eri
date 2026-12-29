@@ -99,6 +99,10 @@ class MailController(private val repo: MailRepository, private val scope: Corout
     val backend: MailBackend get() = repo.backend
 
     private val gate = Mutex()
+
+    /** Star / «unread from here» on single messages made while the server could not be reached: kept on the phone, resumed by [refresh], visible and cancellable. */
+    val messageQueue = MessageOpQueue(repo.cache, repo.backend, nowMs)
+    val queued: StateFlow<List<QueuedMessageOp>> = messageQueue.entries
     private val _inbox = MutableStateFlow(InboxState(cacheSize = repo.cacheSize()))
     val inbox: StateFlow<InboxState> = _inbox.asStateFlow()
     private val _thread = MutableStateFlow<ThreadState?>(null)
@@ -142,6 +146,7 @@ class MailController(private val repo: MailRepository, private val scope: Corout
                 _inbox.update { it.copy(refreshing = true) }
                 val flush = repo.flushOutbox(force)
                 if (flush.rolledBack.isNotEmpty()) _notice.value = MailNotice.Refused(flush.rolledBack.size)
+                flushQueue(force)
                 val boxes = runCatching { repo.mailboxes() }.getOrNull()
                 val filter = _inbox.value.filter
                 val r = repo.refreshInbox(filter)
@@ -225,7 +230,7 @@ class MailController(private val repo: MailRepository, private val scope: Corout
     }
 
     private fun counters() = _inbox.update {
-        it.copy(pending = repo.pendingCount(), failures = repo.failures(), snoozed = repo.snoozed().size, cacheSize = repo.cacheSize(), stats = repo.cache.stats())
+        it.copy(pending = repo.pendingCount() + messageQueue.pendingCount, failures = repo.failures(), snoozed = repo.snoozed().size, cacheSize = repo.cacheSize(), stats = repo.cache.stats())
     }
 
     // ── conversation ────────────────────────────────────────────────────────────
@@ -241,9 +246,9 @@ class MailController(private val repo: MailRepository, private val scope: Corout
         scope.launch {
             gate.withLock {
                 val cached = repo.cache.messages(item.mailbox.id, item.cid)
-                if (cached.isNotEmpty()) _thread.value = ThreadState(item, cached, loading = true)
+                if (cached.isNotEmpty()) _thread.value = ThreadState(item, withQueue(item, cached), loading = true)
                 val r = repo.conversation(item.mailbox.id, item.cid)
-                if (_thread.value?.item?.key == item.key) _thread.value = ThreadState(item, r.messages, loading = false, offline = r.fromCache, error = r.error)
+                if (_thread.value?.item?.key == item.key) _thread.value = ThreadState(item, withQueue(item, r.messages), loading = false, offline = r.fromCache, error = r.error)
             }
             scheduleRead(item)
         }
@@ -284,24 +289,75 @@ class MailController(private val repo: MailRepository, private val scope: Corout
      * Star / un-star / mark unread on single messages of the open conversation (the per-message menu). Online only: it goes straight to the server
      * and the messages on screen change when the server accepted it; [done] gets null on success or the error. Not allowed without the write switch.
      */
-    fun actOnMessages(op: MailOp, messageIds: List<String>, done: (MailError?) -> Unit = {}) {
+    fun actOnMessages(op: MailOp, messageIds: List<String>, onQueued: (() -> Unit)? = null, done: (MailError?) -> Unit = {}) {
         val t = _thread.value ?: return
         val mailbox = t.item.mailbox.id
         if (messageIds.isEmpty()) return
         if (!repo.canWrite(mailbox)) { _notice.value = MailNotice.NoWrite; done(MailError(MailErrorKind.REFUSED, "mail.write_off")); return }
         scope.launch {
             gate.withLock {
+                // an older change on the same messages is still waiting: this one goes BEHIND it through the queue, so the server never sees them swapped
+                if (onQueued != null && messageQueue.entries.value.any { it.state == QueueState.PENDING && it.mailbox == mailbox && it.ids.any { id -> id in messageIds } }) {
+                    messageQueue.enqueue(mailbox, t.item.cid, op, messageIds)
+                    patchFlags(t.item.key, messageIds, op)
+                    val f = flushQueue(force = true)
+                    counters()
+                    val refused = f.failed.firstOrNull { it.mailOp == op && it.ids == messageIds }
+                    if (refused != null) done(MailError(MailErrorKind.REFUSED, refused.code)) else if (messageQueue.pendingCount > 0) onQueued() else { refresh(force = false); done(null) }
+                    return@withLock
+                }
                 val err = try {
                     val r = repo.backend.actions(mailbox, listOf(OutOp(op, messageIds)), "m-" + op.wire + "-" + (++messageOps) + "-" + messageIds.joinToString(",").hashCode().toUInt())
                     val ok = messageIds.filter { id -> r.failed.none { it.id == id } }
                     _thread.update { cur -> cur?.takeIf { it.item.key == t.item.key }?.copy(messages = cur.messages.map { m -> if (m.id in ok) m.copy(flags = flagsAfter(m.flags, op)) else m }) ?: cur }
                     if (r.failed.isNotEmpty() && ok.isEmpty()) MailError(MailErrorKind.REFUSED, r.failed.first().code.ifBlank { "mail.provider" }) else null
-                } catch (e: MailError) { e }
+                } catch (e: MailError) {
+                    // the network (or a busy server) is the only reason to wait: the change shows at once, goes out when the server answers, and can be cancelled
+                    if (onQueued != null && e.retryable) {
+                        messageQueue.enqueue(mailbox, t.item.cid, op, messageIds)
+                        patchFlags(t.item.key, messageIds, op); counters(); onQueued(); return@withLock
+                    }
+                    e
+                }
                 if (err == null) refresh(force = false)
                 done(err)
             }
         }
     }
+
+    private fun patchFlags(threadKey: String, ids: List<String>, op: MailOp) =
+        _thread.update { cur -> cur?.takeIf { it.item.key == threadKey }?.copy(messages = cur.messages.map { m -> if (m.id in ids) m.copy(flags = flagsAfter(m.flags, op)) else m }) ?: cur }
+
+    private fun patchOpen(cid: String, ids: List<String>, op: MailOp) {
+        val t = _thread.value ?: return
+        if (t.item.cid == cid) patchFlags(t.item.key, ids, op)
+    }
+
+    private fun revertFlags(cid: String, ids: List<String>, op: MailOp) = patchOpen(cid, ids, op.inverse)
+
+    /** Sends what the message queue holds. What the server took is shown as done on the open thread (a retry after a refusal included); what it refused is taken back. */
+    private suspend fun flushQueue(force: Boolean): QueueFlush {
+        val f = messageQueue.flush(force)
+        f.sent.forEach { e -> e.mailOp?.let { patchOpen(e.cid, e.ids, it) } }
+        f.failed.forEach { e -> e.mailOp?.let { revertFlags(e.cid, e.ids, it) } }
+        return f
+    }
+
+    /** A conversation opened while changes to its messages are still waiting for the network shows them as made. */
+    private fun withQueue(item: ConversationItem, messages: List<ThreadMessage>): List<ThreadMessage> {
+        val waiting = messageQueue.entries.value.filter { it.state == QueueState.PENDING && it.mailbox == item.mailbox.id && it.cid == item.cid }
+        if (waiting.isEmpty()) return messages
+        return messages.map { m -> waiting.fold(m) { acc, e -> if (acc.id in e.ids) e.mailOp?.let { acc.copy(flags = flagsAfter(acc.flags, it)) } ?: acc else acc } }
+    }
+
+    /** The person cancels a queued (or refused) message change: it is taken out and the thread shows what the server still has. */
+    fun cancelQueued(id: String) { val e = messageQueue.cancel(id) ?: return; e.mailOp?.let { revertFlags(e.cid, e.ids, it) }; counters() }
+
+    /** Tries a waiting or refused change again now. */
+    fun retryQueued(id: String) { messageQueue.retryNow(id); counters(); refresh() }
+
+    /** The person has read that the server refused a change: it leaves the list (its local effect was already taken back). */
+    fun dismissQueued(id: String) { messageQueue.dismiss(id); counters() }
 
     private fun flagsAfter(flags: List<String>, op: MailOp): List<String> = when (op) {
         MailOp.STAR -> (flags + "flagged").distinct(); MailOp.UNSTAR -> flags - "flagged"
@@ -391,7 +447,7 @@ class MailController(private val repo: MailRepository, private val scope: Corout
         scope.launch {
             gate.withLock {
                 val keep = repo.cache.outbox(); val snz = repo.cache.snoozes(); val size = repo.cacheSize()
-                val prefs = listOf("swipe_right", "swipe_left", "assist_tone", "mark_read_on_open").associateWith { repo.cache.setting(it) }
+                val prefs = listOf("swipe_right", "swipe_left", "assist_tone", "mark_read_on_open", MessageOpQueue.KEY).associateWith { repo.cache.setting(it) }
                 repo.cache.clear()
                 keep.forEach(repo.cache::enqueue); snz.forEach(repo.cache::snooze); repo.cache.putSetting("cache_size", size.name)
                 prefs.forEach { (k, v) -> if (v != null) repo.cache.putSetting(k, v) }
