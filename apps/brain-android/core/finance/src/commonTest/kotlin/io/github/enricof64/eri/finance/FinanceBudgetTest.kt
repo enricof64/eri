@@ -48,7 +48,7 @@ class FinanceBudgetTest {
 
     @Test fun theDemoAssetsKeepOneTotalPerCurrencyAndAMissingValueIsNull() = runTest {
         val a = ready(repo.assets())
-        assertEquals(4, a.assets.size)
+        assertEquals(5, a.assets.size)
         assertEquals(listOf("EUR"), a.totals.map { it.currency })
         assertEquals(a.assets.sumOf { it.value!! }, a.totals.single().value, 0.001)
         assertTrue(a.assets.single { it.id == "as-car" }.stale)

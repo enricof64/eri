@@ -25,12 +25,14 @@ object FinanceDemoBudgetJson {
 
     private const val ASSETS = """{$META,
 "assets":[
-{"id":"as-flat","name":"Flat","category":"real_estate","currency":"EUR","status":"held","value":140000.0,"value_as_of":"2026-11-30","value_kind":"declared","stale":false,"owners":[{"person":"Alice","share_percent":50.0},{"person":"Bob","share_percent":50.0}],"my_share_percent":50.0,"debt":60000.0,"equity":80000.0,"value_source":"manual","value_total":280000.0,"ltv":42.9,"review_interval_days":365,"purchase":{"price":250000.0,"date":"2019-05-20","fees":18000.0,"down_payment":50000.0},"links":{"liabilities":["li-mortgage"],"accounts":[],"documents":[],"projects":[]}},
+{"id":"as-flat","name":"Flat","category":"real_estate","currency":"EUR","status":"held","value":140000.0,"value_as_of":"2026-11-30","value_kind":"declared","stale":false,"owners":[{"person":"Alice","share_percent":50.0},{"person":"Bob","share_percent":50.0}],"my_share_percent":50.0,"debt":60000.0,"equity":80000.0,"value_source":"manual","value_total":280000.0,"ltv":42.9,"review_interval_days":365,"purchase":{"price":250000.0,"date":"2019-05-20","fees":18000.0,"down_payment":50000.0},"links":{"liabilities":["li-mortgage"],"accounts":[],"documents":[],"projects":[]},"gain":15000.0,"gain_percent":12.0,"notes":"Second floor, no lift","market_indicator":{"amount":300000.0,"per_m2":3750.0,"area_m2":80.0,"currency":"EUR","source":"open sales data, my commune","as_of":"2026-10-12","versus_declared_percent":7.1}},
+{"id":"as-rental","name":"Studio to let","category":"real_estate","subtype":"rental","currency":"EUR","status":"held","value":90000.0,"value_as_of":"2026-11-01","value_kind":"declared","stale":false,"owners":[{"person":"Alice","share_percent":100.0}],"my_share_percent":100.0,"value_total":90000.0,"purchase":{"price":80000.0,"date":"2024-03-01"},"rental":{"mode":"mixed","lease_start":"2024-04-01","rent_expected_monthly":600.0,"rent_day":5,"income_keywords":["booking payout"]},"gain":10000.0,"gain_percent":12.5},
 {"id":"as-car","name":"City car","category":"vehicle","currency":"EUR","status":"held","value":9500.0,"value_as_of":"2026-06-02","value_kind":"estimate","stale":true,"stale_days":203,"owners":[{"person":"Alice","share_percent":100.0}],"my_share_percent":100.0},
 {"id":"as-watch","name":"Steel watch","category":"watch","currency":"EUR","status":"held","value":3200.0,"value_as_of":"2026-09-15","value_kind":"declared","stale":false,"owners":[{"person":"Alice","share_percent":100.0}],"my_share_percent":100.0},
 {"id":"as-studio","name":"Studio Nova stake","category":"equity_stake","currency":"EUR","status":"held","value":25000.0,"value_as_of":"2026-12-01","value_kind":"declared","stale":false,"owners":[{"person":"Alice","share_percent":100.0}],"my_share_percent":100.0,"value_total":25000.0,"stake":{"entity_id":"en-studio","entity_name":"Studio Nova","stake_percent":25.0,"units":250.0,"cost_basis":20000.0,"valuation_method":"stake_value","shareholders_summary":"3 holders, 10% not listed"}}],
-"totals":[{"currency":"EUR","value":177700.0,"count":4}],
+"totals":[{"currency":"EUR","value":267700.0,"count":5}],
 "groups":[{"key":"property","asset_ids":["as-flat"],"totals":[{"currency":"EUR","value":140000.0,"count":1}],"count_no_value":0},
+{"key":"investment_property","asset_ids":["as-rental"],"totals":[{"currency":"EUR","value":90000.0,"count":1}],"count_no_value":0},
 {"key":"vehicles","asset_ids":["as-car"],"totals":[{"currency":"EUR","value":9500.0,"count":1}],"count_no_value":0},
 {"key":"valuables","asset_ids":["as-watch"],"totals":[{"currency":"EUR","value":3200.0,"count":1}],"count_no_value":0},
 {"key":"holdings","asset_ids":["as-studio"],"totals":[{"currency":"EUR","value":25000.0,"count":1}],"count_no_value":0}],
@@ -46,6 +48,13 @@ object FinanceDemoBudgetJson {
 "register":[{"holder_label":"Me","kind":"me","percent":25.0,"units":250.0,"as_of":"2026-12-01","third_party":false},{"holder_label":"Alice","kind":"eri_member","percent":40.0,"third_party":false},{"holder_label":"Other holder","kind":"external","percent":25.0,"third_party":true}],
 "unlisted_percent":10.0,"members":["Alice","Bob"]}],
 "basis":{"includes":["Studio Nova"],"excludes":["the content of any entity (counted through a stake)"],"source":"ERI entities","as_of":"2026-12-22","note":""}}"""
+
+    private const val RENTAL_PROFIT = """{$META,"asset_id":"as-rental","date_from":"2024-04-01","date_to":"2026-12-29","currency":"EUR","rent_received":19800.0,
+"costs_by_kind":{"condominium":1500.0,"agency_fee":900.0,"mortgage_interest":2400.0,"mortgage_principal":4800.0},"noi":17400.0,"gross_yield":22.0,"net_yield":19.33,"gross_yield_purchase":24.75,"net_yield_purchase":21.75,
+"vacancy_months":[],"n_confirmed":60,"n_unconfirmed":0,"income_by_kind":{"rent":14400.0,"rent_short":5400.0},
+"monthly":[{"month":"2026-10","income":600.0,"costs":60.0,"net":540.0},{"month":"2026-11","income":900.0,"costs":110.0,"net":790.0},{"month":"2026-12","income":600.0,"costs":60.0,"net":540.0}],
+"months":33,"months_with_income":33,"financing":7200.0,"cash_flow":10200.0,"monthly_avg_noi":527.27,
+"basis":{"includes":["60 confirmed movement(s)"],"excludes":["0 unconfirmed movement(s)","tax"],"source":"ERI asset links","as_of":"2026-12-29","note":""}}"""
 
     private fun valuations(id: String, rows: String) = """{$META,"asset_id":"$id","valuations":[$rows],
 "basis":{"includes":["manual (2026-11-30)"],"excludes":[],"source":"demo","as_of":"2026-12-22","note":"a manual value dated after an estimate always wins"}}"""
@@ -84,6 +93,8 @@ object FinanceDemoBudgetJson {
         "assets/as-flat/valuations" to valuations("as-flat", """{"id":3,"date":"2026-11-30","amount":280000.0,"currency":"EUR","source":"manual","kind":"declared","accepted":true},
 {"id":2,"date":"2025-12-01","amount":268000.0,"currency":"EUR","source":"appraisal","kind":"declared","accepted":true,"note":"bank survey"},
 {"id":1,"date":"2019-05-20","amount":250000.0,"currency":"EUR","source":"purchase","kind":"declared","accepted":true}"""),
+        "assets/as-rental/valuations" to valuations("as-rental", """{"id":8,"date":"2026-11-01","amount":90000.0,"currency":"EUR","source":"manual","kind":"declared","accepted":true}"""),
+        "assets/as-rental/profitability" to RENTAL_PROFIT,
         "assets/as-car/valuations" to valuations("as-car", """{"id":5,"date":"2026-06-02","amount":9500.0,"currency":"EUR","source":"provider:demo","kind":"estimate","accepted":true,"low":8800.0,"high":10200.0,"method":"market comparison"}"""),
         "assets/as-watch/valuations" to valuations("as-watch", """{"id":6,"date":"2026-09-15","amount":3200.0,"currency":"EUR","source":"manual","kind":"declared","accepted":true}"""),
         "assets/as-studio/valuations" to valuations("as-studio", """{"id":7,"date":"2026-12-01","amount":25000.0,"currency":"EUR","source":"manual","kind":"declared","accepted":true}"""),
