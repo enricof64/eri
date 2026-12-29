@@ -78,7 +78,8 @@ full screen (`StateCard`), not an error.
 |---|---|---|
 | Gate (`FinanceApp`) | the app lock (`AppLockController`), then demo or the active profile, else the shared onboarding with a visible **Try the demo** button (needs no server) | `FinanceAppEnv` |
 | Home (personal) | net worth with its basis line (what it includes and leaves out, source, date) and the three total views; accounts grouped by kind with balances | `TodayController`, `PortfolioController` |
-| Account detail | a bank account: balance, in/out, transactions by day; an investment account: value and holdings | `PortfolioController` (`open` / `close`) |
+| Account detail | a bank account: balance, in/out, a search with direction, period and category filters (read again on the server, so the totals are of what is listed), transactions by day, and a detail sheet for one movement; an investment account: value and holdings | `PortfolioController` (`open` / `close`) |
+| Activities (`ActivityScreen`, from the Budget tab) | read only: the books of a side activity (a let flat, a freelance job) month by month, what it sets aside and its forecast, and the month's report per account role. Creating one or changing its rules stays on the web | `ActivityController` |
 | Family | per-person totals (a person who did not share has no figure, never a zero), joint accounts (counted or not), and the person's own sharing switch | `HouseholdController` |
 | States | loading, switched off, nothing linked, refused sign-in, app too old for the server, unreachable with retry, and the **offline** banner ("saved 3 days ago") | `FinanceRepository` |
 
