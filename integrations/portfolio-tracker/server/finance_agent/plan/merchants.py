@@ -73,6 +73,38 @@ def normalise(desc: str) -> Merchant:
     return Merchant(cashflow.mkey(disp), disp)
 
 
+# ── the label shown to the person (SPEC 1010.3): DISPLAY ONLY, never the key ──────────────────────────────────────
+# Generic bank wording that opens a descriptor and says nothing about the merchant. The merchant KEY (`normalise().key`, `cashflow.mkey`) is NOT
+# touched by these rules: it identifies stored definitions, decisions and the match crate's golden vectors. Only invented sample words are listed
+# here; an installer adds its bank's own with `extend_label_rules`, and the person can always rename an item (`user_label`), which wins.
+_LABEL_RULES: List[Pattern] = [re.compile(p) for p in (
+    r"^COMMISSIONS?\s+SERVICES?\s+", r"^COMMISSIONS?\s+", r"^SERVICES?\s+", r"^COTISATION\s+", r"^FRAIS\s+(?:DE\s+)?", r"^ABONNEMENT\s+")]
+
+
+def extend_label_rules(patterns: Iterable[str]) -> None:
+    """Installer hook: more generic leading words to drop from a label (regexes anchored with ^, matched on the folded upper-case text)."""
+    for p in patterns:
+        _LABEL_RULES.append(re.compile(p))
+
+
+def clean_label(display: str) -> str:
+    """A readable name for a merchant display such as `SERVICE EXAMPLEPAY` or `COMMISSIONS SERVICE NOVAFIT`: generic leading bank words dropped (one pass
+    per rule, in order), then Title Case. When nothing meaningful would be left the original words are kept, so a row is never blank."""
+    d = " ".join((display or "").split())
+    if not d:
+        return ""
+    folded = cashflow.fold(d)
+    rest = folded
+    for rx in _LABEL_RULES:
+        r2 = rx.sub("", rest, count=1)
+        if r2 != rest and len(r2.strip()) >= 3:
+            rest = r2
+    rest = rest.strip() or folded
+    if any(rx.match(rest + " ") for rx in _LABEL_RULES):         # all that is left is itself a generic word: the original says more
+        rest = folded
+    return " ".join(w[:1].upper() + w[1:].lower() for w in rest.split())
+
+
 def lookup_name_ok(display: str) -> bool:
     """A name may be looked up on the web only when it is a merchant: >= 3 characters, not all digits, not a person's transfer."""
     n = (display or "").strip()

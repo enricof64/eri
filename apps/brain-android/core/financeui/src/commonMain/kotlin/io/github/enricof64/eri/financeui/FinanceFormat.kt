@@ -52,4 +52,12 @@ object FinanceFormat {
         val body = money(abs(v), currency, style, cents)
         return if (isZero) body else (if (v > 0) "+" else MINUS) + body
     }
+
+    /** A share such as `50` or `67.97` (two decimals at most, none when whole), with the decimal mark of the screen's language; no percent sign. */
+    fun share(percent: Double, style: NumberStyle): String {
+        val hundredths = round(percent * 100).toLong()
+        val whole = hundredths / 100
+        val frac = (hundredths % 100).toString().padStart(2, '0').trimEnd('0')
+        return if (frac.isEmpty()) whole.toString() else whole.toString() + style.decimal + frac
+    }
 }

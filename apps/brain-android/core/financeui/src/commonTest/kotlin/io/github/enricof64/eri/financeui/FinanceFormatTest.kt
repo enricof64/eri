@@ -31,6 +31,15 @@ class FinanceFormatTest {
     }
 
     @Test
+    fun aShareIsWrittenWithAtMostTwoDecimalsAndTheMarkOfTheLanguage() {
+        assertEquals("50", FinanceFormat.share(50.0, en))
+        assertEquals("67.97", FinanceFormat.share(67.97, en))
+        assertEquals("32,03", FinanceFormat.share(32.03, it))
+        assertEquals("33.3", FinanceFormat.share(33.3, en))
+        assertEquals("100", FinanceFormat.share(99.999, en))
+    }
+
+    @Test
     fun signedMovements() {
         assertEquals("+€12.50", FinanceFormat.signed(12.5, "EUR", en))
         assertEquals("−€12.50", FinanceFormat.signed(-12.5, "EUR", en))

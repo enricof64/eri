@@ -3198,6 +3198,42 @@
      "default": null,
      "title": "Next"
     },
+    "share_percent": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Share Percent"
+    },
+    "total_amount": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Total Amount"
+    },
+    "total_yearly": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Total Yearly"
+    },
     "yearly": {
      "title": "Yearly",
      "type": "number"

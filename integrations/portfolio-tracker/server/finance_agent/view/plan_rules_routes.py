@@ -59,10 +59,16 @@ async def rules(request: Request, who: Caller = Depends(_caller)) -> Dict[str, A
     return {**await read_rules.rules_view(st, who.user, txs), "suggestions": (await read_rules.suggestions_view(st, who.user))["suggestions"]}
 
 
+async def _shares(request: Request, who: Caller) -> Dict[str, Any]:
+    from . import recurring_shares
+    return await recurring_shares.load(request, who.user, R._A().oggi())
+
+
 @router.get("/subscriptions", dependencies=[Depends(_gate("SUBSCRIPTIONS"))])
 async def subscriptions(request: Request, state: str = Query("", pattern="^(|active|maybe|paused|ended|dismissed)$"),
                         who: Caller = Depends(_caller)) -> Dict[str, Any]:
-    return await read_subs.subscriptions_view(await _store(request, "subs"), who.user, await _txs(request, who), R._A().oggi(), state)
+    return await read_subs.subscriptions_view(await _store(request, "subs"), who.user, await _txs(request, who), R._A().oggi(), state,
+                                              shares=await _shares(request, who))
 
 
 class LookupIn(BaseModel):
@@ -96,11 +102,14 @@ async def merchants_lookup(body: LookupIn, request: Request, who: Caller = Depen
              summary="Recurring payments and subscriptions detected from the person's bank movements, with yearly cost, events (price change, late, overlap, renewal) and options to look at")
 async def native_subscriptions(request: Request, state: str = Query("", pattern="^(|active|maybe|paused|ended|dismissed)$"),
                                who: Caller = Depends(_caller)):
-    v = await read_subs.subscriptions_view(await _store(request, "subs"), who.user, await _txs(request, who), R._A().oggi(), state)
+    v = await read_subs.subscriptions_view(await _store(request, "subs"), who.user, await _txs(request, who), R._A().oggi(), state,
+                                           shares=await _shares(request, who))
     lines = [f"Recurring payments as of {v['as_of']}: {len(v['items'])} active, {len(v['maybe'])} maybe. Active yearly total {v['yearly_total']:.2f}.", v["basis"]]
     for r in v["items"][:25]:
         lines.append(f"- {r['name']} [{r['sid']}]: {r['amount']:.2f} {r['cadence']} (yearly {r['yearly']:.2f}), next {r['next_due'] or '?'}, "
-                     f"state {r['state']}" + (f", {r['kind']}" if r["kind"] else ""))
+                     f"state {r['state']}" + (f", {r['kind']}" if r["kind"] else "")
+                     + (f", your share {r['share_percent']:g}% of {r['total_amount']:.2f}" if r.get("share_percent", 100.0) < 100.0 else "")
+                     + (", late (expected " + r["expected_on"] + ")" if r.get("overdue") else ""))
     for r in v["maybe"][:10]:
         lines.append(f"- maybe: {r['name']} [{r['sid']}]: {r['amount']:.2f} {r['cadence']}")
     for e in v["events"][:15]:
