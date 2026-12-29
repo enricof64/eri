@@ -144,6 +144,8 @@
     <string name="drawer_accounts">Account</string>
     <string name="drawer_agents">Caselle degli agenti AI</string>
     <string name="drawer_agents_hint">Sola lettura. Sono degli agenti AI.</string>
+    <string name="drawer_updated_now">Caselle aggiornate adesso</string>
+    <string name="drawer_updated_min">Caselle aggiornate %1$d min fa</string>
     <string name="folder_inbox">In arrivo</string>
     <string name="folder_drafts">Bozze</string>
     <string name="folder_sent">Inviata</string>

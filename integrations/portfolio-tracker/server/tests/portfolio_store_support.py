@@ -247,6 +247,40 @@ class FakePg:
             return ([], 1)
         d[P.SQL_ADD_COVERAGE] = add_cov
         d[P.SQL_COVERAGE] = lambda p: sorted((dict(r) for r in t["coverage"] if r["key"] == p["key"]), key=lambda r: (r["from_day"], r["to_day"]))
+        d[P.SQL_LISTING_HOLDERS] = lambda p: [{"id": r["id"]} for r in t["instrument"] if r["listing"] == p["listing"] and r["id"] != p["id"]]
+        d[P.SQL_PRICE_ANY] = lambda p: [{"day": r["day"]} for r in t["price"] if r["listing"] == p["listing"] and r["person"] in ("", p["person"])][:1]
+        d[P.SQL_COVERAGE_ANY] = lambda p: [{"from_day": r["from_day"]} for r in t["coverage"] if r["key"] == p["key"]][:1]
+
+        def move_prices(p):
+            rows = [r for r in t["price"] if r["listing"] == p["old"] and r["person"] in ("", p["person"])]
+            for r in rows:
+                r["listing"] = p["new"]
+            return [{"day": r["day"]} for r in rows]
+        d[P.SQL_MOVE_PRICES] = move_prices
+
+        def move_cov(p):
+            rows = [r for r in t["coverage"] if r["key"] == p["old"]]
+            for r in rows:
+                r["key"] = p["new"]
+            return [{"from_day": r["from_day"]} for r in rows]
+        d[P.SQL_MOVE_COVERAGE] = move_cov
+
+        def move_alias(p):
+            rows = [r for r in t["alias"] if r["person"] == p["person"] and r["instrument_id"] == p["id"] and r["scheme"] == "ticker"
+                    and r["exchange_mic"] == p["old_mic"]
+                    and not any(a["person"] == p["person"] and a["scheme"] == "ticker" and a["value"] == r["value"]
+                                and a["exchange_mic"] == p["new_mic"] for a in t["alias"])]
+            for r in rows:
+                r["exchange_mic"] = p["new_mic"]
+            return [{"value": r["value"]} for r in rows]
+        d[P.SQL_MOVE_ALIAS] = move_alias
+
+        def drop_alias(p):
+            n = len(t["alias"])
+            t["alias"][:] = [r for r in t["alias"] if not (r["person"] == p["person"] and r["instrument_id"] == p["id"]
+                                                         and r["scheme"] == "ticker" and r["exchange_mic"] == p["old_mic"])]
+            return ([], n - len(t["alias"]))
+        d[P.SQL_DROP_ALIAS] = drop_alias
         d[P.SQL_SETTINGS] = lambda p: sorted((dict(r) for r in t["setting"]), key=lambda r: (r["scope"], r["key"]))
 
         def clear_set(p):

@@ -6759,6 +6759,9 @@
         "consult_state_waiting": "Waiting",
         "consult_state_done": "Done",
         "consult_state_failed": "Failed",
+        "consult_why_keyword": "Asked because your words match its keywords",
+        "consult_why_model_choice": "Chosen automatically for your request",
+        "consult_why_user_picked": "You asked for this agent",
         "consult_group_one": "{count} specialist",
         "consult_group_other": "{count} specialists",
         "auto_approved": "Auto-approved: {what}",
@@ -11571,6 +11574,15 @@
       "asof": "as of {date}",
       "novalue": "No valuation",
       "stale": "Old valuation",
+      "grp": {
+        "property": "Property",
+        "investment_property": "Investment property",
+        "vehicles": "Vehicles",
+        "valuables": "Valuables",
+        "holdings": "Stakes and other",
+        "subtotal": "Subtotal ({count} valued)",
+        "no_value": "{count} without a value yet"
+      },
       "total": "Total ({count} valued)",
       "cat": {
         "real_estate": "Property",
