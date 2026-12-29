@@ -592,6 +592,10 @@ data class ChatStep(
     val waiting: String? = null,
     /** `consult_agent` tool step (SPEC §154.12): this consult continues an open specialist session. */
     val resumed: Boolean? = null,
+    /** `consult_agent` tool step: the first lines of the specialist's finished answer, for the card's preview. */
+    @SerialName("answer_head") val answerHead: String? = null,
+    /** `consult_agent` tool step: why this agent was asked: `keyword` | `model_choice` | `user_picked` (absent when unknown). */
+    val why: String? = null,
     /** `shared_file` (SPEC §137): the ERI Code session the file belongs to. */
     val session: String? = null,
     /** `shared_file` (SPEC §137): the shared file's id (12 hex chars). */

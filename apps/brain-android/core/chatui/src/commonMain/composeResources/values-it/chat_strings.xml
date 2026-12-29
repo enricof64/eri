@@ -754,6 +754,9 @@
     <string name="consult_state_waiting">In attesa</string>
     <string name="consult_state_done">Fatto</string>
     <string name="consult_state_failed">Non riuscito</string>
+    <string name="consult_why_keyword">Interpellato perché le tue parole corrispondono alle sue parole chiave</string>
+    <string name="consult_why_model_choice">ERI ha scelto questo agente per la tua richiesta</string>
+    <string name="consult_why_user_picked">Hai chiesto tu questo agente</string>
     <plurals name="consult_group">
         <item quantity="one">%1$d specialista</item>
         <item quantity="other">%1$d specialisti</item>
