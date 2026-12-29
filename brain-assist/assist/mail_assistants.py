@@ -42,15 +42,16 @@ log = logging.getLogger("brain-assist.mail-assistants")
 OWNER, PARTNER, STRANGER = "owner", "partner", "stranger"
 
 #: The trust policy as a small data table. `tools`: the closed set of built-in tools the turn may use (the router still picks among
-#: them); `servers`: whether the person's own tool servers (finance, health, tasks...) are offered, where every call that is not a read
-#: asks the phone for approval; `writes`: what a write may be (`proposal` = only through that approval card, `none` = nothing);
+#: them); `servers`: whether the person's own tool servers may be offered (only the ones the operator names in
+#: `MAIL_OWNER_REPLY_SERVERS`, e.g. `mcp:finance`; none by default), where every call that is not a read asks the PHONE for approval (a card); `writes`: what a write may be (`proposal` = only through that approval card, `none` = nothing);
 #: `scopes`: whose Brain data is readable. Editing this table (or, later, an owner's settings screen over it) is the only thing that
 #: changes what a level can do.
 READ_TOOLS = ("ask_brain", "task_list", "calendar_list", "contact_info", "weather", "web_search", "elenca_documenti", "conta_documenti")
 POLICY: Dict[str, Dict[str, Any]] = {
     OWNER: {"tools": READ_TOOLS + ("python",), "servers": True, "writes": "proposal", "scopes": "person+family"},
-    PARTNER: {"tools": ("ask_brain", "calendar_list", "task_list", "weather", "web_search"), "servers": False, "writes": "none",
-              "scopes": "listed"},
+    # No calendar_list / task_list here: those read the CALLER's own connected accounts whatever the Brain scopes say, and the reply is kept
+    # in the assistant's mailbox and ledger, which its owner reads. `ask_brain` is filtered by the scopes listed for the partner.
+    PARTNER: {"tools": ("ask_brain", "weather", "web_search"), "servers": False, "writes": "none", "scopes": "listed"},
     STRANGER: {"tools": (), "servers": False, "writes": "none", "scopes": "none"},
 }
 

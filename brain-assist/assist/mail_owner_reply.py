@@ -72,6 +72,13 @@ def mode() -> str:
     return m if m == "dry_run" else "off"
 
 
+def server_selectors() -> List[str]:
+    """`MAIL_OWNER_REPLY_SERVERS`: the tool-server selectors (`mcp:<slug>`, `oapi:<slug>`) the OWNER's turns may use; every one of their calls that is
+    not a read asks the phone for approval (a card). Empty by default: nothing but the built-in read tools."""
+    raw = _inst.getenv("MAIL_OWNER_REPLY_SERVERS", "") or ""
+    return [x for x in dict.fromkeys(re.split(r"[,\s]+", raw.strip())) if re.fullmatch(r"(?:mcp|oapi):[A-Za-z0-9_.*:-]{1,80}", x)][:8]
+
+
 def _int(k: str, d: int) -> int:
     try:
         return max(0, int(_inst.getenv("MAIL_OWNER_REPLY_" + k, str(d))))
@@ -172,8 +179,10 @@ async def run_turn(trust: MA.Trust, own: str, data: str, subject: str, thread_ke
     if blob:
         parts.append(blob)
     text = "\n\n".join(parts)
-    servers = bool(pol["servers"]) and propose            # a trial (draft only) never opens an approval card on the phone
-    tools = egress.unattended_tools(pol["tools"], ["mcp__"] if servers else [], where="mail owner reply")
+    # The person's own tool servers (finance...) are offered only when the operator named them (`MAIL_OWNER_REPLY_SERVERS`, selectors such as
+    # `mcp:finance`), only to a level whose policy allows servers, and never in a trial (a draft opens no approval card on the phone).
+    selectors = server_selectors() if (pol["servers"] and propose) else []
+    tools = list(egress.unattended_tools(pol["tools"], selectors, where="mail owner reply")) + selectors
     p = await _principal(trust)
     sid = "mail-" + hashlib.sha256(f"{trust.person}|{a.account if a else ''}|{thread_key}".encode()).hexdigest()[:32]
     sess = orchestrator.get_session(p, sid, ttl=6 * 3600)
@@ -181,7 +190,7 @@ async def run_turn(trust: MA.Trust, own: str, data: str, subject: str, thread_ke
     async with sess.lock:
         res = await asyncio.wait_for(orchestrator.start_turn(
             p, sess, text, {"channel_note": "E-mail: " + trust.level}, allowed_tools=tuple(tools), channel=channel, client="mail",
-            agent_servers=servers), timeout=TURN_TIMEOUT_S)
+            agent_servers=False), timeout=TURN_TIMEOUT_S)
     out = (res.text or "").strip()
     used = [t.get("name") for t in (res.timings or {}).get("tools") or [] if t.get("name")]
     LAST["tools"] = used

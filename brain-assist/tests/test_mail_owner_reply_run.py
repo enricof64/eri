@@ -60,3 +60,22 @@ def test_with_the_flag_off_the_owner_text_mail_behaves_exactly_as_before(w, turn
     w.add(1, body="What is on tomorrow?")
     go(w)
     assert turns == [] and len(w.models) == 1                                      # the intake looked at it, as it always did
+
+
+def test_the_profile_run_routes_it_too_the_way_the_install_runs_the_assistant_mailbox(w, turns, monkeypatch, tmp_path):
+    from assist import mail_profile_run as mr, mail_profiles as mp
+    monkeypatch.setenv("MAIL_AUTOREPLY_ACCOUNTS", "eri")
+    monkeypatch.setenv("MAIL_PROFILES_STORE", str(tmp_path / "p.json"))
+    monkeypatch.setenv("MAIL_PROFILES_STATE", str(tmp_path / "pst.json"))
+    mp._CACHE.clear()
+    doc = mp.load()
+    doc["profiles"]["inbox"] = mp.validate("inbox", {"preset": "inbox_archive", "address": "assistant@example.com", "account": "eri",
+                                                    "enabled": True, "reply_mode": "notify_only"}, doc)
+    mp._save(doc)
+    mr_run = lambda: __import__("asyncio").run(mr.job({}))
+    mr_run()                                                                  # baseline
+    w.add(1, body="What is on tomorrow?")
+    w.add(2, frm="carol@carol.example", ar=AUTH.replace("alice.example", "carol.example"))
+    mr_run()
+    assert turns == [("owner", "What is on tomorrow?", True)] and len(w.sent) == 1 and w.sent[0]["To"] == "alice@alice.example"
+    assert w.models                                                           # the stranger was left to the profile (its own model call)

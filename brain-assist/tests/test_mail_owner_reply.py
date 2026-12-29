@@ -8,6 +8,8 @@ import pytest
 
 from assist import himalaya, mail_assistants as MA, mail_owner_reply as MO
 
+ORIG_RUN_TURN = MO.run_turn
+
 AUTHSERV = "mx.example.net"
 GOOD = f"{AUTHSERV}; spf=pass smtp.mailfrom=owner.example; dkim=pass header.d=owner.example; dmarc=pass"
 BAD = f"{AUTHSERV}; spf=fail smtp.mailfrom=owner.example; dkim=fail header.d=owner.example; dmarc=fail"
@@ -275,3 +277,65 @@ def test_the_signature_is_added_by_the_code_and_a_model_signature_is_replaced(wo
     go(mail())
     body = world.sent[0].get_content()
     assert body.count("Nova") == 1 and "risposta automatica" in body or "automated reply" in body
+
+
+# ── the real turn call (only the model loop is stubbed) ─────────────────────
+
+@pytest.fixture
+def real_turn(world, monkeypatch):
+    import inspect
+    import types
+    from assist import auth, orchestrator
+    calls = []
+
+    async def scope(p):
+        return p
+    monkeypatch.setattr(auth, "current_scope", scope)
+    sig = inspect.signature(orchestrator.start_turn)
+
+    async def start(*a, **k):
+        sig.bind(*a, **k)                                    # the real signature must accept exactly what we pass
+        calls.append(k | {"_p": a[0], "_text": a[2]})
+        return types.SimpleNamespace(text="Tomorrow: a dentist visit at 10.", timings={"tools": [{"name": "ask_brain"}]})
+    monkeypatch.setattr(orchestrator, "start_turn", start)
+    return calls
+
+
+def _real(monkeypatch):
+    monkeypatch.setattr(MO, "run_turn", ORIG_RUN_TURN)         # undo the `world` fixture's stub: this is the real function
+    return MO
+
+
+def test_the_real_call_binds_and_carries_the_closed_tool_set_and_a_mail_channel(world, real_turn, monkeypatch):
+    mo = _real(monkeypatch)
+    a = MA.for_account("assistant")
+    owner = MA.Trust(MA.OWNER, "ana", ("ana", "family"), assistant=a)
+    monkeypatch.setenv("MAIL_OWNER_REPLY_SERVERS", "mcp:finance, bogus, oapi:crm")
+    text = run(mo.run_turn(owner, "What is on tomorrow?", "quoted data", "Hello", "<t1>"))
+    k = real_turn[0]
+    assert text.startswith("Tomorrow") and k["client"] == "mail" and k["channel"]["channel"] == "mail" and k["agent_servers"] is False
+    assert "mcp:finance" in k["allowed_tools"] and "oapi:crm" in k["allowed_tools"] and "bogus" not in k["allowed_tools"]
+    assert not {"task_add", "remember", "send_file", "mail_send", "home_control"} & set(k["allowed_tools"])
+    assert k["_p"].user_id == "ana" and k["_p"].scopes == ("ana", "family") and not k["_p"].unrestricted
+    assert k["_text"].index("THEIR REQUEST") < k["_text"].index("quoted data") and "<" in k["_text"]
+    assert mo.LAST["tools"] == ["ask_brain"]
+
+
+def test_a_trial_and_a_partner_never_get_a_tool_server(world, real_turn, monkeypatch):
+    mo = _real(monkeypatch)
+    a = MA.for_account("assistant")
+    monkeypatch.setenv("MAIL_OWNER_REPLY_SERVERS", "mcp:finance")
+    run(mo.run_turn(MA.Trust(MA.OWNER, "ana", ("ana", "family"), assistant=a), "x", "", "s", "<t>", propose=False))
+    run(mo.run_turn(MA.Trust(MA.PARTNER, "ben", ("family",), assistant=a), "x", "", "s", "<t2>"))
+    for k in real_turn:
+        assert not any(t.startswith(("mcp:", "oapi:")) for t in k["allowed_tools"])
+    assert real_turn[1]["_p"].scopes == ("family",) and "calendar_list" not in real_turn[1]["allowed_tools"]
+
+
+def test_the_session_of_a_thread_is_one_per_person_and_thread_and_not_shared_between_people(world, real_turn, monkeypatch):
+    mo = _real(monkeypatch)
+    a = MA.for_account("assistant")
+    run(mo.run_turn(MA.Trust(MA.OWNER, "ana", ("ana", "family"), assistant=a), "x", "", "s", "<t>"))
+    run(mo.run_turn(MA.Trust(MA.OWNER, "ana", ("ana", "family"), assistant=a), "x", "", "s", "<t>"))
+    run(mo.run_turn(MA.Trust(MA.PARTNER, "ben", ("family",), assistant=a), "x", "", "s", "<t>"))
+    assert real_turn[0]["_p"].user_id == "ana" and real_turn[2]["_p"].user_id == "ben"
