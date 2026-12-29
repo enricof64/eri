@@ -696,3 +696,93 @@ def test_google_row_absent_when_not_offered(client, fake):
         "user_id": "alice", "primary": "alice", "connectors": [], "google": {"available": False}})
     d = client.get("/v1/integrations", headers=h).json()
     assert not any(i["id"] == "google" for i in d["items"])
+
+
+# ── card contract (additive): reason_code, last_ok_at, actions[], bank feeds ─────
+def _one_connector(fake, row_extra=None, ingest=None):
+    fake.routes["GET mem0/v1/internal/integrations"] = lambda r: httpx.Response(200, json={
+        "user_id": "alice", "primary": "alice",
+        "connectors": [{"key": "nextcloud", "label": "Nextcloud", "icon": "", "scope": "per_user", "category": "files",
+                        "consumers": ["eri-brain-ingest"], "provided_by": "", "reuses": "", "source": "nextcloud",
+                        "row": True, "missing": (row_extra or []), "env": False, "ingest": ingest}]})
+
+
+def test_card_contract_connected_has_code_last_ok_and_configure(client, fake):
+    h = _tok(fake, "alice")
+    _one_connector(fake, ingest={"status": "ok", "last_completed_at": "2026-10-27T01:10:00+00:00", "error": False})
+    nc = next(i for i in client.get("/v1/integrations", headers=h).json()["items"] if i["id"] == "nextcloud")
+    assert nc["reason_code"] == nc["reason"] == "registry" and nc["message"] == "Collegato"      # old fields untouched
+    assert nc["last_ok_at"] == "2026-10-27T01:10:00+00:00" and nc["error"] is None
+    assert [a["id"] for a in nc["actions"]] == ["configure"] and nc["actions"][0]["web"] == "/?settings=collegamenti&focus=nextcloud"
+
+
+def test_card_contract_failed_import_offers_retry_and_a_translatable_error(client, fake):
+    h = _tok(fake, "alice")
+    _one_connector(fake, ingest={"status": "error", "last_completed_at": "2026-10-27T01:10:00+00:00", "error": True})
+    nc = next(i for i in client.get("/v1/integrations", headers=h).json()["items"] if i["id"] == "nextcloud")
+    assert nc["state"] == "needs_action" and nc["last_ok_at"] is None
+    assert nc["error"] == {"code": "ingest_error", "hint_key": "tab.sistema.int.reason.ingest_error"}
+    assert [a["id"] for a in nc["actions"]] == ["retry", "configure"]
+
+
+def test_card_contract_missing_fields_carry_arguments(client, fake):
+    h = _tok(fake, "alice")
+    _one_connector(fake, row_extra=["url", "username"])
+    nc = next(i for i in client.get("/v1/integrations", headers=h).json()["items"] if i["id"] == "nextcloud")
+    assert nc["reason_args"] == {"fields": ["url", "username"]}
+
+
+def _banks_on(monkeypatch, answer):
+    from assist.finance import view as finance_view
+    monkeypatch.setenv("FINANCE_VIEW_ENABLED", "1")
+    calls = []
+
+    async def call(p, path, params, **kw):
+        calls.append(path)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+    monkeypatch.setattr(finance_view, "_call", call)
+    return calls
+
+
+def test_bank_feeds_become_bank_items(client, fake, monkeypatch):
+    h = _tok(fake, "alice")
+    calls = _banks_on(monkeypatch, {"connections": [
+        {"ref": "a" * 12, "bank": "Example Bank", "consent": {"state": "expired"}, "last_ok_at": "2026-12-01T08:00:00+00:00"},
+        {"ref": "b" * 12, "bank": "Nova Credit", "consent": {"state": "expiring", "days_left": 5}},
+        {"ref": "c" * 12, "bank": "Luna Savings", "consent": {"state": "ok"}, "last_ok_at": "2026-12-28T08:00:00+00:00"},
+        {"ref": "d" * 12, "bank": "Example Two", "consent": {"state": "ok"}, "last_error": {"code": "rate_limited"}},
+    ]})
+    d = client.get("/v1/integrations", headers=h).json()
+    banks = {i["id"]: i for i in d["items"] if i["kind"] == "bank"}
+    assert set(banks) == {f"bank:{c * 12}" for c in "abcd"} and "banks" not in d["errors"]
+    a = banks["bank:" + "a" * 12]
+    assert (a["state"], a["reason_code"], a["last_ok_at"]) == ("needs_action", "consent_expired", "2026-12-01T08:00:00+00:00")
+    assert [x["id"] for x in a["actions"]] == ["reconnect", "configure"] and a["actions"][0]["web"] == "/?tab=finanza"
+    assert banks["bank:" + "b" * 12]["reason_args"] == {"days": 5}
+    c = banks["bank:" + "c" * 12]
+    assert (c["state"], c["last_ok_at"]) == ("connected", "2026-12-28T08:00:00+00:00")
+    e = banks["bank:" + "d" * 12]
+    assert e["reason_code"] == "bank_error" and e["error"]["code"] == "rate_limited" and e["actions"][0]["id"] == "retry"
+    client.get("/v1/integrations", headers=h)
+    assert len(calls) == 1                                              # cached for a minute
+
+
+def test_bank_feeds_off_or_not_linked_leave_no_rows_and_no_error(client, fake, monkeypatch):
+    from assist.errors import ApiError
+    h = _tok(fake, "alice")
+    monkeypatch.delenv("FINANCE_VIEW_ENABLED", raising=False)
+    d = client.get("/v1/integrations", headers=h).json()
+    assert not [i for i in d["items"] if i["kind"] == "bank"] and "banks" not in d["errors"]
+    _banks_on(monkeypatch, ApiError(409, "finance.not_linked", "x"))
+    d = client.get("/v1/integrations", headers=h).json()
+    assert not [i for i in d["items"] if i["kind"] == "bank"] and "banks" not in d["errors"]
+
+
+def test_a_broken_finance_service_is_named_and_does_not_fail_the_list(client, fake, monkeypatch):
+    from assist.errors import ApiError
+    h = _tok(fake, "alice")
+    _banks_on(monkeypatch, ApiError(502, "finance.provider_error", "x"))
+    r = client.get("/v1/integrations", headers=h)
+    assert r.status_code == 200 and "banks" in r.json()["errors"]

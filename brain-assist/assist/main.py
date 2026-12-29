@@ -497,6 +497,8 @@ app.include_router(job_models_router)  # the model + thinking of each background
 from .google_access_routes import router as google_access_router
 app.include_router(google_access_router)  # GOOGLE_ACCESS mode + MCP health (administrators; SPEC §866)
 app.include_router(paid_models.router)  # paid API models via LiteLLM (SPEC §25.15)
+from .usage import router as _usage_router  # noqa: E402
+app.include_router(_usage_router)  # GET /v1/usage: what the assistant used (SPEC §1007)
 app.include_router(code_mod.github_app.router)  # the install's GitHub App, opt-in (SPEC §72)
 app.include_router(code_mod.github_users.router)  # «Connetti GitHub» for every person (SPEC §89)
 app.include_router(code_mod.forges.router)  # ERI Code: GitHub / Forgejo connections (SPEC §25.13)

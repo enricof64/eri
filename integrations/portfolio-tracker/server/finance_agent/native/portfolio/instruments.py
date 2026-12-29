@@ -23,6 +23,7 @@ from dataclasses import dataclass, field, replace
 from typing import Any, Dict, List, Mapping, Optional, Protocol, Sequence
 
 from ...market import core
+from . import taxonomy as tx
 from .store import Instrument, PortfolioError, PortfolioStore, listing_key
 
 SCHEMES = ("isin", "ticker", "figi", "wealthfolio", "name")
@@ -38,7 +39,7 @@ class Candidate:
     exchange_mic: str = ""
     currency: str = ""
     provider: str = ""            # the provider whose symbol this is (yahoo ...)
-    kind: str = "equity"
+    kind: str = ""
 
 
 class ListingResolver(Protocol):
@@ -71,11 +72,14 @@ def instrument_id(person: str, isin: str = "", ticker: str = "", exchange_mic: s
 
 
 async def create_instrument(store: PortfolioStore, person: str, *, currency: str, name: str = "", isin: str = "", ticker: str = "",
-                            exchange_mic: str = "", figi: str = "", kind: str = "equity", quote_mode: str = "provider",
-                            provider_symbols: Optional[Mapping[str, str]] = None, asset_class: str = "", country: str = ""
-                            ) -> Instrument:
+                            exchange_mic: str = "", figi: str = "", kind: str = "", quote_mode: str = "provider",
+                            provider_symbols: Optional[Mapping[str, str]] = None, asset_class: str = "", country: str = "",
+                            hint: str = "") -> Instrument:
     """Create (or complete) the person's instrument and register its identifiers as aliases. Idempotent: the same security
-    twice is one instrument. Refuses a bad ISIN, an invalid currency and an identifier that already names another instrument."""
+    twice is one instrument. Refuses a bad ISIN, an invalid currency and an identifier that already names another instrument.
+    A new instrument's `kind` / `asset_class` come from the caller when it states them (a provider's quote type, an import column) and
+    otherwise from the deterministic rules of `taxonomy.infer` (stored as `class_source = auto`); a generic `equity` hint is checked
+    against the name too, because a wrapper's default is not a statement. The person changes them with `set_class` (`manual`)."""
     ccy = (currency or "").strip().upper()
     if not _CCY.match(ccy):
         raise PortfolioError("an instrument needs a three-letter currency")
@@ -103,9 +107,19 @@ async def create_instrument(store: PortfolioStore, person: str, *, currency: str
         if (inst.ticker, inst.exchange_mic) != (existing.ticker, existing.exchange_mic):
             inst = replace(inst, listing=listing_key(inst))
     else:
-        inst = Instrument(id=instrument_id(person, isin, ticker, mic, name), person=person, currency=ccy, kind=kind or "equity", name=name,
+        if kind and kind != "equity" and not tx.is_kind(kind):
+            raise PortfolioError("unknown instrument kind: " + " | ".join(tx.KINDS))
+        if asset_class and not tx.is_asset_class(asset_class):
+            raise PortfolioError("unknown asset class: " + " | ".join(tx.ASSET_CLASSES))
+        if quote_mode == "manual" and not kind:
+            kind = "manual"
+        prop = tx.infer(name, isin or ticker, hint) if kind in ("", "equity") else None
+        kind = prop.kind if prop else kind
+        asset_class = asset_class or (prop.asset_class if prop else tx.default_class(kind))
+        inst = Instrument(id=instrument_id(person, isin, ticker, mic, name), person=person, currency=ccy, kind=kind, name=name,
                           isin=isin, ticker=ticker, exchange_mic=mic, figi=figi.upper(), quote_mode=quote_mode,
-                          provider_symbols=dict(provider_symbols or {}), asset_class=asset_class, country=country)
+                          provider_symbols=dict(provider_symbols or {}), asset_class=asset_class, country=country,
+                          class_source=tx.SOURCE_RULE)
         inst = replace(inst, listing=listing_key(inst))
     await store.save_instrument(inst)
     for scheme, value, m in (("isin", isin, ""), ("ticker", ticker.upper(), mic), ("figi", figi.upper(), "")):
@@ -165,8 +179,8 @@ async def resolve(store: PortfolioStore, person: str, identifier: str, *, scheme
         if not create:
             inst = Instrument(id=instrument_id(person, value if scheme == "isin" else "", c.symbol, c.exchange_mic, c.name or name),
                               person=person, currency=ccy, name=c.name or name, isin=value if scheme == "isin" else "",
-                              ticker=c.symbol, exchange_mic=c.exchange_mic, kind=c.kind,
-                              provider_symbols={c.provider: c.symbol} if c.provider else {})
+                              ticker=c.symbol, exchange_mic=c.exchange_mic,
+                              kind=c.kind or tx.infer(c.name or name, value).kind, provider_symbols={c.provider: c.symbol} if c.provider else {})
             return Resolution("resolved", inst.id, cands, pending=replace(inst, listing=listing_key(inst)))
         inst = await create_instrument(store, person, currency=ccy, name=c.name or name, isin=value if scheme == "isin" else "",
                                        ticker=c.symbol, exchange_mic=c.exchange_mic, kind=c.kind,
@@ -209,6 +223,11 @@ async def map_identifier(store: PortfolioStore, person: str, instrument: str, sc
     await store.clear_unresolved(person, scheme, v, exchange_mic.upper())
 
 
+def _yahoo_kind(q: Mapping[str, Any]) -> str:
+    """The kind a Yahoo search hit states (`ETF`, `MUTUALFUND`, `EQUITY`, ...); empty when it states none we know, so the rules decide."""
+    return tx.infer(str(q.get("name", "")), hint=str(q.get("type", ""))).kind if q.get("type") else ""
+
+
 class MarketListingResolver:
     """ISIN or ticker to listings through the market layer (Yahoo search, then OpenFIGI). Only an identifier leaves the server.
     Returns EVERY distinct symbol found: choosing is `resolve`'s job (never silently) and the person's when there are several."""
@@ -220,7 +239,7 @@ class MarketListingResolver:
             try:
                 res, _ = await yahoo.search(value, count=8)
                 out = [Candidate(q["symbol"], q.get("name", ""), q.get("exchange", ""), provider="yahoo",
-                                 kind="etf" if "ETF" in str(q.get("type", "")).upper() else "equity") for q in res["quotes"]]
+                                 kind=_yahoo_kind(q)) for q in res["quotes"]]
             except core.MarketError:
                 out = []
             if not out:
@@ -241,7 +260,7 @@ class MarketListingResolver:
 
 
 __all__ = ["Candidate", "ListingResolver", "Resolution", "resolve", "confirm", "create_instrument", "map_identifier",
-           "instrument_id", "detect_scheme", "MarketListingResolver", "SCHEMES"]
+           "instrument_id", "detect_scheme", "MarketListingResolver", "SCHEMES", "set_class", "reclassify", "Reclass"]
 
 
 def parse_scale(text: str) -> Decimal:
@@ -272,3 +291,56 @@ async def set_quote_scale(store: PortfolioStore, person: str, instrument_id: str
     for acct in {a.account_id for a in await store.activities(person) if a.instrument == instrument_id}:
         await store.mark_dirty(person, acct, None)
     return inst
+
+
+async def set_class(store: PortfolioStore, person: str, instrument_id: str, *, kind: str = "", asset_class: str = "",
+                    source: str = tx.SOURCE_MANUAL) -> Instrument:
+    """Set the kind and/or asset class of the person's instrument. By default the person's own choice (`manual`): no import, rule or
+    reclassify run changes it afterwards. A kind alone also resets the asset class to what the kind implies unless one is given;
+    an asset class alone keeps the kind. The accounts holding the instrument are NOT marked dirty: classes do not enter the lots."""
+    inst = await store.instrument(person, instrument_id)
+    if inst is None:
+        raise PortfolioError("unknown instrument")
+    if not kind and not asset_class:
+        raise PortfolioError("give a kind, an asset class or both")
+    if kind and not tx.is_kind(kind):
+        raise PortfolioError("unknown instrument kind: " + " | ".join(tx.KINDS))
+    if asset_class and not tx.is_asset_class(asset_class):
+        raise PortfolioError("unknown asset class: " + " | ".join(tx.ASSET_CLASSES))
+    if source not in (tx.SOURCE_RULE, tx.SOURCE_MANUAL):
+        raise PortfolioError("the source of a classification is auto or manual")
+    new_kind = kind or inst.kind
+    new_class = asset_class or (tx.default_class(kind) if kind else inst.asset_class or tx.default_class(new_kind))
+    inst = replace(inst, kind=new_kind, asset_class=new_class, class_source=source)
+    await store.save_instrument(inst)
+    return inst
+
+
+@dataclass(frozen=True)
+class Reclass:
+    instrument: str
+    old_kind: str
+    old_class: str
+    kind: str
+    asset_class: str
+    rule: str
+
+    @property
+    def changes(self) -> bool:
+        return (self.old_kind, self.old_class) != (self.kind, self.asset_class)
+
+
+async def reclassify(store: PortfolioStore, person: str, *, apply: bool = False, redo_auto: bool = False) -> List[Reclass]:
+    """Propose (and with `apply` store, as `auto`) the rule-based kind and asset class of every instrument the person never classified
+    (`class_source` empty; with `redo_auto` also those a rule classified before). A `manual` instrument is NEVER touched. The dry run
+    (the default) writes nothing. Returns one row per instrument examined."""
+    out: List[Reclass] = []
+    for i in await store.instruments(person):
+        if i.class_source == tx.SOURCE_MANUAL or (i.class_source == tx.SOURCE_RULE and not redo_auto):
+            continue
+        p = tx.infer(i.name, i.isin or i.ticker)
+        r = Reclass(i.id, i.kind, i.asset_class, p.kind, p.asset_class, p.rule)
+        out.append(r)
+        if apply and (r.changes or i.class_source != tx.SOURCE_RULE):
+            await store.save_instrument(replace(i, kind=p.kind, asset_class=p.asset_class, class_source=tx.SOURCE_RULE))
+    return out

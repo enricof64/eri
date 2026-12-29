@@ -202,7 +202,8 @@ class Run:
         """Pause here (outside the concurrency cap) until a person approves or rejects this member's output."""
         st = self.slots[sid]
         st["state"] = "awaiting_human"
-        info = {"slot": sid, "output": out, "since": time.time(), "crew_id": self.crew["id"]}
+        info = {"slot": sid, "output": out, "since": time.time(), "crew_id": self.crew["id"],
+                "crew_name": self.crew.get("name") or ""}
         self.gates[sid] = {"slot": sid, "output": out, "since": info["since"]}
         self._flush()
         await self._notify_gate(sid)
