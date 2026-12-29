@@ -222,6 +222,29 @@ behind `CREWS_CODE_SLOTS`): before the session starts the slot claims `topic:cod
 overlap, if any, to its task as an unverified data block, and releases the claim when the slot ends. Personal crews
 only.
 
+## The person's view (web)
+
+In the Brain web, **Sessions** gets a second view, **Tried by agents**, beside the list of sessions (it appears only when
+the server has the ledger on, and follows the project filter). Each entry shows its outcome (failed first, then partly
+worked, then worked), the subject, what was tried and why it failed, **how often the same failure came back** and how
+often **after** a warning, whether the code changed since, how much to trust it (verified by a check, reported by an
+agent, confirmed by a person), when it expires and its proofs (commit, PR, run, test: references only). The text was
+written by an agent: it is shown as escaped text and never acts as an instruction.
+
+The person has the last word, and only a person: **confirm** (it is right: trust becomes `person_confirmed`, the
+time to live restarts), **correct** (change the outcome or the reason; also confirms it; a failure needs a reason, and
+an outcome the same attempt already has is refused with 409) and **archive** (withdrawn; the same attempt can be
+recorded afresh later). A service credential, that is every agent, is refused by these routes (403
+`ledger.person_only`), and another person's or project's entry is simply "not found".
+
+| Route | Does |
+|---|---|
+| `GET /v1/ledger/projects` | The projects the person has live entries in, with counts |
+| `GET /v1/ledger/entries?project=&outcome=&inactive=&limit=&offset=` | The entries of one project with proofs, expiry, repeat counts and trust |
+| `POST /v1/ledger/entries/{id}/review` | `{project, action: confirm\|correct\|archive, outcome?, reason?, approach?}` |
+
+The apps do not have this view yet.
+
 ## Extending to personal memory (design only, no code)
 
 The same registry can serve a person's own know-how ("what worked for me with X"). The pieces that exist

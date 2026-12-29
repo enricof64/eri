@@ -31,16 +31,51 @@ export async function init(el) {
           title="${escHtml(t('tab.sessioni.refresh'))}"
           aria-label="${escHtml(t('tab.sessioni.refresh'))}">${icon('refresh', { size: 18 })}</button>
       </div>
+      <div id="sess-views" class="ss-projects" role="group" hidden></div>
       <div id="sess-list">${spinner()}</div>
+      <div id="sess-ledger" hidden></div>
     </section>`;
 
   root.addEventListener('click', handleClick);
   // The two loads in parallel and not in sequence: the list doesn't depend
   // on the project list, which is only needed to resolve the slug into a name.
   await Promise.all([loadProjects(), loadSessions(null)]);
+  probeLedger();
 }
 
-export async function refresh() { if (root) await loadSessions(currentProject); }
+// ── Agent ledger: what agents tried (a second view of the same project filter) ─────────────────────
+let view = 'sessions';
+let ledgerOn = false;
+
+async function probeLedger() {
+  try {
+    ledgerOn = await (await import('./ledger-view.js')).available();
+  } catch { ledgerOn = false; }
+  const bar = root && root.querySelector('#sess-views');
+  if (!bar || !ledgerOn) return;
+  bar.hidden = false;
+  bar.innerHTML = ['sessions', 'ledger'].map(v => `<button type="button" class="ss-project-pill${v === view ? ' active' : ''}"
+    data-action="sel-view" data-view="${v}" aria-pressed="${v === view}">${escHtml(t(`tab.sessioni.ledger.toggle_${v}`))}</button>`).join('');
+}
+
+async function showView(v) {
+  view = v;
+  const list = root.querySelector('#sess-list');
+  const led = root.querySelector('#sess-ledger');
+  list.hidden = v !== 'sessions';
+  led.hidden = v !== 'ledger';
+  for (const b of root.querySelectorAll('[data-action="sel-view"]')) {
+    b.classList.toggle('active', b.dataset.view === v);
+    b.setAttribute('aria-pressed', String(b.dataset.view === v));
+  }
+  if (v === 'ledger') await (await import('./ledger-view.js')).show(led, currentProject);
+}
+
+export async function refresh() {
+  if (!root) return;
+  await loadSessions(currentProject);
+  if (view === 'ledger') await showView('ledger');
+}
 
 // ── Projects ──────────────────────────────────────────────────────────────────
 /* The spec doesn't provide a project selector: it shows a column of cards,
@@ -240,8 +275,20 @@ function openRetagModal(id) {
 function handleClick(e) {
   if (e.target.closest('#sess-refresh')) { loadSessions(currentProject); return; }
 
+  const sv = e.target.closest('[data-action="sel-view"]');
+  if (sv) { showView(sv.dataset.view); return; }
+
+  if (view === 'ledger' && ledgerOn && e.target.closest('[data-ledger]')) {
+    import('./ledger-view.js').then(m => m.onClick(e));
+    return;
+  }
+
   const proj = e.target.closest('[data-action="sel-project"]');
-  if (proj) { loadSessions(proj.dataset.slug || null); return; }
+  if (proj) {
+    loadSessions(proj.dataset.slug || null);
+    if (view === 'ledger') showView('ledger');
+    return;
+  }
 
   const retag = e.target.closest('[data-action="retag-session"]');
   if (retag) { openRetagModal(retag.dataset.id); return; }
