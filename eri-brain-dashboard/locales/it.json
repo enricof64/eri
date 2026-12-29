@@ -116,7 +116,8 @@
       "altro": "Gestione",
       "lavagna-agente": "Lavagna agente",
       "crews": "Crew",
-      "posta": "Posta"
+      "posta": "Posta",
+      "agenti": "Agenti"
     },
     "ask_the_brain": "Chiedi al brain…",
     "beta": "BETA",
@@ -10298,6 +10299,28 @@
       "open": "Apri ERI Files",
       "denied": "Non hai accesso a ERI Files.",
       "unavailable": "ERI Files non è disponibile su questa installazione."
+    },
+    "agenti": {
+      "waiting": "Aspetta te",
+      "now": "In corso ora",
+      "none": "Nessun agente al lavoro in questo momento.",
+      "quiet": "Altri {n} fermi o in pausa.",
+      "degraded": "Non letto: {sources}. Non vuol dire «niente in corso».",
+      "error": "Non riesco a caricare gli agenti: {message}",
+      "state": {
+        "working": "Al lavoro",
+        "waiting": "Aspetta te",
+        "failed": "Non riuscito",
+        "paused": "In pausa",
+        "idle": "Fermo"
+      },
+      "source": {
+        "roster": "agenti",
+        "crews": "squadre in corso",
+        "consults": "consulenze",
+        "code": "sessioni di codice",
+        "mail": "agenti di posta"
+      }
     }
   },
   "connector": {
