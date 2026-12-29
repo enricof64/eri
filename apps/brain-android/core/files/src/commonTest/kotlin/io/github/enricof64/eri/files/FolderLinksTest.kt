@@ -80,8 +80,8 @@ class FolderLinksTest {
 
     @Test fun aFolderSharedWithThePersonNeedsConfirmation() = runTest {
         openProject()
-        fake.apply("bob-shared", listOf(FileOp.Mkdir("op-2", "Plans")))
-        val dest = Destination("bob-shared", fake.idOf("bob-shared", "Plans"), "Plans", "Plans")
+        fake.apply("family", listOf(FileOp.Mkdir("op-2", "Plans")))
+        val dest = Destination("family", fake.idOf("family", "Plans"), "Plans", "Plans")
         assertIs<FilesError.Forbidden>(ctl.addLink(dest))
         assertNull(ctl.addLink(dest, allowShared = true))
     }

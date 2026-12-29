@@ -230,6 +230,8 @@ class NativeBackend(
             val sp = get("$base/spaces")
             if (sp.status.isSuccess()) FilesJson.decodeFromString(SpacesResponse.serializer(), sp.bodyAsText()).capabilities?.let { officeEditing = it.editOffice }
         } catch (e: CancellationException) { throw e } catch (e: Exception) { /* keep the last answer */ }
+        val fav = try { get("$base/favourites").status.value } catch (e: CancellationException) { throw e } catch (e: Exception) { return }
+        when (fav) { 200 -> folderLinksRoute = true; 404 -> folderLinksRoute = false }
         // the inbox route: 200 = this server has offers (and per-person devices); 404 = an older one. Anything else says nothing.
         val inv = try { get("$base/invitations").status.value } catch (e: CancellationException) { throw e } catch (e: Exception) { return }
         when (inv) { 200 -> invitationsRoute = true; 404 -> invitationsRoute = false }
@@ -238,8 +240,6 @@ class NativeBackend(
         // independent of the folder probe: the two switches are separate on the server
         val links = try { get(shareBase).status.value } catch (e: CancellationException) { throw e } catch (e: Exception) { return }
         when (links) { 200 -> publicLinks = true; 404 -> publicLinks = false }
-        val fav = try { get("$base/favourites").status.value } catch (e: CancellationException) { throw e } catch (e: Exception) { return }
-        when (fav) { 200 -> folderLinksRoute = true; 404 -> folderLinksRoute = false }
     }
 
     // ---- public links ----
