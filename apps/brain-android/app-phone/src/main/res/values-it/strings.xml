@@ -37,7 +37,7 @@
     <string name="ch_incoming">Chiamate in arrivo</string>
     <string name="ch_ongoing">Chiamata in corso</string>
     <string name="ch_call_notes">Note delle chiamate</string>
-    <string name="ch_call_notes_desc">Note delle chiamate elaborate da ERI</string>
+    <string name="ch_call_notes_desc">Note delle chiamate elaborate dall&apos;assistente</string>
     <string name="ch_missed">Chiamate perse</string>
     <string name="notif_ongoing">Chiamata in corso</string>
     <string name="role_on">ERI Phone è l\'app Telefono predefinita: schermata di chiamata di ERI, chiamate in arrivo e perse. Chiamata con testo, Smart Call e il registratore di Samsung sono spenti finché dura.</string>
