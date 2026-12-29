@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: MPL-2.0
+# ruff: noqa: F811  (the `world` fixture is imported from the read-only mailbox tests and used as an argument)
 """«What the agent did» for the messages of an agent's mailbox: the structured decision record in the ledger (code, short reason, spam verdict,
 trust), the conversation grouping of the read-only adapter and the read-only audit routes. Invented data only."""
 import pytest
