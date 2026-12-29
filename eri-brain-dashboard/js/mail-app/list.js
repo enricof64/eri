@@ -48,8 +48,8 @@ export function auditChipHtml(h, a) {
 
 /** The filter chips of an agent's mailbox: replied / not replied / needs you / ignored. */
 export function auditFilterHtml(h, current) {
-  const btns = ['', 'replied', 'not_replied', 'needs_you', 'ignored'].map(f => `<button type="button" class="ma-pill" data-audit-filter="${escHtml(f)}" aria-pressed="${String(f === current)}">${escHtml(h.t(`mail.app.ag.audit_filter.${f || 'all'}`))}</button>`).join('');
-  return `<div class="ma-agb-chips" role="group" aria-label="${escHtml(h.t('mail.app.ag.audit_filter_label'))}">${btns}</div>`;
+  const btnsHtml = ['', 'replied', 'not_replied', 'needs_you', 'ignored'].map(f => `<button type="button" class="ma-pill" data-audit-filter="${escHtml(f)}" aria-pressed="${String(f === current)}">${escHtml(h.t(`mail.app.ag.audit_filter.${f || 'all'}`))}</button>`).join('');
+  return `<div class="ma-agb-chips" role="group" aria-label="${escHtml(h.t('mail.app.ag.audit_filter_label'))}">${btnsHtml}</div>`;
 }
 
 export function rowHtml(h, r, { account, active, open, selected, hidden, why, lang, now, audit }) {
@@ -58,6 +58,7 @@ export function rowHtml(h, r, { account, active, open, selected, hidden, why, la
   const snippet = hidden ? '' : (r.snippet || '');
   const lbl = r.triage && r.triage.label && !['unknown', 'people'].includes(r.triage.label) ? r.triage.label : '';
   const triage = lbl ? `<span class="ma-tag">${escHtml(h.t(`mail.app.triage.${lbl}`))}</span>` : '';
+  const auditHtml = auditChipHtml(h, audit);
   const star = `<button type="button" class="ma-star" data-row-act="star" aria-pressed="${String(!!r.starred)}" aria-label="${escHtml(h.t('mail.app.act.star'))}"${why ? ' aria-disabled="true"' : ''}>${r.starred ? '★' : '☆'}</button>`;
   const hoverHtml = [['archive', 'folder', 'mail.app.act.archive', why], ['trash', 'delete', 'mail.app.act.trash', why], ['read', 'mark_chat_unread', r.unread ? 'mail.app.act.read' : 'mail.app.act.unread', why], ['snooze', 'schedule', 'mail.app.act.snooze', 'soon']].map(a => actionBtn(h, ...a)).join('');
   return `<li class="ma-row${r.unread ? ' ma-unread' : ''}${active ? ' ma-active' : ''}${selected ? ' ma-selected' : ''}${hidden ? ' ma-hidden' : ''}" data-key="${escHtml(r.key)}">` +
@@ -67,7 +68,7 @@ export function rowHtml(h, r, { account, active, open, selected, hidden, why, la
     `<span class="ma-from">${escHtml(from)}${r.count > 1 ? ` <i class="ma-n">${Number(r.count)}</i>` : ''}${account && account.kind === 'file' ? ` <span class="ma-tag ma-tag-file">${escHtml(h.t('mail.app.file_tag'))}</span>` : ''}</span>` +
     `<span class="ma-subject">${escHtml(subject)}</span>` +
     `<span class="ma-snippet">${escHtml(snippet)}</span>` +
-    `<span class="ma-meta">${r.unread ? `<span class="ma-sr">${escHtml(h.t('mail.app.unread'))}</span>` : ''}${auditChipHtml(h, audit)}${triage}${r.has_att ? `<span class="ma-clip" title="${escHtml(h.t('mail.app.has_attachment'))}">${icon('attach_file')}</span>` : ''}<time datetime="${escHtml(r.date)}">${escHtml(dateLabel(r.date, now, lang))}</time></span>` +
+    `<span class="ma-meta">${r.unread ? `<span class="ma-sr">${escHtml(h.t('mail.app.unread'))}</span>` : ''}${auditHtml}${triage}${r.has_att ? `<span class="ma-clip" title="${escHtml(h.t('mail.app.has_attachment'))}">${icon('attach_file')}</span>` : ''}<time datetime="${escHtml(r.date)}">${escHtml(dateLabel(r.date, now, lang))}</time></span>` +
     `</button>` +
     `<span class="ma-hover">${hoverHtml}</span>` +
     `</li>`;

@@ -112,7 +112,7 @@ export function receivedNote(h, m, ctx) {
  */
 export function auditHtml(h, a, ctx) {
   if (!a) return '';
-  const steps = auditSteps(a).map(st => `<li>${escHtml(h.t(`mail.app.${st.key}`, st.vars || {}))}</li>`).join('');
+  const stepsHtml = auditSteps(a).map(st => `<li>${escHtml(h.t(`mail.app.${st.key}`, st.vars || {}))}</li>`).join('');
   const code = String(a.reason_code || '');
   const why = a.handled === false ? '' : (AUDIT_REASONS.includes(code) ? h.t(`mail.app.ag.audit.reason.${code}`) : cleanText(a.reason || ''));
   const whyHtml = why ? `<p><b>${escHtml(h.t('mail.app.ag.audit.why'))}:</b> ${escHtml(why)}</p>` : '';
@@ -121,7 +121,7 @@ export function auditHtml(h, a, ctx) {
   const linkHtml = a.reply_id ? `<button type="button" class="ma-btn" data-audit-open="${escHtml(a.reply_id)}">${icon('open_in_new')}<span>${escHtml(h.t('mail.app.ag.audit.open_reply'))}</span></button>` : '';
   const needHtml = a.needs_you ? ` <span class="ma-tag ma-tag-warn">${escHtml(h.t('mail.app.ag.audit.needs_you'))}</span>` : '';
   return `<section class="ma-audit" aria-label="${escHtml(h.t('mail.app.ag.audit.title'))}"><h3>${icon('smart_toy')}<span>${escHtml(h.t('mail.app.ag.audit.title'))}</span>${needHtml}</h3>` +
-    `<ol class="ma-audit-steps">${steps}</ol>${whyHtml}${askedHtml}${ansHtml}${linkHtml}</section>`;
+    `<ol class="ma-audit-steps">${stepsHtml}</ol>${whyHtml}${askedHtml}${ansHtml}${linkHtml}</section>`;
 }
 
 function messageHtml(h, m, open, ctx) {
@@ -145,9 +145,10 @@ function messageHtml(h, m, open, ctx) {
   const verifyHtml = verifiedHtml(h, m);
   const recv = receivedNote(h, m, ctx);
   const recvHtml = recv ? `<span class="ma-muted" data-received>${escHtml(recv)}</span>` : '';
+  const auditBlockHtml = ctx.audit ? auditHtml(h, ctx.audit[m.id], ctx) : '';
   return `<article class="ma-msg-item ma-open" data-mid="${escHtml(m.id)}">${headHtml}` +
     `<div class="ma-mmeta"><span class="ma-muted">${escHtml(h.t('mail.app.read.from_to', { from: addr, to }))}</span>${recvHtml}${verifyHtml}${toggleHtml}</div>` +
-    `${cardHtml}${sigHtml}${unsubBlockHtml}<div class="ma-mbody">${inviteCardHtml}${bannerHtml}${textPartHtml}${attsHtml}</div>${ctx.audit ? auditHtml(h, ctx.audit[m.id], ctx) : ''}</article>`;
+    `${cardHtml}${sigHtml}${unsubBlockHtml}<div class="ma-mbody">${inviteCardHtml}${bannerHtml}${textPartHtml}${attsHtml}</div>${auditBlockHtml}</article>`;
 }
 
 const KIND_ICON = { task: 'task_alt', event: 'event', document: 'description', order: 'description' };
