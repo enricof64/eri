@@ -11542,7 +11542,7 @@
         "investment_property": "Investment property",
         "vehicles": "Vehicles",
         "valuables": "Valuables",
-        "stakes_other": "Stakes and other",
+        "holdings": "Stakes and other",
         "subtotal": "Subtotal ({count} valued)",
         "no_value": "{count} without a value yet"
       },

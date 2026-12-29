@@ -529,7 +529,7 @@
       "investment_property",
       "vehicles",
       "valuables",
-      "stakes_other"
+      "holdings"
      ],
      "title": "Key",
      "type": "string"

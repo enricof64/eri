@@ -12,7 +12,7 @@ from finance_agent.view import contract as C
     ("real_estate", "rental", "investment_property"), ("real_estate", "residence_primary", "property"), ("real_estate", None, "property"),
     ("real_estate", "land", "property"), ("vehicle", None, "vehicles"), ("watch", None, "valuables"), ("jewellery", None, "valuables"),
     ("art", None, "valuables"), ("collection", None, "valuables"), ("precious_metal", None, "valuables"),
-    ("business", None, "stakes_other"), ("equity_stake", None, "stakes_other"), ("other", None, "stakes_other"), ("something_new", None, "stakes_other"),
+    ("business", None, "holdings"), ("equity_stake", None, "holdings"), ("other", None, "holdings"), ("something_new", None, "holdings"),
 ])
 def test_section_of(cat, sub, want):
     assert service.section_of(cat, sub) == want

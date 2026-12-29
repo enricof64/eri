@@ -125,7 +125,7 @@ private fun SectionHeader(key: String, sec: BeniSection, style: NumberStyle) {
             "investment_property" -> Res.string.beni_group_investment_property
             "vehicles" -> Res.string.beni_group_vehicles
             "valuables" -> Res.string.beni_group_valuables
-            else -> Res.string.beni_group_stakes_other
+            else -> Res.string.beni_group_holdings
         },
     )
     Column(Modifier.fillMaxWidth().padding(top = Space.md)) {

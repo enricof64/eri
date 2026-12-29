@@ -31,7 +31,7 @@ class BeniGroupsTest {
     @Test fun anAssetNoSectionNamesIsStillDrawnAndASectionMayNotRepeatOne() {
         val groups = listOf(AssetGroup("property", listOf("a", "a")), AssetGroup("vehicles", listOf("a", "missing")))
         val s = BeniGroups.sections(assets(asset("a"), asset("z"), groups = groups))
-        assertEquals(listOf("property", "stakes_other"), s.map { it.key })
+        assertEquals(listOf("property", "holdings"), s.map { it.key })
         assertEquals(listOf("a"), s[0].assets.map { it.id })
         assertEquals(listOf("z"), s[1].assets.map { it.id })
     }

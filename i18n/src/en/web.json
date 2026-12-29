@@ -9250,7 +9250,7 @@
   "finance.as.grp.investment_property": "Investment property",
   "finance.as.grp.vehicles": "Vehicles",
   "finance.as.grp.valuables": "Valuables",
-  "finance.as.grp.stakes_other": "Stakes and other",
+  "finance.as.grp.holdings": "Stakes and other",
   "finance.as.grp.subtotal": "Subtotal ({count} valued)",
   "finance.as.grp.no_value": "{count} without a value yet",
   "finance.as.total": "Total ({count} valued)",

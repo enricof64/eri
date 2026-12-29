@@ -101,18 +101,18 @@ def totals(rows: Sequence[C.Asset]) -> List[C.AssetTotal]:
     return [C.AssetTotal(currency=c, value=round(sum(v), 2), count=len(v)) for c, v in sorted(by.items())]
 
 
-SECTIONS = ("property", "investment_property", "vehicles", "valuables", "stakes_other")
+SECTIONS = ("property", "investment_property", "vehicles", "valuables", "holdings")
 _VALUABLES = ("watch", "jewellery", "art", "collection", "precious_metal")
 
 
 def section_of(category: str, subtype: Optional[str]) -> str:
     """The section of the Beni list an asset sits in. A let property is an investment; any other property (also one the provider gave with no
-    subtype) is plain property; a category this code does not know is `stakes_other`, never dropped."""
+    subtype) is plain property; a category this code does not know is `holdings`, never dropped."""
     if category == "real_estate":
         return "investment_property" if subtype == "rental" else "property"
     if category == "vehicle":
         return "vehicles"
-    return "valuables" if category in _VALUABLES else "stakes_other"
+    return "valuables" if category in _VALUABLES else "holdings"
 
 
 def groups(rows: Sequence[C.Asset], counted: Optional[Sequence[C.Asset]] = None, total_fn: Any = None) -> List[C.AssetGroup]:

@@ -11686,7 +11686,7 @@
         "investment_property": "Investimenti immobiliari",
         "vehicles": "Veicoli",
         "valuables": "Oggetti di valore",
-        "stakes_other": "Partecipazioni e altro",
+        "holdings": "Partecipazioni e altro",
         "subtotal": "Subtotale ({count} con valore)",
         "no_value": "{count} senza valore"
       },

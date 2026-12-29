@@ -5,6 +5,6 @@
     <string name="beni_group_investment_property">Investimenti immobiliari</string>
     <string name="beni_group_vehicles">Veicoli</string>
     <string name="beni_group_valuables">Oggetti di valore</string>
-    <string name="beni_group_stakes_other">Partecipazioni e altro</string>
+    <string name="beni_group_holdings">Partecipazioni e altro</string>
     <string name="beni_group_no_value">%1$s senza valore</string>
 </resources>

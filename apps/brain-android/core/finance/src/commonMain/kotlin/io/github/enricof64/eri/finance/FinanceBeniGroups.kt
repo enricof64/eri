@@ -7,7 +7,7 @@ import kotlinx.serialization.Serializable
 /** One section of the Beni list as the server drew it (SPEC §922.1): its subtotals are over the same assets the grand total counts. */
 @Serializable
 data class AssetGroup(
-    /** `property`, `investment_property`, `vehicles`, `valuables` or `stakes_other`; a key this client does not know is still drawn, under the generic title. */
+    /** `property`, `investment_property`, `vehicles`, `valuables` or `holdings`; a key this client does not know is still drawn, under the generic title. */
     val key: String,
     @SerialName("asset_ids") val assetIds: List<String> = emptyList(),
     /** One per currency: never added together. */
@@ -35,7 +35,7 @@ object BeniGroups {
             if (mine.isNotEmpty()) out.add(BeniSection(g.key, mine, g.totals, g.countNoValue))
         }
         val rest = shown.filter { it.id !in seen }
-        if (rest.isNotEmpty()) out.add(BeniSection("stakes_other", rest, emptyList(), 0))
+        if (rest.isNotEmpty()) out.add(BeniSection("holdings", rest, emptyList(), 0))
         return out
     }
 }

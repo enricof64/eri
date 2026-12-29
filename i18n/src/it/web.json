@@ -9390,7 +9390,7 @@
   "finance.as.grp.investment_property": "Investimenti immobiliari",
   "finance.as.grp.vehicles": "Veicoli",
   "finance.as.grp.valuables": "Oggetti di valore",
-  "finance.as.grp.stakes_other": "Partecipazioni e altro",
+  "finance.as.grp.holdings": "Partecipazioni e altro",
   "finance.as.grp.subtotal": "Subtotale ({count} con valore)",
   "finance.as.grp.no_value": "{count} senza valore",
   "finance.as.total": "Totale ({count} valutati)",

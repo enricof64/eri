@@ -5,6 +5,6 @@
     <string name="beni_group_investment_property">Investment property</string>
     <string name="beni_group_vehicles">Vehicles</string>
     <string name="beni_group_valuables">Valuables</string>
-    <string name="beni_group_stakes_other">Stakes and other</string>
+    <string name="beni_group_holdings">Stakes and other</string>
     <string name="beni_group_no_value">%1$s without a value yet</string>
 </resources>
