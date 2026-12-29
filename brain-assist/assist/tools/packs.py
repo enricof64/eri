@@ -132,6 +132,17 @@ PACKS: Dict[str, Pack] = {p.id: p for p in (
     Pack("wiki", ("wiki_search", "wiki_read", "wiki_list", "wiki_link_suggest", "wiki_create", "wiki_update"),
          "wiki — the person's own wiki pages (runbooks, manuals, home and project docs): search, read, create, edit",
          words=_rx(r"\bwiki\b", r"runbook", r"my (?:wiki|runbook)", r"in the wiki")),
+    # SPEC 1008: projects from the chat; offered only with spaces on, every write is a draft + confirm_id
+    Pack("projects", ("project_list", "project_create", "project_set_faces", "project_move_chat", "project_link"),
+         "projects — list the user's projects, create one with faces (code, product, business plan, client, research, "
+         "launch, comms, event), change its faces, file this chat in a project, link a repo, folder or page to it",
+         words=_rx(r"\bprogett[oi]\b", r"nuovo progetto", r"crea(?:re)? (?:un )?progetto", r"sposta (?:questa|la) (?:chat|conversazione)",
+                   r"business plan", r"piano (?:di business|aziendale)",
+                   # English
+                   r"\bprojects?\b", r"new project", r"(?:create|start|make) (?:a |the )?(?:new )?project",
+                   r"move (?:this|the) (?:chat|conversation)", r"project faces?", r"link (?:it |this )?to (?:the |a )?project",
+                   # French
+                   r"\bprojets?\b", r"nouveau projet")),
     Pack("server", ("stato_server", "azione_server"),
          "server — server status and approved actions",
          # a subset of the router's `ops` rule: «log», «check», «compose», «ram»,

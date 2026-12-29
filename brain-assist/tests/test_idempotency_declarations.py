@@ -28,6 +28,10 @@ KEY = {
     "remember": "writes a memory",
     "wiki_create": "creates a wiki page (own wiki at once; shared/work wiki: draft + confirm_id)",
     "wiki_update": "edits a wiki page (draft + confirm_id; appending to own daily page is direct)",
+    "project_create": "creates a project (draft + confirm_id; the confirm call is single-use)",
+    "project_set_faces": "changes a project's faces and seeds its template (draft + confirm_id)",
+    "project_move_chat": "files this chat in a project (draft + confirm_id)",
+    "project_link": "links a resource to a project (draft + confirm_id)",
     "journal_note": "writes a journal entry",
     "paperless_upload": "uploads a document to Paperless",
     "nextcloud_upload": "uploads a file to Nextcloud",
@@ -72,7 +76,7 @@ NATURAL = {
     "leggi_documento", "leggi_wiki", "load_skill", "load_tools", "location", "mail_accounts", "nextcloud_list", "nextcloud_read", "drive_search", "drive_read", "attachment_view", "share_stage", "share_list", "search_history", "expand_history",
     "mail_read", "mail_read_attachment", "mail_search", "mail_show", "mail_triage", "mostra_ui", "nearby_places", "percorso",
     "project_diagram", "project_diagrams", "project_files", "server_files", "python", "run_code", "read_url", "research_status",
-    "stato_server", "wiki_search", "wiki_read", "wiki_list", "wiki_link_suggest", "task_list", "task_update", "terapia_annulla", "ticket_get", "ticket_list",
+    "stato_server", "project_list", "wiki_search", "wiki_read", "wiki_list", "wiki_link_suggest", "task_list", "task_update", "terapia_annulla", "ticket_get", "ticket_list",
     "ticket_update", "weather", "web_search", "public_web_search", "whatsapp_trust",
     "hub_search", "hub_describe", "hub_propose_install",   # SPEC §852: a proposal only shows a card (duplicates refused)
     # SPEC §936: each only validates and shows a `finance_write` card; an identical pending card is refused as a duplicate and a refused one

@@ -173,6 +173,11 @@ REVERSIBILITY: Dict[str, Rev] = {
     "booking_open": Rev(IRREVERSIBLE),
     "booking_decide": Rev(IRREVERSIBLE),
     "booking_block": Rev(IRREVERSIBLE),
+    # SPEC 1008: no tool deletes a project, un-applies a face, unlinks or moves a chat back; the person does it in the app
+    "project_create": Rev(IRREVERSIBLE),
+    "project_set_faces": Rev(IRREVERSIBLE),
+    "project_move_chat": Rev(IRREVERSIBLE),
+    "project_link": Rev(IRREVERSIBLE),
 }
 
 # Read-only, or ERI-internal and already versioned (`artifact`, `mostra_ui`, `convert_file`), or a
@@ -187,7 +192,7 @@ NO_EFFECT = (
     "ask_caller", "code_architecture", "consult_agent", "conta_documenti", "contact_info", "convert_file", "create_office_file",
     "elenca_documenti", "estrai_da_documenti", "github_issue", "github_issues", "github_repo",
     "github_repos", "home_state", "isocrona", "leggi_documento", "leggi_wiki", "load_skill", "load_tools", "search_history", "expand_history",
-    "agent_notes_rewrite", "agent_blueprint", "agent_draft", "agent_test", "location", "wiki_search", "wiki_read", "wiki_list", "wiki_link_suggest", "mail_accounts", "mail_read", "mail_read_attachment", "mail_show", "mail_search", "mail_triage", "nextcloud_list", "nextcloud_read", "share_stage", "share_list", "send_file", "drive_search", "drive_read", "attachment_view", "mostra_ui", "nearby_places",
+    "agent_notes_rewrite", "agent_blueprint", "agent_draft", "agent_test", "location", "project_list", "wiki_search", "wiki_read", "wiki_list", "wiki_link_suggest", "mail_accounts", "mail_read", "mail_read_attachment", "mail_show", "mail_search", "mail_triage", "nextcloud_list", "nextcloud_read", "share_stage", "share_list", "send_file", "drive_search", "drive_read", "attachment_view", "mostra_ui", "nearby_places",
     "hub_search", "hub_describe", "hub_propose_install", "percorso", "confirm_action", "project_diagram", "project_diagrams", "project_files", "server_files", "python", "run_code", "read_url",
     "public_web_search", "research_status", "stato_server", "task_list", "ticket_get", "ticket_list", "use_tool", "weather",
     "web_search", "request_connector_setup", "setup_status", "setup_discovery", "propose_host_change",

@@ -47,6 +47,9 @@ async def enabled(names: List[str], principal: Optional[Principal]) -> List[str]
                 checks[feature] = bool(s.kiwix_url)
             elif feature == "wiki":
                 checks[feature] = str(_inst.getenv("WIKI_ENABLED", "")).strip().lower() in ("1", "true", "yes", "on")
+            elif feature == "projects":
+                from .project_tools import available as _projects_available      # spaces on (SPEC 1008)
+                checks[feature] = _projects_available()
             elif feature == "booking":
                 from ..booking import settings as booking_settings      # the operator published a booking address (SPEC 952)
                 checks[feature] = bool(booking_settings.public_base_url())
@@ -119,6 +122,7 @@ from . import doc_read  # noqa: E402,F401  (leggi_documento, SPEC §163)
 from . import server_files  # noqa: E402,F401  (find/read files in the server folders without a project link)
 from . import wiki as _wiki_tools  # noqa: E402,F401  (the native wiki, SPEC §806; the `wiki` pack, outside CANONICAL)
 from . import packs as _packs  # noqa: E402,F401  (load_tools/use_tool, SPEC §180; outside CANONICAL)
+from . import project_tools as _project_tools  # noqa: E402,F401  (project_*: create, faces, file this chat, link; the `projects` pack, SPEC 1008)
 from . import code_mode  # noqa: E402,F401  (run_code, SPEC §997: off by default, only in the `code_mode` pack)
 
 # SPEC §114: `artifact`'s ability line, set here rather than in artifacts/tool.py
