@@ -18,6 +18,7 @@ from .access import assistant, cfg
 from .runner_client import RunnerError
 from .session_store import ACTIVE, CLOSED, GONE, SESSION_APPROVALS, acting, row, update
 from .advisor import ADVISOR_CRASH_TOOL, NO_ADVISOR_MODEL, advisor_offer_model, advisor_view
+from .. import ledger_auto
 from .session_view import _last_check, done_notification, record_paid, steps_of
 from .session_history import history_add
 from .viewers import attached
@@ -156,7 +157,10 @@ async def handle(sid: str, ev: Dict[str, Any]) -> bool:
         if isinstance(pr_data, dict) and pr_data.get("number"):
             keys = ("number", "url", "state", "draft", "merged", "mergeable_state", "ci", "merge_ready", "checked_at")
             update(sid, pr_status=json.dumps(_keep_notified(sid, {k: pr_data.get(k) for k in keys})))
+    elif typ == "check":
+        ledger_auto.on_check(r, ev)                  # the check's exit code, for the agent ledger (off by default)
     elif typ == "merged":
+        ledger_auto.on_pr(r, "merged", ev.get("number"))
         compact = _compact_pr({"available": True, "pr": {**{k: ev.get(k) for k in ("number", "url", "title")},
                                                          "state": "closed", "merged": True},
                                "merge_ready": False, "checked_at": time.time()})

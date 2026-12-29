@@ -9,7 +9,7 @@ import os
 import time
 from typing import Dict
 
-from .. import notify
+from .. import ledger_auto, notify
 from .texts import t
 from .session_store import row, update
 from .pr_state import pr_status
@@ -38,6 +38,20 @@ def _pr_watch_max_age() -> float:
 
 
 _sleep = asyncio.sleep       # tests replace THIS, never asyncio.sleep itself
+
+
+def _ledger(r, pr: Dict, ci_state, st: Dict) -> None:
+    """The PR's CI conclusion and its end (merged / closed) are machine signals for the agent ledger. Every poll that
+    reaches here would repeat them, and the ledger takes a repeat of the same head as a replay, so nothing counts twice."""
+    try:
+        failed = (st.get("ci") or {}).get("failed_checks") or []
+        ledger_auto.on_ci(r, ci_state, pr.get("number"), pr.get("head_sha"), (failed[0].get("name") if failed else "") or "")
+        if pr.get("merged"):
+            ledger_auto.on_pr(r, "merged", pr.get("number"), pr.get("head_sha"))
+        elif pr.get("state") == "closed":
+            ledger_auto.on_pr(r, "closed", pr.get("number"), pr.get("head_sha"))
+    except Exception:  # noqa: BLE001 - the ledger never stops the watch
+        log.debug("code: ledger signal for the PR not sent", exc_info=True)
 
 
 async def _pr_watch(sid: str) -> None:
@@ -70,6 +84,7 @@ async def _pr_watch(sid: str) -> None:
                 return
             # Check if done
             if ci_state in ("success", "failure") or pr.get("merged") or pr.get("state") == "closed":
+                _ledger(r, pr, ci_state, st)
                 # Get stored notified_sha
                 pr_data = json.loads(r.get("pr_status") or "null") or {}
                 notified = pr_data.get("notified_sha")

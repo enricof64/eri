@@ -107,28 +107,62 @@ shown the entry). The second number is the one to watch: it should stay near zer
 
 1. Make sure migration `0047_agent_ledger` is applied: the upgrade script applies pending migrations
    ([upgrade guide](../operate/upgrade.md)); until then the routes answer 503 `ledger.unavailable`.
-2. Set `AGENT_LEDGER_ENABLED=1` for `eri-brain-api` (see
+2. Set `AGENT_LEDGER_ENABLED=1` (and, for automatic recording, `AGENT_LEDGER_AUTO_ENABLED=1`) for `eri-brain-api` (see
    [`docs/operate/env/brain-api-and-core.md`](../operate/env/brain-api-and-core.md)) and recreate it.
-3. Tell agents to call `ledger_preflight` before starting and `ledger_record` after an attempt.
+3. Tell agents to call `ledger_preflight` before starting and `ledger_record` after an attempt. For automatic recording set `LEDGER_AUTO_RECORD=1` for brain-assist (and restart the code runner image that sends the fingerprints).
 
 To switch it off again set the variable to `0`; nothing is deleted. To remove the data run the rollback file
 (it drops only the four tables).
 
-## Automatic recording: where it hooks in (not wired yet)
+## Automatic recording from machine signals
 
-The store already has the entry point for platform code with a machine signal:
-`brain_core.agent_ledger.record(..., trust="machine_verified")`. It is **not** called anywhere yet, because no
-place that exists today carries a structured outcome:
+Platform code that holds a **structured** outcome records it itself, with `trust="machine_verified"`
+(confidence starts at 0.7). It does so through `POST /v1/ledger/machine`, a door that exists only for the
+service credential: a person's token, an agent's tool and the coding MCP cannot reach it, and no MCP tool points at
+it. It has its own switch, `AGENT_LEDGER_AUTO_ENABLED` (off by default, needs `AGENT_LEDGER_ENABLED` too), and
+brain-assist has its own, `LEDGER_AUTO_RECORD` (off by default).
 
-* capture events (`/v1/capture/events`) carry text, a tool name and files, but no exit code, so a failed test
-  cannot be told from a mention of one without guessing from text, and guessing is exactly what this layer must
-  not do;
-* the CI conclusion and the pull-request state are read by ERI Code for display (`code/forge_view.py`) but are
-  not delivered to the brain as events.
+The body is data, never text: `{project, signal}` where the signal is one of
 
-The three hook points to wire next, each a single call after the fact is known: the end of a capture session
-(`finish_session`, for sessions that report a test run), the CI check conclusion of a branch, and the end of a
-crew step. Each must pass a reference (commit, check, run) as evidence and the code fingerprint of the subject.
+| `kind` | Fields | Recorded as |
+|---|---|---|
+| `check` | `rc` (exit code), `command`, `ref` (the run), `files` (up to 3 `{path, fp}`) | worked if `rc` is 0, else failed with the exit code as the reason. A check that did not run records nothing |
+| `ci` | `conclusion` (success/failure), `check` (name), `pr`, `sha` | worked or failed. Cancelled, neutral and pending are not outcomes |
+| `pr` | `state` (merged/closed), `pr`, `sha` | merged is worked, closed without merging is failed. An open PR records nothing |
+| `step` | `step` (crew), `code` (error code), `subject_id`, `ref` | failed, with the error code. A step that worked is not recorded |
+
+`brain_core.agent_ledger_auto.signal_records` derives everything else by code: the outcome, the approach identity
+(`method` + `target`: the check command reduced to its first words, so flags and wording do not matter), the
+subjects (up to three changed files, else `test:`, `topic:ci`, `topic:pull-requests` or `topic:crew:<id>`), and one
+evidence reference per event (`run:`, `commit:` or `pr:`). No model text and no command output ever becomes a subject, an
+approach or a reason.
+
+Where brain-assist sends them (`assist/ledger_auto.py`, all fire-and-forget with a short timeout, never raising):
+
+* the `check` event of an ERI Code run (the runner now also sends the check `command` and, for the files the
+  session changed, their content fingerprints);
+* `pr_watch` (CI conclusion of the session's PR head, merged / closed) and the runner's `merged` event;
+* a crew step that ends with an error code (`crews.member_timeout`, `crews.member_empty`, an upstream error), for a
+  personal crew attached to a project.
+
+Same owner and scope as the coding-session journal; a private session of a work space records nothing.
+
+**Not wired, and why.** Capture events from an external CLI carry no exit code (and a value sent over a capture token
+would be client-reported, not machine-verified). Consult sub-turns and background tasks that belong to no project have
+no project to be filed under. Crews of a work space resolve their owner scope elsewhere. They can be added the same way
+once there is a structured signal.
+
+**Replays do not count.** A repeat of an existing entry counts (`repeat_count`, the "same failure again" counters)
+only if it brings a reference the entry has not seen. A watcher that fires twice, a poll loop that passes the same PR
+head again or a retry adds nothing, so the value counter cannot be inflated by its own plumbing. A machine signal on an
+entry an agent had reported earlier upgrades its trust to `machine_verified`.
+
+**Fingerprints and stale entries.** For a file, the fingerprint is the git object id of its content (computed by
+the runner, where the worktree is), so it changes when that file changes and not on every commit. A preflight marks an
+entry **stale** ("code changed since") when its fingerprint differs from the one you pass (`fingerprint=`) or, with
+none passed, from the newest fingerprint the ledger knows for that subject. Entries expire by their time to live
+(failed 45 days, worked 90, refreshed by a counted repeat), and a failure is withdrawn when the same approach later
+works at a newer fingerprint.
 
 ## Planned: advisory claims for parallel agents
 
