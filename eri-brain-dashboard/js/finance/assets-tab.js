@@ -36,6 +36,28 @@ function rowOf(a, h) {
     `<div class="fx-r"><span class="fx-num">${escHtml(num(a.value, a.currency, h))}</span><span class="fx-muted">${whenHtml}</span>${debtHtml}</div></button>`;
 }
 
+/**
+ * The rows, in the server's sections when it sent `groups` (Property, Investment property, Vehicles, Valuables, Stakes and other), each with its subtotal per
+ * currency; an older server sends none and the flat list is drawn. A row the sections do not name is still drawn (last): nothing is ever dropped.
+ */
+function bodyOf(rows, groups, h) {
+  if (!Array.isArray(groups) || !groups.length) return rows.map(a => rowOf(a, h)).join('');
+  const byId = new Map(rows.map(a => [a.id, a]));
+  const seen = new Set();
+  let out = groups.map(g => {
+    const mine = (g.asset_ids || []).map(i => byId.get(i)).filter(Boolean);
+    mine.forEach(a => seen.add(a.id));
+    if (!mine.length) return '';
+    const subs = (g.totals || []).map(t => `<span class="fx-num">${escHtml(h.money(t.value, { currency: t.currency }))}</span>`).join(' ');
+    const cnt = (g.totals || []).reduce((n, t) => n + t.count, 0);
+    const nov = g.count_no_value ? `<p class="fx-hint">${escHtml(h.t('finance.as.grp.no_value', { count: g.count_no_value }))}</p>` : '';
+    return `<div class="fx-grp fx-grp-h" data-fx-as-group="${escHtml(g.key)}"><h3>${escHtml(h.t(`finance.as.grp.${g.key}`))}</h3>${subs}</div>` +
+      (cnt ? `<p class="fx-muted">${escHtml(h.t('finance.as.grp.subtotal', { count: cnt }))}</p>` : '') + nov + mine.map(a => rowOf(a, h)).join('');
+  }).join('');
+  out += rows.filter(a => !seen.has(a.id)).map(a => rowOf(a, h)).join('');
+  return out;
+}
+
 function addForm(h) {
   const opt = (v, label, sel) => `<option value="${escHtml(v)}"${sel ? ' selected' : ''}>${escHtml(label)}</option>`;
   return `<section class="fx-card"><div class="fx-grp"><h2>${escHtml(h.t('finance.as.addtitle'))}</h2></div><div class="fx-form">` +
@@ -54,7 +76,7 @@ export function renderList(d, st, h) {
   const rows = (d.assets && d.assets.assets) || [];
   const debts = (d.liabilities && d.liabilities.liabilities) || [];
   let html = `<section class="fx-card"><div class="fx-grp"><h2>${escHtml(h.t('finance.as.title'))}</h2><button type="button" class="fx-btn" data-fx-as-add>${escHtml(h.t('finance.as.add'))}</button></div>${note(st)}`;
-  html += rows.length ? rows.map(a => rowOf(a, h)).join('') : `<p class="fx-hint">${escHtml(h.t('finance.as.empty_eri'))}</p>`;
+  html += rows.length ? bodyOf(rows, d.assets.groups, h) : `<p class="fx-hint">${escHtml(h.t('finance.as.empty_eri'))}</p>`;
   html += (d.assets.totals || []).map(t => `<div class="fx-grp fx-grp-h"><h3>${escHtml(h.t('finance.as.total', { count: t.count }))}</h3><span class="fx-num">${escHtml(h.money(t.value, { currency: t.currency }))}</span></div>`).join('');
   html += basisHtml(d.assets.basis, h) + '</section>';
   if (st.as && st.as.form) html += addForm(h);

@@ -101,6 +101,34 @@ def totals(rows: Sequence[C.Asset]) -> List[C.AssetTotal]:
     return [C.AssetTotal(currency=c, value=round(sum(v), 2), count=len(v)) for c, v in sorted(by.items())]
 
 
+SECTIONS = ("property", "investment_property", "vehicles", "valuables", "stakes_other")
+_VALUABLES = ("watch", "jewellery", "art", "collection", "precious_metal")
+
+
+def section_of(category: str, subtype: Optional[str]) -> str:
+    """The section of the Beni list an asset sits in. A let property is an investment; any other property (also one the provider gave with no
+    subtype) is plain property; a category this code does not know is `stakes_other`, never dropped."""
+    if category == "real_estate":
+        return "investment_property" if subtype == "rental" else "property"
+    if category == "vehicle":
+        return "vehicles"
+    return "valuables" if category in _VALUABLES else "stakes_other"
+
+
+def groups(rows: Sequence[C.Asset], counted: Optional[Sequence[C.Asset]] = None, total_fn: Any = None) -> List[C.AssetGroup]:
+    """Sections in a fixed order, empty ones left out. `counted` is the rows the grand total counts (an asset held by an entity is listed but not
+    counted): the subtotals use it, so per currency they add up to `totals(counted)`. `total_fn` is the function that made the grand total (default `totals`)."""
+    total_fn = total_fn or totals
+    ids = {a.id for a in (rows if counted is None else counted)}
+    out = []
+    for key in SECTIONS:
+        mine = [a for a in rows if section_of(a.category, a.subtype) == key]
+        if mine:
+            out.append(C.AssetGroup(key=key, asset_ids=[a.id for a in mine], totals=total_fn([a for a in mine if a.id in ids]),  # type: ignore[arg-type]
+                                    count_no_value=sum(1 for a in mine if a.id in ids and a.status == "held" and a.value is None)))
+    return out
+
+
 def basis(rows: Sequence[C.Asset], source: str) -> C.TotalBasis:
     """SPEC 922.1: names the assets in a total with the date of each value and the ones left out (no value, or only an unaccepted estimate)."""
     held = [r for r in rows if r.status == "held"]

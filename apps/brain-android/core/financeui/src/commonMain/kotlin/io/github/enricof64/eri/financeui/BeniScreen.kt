@@ -17,6 +17,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import io.github.enricof64.eri.finance.Assets
 import io.github.enricof64.eri.finance.BeniAsset
+import io.github.enricof64.eri.finance.BeniGroups
+import io.github.enricof64.eri.finance.BeniSection
 import io.github.enricof64.eri.finance.FinanceLoad
 import io.github.enricof64.eri.finance.Liabilities
 import io.github.enricof64.eri.financeui.resources.*
@@ -67,7 +69,10 @@ private fun AssetsCard(a: Assets, style: NumberStyle) {
         }
         Text(stringResource(Res.string.beni_total), style = BrainType.overline, color = c.t3, modifier = Modifier.padding(top = Space.sm))
         a.totals.forEach { Text(FinanceFormat.money(it.value, it.currency, style), style = BrainType.bigNumber, color = c.t1) }
-        shown.forEachIndexed { i, x -> if (i > 0) HorizontalDivider(color = c.line); AssetRow(x, style) }
+        BeniGroups.sections(a).forEach { sec ->
+            sec.key?.let { SectionHeader(it, sec, style) }
+            sec.assets.forEachIndexed { i, x -> if (i > 0) HorizontalDivider(color = c.line); AssetRow(x, style) }
+        }
         BasisLine(a.basis)
     }
 }
@@ -107,5 +112,27 @@ private fun LiabilitiesCard(l: Liabilities, style: NumberStyle) {
             }
         }
         BasisLine(l.basis)
+    }
+}
+
+/** The title of a section with its subtotal per currency (never added across currencies) and, when some assets have no value yet, how many. */
+@Composable
+private fun SectionHeader(key: String, sec: BeniSection, style: NumberStyle) {
+    val c = BrainTheme.colors
+    val title = stringResource(
+        when (key) {
+            "property" -> Res.string.beni_group_property
+            "investment_property" -> Res.string.beni_group_investment_property
+            "vehicles" -> Res.string.beni_group_vehicles
+            "valuables" -> Res.string.beni_group_valuables
+            else -> Res.string.beni_group_stakes_other
+        },
+    )
+    Column(Modifier.fillMaxWidth().padding(top = Space.md)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(title, style = BrainType.overline, color = c.t3, modifier = Modifier.weight(1f))
+            Text(sec.totals.joinToString("  ") { FinanceFormat.money(it.value, it.currency, style) }, style = BrainType.body, color = c.t1, maxLines = 1)
+        }
+        if (sec.countNoValue > 0) Text(stringResource(Res.string.beni_group_no_value, sec.countNoValue.toString()), style = BrainType.meta, color = c.t3)
     }
 }

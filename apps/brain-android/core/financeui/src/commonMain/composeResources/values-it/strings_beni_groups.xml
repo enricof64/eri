@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Beni: le sezioni dell'elenco (SPEC 922.1) -->
+    <string name="beni_group_property">Immobili</string>
+    <string name="beni_group_investment_property">Investimenti immobiliari</string>
+    <string name="beni_group_vehicles">Veicoli</string>
+    <string name="beni_group_valuables">Oggetti di valore</string>
+    <string name="beni_group_stakes_other">Partecipazioni e altro</string>
+    <string name="beni_group_no_value">%1$s senza valore</string>
+</resources>
