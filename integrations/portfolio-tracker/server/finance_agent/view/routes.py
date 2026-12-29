@@ -235,7 +235,42 @@ async def allocation(request: Request, dimension: str = Query("class"), who: Cal
 
 @router.get("/accounts", dependencies=[Depends(_on)], response_model=Accounts)
 async def accounts(request: Request, who: Caller = Depends(_caller), w: Optional[Wealthfolio] = Depends(_wf)):
-    return await _provider(request, who, w).accounts(_A().oggi())
+    return await _with_tags(request, who, await _provider(request, who, w).accounts(_A().oggi()))
+
+
+async def _with_tags(request: Request, who: Caller, res: Accounts) -> Accounts:
+    """Badges for the lists: `shared` (a joint account), `card`, `rental` (the rent account of an asset). Best effort: a store that
+    is off or down leaves the list exactly as it was."""
+    try:
+        person = who.user.lower()
+        tags: Dict[str, List[str]] = {}
+        st = native.get_store(request)
+        if st is not None:
+            for a in await st.accounts(person):
+                if a.tipo == "cointestato":
+                    tags.setdefault(a.id, []).append("shared")
+            try:
+                from ..plan.loaders import link_store
+                for aid, (card, _role) in (await (await link_store(request)).account_flags(person)).items():
+                    if card:
+                        tags.setdefault(aid, []).append("card")
+            except Exception:  # noqa: BLE001 - the plan layer is optional
+                pass
+            try:
+                from ..assets.store import PgAssets
+                from ..assets.wf_migrate import enabled as assets_enabled
+                from ..plan import runtime
+                if not assets_enabled(None):
+                    raise StoreError("assets off")
+                for rec in await (await runtime.store(request, "assets", PgAssets)).assets(person):
+                    ra = (rec.rental or {}).get("rent_account")
+                    if ra:
+                        tags.setdefault(str(ra), []).append("rental")
+            except Exception:  # noqa: BLE001 - the assets layer is optional
+                pass
+        return res.model_copy(update={"accounts": [a.model_copy(update={"tags": tags[a.id]}) if a.id in tags else a for a in res.accounts]})
+    except Exception:  # noqa: BLE001
+        return res
 
 
 @router.get("/accounts/{account_id}/investment", dependencies=[Depends(_on)], response_model=InvestmentAccount)

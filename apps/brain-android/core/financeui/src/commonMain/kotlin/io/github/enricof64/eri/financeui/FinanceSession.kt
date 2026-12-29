@@ -29,9 +29,10 @@ class FinanceSession(val repo: FinanceRepository, scope: CoroutineScope, val dem
     val subscriptions = io.github.enricof64.eri.finance.SubscriptionsController(repo, scope)
     val rules = io.github.enricof64.eri.finance.RulesController(repo, scope)
     val afford = io.github.enricof64.eri.finance.AffordController(repo, scope)
+    val activities = io.github.enricof64.eri.finance.ActivityController(repo, scope)
     val classify = io.github.enricof64.eri.finance.ClassifyController(repo, scope)
 
-    fun stop() { today.stop(); portfolio.stop(); household.stop(); budget.stop(); split.stop(); beni.stop(); envelopes.stop(); cashflow.stop(); connections.stop(); classify.stop(); subscriptions.stop(); rules.stop(); afford.stop() }
+    fun stop() { today.stop(); portfolio.stop(); household.stop(); budget.stop(); split.stop(); beni.stop(); envelopes.stop(); cashflow.stop(); connections.stop(); classify.stop(); activities.stop(); subscriptions.stop(); rules.stop(); afford.stop() }
 
     companion object {
         fun demo(scope: CoroutineScope, nowMs: () -> Long): FinanceSession =
