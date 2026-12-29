@@ -11,6 +11,7 @@
 import { escHtml } from './esc.js';
 import { basisHtml } from './screens.js';
 import { bars, dataTable, lineArea } from './charts.js';
+import { datedLineArgs, purchaseLinesArgs, returnCard } from './property-return.js';
 
 const DASH = '—';
 const CATS = ['real_estate', 'vehicle', 'watch', 'precious_metal', 'art', 'collection', 'jewellery', 'business', 'other', 'equity_stake'];
@@ -360,6 +361,7 @@ export function renderDetail(d, st, h) {
       `</div><div class="fx-r"><span class="fx-num">${escHtml(h.money(v.amount, { currency: v.currency }))}</span></div></div>`).join('') + basisHtml(d.valuations.basis, h) + '</section>';
   }
   html += registerCard(d, h) + propertyCard(d, h);
+  if (a.category === 'real_estate') html += returnCard(d.ret, a, h);
   if (a.subtype === 'rental') html += profitCard(d.profitability, a, h);
   html += (a.scope ? '' : attachCard(a, h)) + (a.scope ? estimatesCard(d.providers, h) : '') + txCard(d.transactions, h) + ruleCard(d, h) + docsCard(d.documents, d.reconciliation, h);
   return html;
@@ -405,9 +407,11 @@ export function createAssetsTab({ client, st, h, get, reload }) {
     const base = `assets/${encodeURIComponent(id)}`;
     const asset = (await get(base)).asset;
     st.as = st.as || {};
-    st.as.attrs = asset.attributes || {};          // the write replaces `attributes` as a whole: the form sends the others back
+    st.as.attrs = asset.attributes || {};
+    st.as.purchase = asset.purchase || null;      // the purchase block is replaced as a whole: the line editor sends the rest back          // the write replaces `attributes` as a whole: the form sends the others back
     const out = { asset, valuations: await safe(`${base}/valuations`), liabilities: await safe('liabilities'), profitability: null, transactions: await safe(`${base}/transactions`),
       documents: await safe(`${base}/documents`), reconciliation: null };
+    out.ret = asset.category === 'real_estate' ? await safe(`${base}/return`) : null;
     out.accounts = asset.scope && asset.category === 'real_estate' ? await safe('accounts') : null;
     out.providers = asset.scope ? await safe('assets/providers', { category: asset.category, asset: id }) : null;
     if (asset.subtype === 'rental') {
@@ -444,6 +448,11 @@ export function createAssetsTab({ client, st, h, get, reload }) {
       const clear = n.dataset.fxAsMi === 'clear';
       write('asset_update', { asset: st.as.open, attributes: indicatorAttributes(st.as.attrs, { area: val('fx-as-miarea').trim(), price: val('fx-as-miprice').trim(), source: val('fx-as-misrc').trim(), today: new Date().toISOString().slice(0, 10) }, clear) });
     }
+    else if (q('[data-fx-rt-pl-add]')) write('asset_update', purchaseLinesArgs(st.as.open, st.as.purchase, { add: { kind: val('fx-rt-pk'), amount: val('fx-rt-pa'), date: val('fx-rt-pd') } }));
+    else if ((n = q('[data-fx-rt-pl-set]'))) write('asset_update', purchaseLinesArgs(st.as.open, st.as.purchase, { price: Number(n.dataset.fxRtPlSet), amount: val(`fx-rt-pl-${n.dataset.fxRtPlSet}`) }));
+    else if ((n = q('[data-fx-rt-pl-del]'))) write('asset_update', purchaseLinesArgs(st.as.open, st.as.purchase, { remove: Number(n.dataset.fxRtPlDel) }));
+    else if (q('[data-fx-rt-ln-add]')) write('asset_line_set', datedLineArgs(st.as.open, { section: val('fx-rt-ls'), kind: val('fx-rt-lk'), amount: val('fx-rt-la'), date: val('fx-rt-ld'), every: val('fx-rt-le'), until: val('fx-rt-lu'), note: val('fx-rt-ln').trim() }));
+    else if ((n = q('[data-fx-rt-ln-del]'))) write('asset_line_set', { asset: st.as.open, delete_line: Number(n.dataset.fxRtLnDel) });
     else if (q('[data-fx-as-rule]')) write('asset_rule_set', { asset: st.as.open, contains: val('fx-as-rltext').trim(), cost_kind: val('fx-as-rlkind') });
     else if ((n = q('[data-fx-as-accept]'))) write('asset_accept_estimate', { asset: st.as.open, valuation_id: Number(n.dataset.fxAsAccept) });
     else if ((n = q('[data-fx-as-ignore]'))) write('asset_ignore_estimate', { asset: st.as.open, valuation_id: Number(n.dataset.fxAsIgnore) });

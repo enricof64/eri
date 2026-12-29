@@ -15,7 +15,7 @@ from typing import Any, Dict, List, Optional, Sequence
 
 from ..native.store import StoreError
 from ..plan.pg import PgBase, stmt
-from .model import AssetRec, Link, Owner, Rule, Terms, Valuation
+from .model import AssetRec, Line, Link, Owner, Rule, Terms, Valuation
 
 SCHEMA_FILE = "schema_assets.sql"
 ROLLBACK_FILE = "schema_assets_rollback.sql"
@@ -60,6 +60,13 @@ class AssetStore(abc.ABC):
     @abc.abstractmethod
     async def delete_rule(self, person: str, rule_id: int) -> bool: ...
     @abc.abstractmethod
+    async def lines(self, person: str, asset_id: str) -> List[Line]:
+        """The dated running-cost and income lines the person typed for ONE of their assets (SPEC 922.13), oldest first."""
+    @abc.abstractmethod
+    async def add_line(self, person: str, l: Line) -> Line: ...
+    @abc.abstractmethod
+    async def delete_line(self, person: str, asset_id: str, line_id: int) -> bool: ...
+    @abc.abstractmethod
     async def val_settings(self, person: str, asset_id: str) -> List[Dict[str, Any]]: ...
     @abc.abstractmethod
     async def put_val_setting(self, person: str, asset_id: str, provider: str, enabled: bool, auto_accept: bool) -> None: ...
@@ -90,6 +97,7 @@ class AssetStore(abc.ABC):
             return "none"
         vs = [[v.id, v.accepted] for v in await self.valuations(person, asset_id)]
         ls = [[l.id, l.confirmed] for l in await self.links(person, asset_id)]
+        ls += [["line", l.id] for l in await self.lines(person, asset_id)]
         body = [a.name, a.status, a.subtype, a.category, a.review_interval_days, a.rental, a.purchase, a.attributes,
                 [[o.person, o.share_percent] for o in a.owners], vs, ls]
         return hashlib.sha256(json.dumps(body, sort_keys=True, default=str).encode()).hexdigest()[:16]
@@ -107,6 +115,7 @@ class MemoryAssets(AssetStore):
         self._l: Dict[int, Link] = {}
         self._link_asset_person: Dict[int, str] = {}
         self._r: Dict[int, Rule] = {}
+        self._ln: Dict[int, Line] = {}
         self._s: Dict[tuple, Dict[str, Any]] = {}
         self._n = 0
         self.results: List[tuple] = []
@@ -144,6 +153,8 @@ class MemoryAssets(AssetStore):
             self._l.pop(lid)
         for rid in [k for k, r in self._r.items() if r.asset_id == asset_id]:
             self._r.pop(rid)
+        for lid in [k for k, l in self._ln.items() if l.asset_id == asset_id]:
+            self._ln.pop(lid)
         return True
 
     async def valuations(self, person, asset_id):
@@ -231,6 +242,23 @@ class MemoryAssets(AssetStore):
         if r is None or not self._vis(person, r.asset_id):
             return False
         self._r.pop(rule_id)
+        return True
+
+    async def lines(self, person, asset_id):
+        return [replace(l) for l in sorted(self._ln.values(), key=lambda x: (x.on_date, x.id)) if l.asset_id == asset_id and self._vis(person, asset_id)]
+
+    async def add_line(self, person, l):
+        if not self._vis(person, l.asset_id):
+            raise StoreError("not your asset")
+        new = replace(l, id=self._id(), created_by=person)
+        self._ln[new.id] = new
+        return replace(new)
+
+    async def delete_line(self, person, asset_id, line_id):
+        l = self._ln.get(line_id)
+        if l is None or l.asset_id != asset_id or not self._vis(person, asset_id):
+            return False
+        self._ln.pop(line_id)
         return True
 
     async def household_assets(self, members):
@@ -331,6 +359,12 @@ SQL_R = stmt("SELECT id, asset_id, person, match, cost_kind, enabled FROM financ
 SQL_R_ADD = stmt("INSERT INTO finance.asset_rule (asset_id, person, match, cost_kind, enabled) SELECT %(asset)s::text, %(person)s::text, %(match)s::jsonb, %(cost_kind)s::text, "
                  "%(enabled)s::boolean WHERE %(asset)s IN (SELECT asset_id FROM finance.asset_owner WHERE person = %(person)s) RETURNING id")
 SQL_R_DEL = stmt("DELETE FROM finance.asset_rule WHERE id = %(id)s AND asset_id IN (SELECT asset_id FROM finance.asset_owner WHERE person = %(person)s) RETURNING id")
+SQL_LN = stmt("SELECT id, asset_id, section, kind, amount::float8 AS amount, on_date, until, COALESCE(every, '') AS every, note, created_by FROM finance.asset_line "
+              "WHERE asset_id = %(id)s AND asset_id IN (SELECT asset_id FROM finance.asset_owner WHERE person = %(person)s) ORDER BY on_date, id")
+SQL_LN_ADD = stmt("INSERT INTO finance.asset_line (asset_id, section, kind, amount, on_date, until, every, note, created_by) SELECT %(id)s::text, %(section)s::text, "
+                  "%(kind)s::text, %(amount)s::numeric, %(on_date)s::date, %(until)s::date, NULLIF(%(every)s::text, ''), %(note)s::text, %(person)s::text "
+                  "WHERE %(id)s IN (SELECT asset_id FROM finance.asset_owner WHERE person = %(person)s) RETURNING id")
+SQL_LN_DEL = stmt("DELETE FROM finance.asset_line WHERE id = %(lid)s AND asset_id = %(id)s AND asset_id IN (SELECT asset_id FROM finance.asset_owner WHERE person = %(person)s) RETURNING id")
 SQL_HH = stmt("SELECT a.id, a.name, a.category, a.currency, "
               "(SELECT v.amount::float8 FROM finance.asset_valuation v WHERE v.asset_id = a.id AND v.accepted ORDER BY v.on_date DESC, v.id DESC LIMIT 1) AS value_total, "
               "(SELECT v.on_date FROM finance.asset_valuation v WHERE v.asset_id = a.id AND v.accepted ORDER BY v.on_date DESC, v.id DESC LIMIT 1) AS as_of, "
@@ -459,6 +493,20 @@ class PgAssets(PgBase, AssetStore):
 
     async def delete_rule(self, person, rule_id):
         return bool(await self._run([(SQL_R_DEL, {"person": person, "id": rule_id})], fetch=True))
+
+    async def lines(self, person, asset_id):
+        return [Line(r["asset_id"], r["section"], r["kind"], r["amount"], r["on_date"], r["until"], r["every"] or None, r["note"], r["created_by"], r["id"])
+                for r in await self._run([(SQL_LN, {"id": asset_id, "person": person})], fetch=True)]
+
+    async def add_line(self, person, l):
+        rows = await self._run([(SQL_LN_ADD, {"person": person, "id": l.asset_id, "section": l.section, "kind": l.kind, "amount": l.amount, "on_date": l.on_date,
+                                              "until": l.until, "every": l.every or "", "note": l.note})], fetch=True)
+        if not rows:
+            raise StoreError("not your asset")
+        return replace(l, id=int(rows[0]["id"]), created_by=person)
+
+    async def delete_line(self, person, asset_id, line_id):
+        return bool(await self._run([(SQL_LN_DEL, {"person": person, "id": asset_id, "lid": line_id})], fetch=True))
 
     async def household_assets(self, members):
         return [{"id": r["id"], "name": r["name"], "category": r["category"], "currency": r["currency"].strip(), "value_total": r["value_total"],

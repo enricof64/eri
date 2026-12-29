@@ -69,7 +69,96 @@ data class AssetProfitability(
     val basis: TotalBasis = TotalBasis(),
 )
 
+/** One line of the acquisition breakdown. `amount` null = known to exist, not priced yet: drawn as «to add», never as 0. */
+@Serializable
+data class AcquisitionLine(val kind: String, val amount: Double? = null, val date: String? = null, val note: String? = null)
+
+@Serializable
+data class AssetAcquisition(
+    val price: Double? = null,
+    val fees: Double? = null,
+    val lines: List<AcquisitionLine> = emptyList(),
+    @SerialName("lines_total") val linesTotal: Double? = null,
+    val total: Double? = null,
+    val complete: Boolean = false,
+    /** Kinds of the lines still to price. */
+    val missing: List<String> = emptyList(),
+)
+
+/** A dated cost or income line the person typed (a running cost, a rent period). Read here, edited on the web page. */
+@Serializable
+data class AssetLine(
+    val id: Int,
+    val section: String,
+    val kind: String,
+    val amount: Double,
+    val date: String,
+    val until: String? = null,
+    val every: String? = null,
+    val note: String? = null,
+)
+
+@Serializable
+data class AssetReturnYear(
+    val year: Int,
+    val months: Int,
+    val partial: Boolean,
+    val income: Double? = null,
+    @SerialName("operating_costs") val operatingCosts: Double? = null,
+    val interest: Double? = null,
+    val principal: Double? = null,
+    val noi: Double? = null,
+    @SerialName("net_after_interest") val netAfterInterest: Double? = null,
+    @SerialName("cash_flow") val cashFlow: Double? = null,
+    @SerialName("gross_yield") val grossYield: Double? = null,
+    @SerialName("net_yield") val netYield: Double? = null,
+    val missing: List<String> = emptyList(),
+)
+
+/** Cost and return of a property over its whole holding and per year (SPEC 922.13). A figure the server could not compute is null, never 0. */
+@Serializable
+data class AssetReturn(
+    val meta: FinanceMeta,
+    @SerialName("asset_id") val assetId: String,
+    val currency: String,
+    val acquisition: AssetAcquisition,
+    val start: String? = null,
+    val end: String? = null,
+    @SerialName("years_held") val yearsHeld: Double? = null,
+    @SerialName("has_loan") val hasLoan: Boolean = false,
+    val income: Double? = null,
+    @SerialName("income_by_kind") val incomeByKind: Map<String, Double> = emptyMap(),
+    @SerialName("operating_costs") val operatingCosts: Double? = null,
+    @SerialName("costs_by_kind") val costsByKind: Map<String, Double> = emptyMap(),
+    val interest: Double? = null,
+    val noi: Double? = null,
+    @SerialName("net_after_interest") val netAfterInterest: Double? = null,
+    @SerialName("avg_gross_yield") val avgGrossYield: Double? = null,
+    @SerialName("avg_net_yield") val avgNetYield: Double? = null,
+    @SerialName("avg_net_yield_after_interest") val avgNetYieldAfterInterest: Double? = null,
+    @SerialName("cash_invested") val cashInvested: Double? = null,
+    @SerialName("cash_on_cash") val cashOnCash: Double? = null,
+    @SerialName("cumulative_cash_flow") val cumulativeCashFlow: Double? = null,
+    @SerialName("payback_progress") val paybackProgress: Double? = null,
+    @SerialName("payback_date") val paybackDate: String? = null,
+    @SerialName("payback_years_remaining") val paybackYearsRemaining: Double? = null,
+    @SerialName("by_year") val byYear: List<AssetReturnYear> = emptyList(),
+    val missing: List<String> = emptyList(),
+    val lines: List<AssetLine> = emptyList(),
+    @SerialName("monthly_running_cost") val monthlyRunningCost: Double? = null,
+    @SerialName("yearly_running_cost") val yearlyRunningCost: Double? = null,
+    @SerialName("n_confirmed") val nConfirmed: Int = 0,
+    @SerialName("n_lines") val nLines: Int = 0,
+    val basis: TotalBasis = TotalBasis(),
+)
+
 object BeniSheet {
+    /** The costs-and-return section is drawn for every property (a plot or a home too: the cost of getting it is worth knowing). */
+    fun hasReturn(a: BeniAsset): Boolean = a.category == "real_estate"
+
+    /** The last [n] years of the table, newest first: few numbers at a time. */
+    fun lastYears(r: AssetReturn, n: Int = 3): List<AssetReturnYear> = r.byYear.takeLast(n).reversed()
+
     /** A let property: its analysis is read, from the start of the lease (else the purchase) to today. */
     fun isLet(a: BeniAsset): Boolean = a.category == "real_estate" && a.subtype == "rental"
 
@@ -114,6 +203,9 @@ object BeniSheet {
 /** `GET assets/{id}/profitability[?from=]`; a server without the store (or a property that is not let) answers 404, shown as «not available». */
 suspend fun FinanceRepository.assetProfitability(id: String, from: String?): FinanceLoad<AssetProfitability> =
     load("assets/$id/profitability", if (from == null) emptyMap() else mapOf("from" to from), AssetProfitability.serializer())
+
+/** `GET assets/{id}/return`: the whole-holding cost and return; a server without the store answers 404, shown as «not available». */
+suspend fun FinanceRepository.assetReturn(id: String): FinanceLoad<AssetReturn> = load("assets/$id/return", emptyMap(), AssetReturn.serializer())
 
 /** What the person confirms: the server's own sentence and the revision the write must carry. */
 data class PreparedValue(val prepared: PlanPrepared, val args: JsonObject)

@@ -581,11 +581,20 @@ class AssetOwner(_M):
     share_percent: float
 
 
+class AcquisitionLine(_M):
+    """One line of the acquisition breakdown (SPEC 922.13). `amount` None = a cost known to exist and not priced yet (shown as «to add», never as 0)."""
+    kind: Literal["notary", "agency", "furniture", "renovation", "tax", "other"]
+    amount: Optional[float] = None
+    date: Optional[Day] = None
+    note: Optional[str] = None
+
+
 class AssetPurchase(_M):
     price: Optional[float] = None
     date: Optional[Day] = None
     fees: Optional[float] = None
     down_payment: Optional[float] = None
+    lines: List[AcquisitionLine] = Field(default_factory=list)       # SPEC 922.13, additive
 
 
 class AssetLinks(_M):
@@ -783,6 +792,81 @@ class AssetProfitability(_M):
     basis: TotalBasis
 
 
+class AssetAcquisition(_M):
+    """SPEC 922.13: what the property cost to get. `total` = price + the old lump `fees` + every priced line; it is the cost basis of the yields."""
+    price: Optional[float] = None
+    fees: Optional[float] = None
+    lines: List[AcquisitionLine] = Field(default_factory=list)
+    lines_total: Optional[float] = None
+    total: Optional[float] = None
+    complete: bool = False
+    missing: List[str] = Field(default_factory=list)                 # kinds of the lines still to price
+
+
+class AssetLine(_M):
+    id: int
+    section: Literal["cost", "income"]
+    kind: str
+    amount: float
+    date: Day
+    until: Optional[Day] = None
+    every: Optional[Literal["month", "quarter", "year"]] = None
+    note: Optional[str] = None
+
+
+class AssetReturnYear(_M):
+    year: int
+    months: int
+    partial: bool
+    income: Optional[float] = None
+    operating_costs: Optional[float] = None
+    interest: Optional[float] = None
+    principal: Optional[float] = None
+    noi: Optional[float] = None
+    net_after_interest: Optional[float] = None
+    cash_flow: Optional[float] = None
+    gross_yield: Optional[float] = None
+    net_yield: Optional[float] = None
+    missing: List[str] = Field(default_factory=list)
+
+
+class AssetReturn(_M):
+    """SPEC 922.13: the cost and return of a property over its whole holding, and year by year, from the acquisition breakdown, the confirmed linked
+    movements and the dated lines the person typed. Whatever is not known is `None` and named in `missing` / `meta.warnings`, never 0."""
+    meta: Meta
+    asset_id: str
+    currency: str
+    acquisition: AssetAcquisition
+    start: Optional[Day] = None
+    end: Optional[Day] = None
+    years_held: Optional[float] = None
+    has_loan: bool = False
+    income: Optional[float] = None
+    income_by_kind: Dict[str, float] = Field(default_factory=dict)
+    operating_costs: Optional[float] = None
+    costs_by_kind: Dict[str, float] = Field(default_factory=dict)
+    interest: Optional[float] = None
+    noi: Optional[float] = None
+    net_after_interest: Optional[float] = None
+    avg_gross_yield: Optional[float] = None                         # percent per year on the acquisition cost
+    avg_net_yield: Optional[float] = None
+    avg_net_yield_after_interest: Optional[float] = None
+    cash_invested: Optional[float] = None
+    cash_on_cash: Optional[float] = None
+    cumulative_cash_flow: Optional[float] = None
+    payback_progress: Optional[float] = None
+    payback_date: Optional[Day] = None
+    payback_years_remaining: Optional[float] = None
+    by_year: List[AssetReturnYear] = Field(default_factory=list)
+    missing: List[str] = Field(default_factory=list)                # running costs with no record at all
+    lines: List[AssetLine] = Field(default_factory=list)
+    monthly_running_cost: Optional[float] = None                    # the last twelve months of operating costs / 12
+    yearly_running_cost: Optional[float] = None
+    n_confirmed: int = 0
+    n_lines: int = 0
+    basis: TotalBasis
+
+
 class AssetTransaction(_M):
     id: str
     link_id: int
@@ -966,7 +1050,7 @@ class DayMovements(_M):
 
 MODELS = (Meta, NetWorth, Allocation, Accounts, InvestmentAccount, Movers, Goals, BankAccount, Cashflow,
           Categories, Sankey, Recurring, Budget, Attention, Overview, Household, HouseholdSplit, Assets, AssetDetail, Liabilities,
-          AssetValuations, AssetProfitability, AssetTransactions, AssetDocuments, Reconciliation, HouseholdAssets, DayMovements,
+          AssetValuations, AssetProfitability, AssetReturn, AssetTransactions, AssetDocuments, Reconciliation, HouseholdAssets, DayMovements,
           Entities, EntityDetail, EntityRegister, EntityAccounts, StakeDetail, ShareholderLoans)
 
 

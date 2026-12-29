@@ -166,3 +166,214 @@ def profitability(entries: Sequence[Entry], start: date, end: date, value: Optio
     elif rent_expected_monthly:
         p.warnings.append("no active lease in the period: the comparison with the expected rent is not computed")
     return p
+
+
+# ── acquisition cost and the return over the whole holding (SPEC 922.13) ──────
+
+ACQ_KINDS = ("notary", "agency", "furniture", "renovation", "tax", "other")   # a purchase line; apart from COST_KINDS (those are running costs of a rental)
+EXPECTED_RUNNING = ("condominium", "property_tax", "insurance")               # named as missing when a held property shows none of them
+
+
+@dataclass
+class Acquisition:
+    price: Optional[float] = None
+    fees: Optional[float] = None                  # the old lump sum of `purchase.fees`
+    lines_total: Optional[float] = None           # the KNOWN lines only
+    total: Optional[float] = None                 # price + fees + known lines; None while the price is missing
+    complete: bool = False                        # False while a line is still "amount to add later"
+    missing: List[str] = field(default_factory=list)
+
+
+def acquisition(price: Optional[float], fees: Optional[float], lines: Sequence[Dict[str, Any]]) -> Acquisition:
+    """Total acquisition cost = price + the old lump `fees` + every line with an amount. A line without an amount (`amount: None`) is a cost the
+    person knows exists and has not priced yet: it is NAMED in `missing` and the total is flagged incomplete, never counted as 0. A cost that does
+    not exist (no agency fee) is simply not a line. `fees` is the legacy lump: do not enter the same cost in both places."""
+    a = Acquisition(price=price, fees=fees)
+    known = [x["amount"] for x in lines if x.get("amount") is not None]
+    a.lines_total = r2(sum(known)) if known else None
+    a.missing = [str(x.get("kind") or "other") for x in lines if x.get("amount") is None]
+    a.complete = price is not None and not a.missing
+    if price is not None:
+        a.total = r2(price + (fees or 0.0) + (a.lines_total or 0.0))
+    return a
+
+
+_STEP = {"month": 1, "quarter": 3, "year": 12}
+
+
+def expand_line(day_: date, until: Optional[date], every: Optional[str], amount: float, kind: str, start: date, end: date, cap: int = 600) -> List[Entry]:
+    """A manual line is one dated amount, or a series (`every` month|quarter|year from its date to `until`, else to the end of the period)."""
+    if every is None:
+        return [Entry(day_, amount, kind)] if start <= day_ <= end else []
+    step, out, y, m = _STEP[every], [], day_.year, day_.month
+    last = min(until, end) if until else end
+    while len(out) < cap:
+        try:
+            d = date(y, m, min(day_.day, 28 if m == 2 else 30 if m in (4, 6, 9, 11) else 31))
+        except ValueError:
+            break
+        if d > last:
+            break
+        if d >= start:
+            out.append(Entry(d, amount, kind))
+        m += step
+        y += (m - 1) // 12
+        m = (m - 1) % 12 + 1
+    return out
+
+
+@dataclass
+class ReturnYear:
+    year: int
+    months: int                                   # months of this year inside the holding
+    partial: bool
+    income: Optional[float] = None
+    operating_costs: Optional[float] = None
+    interest: Optional[float] = None              # None = a loan is linked and no interest movement is known for the year: MISSING, not 0
+    principal: Optional[float] = None
+    noi: Optional[float] = None
+    net_after_interest: Optional[float] = None
+    cash_flow: Optional[float] = None             # after the whole debt service
+    gross_yield: Optional[float] = None           # percent on the acquisition cost, NOT annualised (see `partial`)
+    net_yield: Optional[float] = None
+    missing: List[str] = field(default_factory=list)
+
+
+@dataclass
+class Return:
+    start: Optional[date] = None
+    end: Optional[date] = None
+    years_held: Optional[float] = None
+    cost_basis: Optional[float] = None
+    cost_basis_complete: bool = False
+    income: Optional[float] = None
+    operating_costs: Optional[float] = None
+    interest: Optional[float] = None
+    noi: Optional[float] = None
+    net_after_interest: Optional[float] = None
+    avg_gross_yield: Optional[float] = None       # percent PER YEAR: the whole-holding total divided by the years held
+    avg_net_yield: Optional[float] = None
+    avg_net_yield_after_interest: Optional[float] = None
+    cash_invested: Optional[float] = None
+    cash_on_cash: Optional[float] = None          # percent per year, after the whole debt service, on the cash invested
+    cumulative_cash_flow: Optional[float] = None
+    payback_progress: Optional[float] = None      # percent of the cash invested already recovered
+    payback_date: Optional[date] = None           # first month the cumulative cash flow reaches the cash invested
+    payback_years_remaining: Optional[float] = None   # an assumption: the average monthly cash flow so far continues
+    by_year: List[ReturnYear] = field(default_factory=list)
+    missing: List[str] = field(default_factory=list)
+    warnings: List[str] = field(default_factory=list)
+
+
+def _months_in(year: int, start: date, end: date) -> int:
+    a, b = max(start, date(year, 1, 1)), min(end, date(year, 12, 31))
+    return 0 if a > b else (b.year - a.year) * 12 + b.month - a.month + 1
+
+
+def _rd(x: Optional[float], n: int = 2) -> Optional[float]:
+    return None if x is None else round(x + 0.0, n)
+
+
+def return_summary(entries: Sequence[Entry], acq: Acquisition, start: Optional[date], end: date, has_loan: bool, down_payment: Optional[float]) -> Return:
+    """The return of a property over its whole holding, and year by year (SPEC 922.13). Only dated facts count; what is not known is `None` and named.
+
+    Definitions (also in docs/operate/finance-property-return.md):
+    - cost basis: the acquisition cost; yields are on it.  Gross = income / basis, net = (income - operating costs) / basis, both in percent.
+    - the whole-holding yields are an AVERAGE PER YEAR (total / years held), never a total over ten years.  A year yield is not annualised: its `partial` flag
+      says that the property was held for less than the whole year.
+    - operating costs exclude the loan; interest is shown apart; principal is a transfer.  With a loan linked and no interest known in a year, that year's
+      interest is missing and so are its figures after interest.
+    - cash invested: the whole acquisition cost, or, with a loan, the down payment plus the acquisition costs other than the price (down payment missing = missing).
+    - cash-on-cash: average yearly (income - operating costs - interest - principal) / cash invested.
+    - payback: the first month in which the cumulative (income - operating costs - interest - principal) reaches the cash invested; None while it has not.
+      The remaining time is a projection of the average monthly cash flow so far, given only when that is positive."""
+    r = Return(end=end, cost_basis=acq.total, cost_basis_complete=acq.complete)
+    if start is None:
+        r.warnings.append("no purchase date: the whole-holding figures are not computed")
+    elif start > end:
+        r.warnings.append("the purchase date is in the future: nothing is computed")
+        start = None
+    r.start = start
+    if acq.total is None:
+        r.warnings.append("no purchase price: yields on the cost basis are not computed")
+    if acq.missing:
+        r.warnings.append("acquisition cost incomplete, still to add: " + ", ".join(acq.missing))
+    es = sorted((e for e in entries if start is None or e.day >= start), key=lambda e: e.day)
+    if not es and start is None:
+        return r
+    first = start or es[0].day
+    years = list(range(first.year, end.year + 1))
+    interest_any_year = {e.day.year for e in es if e.kind == "mortgage_interest"}
+    for y in years:
+        ye = [e for e in es if e.day.year == y and e.day <= end]
+        months = _months_in(y, first, end)
+        row = ReturnYear(year=y, months=months, partial=months < 12)
+        row.income = r2(sum(e.amount for e in ye if e.kind in INCOME_KINDS))
+        row.operating_costs = r2(sum(e.amount for e in ye if e.kind in COST_KINDS and e.kind not in FINANCING))
+        row.noi = r2(row.income - row.operating_costs)
+        row.principal = r2(sum(e.amount for e in ye if e.kind == "mortgage_principal")) if has_loan else 0.0
+        if has_loan:
+            if y in interest_any_year:
+                row.interest = r2(sum(e.amount for e in ye if e.kind == "mortgage_interest"))
+            else:
+                row.missing.append("mortgage_interest")
+        else:
+            row.interest = 0.0
+        if row.interest is not None:
+            row.net_after_interest = r2(row.noi - row.interest)
+            if row.principal is not None:
+                row.cash_flow = r2(row.net_after_interest - row.principal)
+        if acq.total:
+            row.gross_yield, row.net_yield = _rd(row.income / acq.total * 100), _rd(row.noi / acq.total * 100)
+        r.by_year.append(row)
+    r.missing = [k for k in EXPECTED_RUNNING if not any(e.kind == k for e in es)]
+    if r.missing and es:
+        r.warnings.append("no running cost recorded for: " + ", ".join(r.missing) + "; the net yield is an upper bound")
+    r.income = r2(sum(x.income or 0.0 for x in r.by_year))
+    r.operating_costs = r2(sum(x.operating_costs or 0.0 for x in r.by_year))
+    r.noi = r2(r.income - r.operating_costs)
+    if start is None:
+        return r
+    r.years_held = round(max((end - start).days + 1, 1) / 365.25, 2)
+    if acq.total and r.years_held:
+        r.avg_gross_yield, r.avg_net_yield = _rd(r.income / r.years_held / acq.total * 100), _rd(r.noi / r.years_held / acq.total * 100)
+    if all(x.interest is not None for x in r.by_year):
+        r.interest = r2(sum(x.interest or 0.0 for x in r.by_year))
+        r.net_after_interest = r2(r.noi - r.interest)
+        if acq.total and r.years_held:
+            r.avg_net_yield_after_interest = _rd(r.net_after_interest / r.years_held / acq.total * 100)
+    elif has_loan:
+        r.warnings.append("a loan is linked but its interest is unknown for some years: figures after interest are not computed")
+    # cash invested, cash-on-cash and payback need the whole debt service known
+    if acq.total is not None:
+        if has_loan:
+            if down_payment is not None and acq.price is not None:
+                r.cash_invested = r2(down_payment + (acq.total - acq.price))
+            else:
+                r.warnings.append("a loan is linked and no down payment is set: cash-on-cash and payback are not computed")
+        else:
+            r.cash_invested = acq.total
+    if r.cash_invested and r.cash_invested > 0 and all(x.cash_flow is not None for x in r.by_year):
+        r.cumulative_cash_flow = r2(sum(x.cash_flow or 0.0 for x in r.by_year))
+        if r.years_held:
+            r.cash_on_cash = _rd(r.cumulative_cash_flow / r.years_held / r.cash_invested * 100)
+        r.payback_progress = _rd(r.cumulative_cash_flow / r.cash_invested * 100)
+        run, k = 0.0, None
+        for key in month_keys(first, end):
+            for e in es:
+                if f"{e.day.year:04d}-{e.day.month:02d}" == key:
+                    if e.kind in INCOME_KINDS:
+                        run += e.amount
+                    elif e.kind in COST_KINDS:
+                        run -= e.amount
+            if run >= r.cash_invested:
+                k = key
+                break
+        if k:
+            r.payback_date = date(int(k[:4]), int(k[5:]), 1)
+        else:
+            n = len(month_keys(first, end))
+            monthly = r.cumulative_cash_flow / n if n else 0
+            if monthly > 0:
+                r.payback_years_remaining = _rd((r.cash_invested - r.cumulative_cash_flow) / monthly / 12, 1)
+    return r

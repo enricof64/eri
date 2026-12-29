@@ -94,7 +94,7 @@ def test_a_person_never_sees_or_touches_another_persons_asset(env):
     a = make(c)
     assert c.get(f"{P}/assets/{a['id']}", headers=DAVE).status_code == 404
     assert c.get(P + "/assets", headers=DAVE).json()["assets"] == []
-    for path in ("valuations", "profitability", "transactions", "documents"):
+    for path in ("valuations", "profitability", "return", "transactions", "documents"):
         assert c.get(f"{P}/assets/{a['id']}/{path}", headers=DAVE).status_code == 404, path
     op(c, "asset_set_value", {"asset": a["id"], "amount": 1}, DAVE, status=404)
     op(c, "asset_delete", {"asset": a["id"]}, DAVE, status=404)
@@ -131,6 +131,23 @@ def test_profitability_counts_only_confirmed_movements(env):
     assert e["rent_received"] is None and e["noi"] is None and e["gross_yield"] is None and e["meta"]["warnings"]       # null, never zero
 
 
+def test_the_return_route_joins_the_breakdown_the_typed_lines_and_the_movements(env):
+    c = env
+    a = make(c, subtype="rental", acquired_on="2025-01-01", purchase={"price": 100000, "lines": [{"kind": "notary", "amount": 3000}, {"kind": "furniture", "amount": None}]})
+    op(c, "asset_line_set", {"asset": a["id"], "section": "income", "kind": "rent_short", "amount": 400, "date": "2025-01-10", "every": "month", "until": "2025-06-30"})
+    op(c, "asset_line_set", {"asset": a["id"], "section": "income", "kind": "rent", "amount": 700, "date": "2025-07-05", "every": "month"})
+    op(c, "asset_line_set", {"asset": a["id"], "section": "cost", "kind": "condominium", "amount": 150, "date": "2025-01-15", "every": "quarter"})
+    d = C.AssetReturn.model_validate(c.get(f"{P}/assets/{a['id']}/return", headers=CAROL).json())
+    assert d.acquisition.total == 103000.0 and d.acquisition.complete is False and d.acquisition.missing == ["furniture"]
+    assert d.n_lines == 3 and d.income_by_kind["rent_short"] == 2400.0 and "rent" in d.income_by_kind and d.has_loan is False
+    assert d.missing == ["property_tax", "insurance"] and d.avg_gross_yield is not None and d.by_year[0].year == 2025
+    assert any("still to add" in w for w in d.meta.warnings)
+    assert c.get(f"{P}/assets/{a['id']}/return", headers=DAVE).status_code == 404
+    bare = make(c, name="Bare plot")
+    e = c.get(f"{P}/assets/{bare['id']}/return", headers=CAROL).json()
+    assert e["avg_gross_yield"] is None and e["acquisition"]["total"] is None and e["income"] is None       # nothing known: never a yield
+
+
 def test_documents_are_unavailable_without_a_reader_and_resolved_with_one(env):
     from finance_agent import app as appmod
     from finance_agent.assets import recon
@@ -153,7 +170,7 @@ def test_documents_are_unavailable_without_a_reader_and_resolved_with_one(env):
 def test_flag_off_means_404_everywhere_and_nothing_new_in_status(client, monkeypatch):
     monkeypatch.setenv("FINANCE_VIEW_ENABLED", "1")
     monkeypatch.delenv("FINANCE_ASSETS_ENABLED", raising=False)
-    for path in ("/assets", "/assets/x", "/assets/x/valuations", "/assets/x/profitability", "/assets/x/transactions", "/assets/x/documents",
+    for path in ("/assets", "/assets/x", "/assets/x/valuations", "/assets/x/profitability", "/assets/x/return", "/assets/x/transactions", "/assets/x/documents",
                  "/assets/reconciliation", "/assets/providers", "/liabilities"):
         r = client.get(P + path)
         assert r.status_code == 404 and "FINANCE_ASSETS_ENABLED" in r.json()["detail"], path

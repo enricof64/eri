@@ -60,6 +60,18 @@ class BeniSheetTest {
         assertTrue("asset_set_value" in FinanceApi.ASSET_OPS && FinanceApi.ASSET_OPS.size == 1)
     }
 
+    @Test fun theReturnRouteIsAllowedAndTheDemoShowsAnIncompleteCostWithoutZero() = runTest {
+        assertTrue(FinanceApi.allowed("assets/ast_1/return"))
+        assertTrue(!FinanceApi.allowed("assets/ast_1/return/x") && !FinanceApi.allowed("assets/../return"))
+        val repo = FinanceRepository(FinanceDemoSource(), owner = "t", cache = MemoryFinanceCache(), nowMs = { 0L })
+        val r = assertIs<FinanceLoad.Ready<AssetReturn>>(repo.assetReturn("as-rental")).data
+        assertEquals(72800.0, r.acquisition.total)
+        assertTrue(!r.acquisition.complete && r.acquisition.missing == listOf("furniture"))
+        assertEquals(null, r.acquisition.lines.first { it.kind == "furniture" }.amount)       // to add, never 0
+        assertEquals(listOf(2026, 2025), BeniSheet.lastYears(r).map { it.year })
+        assertEquals(1, BeniSheet.lastYears(r, 1).size)
+    }
+
     @Test fun theProfitabilityRouteIsAllowedAndNothingElseUnderAssets() {
         assertTrue(FinanceApi.allowed("assets/ast_1/profitability"))
         assertTrue(FinanceApi.allowed("assets/ast_1/valuations"))

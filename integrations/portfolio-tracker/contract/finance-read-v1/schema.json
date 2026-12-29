@@ -113,6 +113,66 @@
    "title": "AccountSummary",
    "type": "object"
   },
+  "AcquisitionLine": {
+   "additionalProperties": false,
+   "description": "One line of the acquisition breakdown (SPEC 922.13). `amount` None = a cost known to exist and not priced yet (shown as \u00abto add\u00bb, never as 0).",
+   "properties": {
+    "amount": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Amount"
+    },
+    "date": {
+     "anyOf": [
+      {
+       "format": "date",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Date"
+    },
+    "kind": {
+     "enum": [
+      "notary",
+      "agency",
+      "furniture",
+      "renovation",
+      "tax",
+      "other"
+     ],
+     "title": "Kind",
+     "type": "string"
+    },
+    "note": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Note"
+    }
+   },
+   "required": [
+    "kind"
+   ],
+   "title": "AcquisitionLine",
+   "type": "object"
+  },
   "Asset": {
    "additionalProperties": false,
    "description": "One asset as the provider states it. Everything the provider does not say is `None`/empty, never guessed: Wealthfolio has a\n`kind` (property, vehicle, collectible...) but no owners, no residence/rental subtype and no review interval, so those stay absent\nuntil the ERI sidecar (SPEC 922.2) supplies them.",
@@ -459,6 +519,81 @@
    "title": "Asset",
    "type": "object"
   },
+  "AssetAcquisition": {
+   "additionalProperties": false,
+   "description": "SPEC 922.13: what the property cost to get. `total` = price + the old lump `fees` + every priced line; it is the cost basis of the yields.",
+   "properties": {
+    "complete": {
+     "default": false,
+     "title": "Complete",
+     "type": "boolean"
+    },
+    "fees": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Fees"
+    },
+    "lines": {
+     "items": {
+      "$ref": "#/$defs/AcquisitionLine"
+     },
+     "title": "Lines",
+     "type": "array"
+    },
+    "lines_total": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Lines Total"
+    },
+    "missing": {
+     "items": {
+      "type": "string"
+     },
+     "title": "Missing",
+     "type": "array"
+    },
+    "price": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Price"
+    },
+    "total": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Total"
+    }
+   },
+   "title": "AssetAcquisition",
+   "type": "object"
+  },
   "AssetDocument": {
    "additionalProperties": false,
    "properties": {
@@ -603,6 +738,87 @@
    "title": "AssetGroup",
    "type": "object"
   },
+  "AssetLine": {
+   "additionalProperties": false,
+   "properties": {
+    "amount": {
+     "title": "Amount",
+     "type": "number"
+    },
+    "date": {
+     "format": "date",
+     "title": "Date",
+     "type": "string"
+    },
+    "every": {
+     "anyOf": [
+      {
+       "enum": [
+        "month",
+        "quarter",
+        "year"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Every"
+    },
+    "id": {
+     "title": "Id",
+     "type": "integer"
+    },
+    "kind": {
+     "title": "Kind",
+     "type": "string"
+    },
+    "note": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Note"
+    },
+    "section": {
+     "enum": [
+      "cost",
+      "income"
+     ],
+     "title": "Section",
+     "type": "string"
+    },
+    "until": {
+     "anyOf": [
+      {
+       "format": "date",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Until"
+    }
+   },
+   "required": [
+    "id",
+    "section",
+    "kind",
+    "amount",
+    "date"
+   ],
+   "title": "AssetLine",
+   "type": "object"
+  },
   "AssetLinks": {
    "additionalProperties": false,
    "description": "What an asset is linked to (SPEC 922.2): ids only; the screens resolve them. A link to something the caller cannot read is absent.",
@@ -727,6 +943,13 @@
      "default": null,
      "title": "Fees"
     },
+    "lines": {
+     "items": {
+      "$ref": "#/$defs/AcquisitionLine"
+     },
+     "title": "Lines",
+     "type": "array"
+    },
     "price": {
      "anyOf": [
       {
@@ -741,6 +964,145 @@
     }
    },
    "title": "AssetPurchase",
+   "type": "object"
+  },
+  "AssetReturnYear": {
+   "additionalProperties": false,
+   "properties": {
+    "cash_flow": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Cash Flow"
+    },
+    "gross_yield": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Gross Yield"
+    },
+    "income": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Income"
+    },
+    "interest": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Interest"
+    },
+    "missing": {
+     "items": {
+      "type": "string"
+     },
+     "title": "Missing",
+     "type": "array"
+    },
+    "months": {
+     "title": "Months",
+     "type": "integer"
+    },
+    "net_after_interest": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Net After Interest"
+    },
+    "net_yield": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Net Yield"
+    },
+    "noi": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Noi"
+    },
+    "operating_costs": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Operating Costs"
+    },
+    "partial": {
+     "title": "Partial",
+     "type": "boolean"
+    },
+    "principal": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Principal"
+    },
+    "year": {
+     "title": "Year",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "year",
+    "months",
+    "partial"
+   ],
+   "title": "AssetReturnYear",
    "type": "object"
   },
   "AssetStake": {
@@ -4175,6 +4537,319 @@
     "basis"
    ],
    "title": "AssetProfitability",
+   "type": "object"
+  },
+  "AssetReturn": {
+   "additionalProperties": false,
+   "description": "SPEC 922.13: the cost and return of a property over its whole holding, and year by year, from the acquisition breakdown, the confirmed linked\nmovements and the dated lines the person typed. Whatever is not known is `None` and named in `missing` / `meta.warnings`, never 0.",
+   "properties": {
+    "acquisition": {
+     "$ref": "#/$defs/AssetAcquisition"
+    },
+    "asset_id": {
+     "title": "Asset Id",
+     "type": "string"
+    },
+    "avg_gross_yield": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Avg Gross Yield"
+    },
+    "avg_net_yield": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Avg Net Yield"
+    },
+    "avg_net_yield_after_interest": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Avg Net Yield After Interest"
+    },
+    "basis": {
+     "$ref": "#/$defs/TotalBasis"
+    },
+    "by_year": {
+     "items": {
+      "$ref": "#/$defs/AssetReturnYear"
+     },
+     "title": "By Year",
+     "type": "array"
+    },
+    "cash_invested": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Cash Invested"
+    },
+    "cash_on_cash": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Cash On Cash"
+    },
+    "costs_by_kind": {
+     "additionalProperties": {
+      "type": "number"
+     },
+     "title": "Costs By Kind",
+     "type": "object"
+    },
+    "cumulative_cash_flow": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Cumulative Cash Flow"
+    },
+    "currency": {
+     "title": "Currency",
+     "type": "string"
+    },
+    "end": {
+     "anyOf": [
+      {
+       "format": "date",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "End"
+    },
+    "has_loan": {
+     "default": false,
+     "title": "Has Loan",
+     "type": "boolean"
+    },
+    "income": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Income"
+    },
+    "income_by_kind": {
+     "additionalProperties": {
+      "type": "number"
+     },
+     "title": "Income By Kind",
+     "type": "object"
+    },
+    "interest": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Interest"
+    },
+    "lines": {
+     "items": {
+      "$ref": "#/$defs/AssetLine"
+     },
+     "title": "Lines",
+     "type": "array"
+    },
+    "meta": {
+     "$ref": "#/$defs/Meta"
+    },
+    "missing": {
+     "items": {
+      "type": "string"
+     },
+     "title": "Missing",
+     "type": "array"
+    },
+    "monthly_running_cost": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Monthly Running Cost"
+    },
+    "n_confirmed": {
+     "default": 0,
+     "title": "N Confirmed",
+     "type": "integer"
+    },
+    "n_lines": {
+     "default": 0,
+     "title": "N Lines",
+     "type": "integer"
+    },
+    "net_after_interest": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Net After Interest"
+    },
+    "noi": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Noi"
+    },
+    "operating_costs": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Operating Costs"
+    },
+    "payback_date": {
+     "anyOf": [
+      {
+       "format": "date",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Payback Date"
+    },
+    "payback_progress": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Payback Progress"
+    },
+    "payback_years_remaining": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Payback Years Remaining"
+    },
+    "start": {
+     "anyOf": [
+      {
+       "format": "date",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Start"
+    },
+    "yearly_running_cost": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Yearly Running Cost"
+    },
+    "years_held": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Years Held"
+    }
+   },
+   "required": [
+    "meta",
+    "asset_id",
+    "currency",
+    "acquisition",
+    "basis"
+   ],
+   "title": "AssetReturn",
    "type": "object"
   },
   "AssetTransactions": {

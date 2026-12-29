@@ -93,6 +93,7 @@
 @media (max-width: 360px) { .fx-two { grid-template-columns: 1fr; } }
 
 /* tables scroll inside their own box */
+.fx-sub { padding-left: 14px; }
 .fx-scroll { overflow-x: auto; }
 .fx-tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
 .fx-tbl th, .fx-tbl td { padding: 8px 0; border-top: 1px solid var(--line); text-align: right; vertical-align: top; }
