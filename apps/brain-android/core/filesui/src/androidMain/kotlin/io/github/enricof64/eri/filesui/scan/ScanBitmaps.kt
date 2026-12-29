@@ -5,6 +5,9 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.media.ExifInterface
+import io.github.enricof64.eri.scanengine.AutoPick
+import io.github.enricof64.eri.scanengine.FilterPixels
+import io.github.enricof64.eri.scanengine.ScanPipeline
 import java.io.ByteArrayOutputStream
 import java.io.File
 
@@ -46,19 +49,46 @@ internal object ScanBitmaps {
 
     fun jpeg(b: Bitmap, quality: Int): ByteArray = ByteArrayOutputStream(b.byteCount / 8).also { b.compress(Bitmap.CompressFormat.JPEG, quality, it) }.toByteArray()
 
-    /** Finds the sheet in a photo on disk; the whole frame (slightly inset) when no sheet is found. Detected on a small copy. */
-    fun detectCorners(path: String): Quad {
-        val bmp = loadUpright(path, 0, 480) ?: return Quad.fullFrame(0.03)
-        val q = DocumentDetector.detect(toPixels(bmp).toGray())
-        bmp.recycle()
-        return q ?: Quad.fullFrame(0.03)
+    /** Long side (at least) of the copy of a photo the corner search works on: the engine's own working size is 1000 px, with room for the refinement. */
+    const val DETECT_SIDE = 1600
+
+    /**
+     * Finds the sheet in a photo on disk, with the engine's post-capture refinement, and says whether the result should be checked
+     * by eye. [live] is the outline the camera had when the shutter fired (as fractions). The whole frame (slightly inset) when no
+     * sheet is found. Works on a bounded copy of the photo, never the full-size picture.
+     */
+    fun detectPage(path: String, live: Quad? = null): PageDetection {
+        val bmp = loadUpright(path, 0, DETECT_SIDE) ?: return PageDetection(Quad.fullFrame(0.03), true)
+        return try { ScanEngine.detectPage(bmp, live) } finally { bmp.recycle() }
     }
+
+    /** [detectPage] without the verdict: the corners only. */
+    fun detectCorners(path: String): Quad = detectPage(path).quad
 
     /** The page as it will look: cropped, straightened to at most [maxSide] px, filtered. Null when the photo cannot be read. */
     fun render(photo: File, page: ScanPage, maxSide: Int): Bitmap? {
         val src = loadUpright(photo.absolutePath, page.quarterTurns, maxSide) ?: return null
         val px = toPixels(src); src.recycle()
-        val out = ScanFilters.apply(PerspectiveWarp.warp(px, page.quad, maxSide), page.filter)
+        return renderPixels(PerspectiveWarp.warp(px, page.quad, maxSide), page.filter)
+    }
+
+    /**
+     * The straightened page with its filter. Every filter but "Original" first turns the page level when the text runs more than half
+     * a degree off (the engine's deskew), then: "Document" levels the light per colour channel (white balance and shadows) and
+     * sharpens the text a little, "Auto" picks between that and black and white from how much of the page is ink, the others are the
+     * plain-Kotlin looks of [ScanFilters].
+     */
+    fun renderPixels(warped: PixelImage, filter: ScanFilter): Bitmap {
+        val flat = toBitmap(warped)
+        if (filter == ScanFilter.ORIGINAL) return flat
+        val level = runCatching { ScanPipeline.deskew(flat) }.getOrDefault(flat)
+        if (level !== flat) flat.recycle()
+        val img = toPixels(level)
+        level.recycle()
+        val effective = if (filter != ScanFilter.AUTO) filter
+            else if (FilterPixels.pickAuto(img.argb) == AutoPick.BLACK_WHITE) ScanFilter.BLACK_WHITE else ScanFilter.ENHANCED
+        val out = if (effective == ScanFilter.ENHANCED) PixelImage(img.width, img.height, FilterPixels.applyDocument(img.argb, img.width, img.height))
+            else ScanFilters.apply(img, effective)
         return toBitmap(out)
     }
 }

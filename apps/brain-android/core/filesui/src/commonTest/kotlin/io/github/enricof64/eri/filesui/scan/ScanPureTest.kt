@@ -10,21 +10,21 @@ import kotlin.test.assertTrue
 class ScanPureTest {
     @Test fun detectsSkewedSheetOnNoisyBackground() {
         val sc = SceneGenerator(7).scene()
-        val q = assertNotNull(DocumentDetector.detect(sc.image.toGray()))
+        val q = assertNotNull(SobelDocumentDetector.detect(sc.image.toGray()))
         val err = cornerError(q, sc.truth, 640, 480)
         assertTrue(err < 0.025, "corner error $err")
     }
 
     @Test fun flatPictureHasNoSheet() {
         val flat = GrayImage(200, 150, IntArray(200 * 150) { 120 })
-        assertEquals(null, DocumentDetector.detect(flat))
+        assertEquals(null, SobelDocumentDetector.detect(flat))
     }
 
     @Test fun noiseOnlyHasNoSheet() {
         val g = SceneGenerator(3)
         val sc = g.scene(contrast = 0, noise = 14.0)
         // contrast 0: the "sheet" is the same colour as the table, there is only noise to see
-        assertEquals(null, DocumentDetector.detect(sc.image.toGray()))
+        assertEquals(null, SobelDocumentDetector.detect(sc.image.toGray()))
     }
 
     @Test fun warpStraightensTheSheet() {
@@ -160,5 +160,52 @@ class ScanPureTest {
         assertEquals("InvoiceMay.pdf", ScanNames.fileName("  Invoice/May: ", "x"))
         assertEquals("Scan.pdf", ScanNames.fileName(" ..", "Scan"))
         assertEquals("a.pdf", ScanNames.fileName("a.PDF", "x"))
+    }
+
+    @Test fun oldFourFieldSessionLinesStillLoad() {
+        val old = "eri-scan 1\np1.jpg|0.1,0.2,0.9,0.1,0.8,0.9,0.2,0.8|3|BLACK_WHITE\n"
+        val s = ScanSession.decode(old)
+        assertEquals(1, s.pages.size)
+        assertEquals(false, s.pages[0].needsCheck)
+        assertEquals(ScanFilter.BLACK_WHITE, s.pages[0].filter)
+        // a page that is not flagged is written exactly as before: four fields
+        assertEquals(old, s.encode())
+        val flagged = ScanSession(listOf(s.pages[0].copy(needsCheck = true, filter = ScanFilter.AUTO)))
+        assertTrue("|check" in flagged.encode())
+        assertEquals(flagged, ScanSession.decode(flagged.encode()))
+    }
+
+    @Test fun fallbackDetectorOnlyAnswersWhenThePrimaryThrows() {
+        val scene = SceneGenerator(11).scene()
+        val boom = object : DocumentDetector { override val name = "boom"; override fun detect(frame: PixelImage): Quad? = error("native library missing") }
+        val none = object : DocumentDetector { override val name = "none"; override fun detect(frame: PixelImage): Quad? = null }
+        val viaFallback = FallbackDocumentDetector(boom, SobelDocumentDetector).detect(scene.image)
+        assertNotNull(viaFallback)
+        assertEquals(SobelDocumentDetector.detect(scene.image), viaFallback)
+        // "nothing found" is an answer: it is not overruled by the weaker detector
+        assertEquals(null, FallbackDocumentDetector(none, SobelDocumentDetector).detect(scene.image))
+        assertEquals("boom+sobel", FallbackDocumentDetector(boom, SobelDocumentDetector).name)
+        DocumentDetectors.install(null)
+        assertEquals("sobel", DocumentDetectors.current().name)
+    }
+
+    @Test fun pureDetectorTakesColourFramesToo() {
+        val sc = SceneGenerator(5).scene(contrast = 90)
+        val q = assertNotNull(SobelDocumentDetector.detect(sc.image))
+        assertTrue(q.maxShift(sc.truth) < 0.04)
+    }
+
+    @Test fun autoFilterPicksBlackWhiteForDenseInkAndDocumentForSparse() {
+        fun page(inkFraction: Double): PixelImage {
+            val w = 200; val h = 200
+            val px = IntArray(w * h) { i -> if ((i % 100) < inkFraction * 100) 0xFF202020.toInt() else 0xFFF0F0F0.toInt() }
+            return PixelImage(w, h, px)
+        }
+        assertEquals(ScanFilter.BLACK_WHITE, ScanFilters.autoChoice(page(0.4)))
+        assertEquals(ScanFilter.ENHANCED, ScanFilters.autoChoice(page(0.05)))
+        val flat = PixelImage(50, 50, IntArray(2500) { 0xFFEEEEEE.toInt() })
+        assertEquals(ScanFilter.ENHANCED, ScanFilters.autoChoice(flat))
+        val out = ScanFilters.apply(page(0.4), ScanFilter.AUTO)
+        assertTrue(out.argb.all { it == 0xFF000000.toInt() || it == 0xFFFFFFFF.toInt() })
     }
 }

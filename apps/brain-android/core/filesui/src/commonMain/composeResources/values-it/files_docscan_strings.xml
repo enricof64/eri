@@ -46,4 +46,8 @@
     <string name="docscan_thumb">Pagina %1$d</string>
     <string name="docscan_failed">Non sono riuscito a creare il PDF.</string>
     <string name="docscan_cancel">Annulla</string>
+    <string name="docscan_filter_auto">Auto</string>
+    <string name="docscan_check_corners">Controlla gli angoli: i bordi non sono stati trovati con sicurezza.</string>
+    <string name="docscan_torch">Luce</string>
+    <string name="docscan_blurred">La foto potrebbe essere sfocata. Rifalla se il testo non è chiaro.</string>
 </resources>

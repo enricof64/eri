@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.filesui
 
-import io.github.enricof64.eri.filesui.scan.DocumentDetector
+import io.github.enricof64.eri.filesui.scan.SobelDocumentDetector
 import io.github.enricof64.eri.filesui.scan.SceneGenerator
 import io.github.enricof64.eri.filesui.scan.cornerError
 import io.github.enricof64.eri.filesui.scan.toGray
@@ -26,7 +26,7 @@ class DocumentDetectorQualityTest {
             var found = 0; var ok = 0; var sum = 0.0; var mx = 0.0; val n = 40
             for (seed in 1..n) {
                 val sc = SceneGenerator(seed.toLong() * 31 + contrast.toLong()).scene(contrast = contrast.toInt(), noise = noise, maxTurnDeg = turn, skew = skew)
-                val q = DocumentDetector.detect(sc.image.toGray())
+                val q = SobelDocumentDetector.detect(sc.image.toGray())
                 if (q != null) {
                     found++
                     val e = cornerError(q, sc.truth, 640, 480)
