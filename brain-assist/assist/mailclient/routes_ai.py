@@ -215,6 +215,23 @@ async def post_ask(mailbox: str, tid: str, req: AskIn, p: Principal = Depends(re
                                message_id=_check_ref(req.message_id) if req.message_id else ""))
 
 
+class TranslateIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    lang: str = Field("", max_length=12)
+
+
+@router.post("/mailboxes/{mailbox}/messages/{mid}/ai/translate")
+async def post_translate(mailbox: str, mid: str, req: TranslateIn, p: Principal = Depends(require_principal)):
+    """One message translated into `lang` (default: the person's language). Read-only: no tool, no write, nothing stored or sent.
+    Behind `MAIL_AI_TRANSLATE` (follows `MAIL_AI_REPLIES` when unset)."""
+    from .ai import flags, translate as TR
+    flags.require("translate")
+    uid = _person(p)
+    _rate(uid, "ai-translate", 30)
+    box = await _box(uid, mailbox)
+    return await _guard(TR.run(uid, box, _check_ref(mid), lang=req.lang))
+
+
 # ── extraction proposals (behind MAIL_AI_EXTRACT) ─────────────────────────────────────────────────────────────────────────────────
 
 @router.post("/mailboxes/{mailbox}/threads/{tid}/ai/extract")

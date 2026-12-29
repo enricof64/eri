@@ -526,6 +526,7 @@ GET /v1/tasks/work
 GET /v1/tasks/work/projects
 GET /v1/timers
 GET /v1/timers/{tid}
+GET /v1/usage
 GET /v1/wiki/{rest}
 GET /v1/work/agent/approvals/{approval_id}
 GET /v1/work/agent/assignments

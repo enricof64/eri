@@ -253,7 +253,7 @@ class FakeMailBackend(private val nowMs: () -> Long = { 1_798_000_000_000L }, se
     }
 
     /** Thread AI: tests set what the server answers; [summaryCalls] / [replyCalls] count the questions that reached it. */
-    var aiFeaturesAnswer = AiFeatures(replies = true, extract = true)
+    var aiFeaturesAnswer = AiFeatures(replies = true, extract = true, translate = true)
     var summaryAnswer: (Boolean) -> SummaryAnswer = { SummaryAnswer("ready", summary = ThreadSummary(listOf("Bob asks to move the meeting."), listOf("Which day suits you?"), listOf(SummaryAction("Reply to Bob", "me", "2026-12-30"))), lang = "en") }
     var storedSummary: SummaryAnswer = SummaryAnswer("none")
     var smartAnswer = SmartRepliesAnswer("ready", replies = listOf("Yes, that works for me.", "Can we do Friday instead?"))
@@ -289,6 +289,15 @@ class FakeMailBackend(private val nowMs: () -> Long = { 1_798_000_000_000L }, se
         check(); aiError?.let { throw it }
         askCalls += listOf(threadId, question, history.size.toString(), messageId)
         return askAnswer
+    }
+
+    var translateAnswer = TranslateAnswer("ready", translation = "Hello, can we meet on Friday?", sourceLang = "it", lang = "en")
+    val translateCalls = mutableListOf<List<String>>()
+
+    override suspend fun translateMessage(mailbox: String, messageId: String, lang: String): TranslateAnswer {
+        check(); aiError?.let { throw it }
+        translateCalls += listOf(mailbox, messageId, lang)
+        return translateAnswer
     }
 
     /** Proposals the server "finds" (tests put them here); [extractCalls] holds `run` for each ask and `accept:<id>` / `dismiss:<id>` for each decision. */

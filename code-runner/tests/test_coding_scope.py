@@ -110,3 +110,10 @@ def test_runner_claim():
     assert Fake(on, True)._coding_scope(SimpleNamespace(p="server"), True) == ["server"]    # a board child is never wide
     assert Fake(on, False)._coding_scope(SimpleNamespace(p=""), False) == []
     assert Fake(config.Settings(), False)._coding_scope(SimpleNamespace(p="x"), False) is None
+
+
+def test_ledger_tools_stay_inside_the_sessions_project():
+    new, why = chk(call("ledger_preflight", subject="file:a.py"), ["garden-app"])
+    assert why == "" and json.loads(new)["params"]["arguments"]["project"] == "garden-app"
+    for tool in ("ledger_preflight", "ledger_record", "ledger_search", "ledger_feedback"):
+        assert chk(call(tool, project="other-app"), ["garden-app"])[1], tool

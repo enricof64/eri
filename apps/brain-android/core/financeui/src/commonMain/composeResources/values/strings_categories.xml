@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cls_entry">Categories</string>
+    <string name="cls_entry_hint">Suggested categories for your movements: accept or dismiss them.</string>
+    <string name="cls_title">Categories</string>
+    <string name="cls_intro">A check looks at your recent movements and suggests a category from your own rules and from what you categorised by hand before. Nothing changes until you accept.</string>
+    <string name="cls_learning_on">Learning from your earlier choices is on.</string>
+    <string name="cls_last_run">Last check %1$s: %2$d movements looked at, %3$d suggestions.</string>
+    <string name="cls_run">Check my movements</string>
+    <string name="cls_rules_off">Categorisation is not active for you yet. Turn it on from the web page first.</string>
+    <string name="cls_queue">To review</string>
+    <string name="cls_queue_empty">Nothing to review.</string>
+    <string name="cls_suggest">Suggested: %1$s (%2$s)</string>
+    <string name="cls_accept">Accept</string>
+    <string name="cls_dismiss">Dismiss</string>
+    <string name="cls_auto">Applied by itself</string>
+    <string name="cls_auto_hint">Very sure matches that were categorised without asking. Keep or undo each one.</string>
+    <string name="cls_applied">Category: %1$s</string>
+    <string name="cls_keep">Keep</string>
+    <string name="cls_undo">Undo</string>
+    <string name="cls_unknown_merchant">Unknown merchant</string>
+    <string name="cls_dismiss_msg">OK</string>
+    <string name="cls_done_ran">Check done. The list is up to date.</string>
+    <string name="cls_done_accepted">Category set.</string>
+    <string name="cls_done_dismissed">Suggestion dismissed.</string>
+    <string name="cls_done_kept">Kept.</string>
+    <string name="cls_done_undone">Category taken back.</string>
+    <string name="cls_fail_stale">The data changed in the meantime. The list was read again: look and try once more.</string>
+    <string name="cls_fail_needs_card">This change is confirmed from the chat, not from this screen.</string>
+    <string name="cls_fail_off">Not available any more. It may have been turned off.</string>
+    <string name="cls_fail_invalid">The server did not accept this change.</string>
+    <string name="cls_fail_other">Could not save. Check the connection and try again.</string>
+</resources>
