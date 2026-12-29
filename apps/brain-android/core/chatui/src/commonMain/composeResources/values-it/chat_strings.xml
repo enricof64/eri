@@ -750,6 +750,14 @@
     <string name="consult_panel_calls">Chiamate agli strumenti</string>
     <string name="consult_panel_no_thought">Lo specialista non ha trasmesso il ragionamento.</string>
     <string name="consult_panel_close">Chiudi</string>
+    <string name="consult_state_running">Al lavoro</string>
+    <string name="consult_state_waiting">In attesa</string>
+    <string name="consult_state_done">Fatto</string>
+    <string name="consult_state_failed">Non riuscito</string>
+    <plurals name="consult_group">
+        <item quantity="one">%1$d specialista</item>
+        <item quantity="other">%1$d specialisti</item>
+    </plurals>
     <string name="steps_expand">Mostra dettagli</string>
     <string name="steps_net_off">Internet revocato: le richieste tornano a chiedere</string>
     <string name="steps_net_on">Internet consentito per questa sessione</string>

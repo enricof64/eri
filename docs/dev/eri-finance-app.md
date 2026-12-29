@@ -78,6 +78,7 @@ full screen (`StateCard`), not an error.
 |---|---|---|
 | Gate (`FinanceApp`) | the app lock (`AppLockController`), then demo or the active profile, else the shared onboarding with a visible **Try the demo** button (needs no server) | `FinanceAppEnv` |
 | Home (personal) | net worth with its basis line (what it includes and leaves out, source, date) and the three total views; accounts grouped by kind with balances | `TodayController`, `PortfolioController` |
+| Home cards (`OverviewCards`) | after the net-worth history: what needs attention (from the overview read), the allocation donut with a class / type / asset switch and its coverage, the goals with their progress, and the best and worst movers. A card with nothing to show is left out, never drawn as zero | `TodayController`, `PortfolioController` |
 | Account detail | a bank account: balance, in/out, transactions by day; an investment account: value and holdings | `PortfolioController` (`open` / `close`) |
 | Family | per-person totals (a person who did not share has no figure, never a zero), joint accounts (counted or not), and the person's own sharing switch | `HouseholdController` |
 | States | loading, switched off, nothing linked, refused sign-in, app too old for the server, unreachable with retry, and the **offline** banner ("saved 3 days ago") | `FinanceRepository` |

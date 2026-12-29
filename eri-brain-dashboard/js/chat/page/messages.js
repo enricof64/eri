@@ -22,7 +22,7 @@ import {
 } from '../steps.js';
 import { linkCitations, sourceList, lastLine, sourceDocHtml, pdfPageUrl } from '../citations.js';
 import { compactionLine } from '../context-ring.js';
-import { consultCardHtml, useTranslator } from '../consult-card.js';
+import { consultGroupHtml, useTranslator } from '../consult-card.js';
 import { boardCardHtml, useTranslator as useBoardTranslator } from '../board-card.js';
 import { boardFor, requestBoard } from './board.js';
 useTranslator(t);
@@ -408,7 +408,7 @@ export function stepsHtml(steps, scope, { fold = false, totalMs = null, live = f
         : t('tab.chat.steps.used', { tool: name });
     // the consult card (SPEC §117): one per consulted agent, collapsed to one line, «Open» = the panel
     if (agentsAsked) {
-      return r.calls.map((c, i) => { const k = `${scope}:${r.key}:${i}`; return consultCardHtml(c, k, { open: S.openSteps.has(k) }); }).join('');
+      return consultGroupHtml(r.calls, i => `${scope}:${r.key}:${i}`, k => S.openSteps.has(k));
     }
     const cls = 'chat-step--tool' + (r.error ? ' chat-step--error' : '') + (r.running ? ' chat-step--running' : '');
     return row(r.key, cls, label, `<ul class="chat-step-calls">${r.calls.map(stepCallHtml).join('')}</ul>`);

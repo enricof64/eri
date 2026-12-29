@@ -46,6 +46,9 @@ class _Cur:
             if sql == PS.SCHEMA_SCALE_FILE.read_text(encoding="utf-8"):          # the additive column that follows the base schema
                 self.rows, self.rowcount = [], 0
                 return
+            if sql == PS.SCHEMA_CLASS_FILE.read_text(encoding="utf-8"):          # the additive column: who chose kind / asset class
+                self.rows, self.rowcount = [], 0
+                return
             if sql == PS.SCHEMA_MATCH_FILE.read_text(encoding="utf-8"):          # the additive table of the manual lot matches
                 self.rows, self.rowcount = [], 0
                 return

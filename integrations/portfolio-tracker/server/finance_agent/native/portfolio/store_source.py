@@ -17,6 +17,7 @@ from __future__ import annotations
 from datetime import date
 from typing import Any, Dict, Mapping, Optional
 
+from . import taxonomy
 from .classify import ClassRecord
 from .lots import EngineConfig, root_map
 from .matching import engine_matches
@@ -55,8 +56,10 @@ class StorePortfolioSource:
                            account_methods={a.account_id: a.cost_basis_method for a in accounts},
                            fx=book.fx, prices=book.prices, lot_matches=matches, roots=root_map(acts) if matches else {})
         info: Dict[str, InstrumentInfo] = {i.id: InstrumentInfo(symbol=i.ticker or i.isin or i.id, name=i.name) for i in insts}
-        classes = [ClassRecord(instrument=i.id, source="instrument", name=i.name, kind=i.kind, asset_class=i.asset_class,
-                               currency=i.currency) for i in insts]
+        classes = [ClassRecord(instrument=i.id, source="manual" if i.class_source == "manual" else "instrument", name=i.name,
+                               **dict(zip(("kind", "asset_class"), taxonomy.resolve(i.kind, i.asset_class, i.class_source, i.name,
+                                                                                  i.isin or i.ticker))), currency=i.currency)
+                   for i in insts]
         return PortfolioData(activities=acts, config=cfg, prices=book.prices, instruments=info, classifications=classes,
                              stale_days=stale_days())
 

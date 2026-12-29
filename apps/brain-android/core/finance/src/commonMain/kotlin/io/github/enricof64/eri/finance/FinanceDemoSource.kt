@@ -24,6 +24,10 @@ class FinanceDemoSource : FinanceSource {
         return cashflow.plan(write, operation, args)
     }
 
+    private val books = FinanceDemoBooks()
+
+    override suspend fun booksCall(write: Boolean, operation: String, args: kotlinx.serialization.json.JsonObject): String = books.call(write, operation, args)
+
     private fun household(): String = if (sharing) FinanceDemoHousehold.SHARING else FinanceDemoHousehold.NOT_SHARING
 
     override suspend fun card(path: String, body: kotlinx.serialization.json.JsonObject): String {
@@ -40,6 +44,7 @@ class FinanceDemoSource : FinanceSource {
         if (path == "native/connections") return DEMO_CONNECTIONS
         if (path == "household") return household()
         if (path == "cashflow/tax") return FinanceDemoTax.body(query["year"]?.toIntOrNull() ?: 0)
+        if (path == "books/classification") return books.body()
         if (path.startsWith("cashflow/")) return cashflow.body(path.removePrefix("cashflow/"))
             ?: throw FinanceException(FinanceFailure.NOT_FOUND, "finance.not_found", "no demo for this route")
         FinanceDemoBudgetJson.bodies[path]?.let { return it }
