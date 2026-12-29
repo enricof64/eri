@@ -40,6 +40,8 @@ SCHEMA_PORTFOLIO_FILE = Path(__file__).resolve().parent.parent / "schema_portfol
 ROLLBACK_PORTFOLIO_FILE = Path(__file__).resolve().parent.parent / "schema_portfolio_rollback.sql"
 SCHEMA_SCALE_FILE = Path(__file__).resolve().parent.parent / "schema_portfolio_scale.sql"
 ROLLBACK_SCALE_FILE = Path(__file__).resolve().parent.parent / "schema_portfolio_scale_rollback.sql"
+SCHEMA_CLASS_FILE = Path(__file__).resolve().parent.parent / "schema_portfolio_class.sql"
+ROLLBACK_CLASS_FILE = Path(__file__).resolve().parent.parent / "schema_portfolio_class_rollback.sql"
 SCHEMA_MATCH_FILE = Path(__file__).resolve().parent.parent / "schema_portfolio_match.sql"
 ROLLBACK_MATCH_FILE = Path(__file__).resolve().parent.parent / "schema_portfolio_match_rollback.sql"
 
@@ -95,6 +97,7 @@ class Instrument:
     quote_mode: str = "provider"            # provider | manual (a manual instrument never reaches a provider)
     country: str = ""
     quote_scale: Decimal = Decimal(1)       # unit of the LATEST-quote source: 0.01 = percent of nominal to a fraction, 1 = as quoted
+    class_source: str = ""                  # who chose kind/asset_class: "" never classified, "auto" a rule (taxonomy.infer), "manual" the person
 
 
 def listing_key(i: Instrument) -> str:
@@ -196,7 +199,8 @@ def instrument_row(i: Instrument) -> Dict[str, Any]:
     return {"id": i.id, "person": i.person, "kind": i.kind, "name": i.name, "currency": i.currency.upper(), "isin": i.isin.upper(),
             "ticker": i.ticker, "exchange_mic": i.exchange_mic.upper(), "figi": i.figi,
             "listing": i.listing or listing_key(i), "provider_symbols": json.dumps(dict(i.provider_symbols), sort_keys=True),
-            "asset_class": i.asset_class, "quote_mode": i.quote_mode, "country": i.country, "quote_scale": i.quote_scale}
+            "asset_class": i.asset_class, "quote_mode": i.quote_mode, "country": i.country, "quote_scale": i.quote_scale,
+            "class_source": i.class_source}
 
 
 def row_instrument(r: Mapping[str, Any]) -> Instrument:
@@ -205,7 +209,7 @@ def row_instrument(r: Mapping[str, Any]) -> Instrument:
                       isin=r["isin"], ticker=r["ticker"], exchange_mic=r["exchange_mic"], figi=r["figi"], listing=r["listing"],
                       provider_symbols=json.loads(ps) if isinstance(ps, str) else dict(ps), asset_class=r["asset_class"],
                       quote_mode=r["quote_mode"], country=r["country"],
-                      quote_scale=_d(r.get("quote_scale")) or Decimal(1))
+                      quote_scale=_d(r.get("quote_scale")) or Decimal(1), class_source=r.get("class_source") or "")
 
 
 def lot_row(account_id: str, l: Lot) -> Dict[str, Any]:
@@ -415,6 +419,14 @@ class PortfolioStore(abc.ABC):
 
     @abc.abstractmethod
     async def coverage(self, key: str) -> List[CoverageRow]: ...
+
+    async def move_listing(self, person: str, instrument_id: str, new: Instrument) -> Dict[str, int]:
+        """Change the venue of the person's instrument as ONE unit: the instrument row (`new` carries the new exchange_mic and listing),
+        its shared and own price rows, its coverage rows and its ticker alias move from the old listing key to the new one, or nothing
+        does. Refuses a target key that another instrument already holds or that already has prices or coverage. Returns the counts
+        moved: {prices, coverage, aliases}. Reversible by calling it again with the old venue. Not abstract (like `unvoid`): a store that
+        cannot says so."""
+        raise PortfolioError("this store cannot change an instrument's venue")
 
     # settings
     @abc.abstractmethod
@@ -664,6 +676,34 @@ class MemoryPortfolioStore(PortfolioStore):
     async def coverage(self, key: str) -> List[CoverageRow]:
         return sorted((c for (k, _, _), c in self._cov.items() if k == key), key=lambda c: (c.from_day, c.to_day))
 
+    async def move_listing(self, person: str, instrument_id: str, new: Instrument) -> Dict[str, int]:
+        old = await self.instrument(person, instrument_id)
+        if old is None or new.id != instrument_id or new.person != person:
+            raise PortfolioError("unknown instrument")
+        if old.listing == new.listing:
+            return {"prices": 0, "coverage": 0, "aliases": 0}
+        if any(i.id != instrument_id and i.listing in (old.listing, new.listing) for i in self._inst.values()):
+            raise PortfolioError("another instrument holds one of the two listings")
+        if any(l == new.listing and pe in ("", person) for (pe, l, _, _) in self._price) or any(c.key == new.listing for c in self._cov.values()):
+            raise PortfolioError("the target listing already has prices or coverage")
+        prices = [k for k in self._price if k[1] == old.listing and k[0] in ("", person)]
+        for k in prices:
+            p = self._price.pop(k)
+            self._price[(k[0], new.listing, k[2], k[3])] = replace(p, point=replace(p.point, listing=new.listing))
+        cov = [k for k, c in self._cov.items() if c.key == old.listing]
+        for k in cov:
+            c = self._cov.pop(k)
+            self._cov[(new.listing, k[1], k[2])] = replace(c, key=new.listing)
+        aliases = 0
+        for k in [k for k, v in self._alias.items() if k[0] == person and v == instrument_id and k[1] == "ticker" and k[3] == old.exchange_mic.upper()]:
+            self._alias.pop(k)
+            nk = (k[0], k[1], k[2], new.exchange_mic.upper())
+            if nk not in self._alias:
+                self._alias[nk] = instrument_id
+                aliases += 1
+        self._inst[instrument_id] = row_instrument(instrument_row(new))
+        return {"prices": len(prices), "coverage": len(cov), "aliases": aliases}
+
     # settings
     async def market_settings(self) -> MarketSettings:
         return MarketSettings.from_rows(self._settings.to_rows())
@@ -763,15 +803,15 @@ SQL_CLEAR_DIRTY = ("UPDATE finance.portfolio_account SET dirty_from = NULL WHERE
                    "AND person = %(person)s")
 SQL_SAVE_INSTRUMENT = (
     "INSERT INTO finance.instrument (id, person, kind, name, currency, isin, ticker, exchange_mic, figi, listing, "
-    "provider_symbols, asset_class, quote_mode, country, quote_scale) VALUES (%(id)s, %(person)s, %(kind)s, %(name)s, %(currency)s, "
+    "provider_symbols, asset_class, quote_mode, country, quote_scale, class_source) VALUES (%(id)s, %(person)s, %(kind)s, %(name)s, %(currency)s, "
     "%(isin)s, %(ticker)s, %(exchange_mic)s, %(figi)s, %(listing)s, %(provider_symbols)s::jsonb, %(asset_class)s, "
-    "%(quote_mode)s, %(country)s, %(quote_scale)s) ON CONFLICT (id) DO UPDATE SET kind = EXCLUDED.kind, name = EXCLUDED.name, "
+    "%(quote_mode)s, %(country)s, %(quote_scale)s, %(class_source)s) ON CONFLICT (id) DO UPDATE SET kind = EXCLUDED.kind, name = EXCLUDED.name, "
     "currency = EXCLUDED.currency, isin = EXCLUDED.isin, ticker = EXCLUDED.ticker, exchange_mic = EXCLUDED.exchange_mic, "
     "figi = EXCLUDED.figi, listing = EXCLUDED.listing, provider_symbols = EXCLUDED.provider_symbols, "
     "asset_class = EXCLUDED.asset_class, quote_mode = EXCLUDED.quote_mode, country = EXCLUDED.country, "
-    "quote_scale = EXCLUDED.quote_scale WHERE finance.instrument.person = %(person)s RETURNING id")
+    "quote_scale = EXCLUDED.quote_scale, class_source = EXCLUDED.class_source WHERE finance.instrument.person = %(person)s RETURNING id")
 SQL_INSTRUMENTS = ("SELECT id, person, kind, name, currency, isin, ticker, exchange_mic, figi, listing, provider_symbols, "
-                   "asset_class, quote_mode, country, quote_scale FROM finance.instrument WHERE person = %(person)s "
+                   "asset_class, quote_mode, country, quote_scale, class_source FROM finance.instrument WHERE person = %(person)s "
                    "AND (%(id)s::text IS NULL OR id = %(id)s) ORDER BY id")
 SQL_ADD_ALIAS = ("INSERT INTO finance.instrument_alias (person, instrument_id, scheme, value, exchange_mic) "
                  "SELECT %(person)s, %(instrument_id)s, %(scheme)s, %(value)s, %(exchange_mic)s WHERE EXISTS "
@@ -833,6 +873,17 @@ SQL_ADD_COVERAGE = ("INSERT INTO finance.price_coverage (key, from_day, to_day, 
                     "DO UPDATE SET source = EXCLUDED.source, status = EXCLUDED.status, checked_at = EXCLUDED.checked_at")
 SQL_COVERAGE = ("SELECT key, from_day, to_day, source, status, checked_at FROM finance.price_coverage WHERE key = %(key)s "
                 "ORDER BY from_day, to_day")
+SQL_LISTING_HOLDERS = "SELECT id FROM finance.instrument WHERE listing = %(listing)s AND id <> %(id)s"
+SQL_PRICE_ANY = "SELECT day FROM finance.price WHERE listing = %(listing)s AND person IN ('', %(person)s) LIMIT 1"
+SQL_COVERAGE_ANY = "SELECT from_day FROM finance.price_coverage WHERE key = %(key)s LIMIT 1"
+SQL_MOVE_PRICES = "UPDATE finance.price SET listing = %(new)s WHERE listing = %(old)s AND person IN ('', %(person)s) RETURNING day"
+SQL_MOVE_COVERAGE = "UPDATE finance.price_coverage SET key = %(new)s WHERE key = %(old)s RETURNING from_day"
+SQL_MOVE_ALIAS = ("UPDATE finance.instrument_alias SET exchange_mic = %(new_mic)s WHERE person = %(person)s AND instrument_id = %(id)s "
+                  "AND scheme = 'ticker' AND exchange_mic = %(old_mic)s AND NOT EXISTS (SELECT 1 FROM finance.instrument_alias a "
+                  "WHERE a.person = %(person)s AND a.scheme = 'ticker' AND a.value = finance.instrument_alias.value "
+                  "AND a.exchange_mic = %(new_mic)s) RETURNING value")
+SQL_DROP_ALIAS = ("DELETE FROM finance.instrument_alias WHERE person = %(person)s AND instrument_id = %(id)s "
+                  "AND scheme = 'ticker' AND exchange_mic = %(old_mic)s")
 SQL_SETTINGS = "SELECT scope, key, value FROM finance.market_setting ORDER BY scope, key"
 SQL_CLEAR_SETTINGS = "DELETE FROM finance.market_setting"
 SQL_PUT_SETTING = ("INSERT INTO finance.market_setting (scope, key, value) VALUES (%(scope)s, %(key)s, %(value)s) "
@@ -914,7 +965,8 @@ SQL_MATCH_UNDO = ("UPDATE finance.sale_lot_match SET state = 'undone', decided_a
 STATEMENTS = (SQL_MATCH_LOCK, SQL_MATCH_LIST, SQL_MATCH_PUT, SQL_MATCH_UNDO, SQL_SAVE_ACCOUNT, SQL_ACCOUNT, SQL_MARK_DIRTY, SQL_CLEAR_DIRTY, SQL_SAVE_INSTRUMENT, SQL_INSTRUMENTS,
               SQL_ADD_ALIAS, SQL_FIND_ALIAS, SQL_ALIASES, SQL_SAVE_UNRESOLVED, SQL_UNRESOLVED, SQL_CLEAR_UNRESOLVED,
               SQL_ADD_ACTIVITY, SQL_ACTIVITIES, SQL_ACTIVITY, SQL_VOID, SQL_UNVOID, SQL_ADD_SPLIT, SQL_SPLITS, SQL_PUT_PRICE, SQL_PRICES,
-              SQL_PRICE_BEFORE, SQL_PUT_FX, SQL_FX, SQL_ADD_COVERAGE, SQL_COVERAGE, SQL_SETTINGS, SQL_CLEAR_SETTINGS,
+              SQL_PRICE_BEFORE, SQL_PUT_FX, SQL_FX, SQL_ADD_COVERAGE, SQL_COVERAGE, SQL_LISTING_HOLDERS, SQL_PRICE_ANY, SQL_COVERAGE_ANY,
+              SQL_MOVE_PRICES, SQL_MOVE_COVERAGE, SQL_MOVE_ALIAS, SQL_DROP_ALIAS, SQL_SETTINGS, SQL_CLEAR_SETTINGS,
               SQL_PUT_SETTING, SQL_DEL_LOTS, SQL_DEL_DISPOSALS, SQL_DEL_POSITIONS, SQL_DEL_SNAPSHOTS, SQL_PUT_LOT, SQL_LOTS,
               SQL_PUT_DISPOSAL, SQL_DISPOSALS, SQL_PUT_POSITION, SQL_POSITIONS, SQL_PUT_SNAPSHOT, SQL_SNAPSHOTS, SQL_ROLE_CHECK)
 LEDGER_STATEMENTS = (SQL_LEDGER_LOCK, SQL_LEDGER_MONTH, SQL_LEDGER_RESERVE, SQL_LEDGER_ADJUST, SQL_LEDGER_NOTE,
@@ -976,6 +1028,7 @@ class PgPortfolioStore(PortfolioStore):
             async with conn.cursor() as cur:
                 await cur.execute(SCHEMA_PORTFOLIO_FILE.read_text(encoding="utf-8"))
                 await cur.execute(SCHEMA_SCALE_FILE.read_text(encoding="utf-8"))          # additive column of existing installs
+                await cur.execute(SCHEMA_CLASS_FILE.read_text(encoding="utf-8"))          # additive column: who chose kind / asset_class
                 await cur.execute(SCHEMA_MATCH_FILE.read_text(encoding="utf-8"))          # additive table: the manual lot matches of a sale
             await conn.commit()
         except Exception as e:  # noqa: BLE001
@@ -1158,6 +1211,28 @@ class PgPortfolioStore(PortfolioStore):
     async def coverage(self, key: str) -> List[CoverageRow]:
         return [CoverageRow(r["key"], r["from_day"], r["to_day"], r["source"], r["status"], r["checked_at"])
                 for r in await self._q(SQL_COVERAGE, {"key": key})]
+
+    async def move_listing(self, person: str, instrument_id: str, new: Instrument) -> Dict[str, int]:
+        old = await self.instrument(person, instrument_id)
+        if old is None or new.id != instrument_id or new.person != person:
+            raise PortfolioError("unknown instrument")
+        if old.listing == new.listing:
+            return {"prices": 0, "coverage": 0, "aliases": 0}
+        for key in (old.listing, new.listing):
+            if await self._q(SQL_LISTING_HOLDERS, {"listing": key, "id": instrument_id}):
+                raise PortfolioError("another instrument holds one of the two listings")
+        if await self._q(SQL_PRICE_ANY, {"listing": new.listing, "person": person}) or await self._q(SQL_COVERAGE_ANY, {"key": new.listing}):
+            raise PortfolioError("the target listing already has prices or coverage")
+        om, nm = old.exchange_mic.upper(), new.exchange_mic.upper()
+        out = await self._batch([
+            (SQL_MOVE_PRICES, {"new": new.listing, "old": old.listing, "person": person}),
+            (SQL_MOVE_COVERAGE, {"new": new.listing, "old": old.listing}),
+            (SQL_MOVE_ALIAS, {"new_mic": nm, "old_mic": om, "person": person, "id": instrument_id}),
+            (SQL_DROP_ALIAS, {"old_mic": om, "person": person, "id": instrument_id}),
+            (SQL_SAVE_INSTRUMENT, instrument_row(new))])
+        if not out[4][0]:
+            raise PortfolioError("unknown instrument")
+        return {"prices": len(out[0][0]), "coverage": len(out[1][0]), "aliases": len(out[2][0])}
 
     async def market_settings(self) -> MarketSettings:
         return MarketSettings.from_rows([(r["scope"], r["key"], r["value"]) for r in await self._q(SQL_SETTINGS, {})])

@@ -10,6 +10,7 @@ let t = (key, p, fallback) => fallback ?? key;
 export const useTranslator = fn => { t = fn; };
 
 const RECENT = 4;
+const WHY = new Set(['keyword', 'model_choice', 'user_picked']);
 const escHtml = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 /** What the card shows for one consult step; `now` in ms (injected for tests). Pure. */
@@ -33,9 +34,28 @@ export function consultModel(step, now = Date.now()) {
     // what ERI asked the specialist, and why it failed (the step's own error)
     question: argsHint(s.args), error: state === 'failed' ? String(s.error || '').trim() : '',
     failedCalls: calls.filter(x => x.status === 'error').length,
+    // the first lines of the finished answer, and why ERI asked this agent (additive step fields; older servers send none)
+    answerHead: state === 'done' ? String(s.answer_head || '').trim().slice(0, 300) : '',
+    why: WHY.has(s.why) ? s.why : '',
     canOpen: calls.length > 0 || !!think || !!argsHint(s.args),
   };
 }
+
+/** The summary of several consults of one turn (asked in parallel): counts per state and the group's own state. Pure. */
+export function consultGroupModel(steps, now = Date.now()) {
+  const ms = (Array.isArray(steps) ? steps : []).map(x => consultModel(x, now));
+  const n = st => ms.filter(m => m.state === st).length;
+  const running = n('running'), waiting = n('waiting'), failed = n('failed'), done = n('done');
+  const state = running ? 'running' : waiting ? 'waiting' : failed ? 'failed' : 'done';
+  return { count: ms.length, running, waiting, failed, done, state, agents: [...new Set(ms.map(m => m.agent))] };
+}
+
+// literal keys (the i18n lint finds them): one word per state
+const stateWord = st => st === 'running' ? t('tab.chat.steps.consult_state_running') : st === 'waiting' ? t('tab.chat.steps.consult_state_waiting')
+  : st === 'failed' ? t('tab.chat.steps.consult_state_failed') : t('tab.chat.steps.consult_state_done');
+
+const whyText = why => why === 'keyword' ? t('tab.chat.steps.consult_why_keyword') : why === 'model_choice' ? t('tab.chat.steps.consult_why_model_choice')
+  : why === 'user_picked' ? t('tab.chat.steps.consult_why_user_picked') : '';
 
 const label = name => t(`tab.chat.steps.tool.${name}`, undefined, prettyTool(name));
 
@@ -74,13 +94,33 @@ export function consultCardHtml(step, key, { open = false } = {}) {
     + `<span class="chat-consult-status"${m.state === 'running' ? ' role="status"' : ''}>${escHtml(status)}</span>`
     + (m.state === 'waiting' ? `<span class="chat-consult-question">${escHtml(m.waiting)}</span>`
       : m.question ? `<span class="chat-consult-asked">${escHtml(t('tab.chat.steps.consult_asked', { question: m.question }))}</span>` : '')
+    + (m.answerHead ? `<span class="chat-consult-result">${escHtml(m.answerHead)}</span>` : '')
+    + (m.why ? `<span class="chat-consult-why">${escHtml(whyText(m.why))}</span>` : '')
     + (meta ? `<span class="chat-consult-meta">${escHtml(meta)}</span>` : '') + '</span>'
+    + `<span class="chat-consult-chip chat-consult-chip--${escHtml(m.state)}"><span class="chat-consult-dot" aria-hidden="true"></span>${escHtml(stateWord(m.state))}</span>`
     + `<span class="chat-consult-time"${atAttrHtml}>${escHtml(el)}</span>`
     // the whole turn stops (the server cancels the consult with it): the same action as the composer's stop
     + (m.state === 'running' ? `<button type="button" class="chat-consult-stop" data-consult-stop aria-label="${escHtml(t('tab.chat.steps.consult_stop_label', { agent: m.agent }))}">${escHtml(t('tab.chat.steps.consult_stop'))}</button>` : '')
     + (m.canOpen ? `<button type="button" class="chat-consult-open" data-consult-open="${escHtml(key)}">${escHtml(t('tab.chat.steps.consult_open'))}</button>` : '')
     + '<span class="chat-step-chev" aria-hidden="true">›</span></summary>'
     + (recent.length ? `<ul class="chat-step-calls">${recentHtml}</ul>` : '') + '</details>';
+}
+
+/**
+ * Several consults asked together: ONE header («3 specialists», with how many work / wait / failed / are done), then
+ * each consult's own card. A single consult is just its card. `keyOf(i)` and `openOf(key)` as for the card.
+ */
+export function consultGroupHtml(steps, keyOf, openOf = () => false) {
+  const list = Array.isArray(steps) ? steps : [];
+  const cardsHtml = list.map((c, i) => { const k = keyOf(i); return consultCardHtml(c, k, { open: openOf(k) }); }).join('');
+  if (list.length < 2) return cardsHtml;
+  const g = consultGroupModel(list);
+  const bits = [[g.running, 'running'], [g.waiting, 'waiting'], [g.failed, 'failed'], [g.done, 'done']]
+    .filter(([n]) => n > 0).map(([n, st]) => n + " " + stateWord(st).toLowerCase());
+  const head = t('tab.chat.steps.consult_group', { count: g.count, n: g.count });
+  return `<div class="chat-consult-group chat-consult-group--${escHtml(g.state)}" role="group" aria-label="${escHtml(head)}">`
+    + `<div class="chat-consult-group-head"><span class="chat-consult-dot" aria-hidden="true"></span><strong>${escHtml(head)}</strong>`
+    + `<span class="chat-consult-group-sum">${escHtml(bits.join(' · '))}</span></div>${cardsHtml}</div>`;
 }
 
 /** The read-only panel body for a model. */
@@ -92,6 +132,7 @@ export function consultPanelHtml(m) {
     + `<strong>${escHtml(m.agent)}</strong><span class="chat-consult-time">${escHtml(m.elapsed != null ? fmtMs(m.elapsed) : '')}</span>`
     + `<button type="button" class="chat-consult-close" data-consult-close aria-label="${escHtml(t('tab.chat.steps.consult_close'))}">×</button></header>`
     + (m.question ? `<h4>${escHtml(t('tab.chat.steps.consult_question'))}</h4><p class="chat-consult-q">${escHtml(m.question)}</p>` : '')
+    + (m.why ? `<p class="chat-consult-why">${escHtml(whyText(m.why))}</p>` : '')
     + (m.error ? `<p class="chat-consult-error" role="alert">${escHtml(m.error)}</p>` : '')
     + `<h4>${escHtml(t('tab.chat.steps.consult_thinking'))}</h4>`
     + `<pre class="chat-consult-think">${escHtml(m.think || t('tab.chat.steps.consult_no_thought'))}</pre>${callsHtml}`;

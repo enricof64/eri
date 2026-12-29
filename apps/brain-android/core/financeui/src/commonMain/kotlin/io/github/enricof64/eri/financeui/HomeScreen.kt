@@ -82,8 +82,11 @@ private fun kindLabel(kind: String): String = stringResource(
     },
 )
 
-/** Kinds in the order a person reads them; an unknown kind goes last under «Other». */
-private val KIND_ORDER = listOf("bank", "savings", "investment", "loan", "other")
+/** Accounts grouped by institution (an account without one goes last under «Other»), the biggest group first and the biggest account first. */
+internal fun groupByInstitution(accounts: List<AccountSummary>): List<Pair<String, List<AccountSummary>>> =
+    accounts.groupBy { it.institution?.takeIf { n -> n.isNotBlank() } ?: "" }
+        .map { (inst, rows) -> inst to rows.sortedByDescending { it.value } }
+        .sortedWith(compareBy<Pair<String, List<AccountSummary>>> { it.first.isEmpty() }.thenByDescending { (_, rows) -> rows.sumOf { it.value } })
 
 @Composable
 private fun AccountsCard(acc: Accounts, style: NumberStyle, onOpen: (AccountSummary) -> Unit) {
@@ -96,16 +99,22 @@ private fun AccountsCard(acc: Accounts, style: NumberStyle, onOpen: (AccountSumm
             Text(stringResource(Res.string.accounts_empty_body), style = BrainType.bodySmall, color = c.t2)
             return@BrainCard
         }
-        val groups = shown.groupBy { if (it.kind in KIND_ORDER) it.kind else "other" }
-        KIND_ORDER.forEach { kind ->
-            val rows = groups[kind] ?: return@forEach
-            Text(kindLabel(kind), style = BrainType.overline, color = c.t3, modifier = Modifier.padding(top = Space.md, bottom = Space.xs))
+        groupByInstitution(shown).forEach { (inst, rows) ->
+            Text(inst.ifEmpty { kindLabel("other") }, style = BrainType.overline, color = c.t3, modifier = Modifier.padding(top = Space.md, bottom = Space.xs))
             rows.forEachIndexed { i, a ->
                 if (i > 0) HorizontalDivider(color = c.line)
                 AccountRow(a, style, onOpen)
             }
         }
     }
+}
+
+@Composable
+private fun tagLabel(tag: String): String? = when (tag) {
+    "shared" -> stringResource(Res.string.tag_shared)
+    "card" -> stringResource(Res.string.tag_card)
+    "rental" -> stringResource(Res.string.tag_rental)
+    else -> null
 }
 
 @Composable
@@ -122,7 +131,7 @@ private fun AccountRow(a: AccountSummary, style: NumberStyle, onOpen: (AccountSu
         Spacer(Modifier.width(Space.md))
         Column(Modifier.weight(1f)) {
             Text(a.name, style = BrainType.body, color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            val sub = listOfNotNull(a.institution, a.asOf?.let { stringResource(Res.string.as_of, it) }).joinToString(" · ")
+            val sub = (listOf(kindLabel(a.kind)) + a.tags.mapNotNull { tagLabel(it) } + listOfNotNull(a.asOf?.let { stringResource(Res.string.as_of, it) })).joinToString(" · ")
             if (sub.isNotEmpty()) Text(sub, style = BrainType.meta, color = c.t3, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Text(FinanceFormat.money(a.value, a.currency, style), style = BrainType.body, color = c.t1, maxLines = 1)

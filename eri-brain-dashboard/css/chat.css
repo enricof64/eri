@@ -289,6 +289,9 @@ button.chat-title:hover { color: var(--accent); }
 .chat-consult--failed .chat-consult-title { color: var(--red); }
 .chat-consult-time { font-family: var(--font-mono); font-size: 11px; color: var(--text-dim); }
 .chat-consult-asked { font-size: 12px; color: var(--text-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.chat-consult-result { font-size: 12px; color: var(--text); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.chat-consult-why { font-size: 11px; color: var(--text-dim); font-style: italic; overflow-wrap: anywhere; }
+p.chat-consult-why { margin: 0; }
 .chat-consult-meta { font-family: var(--font-mono); font-size: 11px; color: var(--text-dim); }
 .chat-consult--failed .chat-consult-status { color: var(--red); font-style: normal; white-space: normal; }
 /* running: the avatar wears a turning ring, like the phone's progress indicator */
@@ -300,6 +303,21 @@ button.chat-title:hover { color: var(--accent); }
 .chat-consult-stop:hover { color: var(--red); border-color: var(--red); }
 .chat-consult-q { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text-2); }
 .chat-consult-error { margin: 8px 0 0; color: var(--red); overflow-wrap: anywhere; }
+/* the agent chip: a small state pill (dot + word) next to the time; the dot is the same in the group header */
+.chat-consult-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--text-dim); display: inline-block; }
+.chat-consult-chip { flex: none; display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px; border-radius: 999px;
+  border: 1px solid var(--border-2); font-size: 11px; color: var(--text-2); white-space: nowrap; }
+.chat-consult-chip--running .chat-consult-dot, .chat-consult-group--running > .chat-consult-group-head .chat-consult-dot { background: var(--cyan); animation: chat-consult-pulse 1.2s ease-in-out infinite; }
+.chat-consult-chip--waiting .chat-consult-dot, .chat-consult-group--waiting > .chat-consult-group-head .chat-consult-dot { background: var(--amber, #f59e0b); }
+.chat-consult-chip--done .chat-consult-dot, .chat-consult-group--done > .chat-consult-group-head .chat-consult-dot { background: var(--green, #22c55e); }
+.chat-consult-chip--failed .chat-consult-dot, .chat-consult-group--failed > .chat-consult-group-head .chat-consult-dot { background: var(--red, #f87171); }
+.chat-consult-chip--failed { color: var(--red, #f87171); border-color: var(--red, #f87171); }
+@keyframes chat-consult-pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .chat-consult-chip--running .chat-consult-dot, .chat-consult-group--running > .chat-consult-group-head .chat-consult-dot { animation: none; } }
+.chat-consult-group { margin: 6px 0; display: flex; flex-direction: column; gap: 2px; }
+.chat-consult-group-head { display: flex; align-items: center; gap: 8px; padding: 2px 4px; font-size: var(--f-s); color: var(--text-2); }
+.chat-consult-group-sum { font-family: var(--font-mono); font-size: 11px; color: var(--text-dim); }
+.chat-consult-group > .chat-consult { margin: 2px 0; }
 @media (max-width: 560px) { .chat-consult > summary { flex-wrap: wrap; } .chat-consult-main { flex-basis: calc(100% - 40px); } }
 /* SPEC §915.7: the chat board card (the cards of a multi-question message) */
 .chat-board-wrap { margin: 8px 0; }
@@ -1851,8 +1869,6 @@ button.pp-card:hover { border-color: var(--border-2); background: var(--surface-
 .chat-picker-group { margin: var(--s-3) 6px 2px; font-size: var(--f-s, 12px); color: var(--text-muted); text-transform: uppercase; letter-spacing: .04em; }
 .chat-picker-group:first-child { margin-top: var(--s-1, 4px); }
 .chat-picker-confirm { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3); }
-.toast.toast--action { pointer-events: auto; display: flex; align-items: center; gap: var(--s-3, 12px); }
-.toast-action { background: none; border: 0; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; padding: 0 4px; }
 
 /* ERI Architect zone of the Studio (SPEC §814) */
 .st-arch { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: var(--s-4, 16px); }

@@ -112,5 +112,5 @@ Do (b) only if someone outside the team must test.
 
 ## 6. Manual steps in the Apple portal (the owner)
 
-See the report of the session that produced this page for the numbered list with times; summary: Issuer id → Apple Distribution certificate from the CSR → App Group →
+Current state, where every secret lives and the single remaining step: [`apple-ids-needed.md`](apple-ids-needed.md). Original summary: Issuer id → Apple Distribution certificate from the CSR → App Group →
 four App IDs → two app records in App Store Connect → four App Store profiles named as the bundle ids → the second tester as ASC user.

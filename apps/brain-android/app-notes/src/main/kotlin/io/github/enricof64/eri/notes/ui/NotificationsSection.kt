@@ -30,6 +30,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.enricof64.eri.notes.R
 import io.github.enricof64.eri.notes.push.NotesNotifier
+import io.github.enricof64.eri.notes.push.NotesPushChannel
 import io.github.enricof64.eri.notes.push.NotesPushManager
 import io.github.enricof64.eri.ui.components.SectionCard
 import io.github.enricof64.eri.ui.theme.BrainColors
@@ -37,7 +38,7 @@ import io.github.enricof64.eri.ui.theme.Space
 
 /**
  * «Notifiche»: ERI Note's own push (SPEC §185), the same section as ERI Task's.
- * Off → the server sends notes' notifications to ERI Brain. Turning it on asks for
+ * Off → nothing about notes is sent to this phone (no ERI Brain fallback). Turning it on asks for
  * the notification permission (Android 13+), picks the UnifiedPush distributor and
  * registers every profile with its own token (only this person's devices).
  */
@@ -80,6 +81,20 @@ fun NotificationsSection() {
                 else -> null
             }
             status?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            if (st.enabled) {
+                listOf(
+                    NotesPushChannel.NOTES to R.string.notif_settings_channel_notes,
+                    NotesPushChannel.REMINDERS to R.string.notif_settings_channel_reminders,
+                ).forEach { (ch, label) ->
+                    TextButton(onClick = {
+                        context.startActivity(Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                            .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                            .putExtra(Settings.EXTRA_CHANNEL_ID, ch.id))
+                    }) { Text(stringResource(label)) }
+                }
+                Text(stringResource(R.string.notif_settings_quiet), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             if (st.enabled || denied) TextButton(onClick = {
                 context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                     .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))

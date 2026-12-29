@@ -206,6 +206,8 @@ _MIGRATIONS = [
         _sqlite_migrate.add_column(c, t, col, typ) for t, col, typ in _COLUMNS]),
     _sqlite_migrate.Migration(3, "cache_and_routing_columns", fn=lambda c: [
         _sqlite_migrate.add_column(c, t, col, typ) for t, col, typ in _COLUMNS_B]),
+    # SPEC §1007: the Usage page sums a person's spend over a time range
+    _sqlite_migrate.Migration(4, "usage_by_person_time", sql="CREATE INDEX IF NOT EXISTS paid_usage_user_ts ON paid_usage(user_id, ts)"),
 ]
 _EXPECT = {"paid_providers": ("id", "owner", "key_enc", "monthly_budget"),
            "paid_models": ("id", "provider_id", "upstream", "enabled"),

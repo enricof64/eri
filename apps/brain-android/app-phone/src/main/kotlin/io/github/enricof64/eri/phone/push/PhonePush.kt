@@ -22,7 +22,7 @@ object PhonePushManager : PushController({ ctx ->
     )
 })
 
-/** The UnifiedPush receiver of ERI Phone: an incoming assistant call, nothing else. */
+/** The UnifiedPush receiver of ERI Phone: an incoming assistant call, and the notes of the calls the server processed. */
 class PhonePushService : AppPushService() {
     override val push: PushController get() = PhonePushManager
     override val logTag = "PhonePush"
@@ -31,8 +31,9 @@ class PhonePushService : AppPushService() {
         AssistantIncoming.onPush(applicationContext, msg, instance, decrypted)
     }
 
-    /** This app takes no notifications: the server sends it only calls. Anything else is dropped. */
+    /** The notes of the calls the server processed (their own channel); data-only pushes show nothing. */
     override fun onPush(msg: PushMessage, instance: String) {
-        android.util.Log.i(logTag, "push of type ${msg.type} ignored: ERI Phone takes only the assistant's calls")
+        if (msg.type.lowercase() == "refresh") return
+        PhoneNotifier.show(applicationContext, msg, PhonePushManager.profileName(applicationContext, instance))
     }
 }

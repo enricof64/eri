@@ -22,6 +22,10 @@ Each store is a single file in `/data`. Most have a default, so you only set the
 | `PEOPLE_SUMMARIES_MAX` | `40` | Most summaries the job writes per person and run (1-200, newest days first); the rest wait for the next run. |
 | `PEOPLE_PROACTIVE_STORE` | `/data/people-proactive.sqlite` | SQLite store of the proposals about people (roadmap C3): which proposal went out, its kind and day, and the days a proposal stays quiet after being sent, dismissed or snoozed. Ids and dates only, never a name or a text. |
 | `SAFETY_SETTINGS_STORE` | `/data/safety_settings.json` | JSON file with the safety settings, one record per person (extra known hosts, autonomy default, human-gate default). Read by the web app and the mobile apps. |
+| `UNATTENDED_STOP_STORE` | `/data/unattended_stop.json` | JSON file with the emergency stop of unattended agents (on/off, since when, by whom). Off when the file is absent; an unreadable file counts as on. Owner route: `/v1/app/settings/unattended-stop`. |
+| `CREWS_BUDGET_SMART` | off | Smarter cost control of crew runs: refuse a run whose budget cannot buy a minimum useful result, keep a wrap-up reserve for the lead, per-member cap `step_token_cap`. Off = a reached cap is a hard failure, as before. |
+| `CREWS_WRAP_RESERVE_PCT` | `15` | Share (5-40) of a run's token cap kept for the lead's summary when `CREWS_BUDGET_SMART` is on. |
+| `CREWS_EST_MEMBER_TOKENS` | `4000` | Estimated tokens of one crew member before the run has measured any (200-200000); used by the affordability check when `CREWS_BUDGET_SMART` is on. |
 | `SECRET_CARD_STORE` | `/data/secret_cards.sqlite` | SQLite store of secret cards (one-time secret requests with an expiry). Temporary chats use an in-memory store instead. |
 | `MESSAGING_DIGEST_DB` | `$DATA_DIR/messaging_digest.db` | SQLite file with the per-room digest of Matrix conversations (summary, awaiting-reply flag, expiry) used by the pending-replies view. |
 | `WA_ALERT_STATE` | `/data/wa_alert_state.json` | Remembers which WhatsApp outage alarms were already sent, so a restart or deploy does not repeat them. |

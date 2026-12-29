@@ -475,12 +475,22 @@ private fun IntegrationRow(
                 }
                 Text(stringResource(ChatSettings.stateRes(item.state)), style = MaterialTheme.typography.labelSmall, color = tone)
             }
-            val reasonText = item.reason.let { ChatSettings.reasonRes(it)?.let { res -> stringResource(res) } ?: item.message }
+            val reasonText = item.code.let { ChatSettings.reasonRes(it)?.let { res -> stringResource(res) } ?: item.message }
             if (reasonText.isNotEmpty()) {
                 Text(reasonText, style = MaterialTheme.typography.bodySmall, color = BrainTheme.colors.t2)
             }
+            ChatSettings.updatedEpoch(item)?.let { at ->
+                Text(stringResource(Res.string.integration_updated, io.github.enricof64.eri.chatui.relativeTimeSpan(at)),
+                    style = MaterialTheme.typography.bodySmall, color = BrainTheme.colors.t3)
+            }
             item.note?.takeIf { it.isNotBlank() }?.let { note ->
                 Text(note, style = MaterialTheme.typography.bodySmall, color = BrainTheme.colors.t3)
+            }
+            // read-only: «Reconnect» only opens the web page that does it (the sign-in flows stay on the web)
+            val fixLink = if (item.canReconnect) WebLinks.of(webBase, item.webPath) else null
+            if (fixLink != null) {
+                Text(stringResource(Res.string.integration_reconnect_web), style = MaterialTheme.typography.bodySmall,
+                    color = BrainTheme.colors.aqua, modifier = Modifier.padding(top = Space.xs).clickable { host.openHttps(fixLink) })
             }
             val placeRes = ChatSettings.placeRes(item.route)
             if (placeRes != null) {

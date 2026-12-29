@@ -490,3 +490,34 @@ def test_parallel_cap_is_global_across_turns_and_released_on_error(monkeypatch):
     assert sum(isinstance(r, RuntimeError) for r in res) == 2 and len(done) == 7   # the others still ran
 
 
+
+
+# ── result preview and the «why this agent» line (additive card fields) ──────
+
+def test_answer_head_is_short_plain_and_cut_at_a_word():
+    assert consult.answer_head("") == ""
+    assert consult.answer_head("## Balance\n\n- **1234 EUR** on the main account.\n- Savings: 20 EUR") == \
+        "Balance 1234 EUR on the main account. Savings: 20 EUR"
+    long = " ".join(["word"] * 200)
+    head = consult.answer_head(long)
+    assert len(head) <= consult.HEAD_CHARS and head.endswith("…") and not head.endswith("wor…")
+
+
+def test_why_is_only_stated_when_it_is_known():
+    assert consult.why_of(None) == "model_choice"
+    assert consult.why_of("nudged") == "keyword"
+    assert consult.why_of("consulted") == ""
+
+
+def test_consult_step_carries_answer_head_and_why(client, fam):
+    mk(client)
+    fam.llm_reply("", [("consult_agent", {"agent": "Finance", "question": "Balance?", "relay": False})])
+    fam.llm_reply("The balance is **1234 EUR**.\n\nSecond paragraph.")
+    fam.llm_reply("Done.")
+    r = turn(client, fam, "quanto ho sul conto?")
+    step = next(s for s in r["steps"] if s.get("name") == consult.NAME)
+    assert step["status"] == "ok" and step["answer_head"] == "The balance is 1234 EUR. Second paragraph."
+    assert step["why"] == "model_choice"
+    msgs = client.get(f"/v1/history/conversations/{r['conversation_id']}/messages", headers=A).json()["messages"]
+    stored = next(s for s in msgs[1]["steps"] if s.get("name") == consult.NAME)
+    assert stored["answer_head"] == step["answer_head"] and stored["why"] == "model_choice"

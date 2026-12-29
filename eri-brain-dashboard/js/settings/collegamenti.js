@@ -26,8 +26,9 @@ async function renderIntegrationExtras(container, target) {
   const github = items.filter(it => it.id === 'github_app' || it.id === 'github_connect' || it.id.startsWith('forge:'));
   const tools = items.filter(it => it.kind === 'tool_server');
   const addons = items.filter(it => it.kind === 'addon');
+  const banks = items.filter(it => it.kind === 'bank');
 
-  if (!github.length && !tools.length && !addons.length) return;
+  if (!github.length && !tools.length && !addons.length && !banks.length) return;
 
   const renderGroup = (title, items) => {
     if (!items.length) return '';
@@ -35,6 +36,7 @@ async function renderIntegrationExtras(container, target) {
   };
 
   let html = '';
+  html += renderGroup(t('tab.sistema.int.banks_title'), banks);
   html += renderGroup(t('tab.sistema.int.github_title'), github);
   html += renderGroup(t('tab.sistema.int.tools_title'), tools);
   html += renderGroup(t('tab.sistema.int.addons_title'), addons);

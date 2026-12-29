@@ -121,6 +121,12 @@ pub struct Config {
     /// A second listener on which the identity header of the reverse proxy is trusted. Never publish
     /// it on the host: only the authenticating proxy talks to it (the dashboard's 8769/8770 pattern).
     pub internal_listen: Option<String>,
+    /// `ERI_FILES_INTERNAL_SECRET` (or `_FILE`): when set, the identity header counts on the internal listener only on a request that
+    /// also carries this value in `X-Eri-Proxy-Secret`. Defence in depth: the network is the first wall, this is the second.
+    pub internal_secret: Option<String>,
+    /// `ERI_FILES_INTERNAL_PEERS`: addresses or networks whose requests may use the identity header (compared with the connection's
+    /// peer address, never a forwarded header). Empty: no check.
+    pub internal_peers: Vec<crate::wopi::Cidr>,
     pub identity_header: String,
     pub identity_shared_scopes: Vec<String>,
     /// JSON object `{"person@example.org": "alice"}`: what the identity header (an e-mail) means in scopes.
@@ -267,6 +273,22 @@ impl Config {
             volumes,
             listen: get_or(src, "ERI_FILES_LISTEN", "0.0.0.0:8795"),
             internal_listen: get(src, "ERI_FILES_INTERNAL_LISTEN"),
+            internal_secret: {
+                let v = sec("ERI_FILES_INTERNAL_SECRET")?;
+                if v.as_deref().is_some_and(|s| s.len() < 24) {
+                    return Err("ERI_FILES_INTERNAL_SECRET: at least 24 characters".into());
+                }
+                v
+            },
+            internal_peers: list(src, "ERI_FILES_INTERNAL_PEERS")
+                .iter()
+                .map(|p| {
+                    crate::wopi::Cidr::parse(p).ok_or_else(|| {
+                        "ERI_FILES_INTERNAL_PEERS: expected addresses or networks like 192.0.2.0/24"
+                            .to_owned()
+                    })
+                })
+                .collect::<Result<Vec<_>, _>>()?,
             identity_header: get_or(src, "ERI_FILES_IDENTITY_HEADER", "X-Eri-User")
                 .to_ascii_lowercase(),
             identity_shared_scopes: list(src, "ERI_FILES_IDENTITY_SHARED_SCOPES"),
@@ -437,6 +459,27 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn internal_listener_hardening_settings_are_checked() {
+        let v = ("ERI_FILES_VOLUMES", "main=/srv/x");
+        let c = Config::from_source(&[v][..]).unwrap();
+        assert!(c.internal_secret.is_none() && c.internal_peers.is_empty());
+        assert!(Config::from_source(&[v, ("ERI_FILES_INTERNAL_SECRET", "short")][..]).is_err());
+        assert!(Config::from_source(&[v, ("ERI_FILES_INTERNAL_PEERS", "nope")][..]).is_err());
+        let ok = Config::from_source(
+            &[
+                v,
+                (
+                    "ERI_FILES_INTERNAL_SECRET",
+                    "not-a-real-secret-test-value-xxxx",
+                ),
+                ("ERI_FILES_INTERNAL_PEERS", "192.0.2.0/24, 198.51.100.7"),
+            ][..],
+        )
+        .unwrap();
+        assert!(ok.internal_secret.is_some() && ok.internal_peers.len() == 2);
+    }
 
     #[test]
     fn folder_sharing_is_off_unless_asked_for() {

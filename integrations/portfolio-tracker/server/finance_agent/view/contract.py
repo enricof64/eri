@@ -23,7 +23,7 @@ from __future__ import annotations
 from datetime import date
 from typing import Any, Dict, List, Literal, Optional, Union
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_serializer
 
 CONTRACT_VERSION = "1"
 Day = date          # an alias for annotations of fields that are themselves called `date`
@@ -139,6 +139,14 @@ class AccountSummary(_M):
     as_of: Optional[date] = None
     active: bool = True
     institution: Optional[str] = None
+    tags: List[str] = []                          # badges the screens show: shared (joint account), card, rental (an asset's rent account)
+
+    @model_serializer(mode="wrap")
+    def _no_empty_tags(self, handler):            # an account without badges reads exactly as before the field existed
+        d = handler(self)
+        if not d.get("tags"):
+            d.pop("tags", None)
+        return d
 
 
 class Accounts(_M):
@@ -658,11 +666,20 @@ class AssetTotal(_M):
     count: int
 
 
+class AssetGroup(_M):
+    """One section of the asset list (SPEC 922.1): its subtotals per currency are over the same assets the grand total counts, so the sections add up to `totals`."""
+    key: Literal["property", "investment_property", "vehicles", "valuables", "holdings"]
+    asset_ids: List[str] = Field(default_factory=list)       # the assets of the section, in list order (all statuses; the subtotals count `held` ones with a value)
+    totals: List[AssetTotal] = Field(default_factory=list)   # one per currency: never mixed
+    count_no_value: int = 0                                  # held assets of the section with no accepted value (in no subtotal)
+
+
 class Assets(_M):
     meta: Meta
     assets: List[Asset]
     totals: List[AssetTotal]                  # one per currency: never mixed
     basis: TotalBasis
+    groups: Optional[List[AssetGroup]] = None   # additive inside v1: absent on an older server, a client then draws the flat list
 
 
 class AssetDetail(_M):
