@@ -16,7 +16,7 @@ from .. import mail_agent_ledger as ledger
 from ..auth import Principal, require_principal
 from ..errors import ApiError
 from . import agents as AG
-from .routes_common import _person, _rate
+from .routes_common import _box, _check_ref, _guard, _person, _rate
 
 router = APIRouter()
 _ID = r"^[a-z]{3,10}:[A-Za-z0-9_.@-]{1,80}$"
@@ -61,3 +61,33 @@ async def agent_entry(agent_id: str, entry_id: str, p: Principal = Depends(requi
         raise ApiError(404, "mail.no_agents", "there is no such entry")
     out["can_decide"] = bool(sc.profile_owner)          # the approve and reject routes of the profiles need a feature owner: an administrator who is not one would only get a refusal
     return out
+
+
+async def _audit_box(p: Principal, mailbox: str):
+    uid = _person(p)
+    _rate(uid, "agents", 120)
+    box = await _box(uid, mailbox, read=True)
+    if not box.is_agent:                                  # only the agents' mailboxes have a decision log
+        raise ApiError(404, "mail.not_found", "not found")
+    return box, await AG.scope_of(p, uid)
+
+
+@router.get("/mailboxes/{mailbox}/threads/{tid}/agent-audit")
+async def thread_agent_audit(mailbox: str, tid: str, p: Principal = Depends(require_principal)):
+    """What the agent did with each received message of one conversation: `{audit: {message id: {decision, reason_code, reason, spam, trust,
+    needs_you, summary, answered, reply_id, draft}}}`. Read only; `handled: false` rows say the agent has not looked at it yet."""
+    from . import service as V
+    box, sc = await _audit_box(p, mailbox)
+    envs = await _guard(V.backend_for(box).thread(_check_ref(tid)))
+    return {"audit": await _guard(AG.audit_view(sc, box, envs))}
+
+
+@router.get("/mailboxes/{mailbox}/messages/{mid}/agent-audit")
+async def message_agent_audit(mailbox: str, mid: str, p: Principal = Depends(require_principal)):
+    from . import service as V
+    box, sc = await _audit_box(p, mailbox)
+    envs = await _guard(V.backend_for(box).thread(_check_ref(mid)))
+    got = await _guard(AG.audit_view(sc, box, envs))
+    if mid not in got:
+        raise ApiError(404, "mail.not_found", "not found")
+    return {"audit": got[mid]}

@@ -110,7 +110,8 @@ def test_the_adapter_has_no_write_verb():
 
 
 READ_PATHS = {"/v1/mail/mailboxes/{mailbox}/folders", "/v1/mail/mailboxes/{mailbox}/messages", "/v1/mail/mailboxes/{mailbox}/threads/{tid}",
-              "/v1/mail/mailboxes/{mailbox}/messages/{mid}", "/v1/mail/mailboxes/{mailbox}/messages/{mid}/html"}
+              "/v1/mail/mailboxes/{mailbox}/messages/{mid}", "/v1/mail/mailboxes/{mailbox}/messages/{mid}/html",
+              "/v1/mail/mailboxes/{mailbox}/threads/{tid}/agent-audit", "/v1/mail/mailboxes/{mailbox}/messages/{mid}/agent-audit"}
 
 
 def test_every_other_route_of_a_mailbox_still_refuses_the_assistant_mailbox(client, world):
