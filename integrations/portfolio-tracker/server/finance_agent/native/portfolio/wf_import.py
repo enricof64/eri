@@ -82,6 +82,7 @@ MAPPING: Dict[str, Any] = {
     "mic": ("exchangeMic",),
     "quote_ccy": ("quoteCcy",),
     "name": ("symbolName", "assetName"),
+    "kind_hint": ("instrumentType", "assetKind", "quoteType"),   # what the wrapper states the security IS (an unknown word is ignored)
     "currency": ("currency",),
     "split_ratio": ("splitRatio", "split_ratio"),           # else `amount` (assumption: a SPLIT carries its ratio there)
     "fx": ("fxRate",),                                      # base per unit of the activity currency (direction not verified)
@@ -192,6 +193,7 @@ class Identity:
     mic: str = ""
     currency: str = ""
     name: str = ""
+    kind_hint: str = ""
 
     @property
     def key(self) -> Tuple[str, str, str, str]:
@@ -241,7 +243,8 @@ def parse_row(a: Mapping[str, Any]) -> WfRow:
     ident = Identity(asset_id=asset_id, ticker=ticker, isin=str(_first(a, MAPPING["isin"]) or "").strip().upper(),
                      mic=str(_first(a, MAPPING["mic"]) or "").strip().upper(),
                      currency=str(_first(a, MAPPING["quote_ccy"]) or ccy or "").strip().upper(),
-                     name=str(_first(a, MAPPING["name"]) or "").strip())
+                     name=str(_first(a, MAPPING["name"]) or "").strip(),
+                     kind_hint=str(_first(a, MAPPING["kind_hint"]) or "").strip())
     if any(p in (ident.asset_id.upper(), ident.ticker.upper()) or ident.asset_id.upper().startswith(p) or
            ident.ticker.upper().startswith(p) for p in MAPPING["cash_prefixes"]):
         ident = Identity()                                   # a cash pseudo-asset is not an instrument
@@ -366,7 +369,8 @@ async def _resolve(store: PortfolioStore, person: str, ident: Identity, create_o
     if create_ok and _CCY.match(ccy or "") and (good_isin or ident.ticker):
         iid = ins.instrument_id(person, ident.isin if good_isin else "", ident.ticker, ident.mic, ident.name)
         return Resolved("pending", iid, {"currency": ccy, "name": ident.name, "isin": ident.isin if good_isin else "",
-                                         "ticker": ident.ticker, "exchange_mic": ident.mic, "asset_id": ident.asset_id})
+                                         "ticker": ident.ticker, "exchange_mic": ident.mic, "asset_id": ident.asset_id,
+                                         "kind_hint": ident.kind_hint})
     return Resolved("unresolved")
 
 
@@ -675,7 +679,7 @@ async def commit(store: PortfolioStore, person: str, plan: Plan, expect_new: Opt
     for iid, spec in sorted(plan.to_create.items()):
         asset_id = spec.get("asset_id", "")
         inst = await ins.create_instrument(store, person, currency=spec["currency"], name=spec["name"], isin=spec["isin"],
-                                           ticker=spec["ticker"], exchange_mic=spec["exchange_mic"])
+                                           ticker=spec["ticker"], exchange_mic=spec["exchange_mic"], hint=spec.get("kind_hint", ""))
         if inst.id != iid:
             raise WfImportError("an instrument id differs from the previewed one: run the preview again")
         if asset_id:

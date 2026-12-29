@@ -53,6 +53,15 @@ done
 MESSAGES_WEB_URL="$_mw"
 export MESSAGES_WEB_URL
 
+# 5. OFFICE_EDITOR_ORIGIN: ONE origin (no wildcard, no path) of the office editor service. It is a CSP form-action entry only:
+#    the Files page POSTs the edit token to it in a form. Empty = the CSP form-action stays GitHub only.
+_oe=""
+for _t in $(sb_origins "${OFFICE_EDITOR_ORIGIN:-}"); do
+  case "${_t#*://}" in *'*'*|*/*|"") ;; *) [ -n "$_oe" ] || _oe="$_t" ;; esac
+done
+OFFICE_EDITOR_ORIGIN="$_oe"
+export OFFICE_EDITOR_ORIGIN
+
 {
   printf '(function(){function d(s){try{return decodeURIComponent(s)}catch(e){return ""}}'
   printf 'window.SB_CONFIG={mapTileUrl:%s,mapTileAttribution:%s,assistReasoningModel:%s,voiceChatVoice:%s,voiceChatModel:%s,matrixHomeserver:%s,messagesUrl:%s};})();\n' \

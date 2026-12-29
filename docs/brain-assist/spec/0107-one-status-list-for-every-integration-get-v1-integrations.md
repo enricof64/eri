@@ -61,3 +61,17 @@ Studio template covers show «Integrato» instead of «+» (e.g. `home_assistant
 server (brain-assist)», «Usa le credenziali di Nextcloud», plus read-only GitHub, tools and server features), ERI Brain
 → Sistema («Collegamenti e funzioni», read-only, «Configurato in … ›» opens the web). ERI Chat follows (plan PR 3).
 
+
+**Card contract (additive; every old field is unchanged).** Each item also carries: `reason_code` (same value as `reason`,
+the stable code a client translates; the Italian `message` stays only as the fallback), `reason_args` (values a translated
+sentence needs, e.g. `{"fields": [...]}`, `{"name": ...}`, `{"days": 5}`, never a secret), `error` (`{code, hint_key}` when
+`state` is `needs_action`, else `null`; `hint_key` is the web catalogue key `tab.sistema.int.reason.<reason>`), `last_ok_at`
+(last time it was seen working: the check time while it works, or what the source says; `null` when unknown) and
+`actions[]`: `reconnect` (needs re-linking: expired Google/GitHub/token/bank consent; carries `route` and `web`), `retry`
+(look again; no destination) and `configure` (open its settings; absent on server-environment items).
+
+**Bank feeds** (`kind: "bank"`, id `bank:<ref>`, the opaque handle of the finance service): read from the finance read
+contract (`native/connections`) with the caller's own identity, only when `FINANCE_VIEW_ENABLED` is on; cached 60 s, 4 s
+timeout. Consent over -> `needs_action` / `consent_expired`; ending -> `consent_expiring` (`reason_args.days`); a failed
+sync -> `bank_error` (`error.code` is the finance error code); no data for days -> `bank_stale`. Not linked / off / not
+registered leave no rows and no error; any other failure is named `banks` in `errors`. The Finance page keeps its detailed card.

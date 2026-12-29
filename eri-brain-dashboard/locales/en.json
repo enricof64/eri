@@ -321,7 +321,10 @@
         "connector": "Connector",
         "draft": "Draft",
         "digest": "Digest",
-        "proposed_done": "To check"
+        "proposed_done": "To check",
+        "crew_gate": "Crew review",
+        "code_waiting": "Code session",
+        "bank_consent": "Bank consent"
       },
       "source": {
         "approvals": "approvals",
@@ -329,7 +332,11 @@
         "proposals": "agent proposals",
         "schedules": "scheduled tasks",
         "connectors": "connectors",
-        "proactive": "drafts and digest"
+        "proactive": "drafts and digest",
+        "crew_gates": "crew reviews",
+        "code_sessions": "Code sessions",
+        "bank": "bank consents",
+        "integrations": "connections"
       }
     },
     "cerca": {
@@ -758,7 +765,25 @@
           "probe_ok": "Running",
           "probe_failed": "Configured but not responding",
           "token_ok": "Token valid",
-          "token_failed": "Token rejected or expired"
+          "token_failed": "Token rejected or expired",
+          "missing_fields": "Missing: {fields}",
+          "server_env": "Provided by the server",
+          "reuses": "Uses the credentials of {name}",
+          "server_declared": "Provided by the server",
+          "ingest_ran": "Provided by the server",
+          "disabled": "Off",
+          "broken": "Needs to be linked again",
+          "needs_reauth": "Needs to be linked again: the provider no longer allows reading the account",
+          "sync_errors": "Some calendars do not sync",
+          "token_unchecked": "Token saved (not checked yet)",
+          "tool_error": "The last call failed",
+          "tools_ok": "Active",
+          "default": "Model default",
+          "consent_expired": "The bank's consent has ended: link the bank again",
+          "consent_expiring": "The bank's consent ends soon (days left: {days})",
+          "bank_error": "The last sync failed",
+          "bank_stale": "No new data for several days",
+          "bank_paused": "Sync paused"
         },
         "server_env": "Set in the server environment",
         "github_title": "GitHub and forges",
