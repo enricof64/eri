@@ -399,7 +399,8 @@
         "setup": "Setup chat",
         "sicurezza": "Safety of ERI Code",
         "moduli": "Modules",
-        "trasformazioni": "Transformations"
+        "trasformazioni": "Transformations",
+        "usage": "Usage"
       },
       "copy_hint": "Click to copy",
       "online": "online",
@@ -11055,6 +11056,12 @@
         "title": "Transformations",
         "sub": "Saved prompts for a document",
         "keywords": "prompt summary document apply result"
+      },
+      "usage": {
+        "title": "Usage",
+        "sub": "What the assistant used, by day, model and agent",
+        "help": "How many answers, tokens and how much paid spend, from your own chats.",
+        "keywords": "usage tokens cost spend budget model agent day statistics consumption"
       }
     }
   },
@@ -14731,6 +14738,72 @@
       "finance": "Finance",
       "integrations": "Integrations",
       "infrastructure": "Infrastructure"
+    }
+  },
+  "usage": {
+    "title": "Usage",
+    "off": "The usage page is switched off on this server.",
+    "error": "The usage could not be loaded. Try again in a minute.",
+    "sum": {
+      "none": "No answers in the last {days} days.",
+      "answers": "In the last {days} days you had {answers} answers. Token counts were not saved for them.",
+      "tokens": "In the last {days} days you had {answers} answers and about {tokens} tokens.",
+      "tokens_paid": "In the last {days} days you had {answers} answers, about {tokens} tokens, and spent {cost} on paid models."
+    },
+    "kpi": {
+      "answers": "Answers",
+      "tokens": "Tokens",
+      "paid": "Paid models"
+    },
+    "not_measured": "not measured",
+    "period": "{days} days",
+    "aria": {
+      "period": "Period",
+      "view": "Group by",
+      "scope": "Whose use",
+      "metric": "What the chart shows"
+    },
+    "view": {
+      "day": "By day",
+      "model": "By model",
+      "agent": "By agent"
+    },
+    "scope": {
+      "me": "Mine",
+      "system": "Whole server"
+    },
+    "metric": {
+      "tokens": "Tokens",
+      "answers": "Answers"
+    },
+    "chart": {
+      "label": "{what} per day, last {days} days",
+      "peak": "Most: {day}, {value}"
+    },
+    "table": {
+      "show": "Show the numbers as a table"
+    },
+    "col": {
+      "day": "Day"
+    },
+    "empty": "Nothing to show for this period.",
+    "model": {
+      "default": "Default model"
+    },
+    "agent": {
+      "eri": "The assistant itself",
+      "month": "{tokens} tokens this month"
+    },
+    "source": {
+      "code": "ERI Code",
+      "routine": "Routines",
+      "schedule": "Schedules",
+      "maps": "Maps"
+    },
+    "partial": "Tokens were counted for {measured} of {total} local answers. Older answers have no count, so the total is a lower bound.",
+    "note": {
+      "me": "Your own chats with this assistant. It does not include other clients of the model server.",
+      "system": "Everybody's chats with this assistant. It does not include other clients of the model server."
     }
   }
 }

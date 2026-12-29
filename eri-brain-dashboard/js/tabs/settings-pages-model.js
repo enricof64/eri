@@ -25,6 +25,7 @@ export const PAGES = [
   { id: 'me-chat', area: 'me', cards: [
     { id: 'prefs', legacy: 'chat', needs: ['assist'] },
     { id: 'keys', legacy: 'mymodels', needs: ['assist'] },
+    { id: 'usage', legacy: 'usage', needs: ['assist'] },       // SPEC §1007
     { id: 'safety', legacy: 'sicurezza', needs: ['assist'] },
   ] },
   { id: 'me-notifications', area: 'me', cards: [
