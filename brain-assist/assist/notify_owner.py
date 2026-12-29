@@ -57,7 +57,7 @@ OWNER_BY_SOURCE: Dict[str, str] = {
     "proactive:*": "brain", "people:*": "brain", "digest:*": "brain", "push:*": "brain", "job:*": "brain", "apns:test": "brain",
 }
 
-APPS = ("brain", "chat", "notes", "tasks", "mail")
+APPS = ("brain", "chat", "notes", "tasks", "mail", "phone", "finance")
 
 
 def legacy() -> bool:
