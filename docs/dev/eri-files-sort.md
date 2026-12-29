@@ -100,3 +100,19 @@ Auto-filing above a confidence threshold. It would be a separate per-person sett
 ## Tests
 
 `cargo test -p eri-files-server --test sort` (real HTTP, stand-in model that records what it is sent) and the unit tests in `sort.rs`.
+
+## Choosing where a scan or upload goes (Android)
+
+The "Which space?" sheet of the add flow (`SpaceChooserSheetContent`, logic in `SpaceChoices`) lists **To sort** first, selected by
+default for a scan, a network scan and an upload (the folder is made on demand with `POST /v1/files/sort/open`, the files go into it
+and the assistant suggests where they belong), then the space used last, then the person's spaces grouped as Mine, Family and
+Projects. Rows show a readable name instead of the slug, an icon per kind and a one-line note (yours, shared with the family, shared by
+someone, read only). A search field appears above 8 spaces. "Move to" and "Save to Files" reuse the same list (without To sort).
+
+## Document info card
+
+The Info sheet of a file shows the server's metadata for it: name, type, size, modified date, space and folder, versions, who has
+access (owner view), and, when the pipeline has read the file, title, type, correspondent, document date, amount, tags, deadlines and
+a summary. The summary is marked as written by the local assistant on this server (never a cloud model) unless a person edited it.
+Tags can be edited by anyone who can write: `PATCH /v1/files/{space}/docs/{id}` with `tags`, same space access rules as any edit.
+A field the server did not send is not drawn; with `ERI_FILES_PIPELINE` off only the file facts appear.

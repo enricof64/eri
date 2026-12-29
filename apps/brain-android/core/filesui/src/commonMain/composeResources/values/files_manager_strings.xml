@@ -94,4 +94,22 @@
     <string name="add_unknown">No answer from the server. Open the space and check before trying again.</string>
     <string name="scan_camera_denied">Camera access is off for ERI Files. Allow it in the app settings to scan documents.</string>
     <string name="scan_open_settings">Open settings</string>
+    <string name="space_group_suggested">Suggested</string>
+    <string name="space_group_mine">Mine</string>
+    <string name="space_group_family">Family</string>
+    <string name="space_group_projects">Projects</string>
+    <string name="space_note_inbox">The assistant suggests where to file it</string>
+    <string name="space_note_yours">Yours</string>
+    <string name="space_note_family">Shared with the family</string>
+    <string name="space_note_owner">Shared by %1$s</string>
+    <string name="space_note_shared">Shared with you</string>
+    <string name="space_search">Search spaces</string>
+    <string name="space_continue">Continue</string>
+    <string name="space_selected">Selected</string>
+    <string name="info_doc_ai_note">Written by the local assistant on this server. Not sent to any cloud model. It can be wrong.</string>
+    <string name="info_tags_edit">Edit tags</string>
+    <string name="info_tags_hint">Separate tags with commas</string>
+    <string name="info_tags_save">Save tags</string>
+    <string name="info_tags_failed">Could not save the tags.</string>
+    <string name="info_doc_tags_none">No tags</string>
 </resources>

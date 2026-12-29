@@ -58,8 +58,10 @@ class FilesSaveToDownloadsTest {
         rule.onNodeWithContentDescription("Add").performClick()
         rule.onNodeWithText("Save to Downloads").performClick()
         waitText("Which space?")
-        // "alice" is also in the list behind the dialog: the dialog's row is the last one
-        rule.onAllNodesWithText("alice").onLast().performClick()
+        // two writable spaces and no last used one: choose the row (readable name), then Continue
+        waitText("Alice")
+        rule.onNodeWithText("Alice").performClick()
+        rule.onNodeWithText("Continue").performClick()
         rule.waitUntil(5_000) { store.load().isNotEmpty() }
         assertEquals(listOf("Da sistemare/Downloads/iPhone/invoice-nova.pdf"), store.load().map { it.request.path })
         // the folders exist on the server now

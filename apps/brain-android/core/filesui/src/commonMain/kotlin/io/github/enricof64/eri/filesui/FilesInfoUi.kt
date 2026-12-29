@@ -11,7 +11,17 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
+import io.github.enricof64.eri.files.DocTags
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -62,6 +72,12 @@ internal fun InfoSheet(env: FilesEnv, space: String, entry: Entry, role: SpaceRo
         val members = if (FilesGate.allowed(FilesAction.SEE_MEMBERS, env.backend.capabilities, role)) runCatching { env.backend.members(space).members }.getOrNull() else null
         value = InfoData(fresh ?: entry.item, members, fresh == null)
     }
+    var saved by remember(entry.item.id) { mutableStateOf<FileItem?>(null) }
+    var editing by remember(entry.item.id) { mutableStateOf(false) }
+    var tagText by remember(entry.item.id) { mutableStateOf("") }
+    var tagError by remember(entry.item.id) { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val canTag = FilesGate.allowed(FilesAction.RENAME, env.backend.capabilities, role)
     ModalBottomSheet(onClose) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(stringResource(Res.string.info_title), style = MaterialTheme.typography.titleLarge)
@@ -83,7 +99,7 @@ internal fun InfoSheet(env: FilesEnv, space: String, entry: Entry, role: SpaceRo
             }
             if (!item.isDir && d != null) {
                 Text(stringResource(Res.string.info_document_section), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 12.dp))
-                val doc = item.doc
+                val doc = (saved ?: item).doc
                 if (doc == null) Text(stringResource(Res.string.info_doc_none), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 else {
                     doc.title?.takeIf { it.isNotBlank() }?.let { Row2(stringResource(Res.string.info_doc_title), it) }
@@ -97,6 +113,25 @@ internal fun InfoSheet(env: FilesEnv, space: String, entry: Entry, role: SpaceRo
                     doc.summary?.takeIf { it.isNotBlank() }?.let {
                         Text(stringResource(Res.string.info_doc_summary), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
                         SelectionContainer { Text(it, style = MaterialTheme.typography.bodyMedium) }
+                        // written by the server's local model, never by a person and never by a cloud model: said plainly
+                        if (doc.source != "person") Text(stringResource(Res.string.info_doc_ai_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                if (canTag) {
+                    if (!editing) TextButton({ tagText = DocTags.format(doc?.tags.orEmpty()); tagError = false; editing = true }, Modifier.heightIn(min = 48.dp)) { Text(stringResource(Res.string.info_tags_edit)) }
+                    else {
+                        OutlinedTextField(tagText, { tagText = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(Res.string.info_tags_hint)) }, singleLine = true, isError = tagError)
+                        if (tagError) Text(stringResource(Res.string.info_tags_failed), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton({ editing = false }, Modifier.heightIn(min = 48.dp)) { Text(stringResource(Res.string.dialog_cancel)) }
+                            Button({
+                                scope.launch {
+                                    runCatching { env.backend.setDocTags(space, item.id, DocTags.parse(tagText)) }
+                                        .onSuccess { saved = it; editing = false; tagError = false }
+                                        .onFailure { tagError = true }
+                                }
+                            }, Modifier.heightIn(min = 48.dp)) { Text(stringResource(Res.string.info_tags_save)) }
+                        }
                     }
                 }
             }
