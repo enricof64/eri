@@ -91,6 +91,7 @@ class DebtIn:
     due: Optional[date] = None           # the next instalment date, when known
     covers: str = ""
     every: str = "month"
+    insurance_cents: int = 0             # the loan insurance due with the instalment, apart from `min_cents` (principal + interest)
 
 
 @dataclass(frozen=True)
@@ -145,9 +146,10 @@ def _goal_period(g: GoalIn, days_total: int) -> int:
 
 
 def _debt_period(d: DebtIn, today: date, end: date, days_total: int) -> int:
+    total = d.min_cents + d.insurance_cents
     if d.due is None:
-        return per_period(d.min_cents, days_total)
-    return d.min_cents if _inside(d.due, today, end) else 0
+        return per_period(total, days_total)
+    return total if _inside(d.due, today, end) else 0
 
 
 def spendable(x: Inputs) -> Dict[str, Any]:
@@ -170,7 +172,8 @@ def spendable(x: Inputs) -> Dict[str, Any]:
     flow = sum(r["set_aside_cents"] for r in s_rows) + x.irregular_cents
     g_rows = [{"id": g.id, "name": g.name, "cents": _goal_period(g, p.days_total), "kind": g.kind} for g in sorted(x.goals, key=lambda g: g.id) if g.contribution_cents > 0]
     G = sum(r["cents"] for r in g_rows)
-    d_rows = [{"id": d.id, "label": d.label, "cents": _debt_period(d, today, p.end, p.days_total), "due": d.due.isoformat() if d.due else None}
+    d_rows = [{"id": d.id, "label": d.label, "cents": _debt_period(d, today, p.end, p.days_total), "due": d.due.isoformat() if d.due else None,
+               **({"insurance_cents": d.insurance_cents} if d.insurance_cents else {})}
               for d in sorted(x.debts, key=lambda d: d.id) if d.min_cents > 0]
     D = sum(r["cents"] for r in d_rows)
     P = sum(c for _, c in x.manual_paid)
@@ -220,7 +223,7 @@ def _month(x: Inputs) -> Dict[str, Any]:
     household = x.household.monthly_cents if x.household.basis in ("transfer", "share") else 0
     reserve = sum(r.per_month_cents for r in x.reserves) + x.irregular_cents
     goals = sum(g.contribution_cents * (max(1, m.paydays) if g.kind == "per_payday" else 1) for g in x.goals if g.contribution_cents > 0)
-    debts = sum(d.min_cents for d in x.debts if d.min_cents > 0)
+    debts = sum(d.min_cents + d.insurance_cents for d in x.debts if d.min_cents > 0)
     spendable_month = income + m.activity_sweep_cents - fixed - household - reserve - goals - debts
     out = {"month": m.month, "spendable_month_cents": spendable_month,
            "lines": {"income_expected": income, "activity_sweep": m.activity_sweep_cents, "fixed_recurring": fixed, "household_contribution": household,

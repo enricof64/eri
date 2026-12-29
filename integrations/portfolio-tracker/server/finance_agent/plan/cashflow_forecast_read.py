@@ -220,8 +220,9 @@ async def assemble(*, person: str, today: date, days: int, paths: int, pay: Mapp
         if due is None:
             notes.append("a debt minimum has no date: it is not in the forecast")
             continue
-        items.append({"id": f"debt:{d.id}", "kind": "bill", "pool": "personal", "window": [due.isoformat()] * 2, "low_cents": d.min_payment_cents, "expected_cents": d.min_payment_cents,
-                      "high_cents": d.min_payment_cents, "p": 1.0, "repeat": {"every_months": 1}, "_label": d.label or "debt", "_source": "debt", "_account": "", "_state": "expected"})
+        out_cents = d.min_payment_cents + d.insurance_cents(due)       # the insurance in force at the next due date, apart from principal + interest
+        items.append({"id": f"debt:{d.id}", "kind": "bill", "pool": "personal", "window": [due.isoformat()] * 2, "low_cents": out_cents, "expected_cents": out_cents,
+                      "high_cents": out_cents, "p": 1.0, "repeat": {"every_months": 1}, "_label": d.label or "debt", "_source": "debt", "_account": "", "_state": "expected"})
     pa = {a for a, p in pools.items() if p["pool"] == "personal"}
     rows = [(t.day, t.cents, normalise(t.desc or t.merchant).key, t.account) for t in txs if not t.pending and t.tipo not in ("trasferimento", "investimento")]
     hist, first = variable_history(rows, [(i.key, i.account) for i in items_in if i.state == "active" and i.direction == "out" and i.key], pa, today)

@@ -5,6 +5,7 @@ What changed in each release, generated from the tags and the commit subjects of
 
 ## Unreleased
 
+- **feat(finance):** operator `loan create` and optional loan insurance in dated monthly steps, apart from principal and interest
 - **feat(android):** stable and dev release channels (#47) (8f82e3607)
 - **fix(install):** findings of the clean-install test (dry run, restart policy, limits, docs) (#45) (77ae50926)
 - **fix(mail):** mail_read pages through a long message with offset (#42) (2ba7dac9d)

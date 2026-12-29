@@ -1963,6 +1963,26 @@
    "title": "HouseholdMember",
    "type": "object"
   },
+  "InsuranceStep": {
+   "additionalProperties": false,
+   "properties": {
+    "effective_from": {
+     "format": "date",
+     "title": "Effective From",
+     "type": "string"
+    },
+    "monthly": {
+     "title": "Monthly",
+     "type": "number"
+    }
+   },
+   "required": [
+    "effective_from",
+    "monthly"
+   ],
+   "title": "InsuranceStep",
+   "type": "object"
+  },
   "Liability": {
    "additionalProperties": false,
    "properties": {
@@ -2009,6 +2029,25 @@
      ],
      "default": null,
      "title": "Instalment Every"
+    },
+    "insurance_monthly": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Insurance Monthly"
+    },
+    "insurance_steps": {
+     "items": {
+      "$ref": "#/$defs/InsuranceStep"
+     },
+     "title": "Insurance Steps",
+     "type": "array"
     },
     "maturity_date": {
      "anyOf": [

@@ -229,7 +229,7 @@ async def assemble(*, person: str, today: date, pay: Mapping[str, Any], txs: Seq
             due = _clamp(today.year, today.month, d.due_day)
             if due < today:
                 due = _clamp(today.year + (today.month == 12), today.month % 12 + 1, d.due_day)
-        din.append(DebtIn(d.id, d.label, d.min_payment_cents, due, d.recurring_sid, d.every))
+        din.append(DebtIn(d.id, d.label, d.min_payment_cents, due, d.recurring_sid, d.every, d.insurance_cents(due if due is not None and due != date.max else today)))
     committed = [e for e in env_rows if getattr(e, "kind", "") != "system" and (getattr(e, "protect", False) or getattr(e, "kind", "") == "fixed")]
     E = sum(max(0, e.available) for e in committed)
     pa = {a for a, p in pools.items() if p["pool"] == "personal"}
