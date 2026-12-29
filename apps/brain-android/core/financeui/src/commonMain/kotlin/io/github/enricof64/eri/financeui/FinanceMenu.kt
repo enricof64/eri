@@ -119,6 +119,7 @@ internal fun FinanceSettingsScreen(lock: AppLockController, session: FinanceSess
             BrainCard(onClick = { categories = true }, modifier = Modifier.padding(top = Space.sm)) {
                 Text(stringResource(Res.string.cls_entry), style = BrainType.cardTitle, color = BrainTheme.colors.t1)
                 Text(stringResource(Res.string.cls_entry_hint), style = BrainType.meta, color = BrainTheme.colors.t3)
+            }
             BrainCard(onClick = { taxes = true }, modifier = Modifier.padding(top = Space.sm)) {
                 Text(stringResource(Res.string.tx_entry), style = BrainType.cardTitle, color = BrainTheme.colors.t1)
                 Text(stringResource(Res.string.tx_entry_hint), style = BrainType.meta, color = BrainTheme.colors.t3)
