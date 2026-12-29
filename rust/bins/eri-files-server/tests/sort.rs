@@ -761,7 +761,7 @@ fn files_downloaded_by_a_device_wait_in_the_list_and_can_be_suggested_and_moved(
         .as_str()
         .unwrap()
         .to_owned();
-    let r = suggest(&s, &[id.clone()]);
+    let r = suggest(&s, std::slice::from_ref(&id));
     assert!(r["error"].is_null(), "{r}");
     let (st, mv) = call(
         &s,
