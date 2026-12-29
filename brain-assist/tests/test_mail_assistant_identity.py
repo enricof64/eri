@@ -100,3 +100,14 @@ def test_the_stream_says_mailboxes_changed_once_per_change_with_a_count_only():
 
 def test_the_first_look_is_a_baseline_not_an_event():
     assert not [c for c in _frames([(2, "a"), (2, "a")]) if "mailboxes_changed" in c]
+
+
+def test_the_per_person_table_is_the_source_of_the_name_and_a_foreign_assistant_is_not_shown(client, world, monkeypatch):
+    import json
+    table = {"assistants": [{"person": "erin", "name": "Vesper", "account": "assistant", "aliases": ["vesper@example.org"]}]}
+    monkeypatch.setenv("MAIL_ASSISTANTS", json.dumps(table))
+    box = listing(client)["assistant"]
+    assert box["label"] == "Vesper" and box["address"] == "vesper@example.org" and box["identity"]["aliases"] == ["vesper@example.org"]
+    table["assistants"][0]["person"] = "someone-else"
+    monkeypatch.setenv("MAIL_ASSISTANTS", json.dumps(table))
+    assert "identity" not in listing(client)["assistant"]
