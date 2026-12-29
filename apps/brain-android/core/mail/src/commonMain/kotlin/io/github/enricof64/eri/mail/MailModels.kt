@@ -195,6 +195,8 @@ data class MailFeatures(
     @SerialName("ai_ask") val aiAsk: Boolean = false,
     /** Proposals found in a conversation (`/threads/{tid}/ai/extract`) are on; filled in from `/v1/mail/ai/features`. */
     @SerialName("ai_extract") val aiExtract: Boolean = false,
+    /** Translating one message (`/messages/{id}/ai/translate`) is on; filled in from `/v1/mail/ai/features`. */
+    @SerialName("ai_translate") val aiTranslate: Boolean = false,
     /** Calendar invitations are read (`/messages/{id}/invite`). */
     val invites: Boolean = false,
     /** They can be answered (`/messages/{id}/invite/answer`): the server also needs [invites]. */
