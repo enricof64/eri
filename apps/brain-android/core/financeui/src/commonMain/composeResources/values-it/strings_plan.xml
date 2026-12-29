@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tab_plan">Piano</string>
+    <string name="pl_zone_subs">Abbonamenti</string>
+    <string name="pl_zone_afford">Posso permettermelo?</string>
+    <string name="pl_zone_rules">Regole</string>
+
+    <string name="pl_subs_title">Pagamenti ricorrenti</string>
+    <string name="pl_subs_yearly">%1$s all’anno</string>
+    <string name="pl_subs_empty_title">Nessun pagamento ricorrente trovato</string>
+    <string name="pl_subs_empty_body">I pagamenti ricorrenti si riconoscono dallo stesso esercente, a intervalli regolari e con un importo simile, nei pagamenti registrati.</string>
+    <string name="pl_subs_calendar">Prossimi pagamenti</string>
+    <string name="pl_subs_ranking">Costo all’anno</string>
+    <string name="pl_subs_price">Variazioni di prezzo</string>
+    <string name="pl_subs_price_line">%1$s: %2$s → %3$s</string>
+    <string name="pl_subs_events">Da guardare</string>
+    <plurals name="pl_subs_maybe">
+        <item quantity="one">Forse: %1$d possibile pagamento</item>
+        <item quantity="other">Forse: %1$d possibili pagamenti</item>
+    </plurals>
+    <string name="pl_subs_note">Qui si riporta solo ciò che è stato trovato. Nulla viene disdetto, sospeso o inviato a un esercente.</string>
+    <string name="pl_subs_amount_cadence">%1$s · %2$s</string>
+    <string name="pl_subs_row_desc">%1$s: %2$s, prossimo pagamento %3$s</string>
+    <string name="pl_cad_weekly">ogni settimana</string>
+    <string name="pl_cad_biweekly">ogni due settimane</string>
+    <string name="pl_cad_monthly">ogni mese</string>
+    <string name="pl_cad_quarterly">ogni trimestre</string>
+    <string name="pl_cad_semiannual">ogni sei mesi</string>
+    <string name="pl_cad_annual">ogni anno</string>
+    <string name="pl_state_paused">in pausa</string>
+    <string name="pl_state_ended">terminato</string>
+    <string name="pl_ev_price_up">Il prezzo è salito</string>
+    <string name="pl_ev_price_down">Il prezzo è sceso</string>
+    <string name="pl_ev_late">In ritardo</string>
+    <string name="pl_ev_ended_candidate">Potrebbe essere finito</string>
+    <string name="pl_ev_renewal">Rinnovo in arrivo</string>
+    <string name="pl_ev_trial_to_paid">La prova è diventata a pagamento</string>
+    <string name="pl_ev_overlap">Servizi che si sovrappongono</string>
+
+    <string name="pl_af_title">Posso permettermelo?</string>
+    <string name="pl_af_intro">Scrivi un importo per vedere quanto resterebbe, passo per passo. È aritmetica sui tuoi saldi, non un consiglio.</string>
+    <string name="pl_af_amount">Importo (%1$s)</string>
+    <string name="pl_af_date">Fino al (AAAA-MM-GG, facoltativo)</string>
+    <string name="pl_af_go">Controlla</string>
+    <string name="pl_af_invalid">Scrivi un importo maggiore di zero con al massimo due decimali, e una data come AAAA-MM-GG oppure niente.</string>
+    <string name="pl_af_verdict_room">Sì, con margine</string>
+    <string name="pl_af_verdict_tight">Al limite: ci sta</string>
+    <string name="pl_af_verdict_buffer">Solo intaccando il tuo margine di sicurezza</string>
+    <string name="pl_af_verdict_no">No: il conto andrebbe in rosso</string>
+    <string name="pl_af_verdict_unknown">Non so dirlo</string>
+    <string name="pl_af_after">Resta fino al %2$s: %1$s</string>
+    <string name="pl_af_after_open">Resta: %1$s</string>
+    <string name="pl_af_steps">Come si arriva al risultato</string>
+    <string name="pl_af_term_L">Liquidità sui conti di spesa</string>
+    <string name="pl_af_term_I">Entrate previste</string>
+    <string name="pl_af_term_B">Margine di sicurezza</string>
+    <string name="pl_af_term_R">Pagamenti ricorrenti in scadenza</string>
+    <string name="pl_af_term_E">Limiti protetti ancora da spendere</string>
+    <string name="pl_af_term_V">Spese di ogni giorno previste</string>
+    <string name="pl_af_term_C">Addebiti carta in sospeso</string>
+    <string name="pl_af_term_safe">Spendibile in sicurezza</string>
+    <string name="pl_af_term_X">L’importo</string>
+    <string name="pl_af_term_after">Quello che resta</string>
+    <string name="pl_af_missing">Manca</string>
+    <string name="pl_af_asof">Saldi al %1$s</string>
+
+    <string name="pl_rules_title">Regole di categorizzazione</string>
+    <string name="pl_rules_empty_title">Nessuna regola per ora</string>
+    <string name="pl_rules_empty_body">Una regola mette in una categoria i movimenti di un esercente, o con un certo testo. Chiedi all’assistente in chat di aggiungerne una.</string>
+    <plurals name="pl_rules_uncategorised">
+        <item quantity="one">%1$d movimento senza categoria</item>
+        <item quantity="other">%1$d movimenti senza categoria</item>
+    </plurals>
+    <string name="pl_rules_origin_person">Tua</string>
+    <string name="pl_rules_origin_learned">Imparata</string>
+    <string name="pl_rules_origin_accepted_llm">Suggerita e accettata</string>
+    <string name="pl_rules_ask">Chiede prima</string>
+    <string name="pl_rules_off">Spenta</string>
+    <string name="pl_rules_to">→ %1$s</string>
+    <plurals name="pl_rules_hits">
+        <item quantity="one">%1$d corrispondenza finora</item>
+        <item quantity="other">%1$d corrispondenze finora</item>
+    </plurals>
+    <plurals name="pl_rules_now">
+        <item quantity="one">%1$d movimento adesso</item>
+        <item quantity="other">%1$d movimenti adesso</item>
+    </plurals>
+    <string name="pl_rules_readonly">Solo lettura qui. Per cambiare una regola, chiedilo all’assistente in chat.</string>
+</resources>

@@ -121,3 +121,18 @@ test('a single consult has no group header', () => {
   const html = consultGroupHtml([running], i => `k${i}`);
   assert.ok(html.startsWith('<details class="chat-consult ') && !html.includes('chat-consult-group'));
 });
+
+test('a finished consult previews the first lines of its answer and says why it was asked; unknown values stay hidden', () => {
+  const done = { ...running, status: 'ok', ms: 900, answer_head: ' The balance is <b>1234</b> EUR. ', why: 'keyword' };
+  const m = consultModel(done);
+  assert.equal(m.answerHead, 'The balance is <b>1234</b> EUR.'); assert.equal(m.why, 'keyword');
+  const html = consultCardHtml(done, 'k');
+  assert.ok(html.includes('chat-consult-result') && html.includes('1234&lt;/b&gt;') && !html.includes('<b>1234'));
+  assert.ok(html.includes('chat-consult-why'));
+  assert.ok(consultPanelHtml(m).includes('chat-consult-why'));
+  // still running, a waiting question or an old server: no preview, no line
+  assert.equal(consultModel({ ...running, answer_head: 'x' }).answerHead, '');
+  assert.equal(consultModel({ ...done, why: 'guess' }).why, '');
+  const old = consultCardHtml({ ...running, status: 'ok' }, 'k');
+  assert.ok(!old.includes('chat-consult-result') && !old.includes('chat-consult-why'));
+});

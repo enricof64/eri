@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 /** Impostazioni → Servizi: connector catalog, server add-ons and the ingest sources (Sorgenti). */
-import { tileHtml } from './conn-ui.js';
+import { integrationLinesHtml, tileHtml } from './conn-ui.js';
 import { api } from '../api.js';
 import { escHtml, spinner, toast } from '../ui.js';
 import { lang, n, t } from '../i18n.js';
@@ -302,6 +302,7 @@ export function integrationRowsHtml(items) {
     const noteHtml = it.note
       ? '<div class="settings-note settings-tight settings-dim">' + escHtml(it.note) + '</div>'
       : '';
+    const linesHtml = integrationLinesHtml(it, { error: false });
     const envHtml = it.configure_at?.route === 'server.env'
       ? '<div class="settings-note settings-dim">' + escHtml(t('tab.sistema.int.server_env')) + '</div>'
       : '';
@@ -311,6 +312,6 @@ export function integrationRowsHtml(items) {
         <span style="margin-left:auto;font-size:var(--f-xs)"><span class="set-chip ${escHtml(integrationChipClass(it.state))}">${escHtml(t(integrationStateKey(it.state)))}</span></span>
       </div>
       <div class="settings-note settings-tight">${escHtml(integrationReason(it, t))}</div>
-      ${noteHtml}${envHtml}</div>`;
+      ${linesHtml}${noteHtml}${envHtml}</div>`;
   }).join('');
 }

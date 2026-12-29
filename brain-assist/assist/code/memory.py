@@ -253,8 +253,9 @@ async def context_block(owner: str, mode: str, path: Optional[str], task: str,
     if ledger:
         # its own part, added AFTER the cap: the delimited data block is never cut, and it has its own cap
         text = (text + "\n\n" if text else "") + "## Already tried (agent ledger)\n" + ledger
-    info = {"sessions": len(sessions[:5]), "graph": bool(graph), "lessons": len(lessons), "doc": bool(doc),
-            "ledger": bool(ledger)}
+    info = {"sessions": len(sessions[:5]), "graph": bool(graph), "lessons": len(lessons), "doc": bool(doc)}
+    if ledger:
+        info["ledger"] = True
     return text, (info if text else {})
 
 

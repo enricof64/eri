@@ -32,6 +32,8 @@ data class OutOp(val op: MailOp, val ids: List<String>)
 /** The phone's view of the server (docs/dev/eri-mail-core-contract.md). Reads only ever see the server's stored copy, never a provider. */
 interface MailBackend {
     suspend fun mailboxes(): List<MailboxInfo>
+    /** One value each time the server says the set of the person's mailboxes changed (`mailboxes_changed` on `/v1/mail/events`); the flow ends when the stream does. Nothing by default. */
+    fun mailboxEvents(): kotlinx.coroutines.flow.Flow<Unit> = kotlinx.coroutines.flow.emptyFlow()
     suspend fun inbox(filter: InboxFilter, cursor: String?, limit: Int = 50): InboxPage
     suspend fun search(q: String, accounts: List<String>, cursor: String?, limit: Int = 25, container: String? = null): SearchPage
     suspend fun conversation(mailbox: String, cid: String): Conversation
@@ -148,4 +150,17 @@ interface MailBackend {
         throw MailError(MailErrorKind.REFUSED, "mail.write_unsupported")
     /** `POST /mailboxes/{m}/actions/{undo_id}/undo`. */
     suspend fun undoActions(mailbox: String, undoId: String) { throw MailError(MailErrorKind.REFUSED, "mail.write_unsupported") }
+
+    // ── attachments into ERI Files (SPEC 941.3.8; every default is «this backend has none») ──
+
+    /** `GET /v1/mail/filing`: is «save in ERI Files» on for this server. */
+    suspend fun filingAvailable(): Boolean = false
+    /** `POST .../messages/{id}/filing`: one proposal per useful attachment. It proposes only; nothing is saved. */
+    suspend fun filingPropose(mailbox: String, messageId: String): FilingProposals? = null
+    /** `GET /v1/mail/filing/tree`: the folders the person can write to, for «Another folder». */
+    suspend fun filingTree(): FilingTree? = null
+    /** `POST .../filing/{pid}/approve`: the person's tap. [folder] is a folder id; [toSort] saves into the «To sort» folder instead. */
+    suspend fun filingApprove(mailbox: String, proposalId: String, nonce: String, folder: String?, toSort: Boolean): FilingItem? = null
+    /** `POST .../filing/{pid}/undo`: the saved file goes to the Files trash. */
+    suspend fun filingUndo(mailbox: String, proposalId: String, nonce: String): FilingItem? = null
 }

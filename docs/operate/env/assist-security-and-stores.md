@@ -22,6 +22,10 @@ Each store is a single file in `/data`. Most have a default, so you only set the
 | `PEOPLE_SUMMARIES_MAX` | `40` | Most summaries the job writes per person and run (1-200, newest days first); the rest wait for the next run. |
 | `PEOPLE_PROACTIVE_STORE` | `/data/people-proactive.sqlite` | SQLite store of the proposals about people (roadmap C3): which proposal went out, its kind and day, and the days a proposal stays quiet after being sent, dismissed or snoozed. Ids and dates only, never a name or a text. |
 | `SAFETY_SETTINGS_STORE` | `/data/safety_settings.json` | JSON file with the safety settings, one record per person (extra known hosts, autonomy default, human-gate default). Read by the web app and the mobile apps. |
+| `UNATTENDED_STOP_STORE` | `/data/unattended_stop.json` | JSON file with the emergency stop of unattended agents (on/off, since when, by whom). Off when the file is absent; an unreadable file counts as on. Owner route: `/v1/app/settings/unattended-stop`. |
+| `CREWS_BUDGET_SMART` | off | Smarter cost control of crew runs: refuse a run whose budget cannot buy a minimum useful result, keep a wrap-up reserve for the lead, per-member cap `step_token_cap`. Off = a reached cap is a hard failure, as before. |
+| `CREWS_WRAP_RESERVE_PCT` | `15` | Share (5-40) of a run's token cap kept for the lead's summary when `CREWS_BUDGET_SMART` is on. |
+| `CREWS_EST_MEMBER_TOKENS` | `4000` | Estimated tokens of one crew member before the run has measured any (200-200000); used by the affordability check when `CREWS_BUDGET_SMART` is on. |
 | `SECRET_CARD_STORE` | `/data/secret_cards.sqlite` | SQLite store of secret cards (one-time secret requests with an expiry). Temporary chats use an in-memory store instead. |
 | `MESSAGING_DIGEST_DB` | `$DATA_DIR/messaging_digest.db` | SQLite file with the per-room digest of Matrix conversations (summary, awaiting-reply flag, expiry) used by the pending-replies view. |
 | `WA_ALERT_STATE` | `/data/wa_alert_state.json` | Remembers which WhatsApp outage alarms were already sent, so a restart or deploy does not repeat them. |
@@ -89,6 +93,20 @@ The mail intake job is documented in [mail-intake](../mail-intake.md); the mail 
 | `MAIL_INTAKE_` | prefix family | Every mail-intake setting is read as `MAIL_INTAKE_<KEY>`: `MODE` (`off`, `dry_run` default, `live`), `STATE`, `MAX_PER_DAY` (20), `MAX_PER_HOUR` (8), `MAX_PER_RUN` (4), `FINANCE_SLUG`, `PAPERLESS_TAGS`, `PAPERLESS_WAIT_S` (20), `IDLE_WARN_DAYS` (7). The prefix alone is not a variable. |
 | `IDLE_WARN_DAYS` | `7` | The real variable is `MAIL_INTAKE_IDLE_WARN_DAYS`: when intake is `live` and no owner mail was ever handled after this many days, `/health/deep` shows a `mail_intake:idle` warning (degraded) and one audit row a day. |
 | `FINANCE_SLUG` | `finance` | The real variable is `MAIL_INTAKE_FINANCE_SLUG`: project slug for documents the intake classifies as finance. An empty value falls back to `finance`. |
+| `FINANCE_WEEKLY_BRIEF` | off | Turns on the `finance-weekly` job: the weekly portfolio brief (a page in the person's Brain plus one short notification). Needs `FINANCE_VIEW_ENABLED`. Guide: `docs/operate/finance-weekly-brief.md`. |
+| `FINANCE_WEEKLY_BRIEF_USERS` | the owner | Comma-separated user ids that get the brief (each reads their own portfolio through the finance view). |
+| `FINANCE_WEEKLY_BRIEF_DAY` | `6` | Weekday of the brief, 0 = Monday ... 6 = Sunday. |
+| `FINANCE_WEEKLY_BRIEF_AT` | `19:00` | Local time (the instance timezone) from which the brief is due. |
+| `FINANCE_WEEKLY_BRIEF_GRACE_H` | `20` | Hours after the due time during which a cron tick may still send it (1-96). |
+| `FINANCE_WEEKLY_BRIEF_STATE` | `/data/finance_brief_state.json` | Which weeks and months were already sent (week and month keys only: no amounts). |
+| `FINANCE_WEEKLY_BRIEF_NEWS` | on | `0` skips the news section (no web search, no model call). |
+| `FINANCE_WEEKLY_BRIEF_NEWS_MAX` | `8` | How many of the largest positions get a news search (0-20). The query is the instrument's name and symbol only. |
+| `FINANCE_WEEKLY_BRIEF_MACRO_QUERIES` | two general market queries | `|`-separated general (non-personal) queries for market and macro news; empty = none. |
+| `FINANCE_WEEKLY_BRIEF_CONCENTRATION_PCT` | `25` | A position above this share of the positions is listed as a concentration risk. |
+| `FINANCE_WEEKLY_BRIEF_NONBASE_CCY_PCT` | `40` | Share held outside the base currency that raises the currency risk. |
+| `FINANCE_WEEKLY_BRIEF_REGION_PCT` | `60` | Share in one region that raises the area risk. |
+| `FINANCE_WEEKLY_BRIEF_CASH_MIN_PCT` | `3` | Cash and savings below this share of the account total raise the liquidity risk. |
+| `FINANCE_WEEKLY_BRIEF_DROP_PCT` | `3` | A weekly fall of the net worth beyond this raises the performance risk. |
 | `FINANCE_SCREEN_WRITES_ENABLED` | off | Turns on the writes of the ERI Finance app screens (record, correct, delete, restore) in brain-assist. Needs `FINANCE_VIEW_ENABLED`; the finance service has its own switch (`FINANCE_PORTFOLIO_SCREEN_WRITES`). Design: `docs/dev/eri-finance-app-writes.md`. |
 | `FINANCE_CARD_SECRET` / `FINANCE_CARD_SECRET_FILE` | unset | Secret shared with the finance service: brain-assist signs every approved plan card with it (`X-Finance-Card-Proof`), the service accepts `via: card` only with a valid proof. Unset = the plan cards are refused. See `docs/operate/finance-plan.md`. |
 | `FINANCE_SCREEN_WRITES_PER_MINUTE` | `10` | Screen writes one person may make in a minute. |

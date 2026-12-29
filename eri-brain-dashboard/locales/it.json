@@ -409,7 +409,8 @@
         "setup": "Chat di configurazione",
         "sicurezza": "Sicurezza di ERI Code",
         "moduli": "Moduli",
-        "trasformazioni": "Trasformazioni"
+        "trasformazioni": "Trasformazioni",
+        "usage": "Uso"
       },
       "copy_hint": "Clicca per copiare",
       "online": "online",
@@ -793,6 +794,14 @@
           "bank_stale": "Nessun dato nuovo da alcuni giorni",
           "bank_paused": "Sincronizzazione in pausa"
         },
+        "updated": "Aggiornato {when}",
+        "last_worked": "Ultimo funzionamento: {when}",
+        "action": {
+          "reconnect": "Ricollega",
+          "retry": "Riprova",
+          "configure": "Configura"
+        },
+        "banks_title": "Collegamenti bancari",
         "server_env": "Si imposta nell'ambiente del server",
         "github_title": "GitHub e forge",
         "tools_title": "Strumenti per agenti",
@@ -937,6 +946,8 @@
           "birthdays_desc": "Scrive il promemoria dei compleanni del giorno.",
           "news_digest": "Rassegna notizie",
           "news_digest_desc": "Ordina i feed e scrive le edizioni delle notizie.",
+          "finance_brief": "Riepilogo settimanale del portafoglio",
+          "finance_brief_desc": "Scrive il riepilogo della domenica sul portafoglio e ordina le notizie della settimana. Legge i tuoi dati: si usa un modello locale.",
           "proactive": "Suggerimenti proattivi",
           "proactive_desc": "Decide cosa propone {assistantName} senza che venga chiesto.",
           "self_review": "Autoverifica settimanale",
@@ -3169,6 +3180,19 @@
         "group_rest": "Altro",
         "special": "Account e accessi",
         "trademark": "I loghi sono marchi dei rispettivi proprietari, usati solo per identificare il servizio."
+      },
+      "unattended": {
+        "title": "Arresto di emergenza degli agenti non presidiati",
+        "intro": "Un solo interruttore per tutto ciò che gira senza che tu guardi: esecuzioni pianificate, routine e trigger. Finché è acceso nessuno parte e una squadra in corso si ferma prima del prossimo membro. Le chat e ciò che avvii tu non vengono toccati.",
+        "state_on": "Fermi: gli agenti non presidiati non girano.",
+        "state_off": "Spento: gli agenti non presidiati girano come pianificato.",
+        "since": "Dal {when}",
+        "stop": "Ferma tutti gli agenti non presidiati",
+        "resume": "Lasciali ripartire",
+        "stopped": "Agenti non presidiati fermati.",
+        "resumed": "Gli agenti non presidiati possono ripartire.",
+        "refused": "Questo client non può spegnerlo: usa il tuo browser o la tua app.",
+        "error": "Impossibile caricare l'arresto di emergenza: {message}"
       },
       "approvals": {
         "title": "Approvazioni di ERI Code",
@@ -6881,6 +6905,9 @@
         "consult_state_waiting": "In attesa",
         "consult_state_done": "Fatto",
         "consult_state_failed": "Non riuscito",
+        "consult_why_keyword": "Interpellato perché le tue parole corrispondono alle sue parole chiave",
+        "consult_why_model_choice": "Scelto in automatico per la tua richiesta",
+        "consult_why_user_picked": "Hai chiesto tu questo agente",
         "consult_group_one": "{count} specialista",
         "consult_group_many": "{count} di specialisti",
         "consult_group_other": "{count} specialisti",
@@ -10500,7 +10527,13 @@
     "copy": "Copia",
     "open_settings": "Apri Impostazioni",
     "save": "Salva",
-    "link": "Collega"
+    "link": "Collega",
+    "loading": "Caricamento",
+    "retry": "Riprova",
+    "error_generic": "Qualcosa è andato storto.",
+    "unsaved_changes": "Hai modifiche non salvate",
+    "saving": "Salvataggio…",
+    "save_failed": "Salvataggio non riuscito: {message}"
   },
   "topbar": {
     "oggi": {
@@ -11293,6 +11326,12 @@
         "title": "Trasformazioni",
         "sub": "Istruzioni salvate per un documento",
         "keywords": "istruzione riassunto documento applica risultato"
+      },
+      "usage": {
+        "title": "Uso",
+        "sub": "Cosa ha usato l'assistente, per giorno, modello e agente",
+        "help": "Quante risposte, quanti token e quanta spesa a pagamento, dalle tue chat.",
+        "keywords": "uso token costo spesa budget modello agente giorno statistiche consumo"
       }
     }
   },
@@ -11722,6 +11761,15 @@
       "asof": "al {date}",
       "novalue": "Nessuna valutazione",
       "stale": "Valutazione vecchia",
+      "grp": {
+        "property": "Immobili",
+        "investment_property": "Investimenti immobiliari",
+        "vehicles": "Veicoli",
+        "valuables": "Oggetti di valore",
+        "holdings": "Partecipazioni e altro",
+        "subtotal": "Subtotale ({count} con valore)",
+        "no_value": "{count} senza valore"
+      },
       "total": "Totale ({count} valutati)",
       "cat": {
         "real_estate": "Immobile",
@@ -11764,7 +11812,8 @@
         "residence_secondary": "Seconda casa",
         "rental": "Affittato",
         "land": "Terreno",
-        "other": "Altro"
+        "other": "Altro",
+        "for_sale": "In vendita"
       },
       "rate": {
         "fixed": "fisso",
@@ -11781,9 +11830,80 @@
         "estimate": "Stima",
         "declared": "Dichiarato"
       },
+      "card": {
+        "title": "Scheda immobile",
+        "purchase": "Acquisto",
+        "price": "Comprato a",
+        "date": "Comprato il",
+        "fees": "Costi di acquisto",
+        "down": "Anticipo",
+        "value_total": "Intero immobile oggi",
+        "gain": "Plusvalenza sull'acquisto (tua quota)",
+        "owners": "Proprietà",
+        "others": "Altri",
+        "mortgage": "Mutuo",
+        "residual": "Ancora da pagare",
+        "initial": "Importo preso",
+        "rate": "Tasso di interesse",
+        "instalment": "Rata",
+        "maturity": "Scade il",
+        "next_due": "Prossima rata",
+        "equity": "Il tuo capitale netto",
+        "notes": "Note",
+        "details": "Dati inseriti",
+        "chart": "Valore dichiarato nel tempo"
+      },
       "setvalue": {
+        "note": "Nota (facoltativa)",
         "title": "Registra un nuovo valore",
         "save": "Registra il valore"
+      },
+      "ck": {
+        "rent": "Affitto (contratto fisso)",
+        "rent_short": "Affitti brevi (accrediti delle piattaforme)",
+        "condominium": "Condominio",
+        "property_tax": "Tasse sull'immobile",
+        "insurance": "Assicurazione",
+        "maintenance": "Manutenzione",
+        "utilities": "Utenze",
+        "mortgage_interest": "Interessi del mutuo",
+        "mortgage_principal": "Capitale del mutuo (non è una spesa)",
+        "agency_fee": "Commissioni di gestione e piattaforme",
+        "other": "Altro"
+      },
+      "reg": {
+        "title": "Uso dell'immobile",
+        "use": "Uso",
+        "howlet": "Come è affittato",
+        "mode": {
+          "fixed": "Affitto fisso",
+          "short_term": "Affitti brevi",
+          "mixed": "Entrambi"
+        },
+        "since": "Affittato dal",
+        "rent": "Affitto atteso al mese",
+        "day": "Giorno abituale dell'affitto (1-31)",
+        "account": "Conto che riceve gli incassi",
+        "no_account": "Nessuno",
+        "keywords": "Parole nei pagamenti delle piattaforme (separate da virgola)",
+        "keywords_hint": "Gli accrediti di quel conto che contengono una di queste parole sono proposti come affitto breve; gli altri accrediti come affitto fisso. Confermi tu ogni movimento.",
+        "save": "Salva uso",
+        "invest_hint": "Un immobile in locazione è un investimento: ha la sua analisi di redditività.",
+        "proposed": "Salvato. I movimenti sono proposti qui sotto, da confermare."
+      },
+      "tx": {
+        "mark": "Segna come",
+        "mark_go": "Segna",
+        "title": "Movimenti collegati",
+        "unconfirmed": "Da confermare",
+        "confirm_all": "Conferma {count} proposti",
+        "counted": "{yes} movimenti confermati contati, {no} in attesa di conferma esclusi."
+      },
+      "rule": {
+        "title": "Riconosci i movimenti dal testo",
+        "text": "Testo nella descrizione (almeno 3 lettere)",
+        "kind": "Trattalo come",
+        "add": "Aggiungi regola"
       },
       "history": "Storico dei valori",
       "rental": {
@@ -11798,12 +11918,6 @@
         "net": "Rendimento netto"
       },
       "cash_on_cash": "Rendimento sul capitale versato",
-      "tx": {
-        "title": "Movimenti collegati",
-        "unconfirmed": "Da confermare",
-        "confirm_all": "Conferma {count} proposti",
-        "counted": "{yes} movimenti confermati contati, {no} in attesa di conferma esclusi."
-      },
       "docs": {
         "title": "Documenti",
         "unavailable": "Un documento collegato non è disponibile",
@@ -12879,6 +12993,18 @@
       },
       "acc": {
         "tab_accounts": "Conti",
+        "kind": {
+          "bank": "Conto corrente",
+          "savings": "Risparmio",
+          "investment": "Investimenti",
+          "loan": "Prestito",
+          "other": "Altro"
+        },
+        "tag": {
+          "shared": "Cointestato",
+          "card": "Carta",
+          "rental": "Affitto"
+        },
         "filter": "Filtra per nome",
         "shown": "{count} mostrati",
         "total": "Totale",
@@ -14974,6 +15100,72 @@
       "finance": "Finanza",
       "integrations": "Integrazioni",
       "infrastructure": "Infrastruttura"
+    }
+  },
+  "usage": {
+    "title": "Uso",
+    "off": "La pagina Uso è spenta su questo server.",
+    "error": "Non riesco a caricare l'uso. Riprova fra un minuto.",
+    "sum": {
+      "none": "Nessuna risposta negli ultimi {days} giorni.",
+      "answers": "Negli ultimi {days} giorni hai avuto {answers} risposte. Per queste i token non erano stati salvati.",
+      "tokens": "Negli ultimi {days} giorni hai avuto {answers} risposte e circa {tokens} token.",
+      "tokens_paid": "Negli ultimi {days} giorni hai avuto {answers} risposte, circa {tokens} token, e hai speso {cost} sui modelli a pagamento."
+    },
+    "kpi": {
+      "answers": "Risposte",
+      "tokens": "Token",
+      "paid": "Modelli a pagamento"
+    },
+    "not_measured": "non misurato",
+    "period": "{days} giorni",
+    "aria": {
+      "period": "Periodo",
+      "view": "Raggruppa per",
+      "scope": "L'uso di chi",
+      "metric": "Cosa mostra il grafico"
+    },
+    "view": {
+      "day": "Per giorno",
+      "model": "Per modello",
+      "agent": "Per agente"
+    },
+    "scope": {
+      "me": "Mio",
+      "system": "Tutto il server"
+    },
+    "metric": {
+      "tokens": "Token",
+      "answers": "Risposte"
+    },
+    "chart": {
+      "label": "{what} al giorno, ultimi {days} giorni",
+      "peak": "Il massimo: {day}, {value}"
+    },
+    "table": {
+      "show": "Mostra i numeri in tabella"
+    },
+    "col": {
+      "day": "Giorno"
+    },
+    "empty": "Niente da mostrare per questo periodo.",
+    "model": {
+      "default": "Modello predefinito"
+    },
+    "agent": {
+      "eri": "L'assistente stesso",
+      "month": "{tokens} token questo mese"
+    },
+    "source": {
+      "code": "ERI Code",
+      "routine": "Routine",
+      "schedule": "Pianificazioni",
+      "maps": "Mappe"
+    },
+    "partial": "I token sono stati contati per {measured} risposte locali su {total}. Le risposte più vecchie non hanno il conteggio, quindi il totale è un minimo.",
+    "note": {
+      "me": "Le tue chat con questo assistente. Non include gli altri client del server dei modelli.",
+      "system": "Le chat di tutti con questo assistente. Non include gli altri client del server dei modelli."
     }
   }
 }

@@ -49,6 +49,7 @@ object TasksNotifier {
         // only this app's own links: anything else opens the app
         val link = msg.deepLink?.takeIf { it.startsWith(TaskLink.ROOT) || CheckinLink.parse(it) != null } ?: TaskLink.ROOT
         val id = (msg.notificationId ?: link + msg.body).hashCode()
+        val group = TasksNotifLogic.groupKey(link)
         val pi = PendingIntent.getActivity(context, id, openIntent(context, link, profileId),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val b = NotificationCompat.Builder(context, ch.id)
@@ -57,8 +58,10 @@ object TasksNotifier {
             .setContentText(msg.body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(msg.body))
             .setSubText(profileName)
+            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
             .setContentIntent(pi)
             .setAutoCancel(true)
+            .setGroup(group)
             .setCategory(if (ch == TasksPushChannel.REMINDERS) NotificationCompat.CATEGORY_REMINDER else NotificationCompat.CATEGORY_SOCIAL)
             .setPriority(if (ch.importance == ChannelImportance.HIGH) NotificationCompat.PRIORITY_HIGH else NotificationCompat.PRIORITY_DEFAULT)
         // what it stands for, so reading it on another device takes it out of the drawer (SPEC §775)
@@ -66,6 +69,25 @@ object TasksNotifier {
         // a check-in: Sì / Rimanda answer from the notification, no app to open (SPEC §775)
         msg.checkin?.let { addCheckinActions(context, b, it, id, profileId) }
         AppNotifications.postLocked(context, id, b, TAG, fullOnLock = msg.fullOnLock)
+        postSummary(context, ch, group, pi)
+    }
+
+    /**
+     * The summary that folds a list's notifications into one stack. It carries no list name, no person and no task title
+     * (only the app's name and a generic line), and alerts nothing itself: the children do.
+     */
+    private fun postSummary(context: Context, ch: TasksPushChannel, group: String, open: PendingIntent) {
+        val b = NotificationCompat.Builder(context, ch.id)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(context.getString(R.string.app_name))
+            .setContentText(context.getString(R.string.notif_group_summary))
+            .setGroup(group)
+            .setGroupSummary(true)
+            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+        AppNotifications.post(context, TasksNotifLogic.summaryId(group), b, TAG)
     }
 
     /** One button per answer the server offers; a broadcast to [CheckinActionReceiver], never the lock screen's unlock (answering is harmless). */

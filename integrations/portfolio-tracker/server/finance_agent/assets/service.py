@@ -73,6 +73,7 @@ def compose(rec: AssetRec, vals: Sequence[Valuation], links: Sequence[Link], ter
     by_kind = lambda k: [l.target_id for l in links if l.kind == k]       # noqa: E731
     projects = [p for p in by_kind("project") if visible_projects is None or p in visible_projects]
     pu = rec.purchase or {}
+    gain, gain_pct = calc.gain(value_total, pu.get("price"), mine)
     return C.Asset(
         id=rec.provider_asset_id if rec.provider_asset_id else rec.id, name=rec.name, category=rec.category,  # type: ignore[arg-type]
         subtype=rec.subtype, provider_kind=None, currency=rec.currency, status=rec.status,  # type: ignore[arg-type]
@@ -83,7 +84,7 @@ def compose(rec: AssetRec, vals: Sequence[Valuation], links: Sequence[Link], ter
         rental=rec.rental if rec.subtype == "rental" else None, attributes=dict(rec.attributes),
         links=C.AssetLinks(liabilities=liab_ids, accounts=by_kind("account"), documents=by_kind("document"), projects=projects),
         debt=d, equity=calc.equity(value, d) if d is not None else None, ltv=calc.ltv(value, d) if d is not None else None,
-        pending_estimate=_val(pend) if pend else None)
+        pending_estimate=_val(pend) if pend else None, gain=gain, gain_percent=gain_pct, notes=rec.notes or None)
 
 
 def calc_day(v: Any) -> Optional[date]:
@@ -99,6 +100,34 @@ def totals(rows: Sequence[C.Asset]) -> List[C.AssetTotal]:
         if r.value is not None and r.status == "held":
             by.setdefault(r.currency, []).append(r.value)
     return [C.AssetTotal(currency=c, value=round(sum(v), 2), count=len(v)) for c, v in sorted(by.items())]
+
+
+SECTIONS = ("property", "investment_property", "vehicles", "valuables", "holdings")
+_VALUABLES = ("watch", "jewellery", "art", "collection", "precious_metal")
+
+
+def section_of(category: str, subtype: Optional[str]) -> str:
+    """The section of the Beni list an asset sits in. A let property is an investment; any other property (also one the provider gave with no
+    subtype) is plain property; a category this code does not know is `holdings`, never dropped."""
+    if category == "real_estate":
+        return "investment_property" if subtype == "rental" else "property"
+    if category == "vehicle":
+        return "vehicles"
+    return "valuables" if category in _VALUABLES else "holdings"
+
+
+def groups(rows: Sequence[C.Asset], counted: Optional[Sequence[C.Asset]] = None, total_fn: Any = None) -> List[C.AssetGroup]:
+    """Sections in a fixed order, empty ones left out. `counted` is the rows the grand total counts (an asset held by an entity is listed but not
+    counted): the subtotals use it, so per currency they add up to `totals(counted)`. `total_fn` is the function that made the grand total (default `totals`)."""
+    total_fn = total_fn or totals
+    ids = {a.id for a in (rows if counted is None else counted)}
+    out = []
+    for key in SECTIONS:
+        mine = [a for a in rows if section_of(a.category, a.subtype) == key]
+        if mine:
+            out.append(C.AssetGroup(key=key, asset_ids=[a.id for a in mine], totals=total_fn([a for a in mine if a.id in ids]),  # type: ignore[arg-type]
+                                    count_no_value=sum(1 for a in mine if a.id in ids and a.status == "held" and a.value is None)))
+    return out
 
 
 def basis(rows: Sequence[C.Asset], source: str) -> C.TotalBasis:

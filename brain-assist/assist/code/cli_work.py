@@ -274,7 +274,8 @@ async def transition(ref: str, body: Dict[str, Any] = Body(...), p: Principal = 
     note = str(body.get("note") or "")[:500]
     if cli_sync._leaks(note):
         raise ApiError(422, "cli_brain.secret", "the note looks like it contains a secret: not saved")
-    return _result(await gw.agent_transition(ref, {"status": st, "note": note}, agent), f"move {_clip(ref, 40)} to {st}")
+    return _result(await gw.agent_transition(ref, {"status": st, "note": note, "evidence": [str(x)[:90] for x in (body.get("evidence") or [])[:8]]
+                                                    if isinstance(body.get("evidence"), list) else []}, agent), f"move {_clip(ref, 40)} to {st}")
 
 
 @router.post("/v1/code/cli/work/tickets/{ref}/comments")

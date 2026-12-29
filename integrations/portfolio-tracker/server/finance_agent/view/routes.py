@@ -19,7 +19,7 @@ from typing import Any, AsyncIterator, Dict, List, Optional, Tuple
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict
 
-from .. import cashflow
+from .. import cashflow, wfswitch
 from ..identity import Caller
 from ..wealthfolio import Wealthfolio
 from . import bank, engine, household
@@ -68,6 +68,8 @@ async def _wf(request: Request, who: Caller = Depends(_caller)) -> AsyncIterator
 
 
 def _adapter(w: Optional[Wealthfolio]) -> ViewAdapter:
+    if w is None and not wfswitch.enabled():
+        raise HTTPException(410, wfswitch.SOURCE_OFF)
     if w is None:
         raise HTTPException(401, "Wealthfolio is not linked for this person: link it in Settings → Connected modules")
     return WealthfolioAdapter(ReadOnlyWealthfolio(w))
@@ -89,7 +91,8 @@ def _provider(request: Request, who: Caller, w: Optional[Wealthfolio]) -> ViewAd
                              portfolio=portfolio_source(request),      # None unless FINANCE_PORTFOLIO_ENABLED (SPEC 942)
                              assets=_assets_nw(request),              # None unless FINANCE_ASSETS_ENABLED (SPEC 922)
                              wrapper=w,                               # the person's Wealthfolio: its investments until the portfolio is native
-                             aliases=_alias_source())
+                             aliases=_alias_source(),
+                             anchors=_anchor_source())              # typed anchors for a feed with no balance (computed balance)
     return _adapter(w)
 
 
@@ -99,6 +102,15 @@ def _alias_source():
         from ..native.feedstore import alias_source_from_env
         return alias_source_from_env()
     except Exception:  # noqa: BLE001 - no DSN configured: no aliases
+        return None
+
+
+def _anchor_source():
+    """The reader of `finance.balance_anchor`; None without a DSN (then no balance is ever computed)."""
+    try:
+        from ..native.balance_anchor import anchor_source_from_env
+        return anchor_source_from_env()
+    except Exception:  # noqa: BLE001
         return None
 
 
@@ -235,7 +247,42 @@ async def allocation(request: Request, dimension: str = Query("class"), who: Cal
 
 @router.get("/accounts", dependencies=[Depends(_on)], response_model=Accounts)
 async def accounts(request: Request, who: Caller = Depends(_caller), w: Optional[Wealthfolio] = Depends(_wf)):
-    return await _provider(request, who, w).accounts(_A().oggi())
+    return await _with_tags(request, who, await _provider(request, who, w).accounts(_A().oggi()))
+
+
+async def _with_tags(request: Request, who: Caller, res: Accounts) -> Accounts:
+    """Badges for the lists: `shared` (a joint account), `card`, `rental` (the rent account of an asset). Best effort: a store that
+    is off or down leaves the list exactly as it was."""
+    try:
+        person = who.user.lower()
+        tags: Dict[str, List[str]] = {}
+        st = native.get_store(request)
+        if st is not None:
+            for a in await st.accounts(person):
+                if a.tipo == "cointestato":
+                    tags.setdefault(a.id, []).append("shared")
+            try:
+                from ..plan.loaders import link_store
+                for aid, (card, _role) in (await (await link_store(request)).account_flags(person)).items():
+                    if card:
+                        tags.setdefault(aid, []).append("card")
+            except Exception:  # noqa: BLE001 - the plan layer is optional
+                pass
+            try:
+                from ..assets.store import PgAssets
+                from ..assets.wf_migrate import enabled as assets_enabled
+                from ..plan import runtime
+                if not assets_enabled(None):
+                    raise StoreError("assets off")
+                for rec in await (await runtime.store(request, "assets", PgAssets)).assets(person):
+                    ra = (rec.rental or {}).get("rent_account")
+                    if ra:
+                        tags.setdefault(str(ra), []).append("rental")
+            except Exception:  # noqa: BLE001 - the assets layer is optional
+                pass
+        return res.model_copy(update={"accounts": [a.model_copy(update={"tags": tags[a.id]}) if a.id in tags else a for a in res.accounts]})
+    except Exception:  # noqa: BLE001
+        return res
 
 
 @router.get("/accounts/{account_id}/investment", dependencies=[Depends(_on)], response_model=InvestmentAccount)
