@@ -664,6 +664,8 @@
   "tab.sistema.models.job.birthdays_desc": "Scrive il promemoria dei compleanni del giorno.",
   "tab.sistema.models.job.news_digest": "Rassegna notizie",
   "tab.sistema.models.job.news_digest_desc": "Ordina i feed e scrive le edizioni delle notizie.",
+  "tab.sistema.models.job.finance_brief": "Riepilogo settimanale del portafoglio",
+  "tab.sistema.models.job.finance_brief_desc": "Scrive il riepilogo della domenica sul portafoglio e ordina le notizie della settimana. Legge i tuoi dati: si usa un modello locale.",
   "tab.sistema.models.job.proactive": "Suggerimenti proattivi",
   "tab.sistema.models.job.proactive_desc": "Decide cosa propone {assistantName} senza che venga chiesto.",
   "tab.sistema.models.job.self_review": "Autoverifica settimanale",

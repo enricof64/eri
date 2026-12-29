@@ -656,7 +656,14 @@ async def job_contacts_backup(params: Dict[str, Any]) -> Dict[str, Any]:
     return await contacts_backup.job(params)
 
 
+async def job_finance_weekly(params: Dict[str, Any]) -> Dict[str, Any]:
+    """The weekly portfolio brief (page in the Brain + one short notification). Off unless `FINANCE_WEEKLY_BRIEF` is on."""
+    from .finance import weekly_brief
+    return await weekly_brief.job_finance_weekly(params)
+
+
 JOBS: Dict[str, Callable[[Dict[str, Any]], Awaitable[Dict[str, Any]]]] = {
+    "finance-weekly": job_finance_weekly,
     "contacts-backup": job_contacts_backup,
     "filing-scan": job_filing_scan,
     "filing-digest": job_filing_digest,

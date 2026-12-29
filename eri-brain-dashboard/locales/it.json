@@ -936,6 +936,8 @@
           "birthdays_desc": "Scrive il promemoria dei compleanni del giorno.",
           "news_digest": "Rassegna notizie",
           "news_digest_desc": "Ordina i feed e scrive le edizioni delle notizie.",
+          "finance_brief": "Riepilogo settimanale del portafoglio",
+          "finance_brief_desc": "Scrive il riepilogo della domenica sul portafoglio e ordina le notizie della settimana. Legge i tuoi dati: si usa un modello locale.",
           "proactive": "Suggerimenti proattivi",
           "proactive_desc": "Decide cosa propone {assistantName} senza che venga chiesto.",
           "self_review": "Autoverifica settimanale",
