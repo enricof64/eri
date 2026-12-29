@@ -47,17 +47,20 @@ internal fun BudgetZone(session: FinanceSession, envelopes: Boolean, editable: B
     val ui by session.cashflow.state.collectAsState()
     var view by rememberSaveable { mutableStateOf(ZoneView.MONTH.name) }
     var roles by rememberSaveable { mutableStateOf(false) }
+    var activities by rememberSaveable { mutableStateOf(false) }
     when (val st = ui.status) {
         is FinanceLoad.Loading -> LoadBox(st, session.cashflow::reload) { }
         is FinanceLoad.Unavailable -> CashflowScreen(session, envelopes)    // no layer for this person or server: the tab is the Flows screen, unchanged
         is FinanceLoad.Ready -> if (roles) {
             RolesScreen(session, ui, editable, onBack = { roles = false })
+        } else if (activities) {
+            ActivityScreen(session, onBack = { activities = false })
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(Space.cardGap)) {
                 val zone = ZoneView.valueOf(view)
                 Segmented(ZoneView.entries, zone, { zoneLabel(it) }, { view = it.name }, Modifier.fillMaxWidth())
                 when (zone) {
-                    ZoneView.MONTH -> MonthScreen(session, ui, editable, onRoles = { roles = true })
+                    ZoneView.MONTH -> MonthScreen(session, ui, editable, onRoles = { roles = true }, onActivities = { activities = true })
                     ZoneView.CASH -> CashScreen(session, ui, editable)
                     ZoneView.FLOWS -> CashflowScreen(session, envelopes)
                 }

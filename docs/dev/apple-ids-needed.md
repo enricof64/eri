@@ -1,14 +1,30 @@
-# Apple identifiers and profiles to create (one session in the portal)
+# Apple identifiers and profiles (state and the one manual step)
 
-Everything below is created by the account holder at <https://developer.apple.com/account> (Certificates, Identifiers & Profiles). An agent cannot do it. The signing script (`apps/brain-ios/scripts/testflight.sh`, manual signing) looks each profile up **by its name, which must be exactly the bundle id**.
+**Nobody needs to ask the owner for signing material again.** Everything is already on the owner's Mac or in GitHub, and the App Store Connect API
+key can create App IDs, capabilities and profiles by itself (`apps/brain-ios/scripts/asc-ids.rb`). Where each thing lives:
 
-Team: the paid Apple Developer Program team (`ERI_APPLE_TEAM`). Certificate: one *Apple Distribution* certificate (already used by the script).
+| Thing | Where (names only) |
+|-------|--------------------|
+| App Store Connect API key (`.p8`), key id, issuer id | the Mac (`~/.eri-testflight.env`, file referenced by `ERI_ASC_KEY_FILE`); GitHub environments `testflight` and `testflight-build` (`IOS_ASC_KEY_P8_BASE64`, `IOS_ASC_KEY_ID`, `IOS_ASC_KEY_ISSUER`); environment `release` (`APPLE_API_KEY`, `APPLE_API_ISSUER`, `APPLE_API_KEY_CONTENT`) |
+| Team id | `ERI_APPLE_TEAM` on the Mac; secret `APPLE_TEAM_ID` (`testflight`, `testflight-build`). Never in the repo |
+| Apple Distribution certificate (iOS and TestFlight) | `IOS_DIST_P12_BASE64` + `IOS_DIST_P12_PASSWORD` in the two testflight environments; on the Mac a `.p12` referenced by `ERI_DIST_P12` (temporary keychain at build time) |
+| Developer ID Application certificate (notarised Mac download) | `release` environment: `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY` |
+| iOS App Store profiles | the Mac, `ERI_PROFILES_DIR`; GitHub `IOS_PROFILE_<APP>_<TARGET>_BASE64` in `testflight-build` |
+| Development certificates | the Mac login keychain (locked over SSH, so Xcode cannot sign from a remote session) |
 
-## 1. The App Group (once)
+What the API can and cannot do (checked 2026-12-28): it creates App IDs, switches capabilities on and creates profiles of every type
+(`IOS_APP_STORE`, `MAC_APP_DIRECT` = Developer ID, `MAC_APP_DEVELOPMENT`). It **cannot assign an App Group to an App ID**, so a profile made through it
+carries no group. `xcodebuild -allowProvisioningUpdates` with the API key did not help from a remote session: it stops at "requires a development certificate"
+because the login keychain is locked.
 
-| Type | Identifier |
-|------|------------|
-| App Group | `group.io.github.enricof64.eri` |
+## The one manual portal step
+
+For each of the four App IDs `files.ios`, `files.ios.provider`, `files.mac`, `files.mac.provider` (prefix `io.github.enricof64.eri.`): Identifiers > the App ID >
+App Groups > Configure > tick the existing group `group.io.github.enricof64.eri` > Save. Reason: Apple exposes no API for that assignment. Then regenerate the
+profiles with `asc-ids.rb delprofile` + `profile` (the profile goes INVALID when the App ID changes). Keychain Sharing is not a portal capability: the group
+`io.github.enricof64.eri.shared` is named by the signed entitlements.
+
+## Reference: the App IDs and profiles
 
 ## 2. App IDs (Identifiers > App IDs > App) and their capabilities
 
@@ -30,6 +46,11 @@ Team: the paid Apple Developer Program team (`ERI_APPLE_TEAM`). Certificate: one
 | 12 | `io.github.enricof64.eri.chat.ios.nse` | none |
 | 13 | `io.github.enricof64.eri.notes.ios.nse` | none |
 | 14 | `io.github.enricof64.eri.tasks.ios.nse` | none |
+| 15 | `io.github.enricof64.eri.files.ios` | App Groups (group to assign in the portal) |
+| 16 | `io.github.enricof64.eri.files.ios.provider` | App Groups (idem): File Provider extension of ERI Files iOS |
+| 17 | `io.github.enricof64.eri.files.mac` | App Groups (idem): Finder host app |
+| 18 | `io.github.enricof64.eri.files.mac.provider` | App Groups (idem): Finder File Provider extension |
+| 19 | `io.github.enricof64.eri.mail.ios` | Push Notifications: ERI Mail iOS host (no extension yet) |
 
 Rows 1-4 are the apps themselves (they exist already if TestFlight builds were uploaded). The Notification Service Extensions need no capability: they never register for push and the App Group is not used (they read the shared Keychain item only).
 

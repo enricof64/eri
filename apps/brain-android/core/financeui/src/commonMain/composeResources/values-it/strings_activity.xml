@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- attività (sola lettura) -->
+    <string name="act_link">Attività</string>
+    <string name="act_link_hint">I conti di un appartamento affittato o di un lavoro a parte: entrate, costi, tasse accantonate.</string>
+    <string name="act_title">Attività</string>
+    <string name="act_intro">Ogni attività ha le sue entrate, i suoi costi e la sua riserva per le tasse. Non conta in quello che puoi spendere e non sposta denaro. Per crearne una o cambiarne le regole usa il web.</string>
+    <string name="act_not_available">Non ancora disponibile sul tuo server.</string>
+    <string name="act_empty_title">Nessuna attività per ora</string>
+    <string name="act_empty_body">Creane una sul web, per esempio per un appartamento affittato, e i suoi conti compaiono qui.</string>
+    <string name="act_kind_rental">Affitto</string>
+    <string name="act_kind_self_employed">Lavoro autonomo</string>
+    <string name="act_kind_other">Altro</string>
+    <string name="act_ledger_title">Conti mese per mese</string>
+    <string name="act_ledger_empty">Nessun movimento per ora.</string>
+    <string name="act_ledger_no_account">Nessun conto è collegato a questa attività.</string>
+    <string name="act_ledger_year">Netto del %1$s</string>
+    <string name="act_ledger_line">Entrate %1$s · Costi %2$s · Tasse %3$s</string>
+    <string name="act_ledger_estimate">Stime dai movimenti dei tuoi conti, non una dichiarazione.</string>
+    <string name="act_plan_title">Accantonamenti e previsione</string>
+    <string name="act_plan_avg_net">Netto medio al mese</string>
+    <string name="act_plan_tax_month">Tasse da accantonare al mese</string>
+    <string name="act_plan_reserves">Riserve al mese</string>
+    <string name="act_plan_sweepable">Libero da spostare al mese</string>
+    <string name="act_plan_free">Libero il mese prossimo</string>
+    <string name="act_plan_lumpy">Costi annuali</string>
+    <string name="act_plan_per_month">%1$s al mese</string>
+    <string name="act_plan_thin">Meno di tre mesi di movimenti: le medie sono approssimative.</string>
+    <string name="act_plan_note">Una previsione, non una promessa. Non sposto nulla per te.</string>
+    <string name="act_report_title">Per ruolo del conto</string>
+    <string name="act_report_sub">Mese %1$s</string>
+    <string name="act_report_line">Entrate %1$s · Uscite %2$s</string>
+    <string name="act_report_activities">Attività</string>
+    <string name="act_report_several">Alcuni conti hanno più di un ruolo, quindi le righe possono sovrapporsi.</string>
+    <!-- movimenti di un conto: ricerca, filtri, dettaglio -->
+    <string name="mv_title">Cerca movimenti</string>
+    <string name="mv_search">Cerca</string>
+    <string name="mv_search_clear">Cancella la ricerca</string>
+    <string name="mv_dir_all">Tutti</string>
+    <string name="mv_dir_in">Entrate</string>
+    <string name="mv_dir_out">Uscite</string>
+    <string name="mv_period_any">Sempre</string>
+    <string name="mv_period_month">Questo mese</string>
+    <string name="mv_period_quarter">3 mesi</string>
+    <string name="mv_period_year">Quest'anno</string>
+    <string name="mv_cat_all">Tutte le categorie</string>
+    <string name="mv_matched">%1$d di %2$d movimenti</string>
+    <string name="tx_open">Apri %1$s</string>
+    <string name="tx_date">Data</string>
+    <string name="tx_type">Tipo</string>
+    <string name="tx_category">Categoria</string>
+    <string name="tx_account">Conto</string>
+    <string name="tx_description">Descrizione</string>
+    <string name="tx_uncategorised">Senza categoria</string>
+    <string name="tx_close">Chiudi</string>
+    <string name="tx_type_income">Entrata</string>
+    <string name="tx_type_expense">Spesa</string>
+    <string name="tx_type_transfer">Giroconto</string>
+    <string name="tx_type_investment">Investimento</string>
+    <string name="tx_type_other">Altro</string>
+</resources>
