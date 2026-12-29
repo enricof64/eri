@@ -103,3 +103,9 @@
   .conn-toolbar .btn { flex: 1 1 100%; }
   .conn-picks { grid-template-columns: repeat(3, 1fr); }
 }
+
+/* card lines: updated when, plain-language problem, how to fix it */
+.conn-lines { display: grid; gap: 4px; margin: 0; }
+.conn-updated { margin: 0; font-size: var(--f-xs); color: var(--t3); }
+.conn-error { margin: 0; font-size: var(--f-s); color: var(--amber, var(--t1)); line-height: 1.4; }
+.conn-fix { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-top: 2px; }
