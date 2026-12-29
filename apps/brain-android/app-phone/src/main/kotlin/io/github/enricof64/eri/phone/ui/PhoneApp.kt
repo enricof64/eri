@@ -816,11 +816,7 @@ private fun EriScreen(
             // starring the synced card needs the address book; without it the card still syncs, just not starred
             if (on) cardPermLauncher.launch(arrayOf(Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS)) else carSync()
         },
-        onDataSaver = { app.assistantCalls.setDataSaver(when (saver) {
-            io.github.enricof64.eri.shared.net.lowdata.DataSaver.AUTO -> io.github.enricof64.eri.shared.net.lowdata.DataSaver.ON
-            io.github.enricof64.eri.shared.net.lowdata.DataSaver.ON -> io.github.enricof64.eri.shared.net.lowdata.DataSaver.OFF
-            io.github.enricof64.eri.shared.net.lowdata.DataSaver.OFF -> io.github.enricof64.eri.shared.net.lowdata.DataSaver.AUTO
-        }) },
+        onDataSaver = { v -> app.assistantCalls.setDataSaver(io.github.enricof64.eri.shared.net.lowdata.DataSaver.parse(v)) },
         carOn = carOn, carName = AssistantFavourite.displayName(assistantName),
         carAvailable = io.github.enricof64.eri.phone.carcall.AssistantCarSync.redirectionRoleAvailable(ctx),
         onCarChange = { on ->

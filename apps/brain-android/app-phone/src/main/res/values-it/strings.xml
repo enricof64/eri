@@ -159,9 +159,15 @@
     <string name="assistant_calls_no_push">Installa un\'app UnifiedPush (per esempio ntfy) per ricevere le chiamate.</string>
     <string name="assistant_card_title">Scheda contatto</string>
     <string name="assistant_card_body">Tiene %1$s tra i tuoi contatti, con la sua immagine, e lo mette tra i preferiti su questo telefono.</string>
-    <string name="data_saver_title">Risparmia dati nelle chiamate</string>
-    <string name="data_saver_body">Voce a basso consumo con i dati mobili e in roaming; qualità normale con il Wi-Fi. Ora: %1$s.</string>
-    <string name="data_saver_auto">Auto</string>
-    <string name="data_saver_on">Sì</string>
-    <string name="data_saver_off">No</string>
+    <string name="data_saver_title">Chiamate con poca rete</string>
+    <string name="data_saver_body">Usa una voce più leggera così la chiamata regge anche dove il segnale è debole (campagna, treni, roaming).</string>
+    <string name="data_saver_sub_auto">Automatico: voce leggera con dati mobili, roaming, rete a consumo o connessione debole</string>
+    <string name="data_saver_sub_on">Sempre voce leggera, con qualsiasi connessione</string>
+    <string name="data_saver_sub_off">Mai: sempre qualità voce normale</string>
+    <string name="data_saver_opt_auto">Automatico</string>
+    <string name="data_saver_opt_auto_desc">Voce leggera con dati mobili, in roaming, su rete a consumo o quando la connessione sembra debole; qualità normale con un buon Wi-Fi.</string>
+    <string name="data_saver_opt_on">Sempre leggera</string>
+    <string name="data_saver_opt_on_desc">Voce leggera in ogni chiamata, anche con il Wi-Fi.</string>
+    <string name="data_saver_opt_off">Mai</string>
+    <string name="data_saver_opt_off_desc">Sempre qualità normale; con poca rete può singhiozzare.</string>
 </resources>

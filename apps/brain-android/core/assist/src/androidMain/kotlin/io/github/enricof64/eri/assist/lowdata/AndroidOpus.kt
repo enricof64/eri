@@ -56,6 +56,7 @@ object LinkProbe {
             cellular = caps?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true,
             metered = cm.isActiveNetworkMetered,
             roaming = caps != null && !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_ROAMING),
+            weak = caps != null && LinkInfo.isWeak(caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED), caps.linkDownstreamBandwidthKbps),
         )
     }.getOrDefault(LinkInfo(cellular = false, metered = false, roaming = false))
 }
