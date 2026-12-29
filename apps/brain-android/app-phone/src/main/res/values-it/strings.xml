@@ -112,9 +112,15 @@
     <string name="video_failed">Impossibile avviare la videochiamata</string>
     <!-- p2.10: «Scheda contatto» restyling (DESIGN.md §3/§4) -->
     <string name="contact_read_only">Questo contatto esiste solo in account di sola lettura (WhatsApp, una rubrica in sola lettura): qui non si può modificare.</string>
+    <string name="perm_intro">ERI Phone mostra le chiamate recenti e i contatti e fa le chiamate. Android ora chiederà l\'accesso a registro chiamate, contatti, telefono e dispositivi vicini (Bluetooth) per poterlo fare. Puoi cambiare scelta più tardi nelle schede.</string>
+    <string name="perm_intro_continue">Continua</string>
+    <string name="perm_intro_not_now">Non ora</string>
     <string name="favourite_failed">Non sono riuscito ad aggiornare i preferiti: consenti la modifica dei contatti e riprova.</string>
     <string name="favourite_number_is">Numero preferito</string>
     <string name="favourite_number_set">Usa questo numero per i preferiti</string>
+    <string name="favourite_pick_title">Quale numero per i preferiti?</string>
+    <string name="favourite_pick_used_now">In uso ora</string>
+    <string name="favourite_pick_cancel">Annulla</string>
     <string name="copy_value">Copia</string>
     <string name="copied_value">Copiato</string>
     <string name="assistant_call_label">Chiamata vocale</string>
@@ -138,6 +144,9 @@
     <string name="accounts_shown_body">Scegli dove si possono salvare i nuovi contatti</string>
     <string name="accounts_shown_default">Predefinito</string>
     <!-- «Mostra l'assistente come contatto (per l'auto)»: opzionale; %1$s è sempre il nome dell'assistente -->
+    <string name="assistant_call_ongoing">Chiamata in corso</string>
+    <string name="assistant_call_lost_title">Chiamata con %1$s terminata</string>
+    <string name="assistant_call_lost_body">La connessione è caduta e non è stato possibile ripristinarla.</string>
     <string name="assistant_car_channel">Chiamata con l\'assistente</string>
     <string name="assistant_car_setup_title">Completa la configurazione delle chiamate in auto con %1$s</string>
     <string name="assistant_car_setup_body">Apri l\'app: accedi, consenti il microfono e la configurazione delle chiamate.</string>

@@ -83,6 +83,21 @@ class NativeBackend(
     override suspend fun item(space: String, id: String): FileItem =
         decode(get("$base/${seg(space)}/items/${seg(id)}"), FileItem.serializer())
 
+    override suspend fun setDocTags(space: String, id: String, tags: List<String>): FileItem {
+        val t = token()
+        val body = kotlinx.serialization.json.buildJsonObject {
+            put("tags", kotlinx.serialization.json.JsonArray(tags.map { kotlinx.serialization.json.JsonPrimitive(it) }))
+        }
+        val r = call {
+            http.patch("$base/${seg(space)}/docs/${seg(id)}") {
+                bearerAuth(t)
+                contentType(ContentType.Application.Json)
+                setBody(FilesJson.encodeToString(JsonObject.serializer(), body))
+            }
+        }
+        return decode(r, FileItem.serializer())
+    }
+
     // ---- read ----
     override suspend fun readContent(space: String, id: String, offset: Long, length: Long?): ByteArray {
         val range = when {

@@ -60,6 +60,11 @@
     <string name="sp_cat_desc">%1$s: %2$s, %3$s of the total</string>
     <string name="sp_empty_title">No spending in this period</string>
     <string name="sp_empty_body">Spending by category shows up here once movements are classified.</string>
+    <string name="sp_cat_open">Show movements of %1$s</string>
+    <string name="sp_drill_clear">Show all categories</string>
+    <string name="sp_drill_loading">Reading the movements…</string>
+    <string name="sp_drill_none">No movements in this category for the period.</string>
+    <string name="sp_drill_failed">The movements could not be read. Try again in a moment.</string>
     <string name="sp_share_hint">Only your own accounts and categories are shown here.</string>
 
     <!-- split -->

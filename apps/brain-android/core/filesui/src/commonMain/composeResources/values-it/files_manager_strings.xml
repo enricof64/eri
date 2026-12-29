@@ -94,4 +94,22 @@
     <string name="add_unknown">Il server non ha risposto. Apri lo spazio e controlla prima di riprovare.</string>
     <string name="scan_camera_denied">L'accesso alla fotocamera è disattivato per ERI Files. Consentilo nelle impostazioni dell'app per scansionare i documenti.</string>
     <string name="scan_open_settings">Apri impostazioni</string>
+    <string name="space_group_suggested">Suggeriti</string>
+    <string name="space_group_mine">Miei</string>
+    <string name="space_group_family">Famiglia</string>
+    <string name="space_group_projects">Progetti</string>
+    <string name="space_note_inbox">L'agente suggerisce dove archiviarlo</string>
+    <string name="space_note_yours">Tuo</string>
+    <string name="space_note_family">Condiviso con la famiglia</string>
+    <string name="space_note_owner">Condiviso da %1$s</string>
+    <string name="space_note_shared">Condiviso con te</string>
+    <string name="space_search">Cerca spazi</string>
+    <string name="space_continue">Continua</string>
+    <string name="space_selected">Selezionato</string>
+    <string name="info_doc_ai_note">Scritto dall'assistente locale su questo server. Non va a nessun modello cloud. Può sbagliare.</string>
+    <string name="info_tags_edit">Modifica etichette</string>
+    <string name="info_tags_hint">Separa le etichette con virgole</string>
+    <string name="info_tags_save">Salva etichette</string>
+    <string name="info_tags_failed">Non sono riuscito a salvare le etichette.</string>
+    <string name="info_doc_tags_none">Nessuna etichetta</string>
 </resources>

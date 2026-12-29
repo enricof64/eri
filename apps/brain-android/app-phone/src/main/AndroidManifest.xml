@@ -98,12 +98,13 @@
             </intent-filter>
         </activity>
 
-        <!-- the in-phone voice call with the assistant (pinned Favourites row): own task, mic only while it is open -->
+        <!-- the in-phone voice call with the assistant (pinned Favourites row): own task; the call itself lives in AssistantCarCallService (survives rotation, folding, background) -->
         <activity
             android:name=".assistantcall.AssistantCallActivity"
             android:exported="false"
             android:launchMode="singleTask"
             android:taskAffinity="io.github.enricof64.eri.phone.assistantcall"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboardHidden|uiMode|layoutDirection|fontScale"
             android:theme="@style/Theme.Phone" />
 
         <!-- the assistant's ringing call (SPEC 1006): over the lock screen, the call notification's full-screen intent and Answer/Decline target -->

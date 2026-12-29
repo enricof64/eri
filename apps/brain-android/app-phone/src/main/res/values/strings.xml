@@ -122,9 +122,15 @@
     <string name="video_failed">The video call could not start</string>
     <!-- p2.10: restyled «Scheda contatto» (DESIGN.md §3/§4) -->
     <string name="contact_read_only">This contact only exists in read-only accounts (WhatsApp, a read-only book): it cannot be edited here.</string>
+    <string name="perm_intro">ERI Phone shows your recent calls and contacts and places calls. Android will now ask for access to the call log, contacts, phone and nearby devices (Bluetooth) so it can do that. You can change this later in the tabs.</string>
+    <string name="perm_intro_continue">Continue</string>
+    <string name="perm_intro_not_now">Not now</string>
     <string name="favourite_failed">The favourites could not be updated: allow editing contacts and try again.</string>
     <string name="favourite_number_is">Favourite number</string>
     <string name="favourite_number_set">Use this number for favourites</string>
+    <string name="favourite_pick_title">Which number for favourites?</string>
+    <string name="favourite_pick_used_now">Used now</string>
+    <string name="favourite_pick_cancel">Cancel</string>
     <string name="copy_value">Copy</string>
     <string name="copied_value">Copied</string>
     <string name="assistant_call_label">Voice call</string>
@@ -148,6 +154,9 @@
     <string name="accounts_shown_body">Choose where new contacts can be saved</string>
     <string name="accounts_shown_default">Default</string>
     <!-- «Show the assistant as a contact (for the car)»: opt-in; %1$s is always the assistant's own name -->
+    <string name="assistant_call_ongoing">Call in progress</string>
+    <string name="assistant_call_lost_title">Call with %1$s ended</string>
+    <string name="assistant_call_lost_body">The connection was lost and could not be restored.</string>
     <string name="assistant_car_channel">Call with the assistant</string>
     <string name="assistant_car_setup_title">Finish setting up car calls with %1$s</string>
     <string name="assistant_car_setup_body">Open the app: sign in, allow the microphone and the call setup.</string>

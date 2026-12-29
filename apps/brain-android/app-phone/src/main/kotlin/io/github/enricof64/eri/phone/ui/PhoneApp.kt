@@ -171,6 +171,7 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
     var showPerms by rememberSaveable { mutableStateOf(false) }
     var granted by remember { mutableStateOf(PERMISSIONS.associateWith { app.provider.has(it) }) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        PermissionStatus.markAsked(ctx, PERMISSIONS.toList())
         granted = PERMISSIONS.associateWith { p -> app.provider.has(p) }
         vm.reload()
     }
@@ -202,7 +203,16 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
         if (ok && del != null && writer.delete(del)) vm.reload()
         if (ok && d != null) saveContact(d) else if (!ok) Toast.makeText(ctx, writeDenied, Toast.LENGTH_LONG).show()
     }
-    LaunchedEffect(Unit) { if (granted.values.any { !it }) ask.launch(PERMISSIONS) }
+    // The system questions come after one sentence that says what they are for (they used to open with no context).
+    var explainPermissions by rememberSaveable { mutableStateOf(granted.values.any { !it }) }
+    if (explainPermissions) {
+        AlertDialog(
+            onDismissRequest = { explainPermissions = false },
+            text = { Text(stringResource(R.string.perm_intro)) },
+            confirmButton = { TextButton(onClick = { explainPermissions = false; ask.launch(PERMISSIONS) }) { Text(stringResource(R.string.perm_intro_continue)) } },
+            dismissButton = { TextButton(onClick = { explainPermissions = false }) { Text(stringResource(R.string.perm_intro_not_now)) } },
+        )
+    }
     if (showPerms) PermissionsDialog(onDismiss = { showPerms = false }, onChanged = { granted = PERMISSIONS.associateWith { app.provider.has(it) }; vm.reload() })
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         installed = vm.installedWhatsApps()
@@ -286,6 +296,8 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
     fun setStarred(id: Long, on: Boolean, then: () -> Unit = {}) = withWrite {
         if (app.contactReader.setStarred(id, on)) { vm.reload(); then() } else Toast.makeText(ctx, favouriteFailed, Toast.LENGTH_LONG).show()
     }
+    // contact id + the numbers to choose from, while the «which number?» sheet is open
+    var pickingFavourite by remember { mutableStateOf<Pair<Long, io.github.enricof64.eri.phone.domain.FavouriteNumberChoice.Decision.Ask>?>(null) }
     fun editToAdd(contactId: Long, number: String) {
         val r = writer.loadResult(contactId)
         if (r is ContactsWriter.Loaded.Ok) { accounts = writer.accounts(); addingNumber = number; editing = r.draft to contactId } else contactProblem = r
@@ -396,6 +408,15 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
     val wideDetailTab = wide && (tab == Tab.RECENTS || tab == Tab.CONTACTS || tab == Tab.KEYPAD || tab == Tab.FAVOURITES)
     val overlayContact = ct?.takeIf { !wideDetailTab }
 
+    pickingFavourite?.let { (id, ask) ->
+        FavouriteNumberSheet(ask.options, ask.preselected, onDismiss = { pickingFavourite = null }, onPick = { n ->
+            pickingFavourite = null
+            // the choice is stored first (needs no permission), then the contact is starred like before
+            app.provider.favouriteNumbers.set(id, n)
+            setStarred(id, true) { schedaViewTick++ }
+        })
+    }
+
     @Composable
     fun scheda(opened: PhoneContact, wideP: Boolean, onBackP: (() -> Unit)?) {
         // the freshly loaded contact when there is one: its numbers are re-ordered after the person picks another favourite
@@ -430,7 +451,12 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
                 EriMessaggiLink.intent(ctx, BuildConfig.MESSAGGI_PACKAGE, PhoneNumbers.toE164(number) ?: number)
                     ?.let { runCatching { ctx.startActivity(it) } }
             },
-            onStar = if (ctP.id >= 0) ({ on -> setStarred(ctP.id, on) { schedaViewTick++ } }) else null,
+            onStar = if (ctP.id >= 0) ({ on ->
+                // several numbers: the person says WHICH one becomes the favourite (one number = starred straight away)
+                val d = if (on) io.github.enricof64.eri.phone.domain.FavouriteNumberChoice.decide(schedaView?.phones.orEmpty(), ctP.numbers) else null
+                if (d is io.github.enricof64.eri.phone.domain.FavouriteNumberChoice.Decision.Ask) pickingFavourite = ctP.id to d
+                else setStarred(ctP.id, on) { schedaViewTick++ }
+            }) else null,
             onShare = schedaView?.let { v -> { app.contactReader.shareIntent(v)?.let { runCatching { ctx.startActivity(it) } }; Unit } },
             blocked = if (vm.canBlock()) blockTick.let { vm.isBlocked(ctP.numbers.first()) } else null,
             onBlock = { b -> setBlocked(ctP.numbers.first(), b) },

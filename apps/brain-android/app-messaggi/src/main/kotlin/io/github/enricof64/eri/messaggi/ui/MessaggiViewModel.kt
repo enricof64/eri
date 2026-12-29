@@ -35,7 +35,11 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-data class LoginUi(val loading: Boolean = false, val error: String? = null)
+/** [timedOut]: the homeserver did not answer within [LOGIN_TIMEOUT_MS]; the screen words it (the model holds no strings). */
+data class LoginUi(val loading: Boolean = false, val error: String? = null, val timedOut: Boolean = false)
+
+/** How long a sign-in waits for an unreachable homeserver before the form comes back with a message. */
+internal const val LOGIN_TIMEOUT_MS = 20_000L
 
 /** Roadmap item 7 ("who you haven't replied to") Lista card state — see
  * [MessaggiViewModel.pendingReplies]'s own doc. [Hidden] covers every case that should show
@@ -310,12 +314,14 @@ class MessaggiViewModel(private val app: MessaggiContainer) : ViewModel() {
         _login.value = LoginUi(loading = true)
         viewModelScope.launch {
             try {
-                app.engine.login(homeserverUrl, username, password)
+                kotlinx.coroutines.withTimeout(LOGIN_TIMEOUT_MS) { app.engine.login(homeserverUrl, username, password) }
                 app.engine.start()
                 // Real push notifications (SPEC): a no-op without a UnifiedPush distributor
                 // already saved on this phone — see MessaggiPushManager's doc.
                 MessaggiPushManager.registerAll(app.appContext)
                 _login.value = LoginUi()
+            } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
+                _login.value = LoginUi(timedOut = true)
             } catch (e: MatrixApiException) {
                 _login.value = LoginUi(error = e.message)
             } catch (e: Exception) {

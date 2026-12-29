@@ -26,15 +26,41 @@ object AssistantCallModel {
     }
 }
 
-/** When the in-phone assistant call must end because its screen went away. Pure, tested. */
+/**
+ * The rules of the in-phone assistant call now that its owner is a foreground service ([AssistantCallHost]) and the screen only
+ * renders it. A call ends ONLY on: the hang-up button, the notification's hang-up, the assistant/server ending it, the existing
+ * idle watchdog, or the connection lost for good (after the session's own reconnect window). Pure, tested.
+ */
 object AssistantCallLifecycle {
-    /**
-     * Called from `onStop` (the screen is no longer visible: Home, Recents, screen off). Not from `onPause`, which also fires
-     * while the screen is still visible in split-screen or behind a dialog. A rotation recreates the activity and ends the
-     * call in `onDestroy`, so it is not a hang-up here; the permission prompt can stop the screen before the call began.
-     */
-    fun endOnStop(changingConfigurations: Boolean, callStarted: Boolean): Boolean = callStarted && !changingConfigurations
+    enum class OnCreate { START, ATTACH, CLOSE }
 
-    /** A screen restored from a saved state (rotation, process death) has no live call: it must close, not sit there with a dead hang-up. */
-    fun showsCall(restored: Boolean): Boolean = !restored
+    /**
+     * What a freshly created call screen does. A call already alive (rotation never gets here, but a tap on the notification or
+     * a ring's callback does) is attached to, never duplicated. A screen restored by the system with no live call behind it
+     * (the process died, so the call died too) closes instead of sitting with a dead hang-up.
+     */
+    fun onCreate(liveCall: Boolean, restored: Boolean): OnCreate = when {
+        liveCall -> OnCreate.ATTACH
+        restored -> OnCreate.CLOSE
+        else -> OnCreate.START
+    }
+
+    /** Leaving the screen (Home, another app, screen off, config change) never ends the call. Kept as a rule so a test pins it. */
+    fun endOnStop(): Boolean = false
+
+    /** The screen stops itself when the call it was showing is gone (hang-up from the notification, the assistant, a lost link). */
+    fun closeScreen(sawCall: Boolean, callNow: Boolean): Boolean = sawCall && !callNow
+
+    /** A screen that asked for a call and never saw it appear gives up after [START_GRACE_MS] (service refused, permission revoked). */
+    fun startTimedOut(sawCall: Boolean, waitedMs: Long): Boolean = !sawCall && waitedMs >= START_GRACE_MS
+    const val START_GRACE_MS = 6_000L
+
+    /** The screen is kept on only while it is visible. */
+    fun keepScreenOn(visible: Boolean): Boolean = visible
+
+    /**
+     * A second start request while a call runs: the same in-app call is left alone; a different kind (a Telecom answer, a ring's
+     * call id) or a call whose session is gone replaces it, so a stuck state never blocks the next attempt.
+     */
+    fun replaceOnStart(existingActive: Boolean, sameKind: Boolean, hasCallId: Boolean): Boolean = !existingActive || !sameKind || hasCallId
 }

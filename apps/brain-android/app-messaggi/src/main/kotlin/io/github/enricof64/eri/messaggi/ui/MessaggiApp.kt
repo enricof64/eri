@@ -354,6 +354,7 @@ fun MessaggiApp(
                 defaultHomeserverUrl = BuildConfig.DEFAULT_HOMESERVER_URL,
                 loading = login.loading,
                 error = login.error,
+                timedOut = login.timedOut,
                 onSignIn = vm::signIn,
             )
         }

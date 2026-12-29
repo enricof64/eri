@@ -23,7 +23,7 @@ duplicate that work. Paths are under `integrations/*/server/finance_agent/` unle
 | CF16-CF19 income model from documents, reimbursements, engine income process | no | `INCOME` | none | not started; needs ERI Files documents |
 | CF20-CF22 Fiscale core, declared items, tax in the calendar | caller, profile, declared items, overrides, `/cashflow/tax` | `TAX` | `test_tax_*` and Rust `tax_estimate`, `tax_packs*` | calendar into reserves/alerts: check CF22 before claiming it |
 | CF23 first parameter sets | FR 2025 and 2026, IT 2026 | | `tax_packs_shipped.rs` | values are data and need human review (see each pack README, «Review before relying on it»); no IT 2025 pack: do not write one without the official sources |
-| CF24 Fiscale screens | web/app: partial | `TAX` | | |
+| CF24 Fiscale screens | app: a read-only «Taxes» screen under Settings (estimate, parameters, credits, calendar, declared items; the view proxy allows `cashflow/tax` only); web: not yet; no edits on the phone | `TAX` | `FinanceTaxTest`, `test_finance_tax_proxy.py` | |
 | CF25 tax agent | proposals generator on main (`tax/proposals.py`, `tax/agentpacks.py`) | `TAX` | yes | |
 
 ## Cross-cutting items

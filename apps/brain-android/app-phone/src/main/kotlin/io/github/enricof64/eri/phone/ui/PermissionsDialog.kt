@@ -54,6 +54,11 @@ object PermissionStatus {
         else -> PermState.BLOCKED
     }
 
+    /** Remember that Android has been asked for [perms] (a never-asked permission is not "Blocked"). */
+    fun markAsked(context: Context, perms: Collection<String>) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().apply { perms.forEach { putBoolean(it, true) } }.apply()
+    }
+
     /** [canStillAsk] from the Activity: the dialog is still possible when a rationale is due. */
     fun of(permission: String, context: Context, askedBefore: Boolean = true): PermState {
         val granted = context.checkSelfPermission(permission) == android.content.pm.PackageManager.PERMISSION_GRANTED
@@ -64,8 +69,8 @@ object PermissionStatus {
 
 private class PermRow(val permission: String, val label: Int, val reason: Int)
 
-/** Asked once at start-up with the rest; the microphone is asked only here, so "never asked" must not read as Blocked. */
-private const val PREFS = "perm_dialog"
+/** Which permissions Android has been asked for (start-up intro, tabs, or this list): "never asked" must not read as Blocked. */
+internal const val PREFS = "perm_dialog"
 
 private fun rows(): List<PermRow> = buildList {
     add(PermRow(Manifest.permission.READ_CONTACTS, R.string.perm_contacts, R.string.perm_contacts_why))
@@ -103,7 +108,7 @@ fun PermissionsDialog(onDismiss: () -> Unit, onChanged: () -> Unit) {
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 list.forEach { r ->
-                    val st = remember(tick) { PermissionStatus.of(r.permission, ctx, askedBefore = r.permission != Manifest.permission.RECORD_AUDIO || prefs.getBoolean(r.permission, false)) }
+                    val st = remember(tick) { PermissionStatus.of(r.permission, ctx, askedBefore = prefs.getBoolean(r.permission, false)) }
                     Column(Modifier.fillMaxWidth()) {
                         Text(stringResource(r.label), style = BrainType.label, color = BrainTheme.colors.t1)
                         Text(stringResource(r.reason), style = BrainType.meta, color = BrainTheme.colors.t3)

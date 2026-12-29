@@ -54,6 +54,7 @@
     <string name="oidc_or_token">oppure collega con un token o un QR</string>
     <string name="oidc_sign_in_account">Accedi con il tuo account</string>
     <string name="oidc_needs_server">Scrivi l'indirizzo del server qui sopra: questo pulsante aprirà l'accesso con il tuo account.</string>
+    <string name="oidc_needs_https">Usa un indirizzo https: l'accesso con l'account richiede una connessione sicura.</string>
     <string name="oidc_checking">Controllo quali accessi offre il server…</string>
     <string name="oidc_unreachable">Non riesco a controllare gli accessi di questo server. Tocca qui per riprovare.</string>
     <string name="oidc_none">Questo server non offre l'accesso con account: usa un QR o un token qui sotto.</string>

@@ -15,6 +15,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.zIndex
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -66,6 +70,7 @@ import io.github.enricof64.eri.core.onboarding.generated.resources.oidc_checking
 import io.github.enricof64.eri.core.onboarding.generated.resources.oidc_none
 import io.github.enricof64.eri.core.onboarding.generated.resources.oidc_unreachable
 import io.github.enricof64.eri.core.onboarding.generated.resources.oidc_needs_server
+import io.github.enricof64.eri.core.onboarding.generated.resources.oidc_needs_https
 import io.github.enricof64.eri.ui.ProvidersStatus
 import io.github.enricof64.eri.core.onboarding.generated.resources.oidc_sign_in_with
 import io.github.enricof64.eri.core.onboarding.generated.resources.onboarding_back
@@ -241,7 +246,8 @@ fun OnboardingScreen(
 
     Box(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
         if (onBack != null) {
-            IconButton(onClick = onBack, modifier = Modifier.padding(Space.sm)) {
+            // zIndex: the scrolling column below spans the whole width and would otherwise sit on top of the arrow and swallow its taps
+            IconButton(onClick = onBack, modifier = Modifier.zIndex(1f).padding(Space.sm)) {
                 Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(Res.string.onboarding_back))
             }
         }
@@ -310,18 +316,23 @@ fun OnboardingScreen(
                     Spacer(Modifier.size(Space.sm))
                     Text(stringResource(Res.string.oidc_sign_in_account), style = MaterialTheme.typography.titleMedium)
                 }
+                val retry = status == ProvidersStatus.UNREACHABLE
+                val plainHttp = status == ProvidersStatus.WAITING && server.trim().startsWith("http://", ignoreCase = true)
                 Text(
-                    stringResource(when (status) {
-                        ProvidersStatus.LOADING -> Res.string.oidc_checking
-                        ProvidersStatus.NONE -> Res.string.oidc_none
-                        ProvidersStatus.UNREACHABLE -> Res.string.oidc_unreachable
+                    stringResource(when {
+                        plainHttp -> Res.string.oidc_needs_https
+                        status == ProvidersStatus.LOADING -> Res.string.oidc_checking
+                        status == ProvidersStatus.NONE -> Res.string.oidc_none
+                        retry -> Res.string.oidc_unreachable
                         else -> Res.string.oidc_needs_server
                     }),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    // the retry line is a button: coloured and underlined so it reads as one, not as grey help text
+                    color = if (retry) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    textDecoration = if (retry) TextDecoration.Underline else null,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth()
-                        .then(if (status == ProvidersStatus.UNREACHABLE) Modifier.clickable { vm.loadProviders(server, force = true) } else Modifier)
+                        .then(if (retry) Modifier.heightIn(min = 48.dp).clickable(role = Role.Button) { vm.loadProviders(server, force = true) } else Modifier)
                         .padding(vertical = Space.sm),
                 )
             }

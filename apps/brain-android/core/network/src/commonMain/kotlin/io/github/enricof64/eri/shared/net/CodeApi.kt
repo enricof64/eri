@@ -2,6 +2,7 @@
 package io.github.enricof64.eri.shared.net
 
 import io.github.enricof64.eri.shared.history.ImageModelOffer
+import io.github.enricof64.eri.shared.history.UsageReport
 import io.github.enricof64.eri.shared.history.CodeCapabilities
 import io.github.enricof64.eri.shared.history.CodeCatalog
 import io.github.enricof64.eri.shared.history.CodeCatalogAll
@@ -182,6 +183,16 @@ class CodeApi(
     /** What a conversation or a Code session ([ref]) cost on paid models (P3). */
     suspend fun paidUsage(ref: String, days: Int = 30): PaidUsage =
         get("/v1/models/paid/usage", PaidUsage.serializer()) { parameter("ref", ref); parameter("days", days) }
+
+    /**
+     * What the assistant used, per day, model or agent (`GET /v1/usage`, brain-assist SPEC §1007). A server without it (404)
+     * or any failure gives null: the screen then says it is not available. [scope] `system` is answered to an administrator only.
+     */
+    suspend fun usage(days: Int, group: String, scope: String = "me"): UsageReport? = try {
+        get("/v1/usage", UsageReport.serializer()) { parameter("days", days); parameter("group", group); parameter("scope", scope) }
+    } catch (e: BrainApiException) {
+        if (e.status == 404) null else throw e
+    }
 
     /** The forges for push / draft PR. A server without the endpoint (404) has none. */
     suspend fun capabilities(): CodeCapabilities = try {

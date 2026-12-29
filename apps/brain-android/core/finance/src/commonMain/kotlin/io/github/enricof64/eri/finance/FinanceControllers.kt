@@ -20,6 +20,8 @@ private class Slots(private val scope: CoroutineScope) {
         jobs[slot] = scope.launch { block() }
     }
 
+    fun cancel(slot: String) { jobs.remove(slot)?.cancel() }
+
     fun cancelAll() { jobs.values.forEach { it.cancel() }; jobs.clear() }
 }
 
@@ -186,6 +188,8 @@ data class BudgetUi(
     val recurring: FinanceLoad<Recurring> = FinanceLoad.Loading,
     /** The category opened for its transactions (drill-down), or null. */
     val category: String? = null,
+    /** The expense movements of [category] in the shown month; [FinanceLoad.Loading] until read. */
+    val drill: FinanceLoad<List<FinanceTransaction>> = FinanceLoad.Loading,
 )
 
 /** Reads only what the open tab needs; a tab already loaded is not read again until [reload]. */
@@ -201,16 +205,23 @@ class BudgetController(private val repo: FinanceRepository, scope: CoroutineScop
         loadTab(force = true)
     }
 
-    fun setTab(tab: BudgetTab) { _state.update { it.copy(tab = tab, category = null) }; loadTab(force = false) }
+    fun setTab(tab: BudgetTab) { slots.cancel("drill"); _state.update { it.copy(tab = tab, category = null, drill = FinanceLoad.Loading) }; loadTab(force = false) }
 
     /** A month `YYYY-MM`: the month-bound reads are made again. */
     fun setMonth(month: String) {
         if (month == _state.value.month) return
-        _state.update { it.copy(month = month, budget = FinanceLoad.Loading, cashflow = FinanceLoad.Loading, categories = FinanceLoad.Loading, sankey = FinanceLoad.Loading, category = null) }
+        slots.cancel("drill")
+        _state.update { it.copy(month = month, budget = FinanceLoad.Loading, cashflow = FinanceLoad.Loading, categories = FinanceLoad.Loading, sankey = FinanceLoad.Loading, category = null, drill = FinanceLoad.Loading) }
         loadTab(force = true)
     }
 
-    fun openCategory(category: String?) = _state.update { it.copy(category = category) }
+    /** A category opens its movements (read from the bank accounts, for the shown month); null closes them. */
+    fun openCategory(category: String?) {
+        _state.update { it.copy(category = category, drill = FinanceLoad.Loading) }
+        if (category == null) { slots.cancel("drill"); return }
+        val r = range()
+        slots.run("drill") { val x = repo.categoryMovements(category, r); _state.update { if (it.category == category) it.copy(drill = x) else it } }
+    }
 
     fun stop() = slots.cancelAll()
 

@@ -177,6 +177,8 @@
     <string name="link_preview_title">Link previews</string>
     <string name="location_failed">Couldn't get your location. Check that location is on.</string>
     <string name="location_permission_denied">Location permission denied — can't send your location.</string>
+    <string name="login_fill_all">Fill in the homeserver, username and password.</string>
+    <string name="login_timeout">The homeserver did not answer. Check the address and your connection, then try again.</string>
     <string name="login_homeserver">Homeserver</string>
     <string name="login_password">Password</string>
     <string name="login_sign_in">Sign in</string>

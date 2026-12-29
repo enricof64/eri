@@ -593,3 +593,17 @@ async def create_space_project(space_id: str, user_id: str, body: Dict[str, Any]
     """Create a project in a space as the person."""
     return await _req("POST", _m(f"/v1/internal/spaces/{quote(space_id, safe=':')}/projects"),
                       params={"as_user": user_id}, json=body, timeout=15)
+
+
+async def project_faces(space_id: str, project_id: str, user_id: str) -> dict:
+    """The stored faces of a project as the person (SPEC §846): `{faces, effective_faces, can_write, ...}`."""
+    return await _req("GET", _m(f"/v1/internal/spaces/{quote(space_id, safe=':')}/projects/"
+                                f"{quote(project_id, safe='')}/faces"),
+                      params={"as_user": user_id}, timeout=15)
+
+
+async def set_project_faces(space_id: str, project_id: str, user_id: str, faces: List[str]) -> dict:
+    """Replace the face set of a project as the person; the template of a face never applied before is applied (SPEC §846)."""
+    return await _req("PUT", _m(f"/v1/internal/spaces/{quote(space_id, safe=':')}/projects/"
+                                f"{quote(project_id, safe='')}/faces"),
+                      params={"as_user": user_id}, json={"faces": list(faces)}, timeout=30)

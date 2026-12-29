@@ -7,6 +7,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -39,14 +42,17 @@ fun LoginScreen(
     defaultHomeserverUrl: String,
     loading: Boolean,
     error: String?,
+    timedOut: Boolean = false,
     onSignIn: (homeserverUrl: String, username: String, password: String) -> Unit,
 ) {
     val c = BrainTheme.colors
     var homeserver by remember { mutableStateOf(defaultHomeserverUrl) }
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    // a press with a field empty used to do nothing (the button was disabled): now it says what is missing
+    var missing by remember { mutableStateOf(false) }
 
-    Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.Center) {
         Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineSmall, color = c.t1)
         Text(
             stringResource(Res.string.login_subtitle), style = MaterialTheme.typography.bodyMedium, color = c.t3,
@@ -75,17 +81,25 @@ fun LoginScreen(
             modifier = Modifier.fillMaxWidth().padding(bottom = 20.dp),
         )
 
-        if (error != null) {
-            Text(error, color = c.rose, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 12.dp))
+        val shown = when {
+            missing && (homeserver.isBlank() || username.isBlank() || password.isBlank()) -> stringResource(Res.string.login_fill_all)
+            timedOut -> stringResource(Res.string.login_timeout)
+            else -> error
+        }
+        if (shown != null) {
+            Text(shown, color = c.rose, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 12.dp))
         }
 
         Button(
-            onClick = { onSignIn(homeserver, username.trim(), password) },
-            enabled = !loading && homeserver.isNotBlank() && username.isNotBlank() && password.isNotBlank(),
+            onClick = {
+                if (homeserver.isBlank() || username.isBlank() || password.isBlank()) missing = true
+                else { missing = false; onSignIn(homeserver, username.trim(), password) }
+            },
+            enabled = !loading,
             modifier = Modifier.fillMaxWidth().height(50.dp),
         ) {
             if (loading) {
-                CircularProgressIndicator(modifier = Modifier.height(20.dp))
+                CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
             } else {
                 Text(stringResource(Res.string.login_sign_in))
             }

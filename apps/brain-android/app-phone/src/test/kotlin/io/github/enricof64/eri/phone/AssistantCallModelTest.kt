@@ -42,11 +42,37 @@ class AssistantCallModelTest {
 }
 
 class AssistantCallLifecycleTest {
-    @Test fun leavingTheScreenHangsUp() = assertEquals(true, io.github.enricof64.eri.phone.assistantcall.AssistantCallLifecycle.endOnStop(false, true))
-    @Test fun aRotationIsNotAHangUp() = assertEquals(false, io.github.enricof64.eri.phone.assistantcall.AssistantCallLifecycle.endOnStop(true, true))
-    @Test fun nothingToEndBeforeTheCallBegan() = assertEquals(false, io.github.enricof64.eri.phone.assistantcall.AssistantCallLifecycle.endOnStop(false, false))
-    @Test fun aRestoredScreenHasNoCall() {
-        assertEquals(false, io.github.enricof64.eri.phone.assistantcall.AssistantCallLifecycle.showsCall(true))
-        assertEquals(true, io.github.enricof64.eri.phone.assistantcall.AssistantCallLifecycle.showsCall(false))
+    private val rules = io.github.enricof64.eri.phone.assistantcall.AssistantCallLifecycle
+    private object on { val START = io.github.enricof64.eri.phone.assistantcall.AssistantCallLifecycle.OnCreate.START; val ATTACH = io.github.enricof64.eri.phone.assistantcall.AssistantCallLifecycle.OnCreate.ATTACH; val CLOSE = io.github.enricof64.eri.phone.assistantcall.AssistantCallLifecycle.OnCreate.CLOSE }
+
+    @Test fun leavingTheScreenNeverHangsUp() = assertEquals(false, rules.endOnStop())
+    @Test fun aFreshScreenStartsTheCall() = assertEquals(on.START, rules.onCreate(liveCall = false, restored = false))
+    @Test fun aScreenWithALiveCallAttachesToIt() {
+        assertEquals(on.ATTACH, rules.onCreate(liveCall = true, restored = false))
+        // restored after the UI was trimmed while the service kept the call: still attaches
+        assertEquals(on.ATTACH, rules.onCreate(liveCall = true, restored = true))
+    }
+    @Test fun aRestoredScreenWithNoCallCloses() = assertEquals(on.CLOSE, rules.onCreate(liveCall = false, restored = true))
+    @Test fun theScreenClosesOnlyWhenAShownCallIsGone() {
+        assertEquals(true, rules.closeScreen(sawCall = true, callNow = false))
+        assertEquals(false, rules.closeScreen(sawCall = true, callNow = true))
+        assertEquals(false, rules.closeScreen(sawCall = false, callNow = false)) // still connecting
+    }
+    @Test fun aStartThatNeverShowsUpTimesOut() {
+        assertEquals(false, rules.startTimedOut(false, rules.START_GRACE_MS - 1))
+        assertEquals(true, rules.startTimedOut(false, rules.START_GRACE_MS))
+        assertEquals(false, rules.startTimedOut(true, 60_000))
+    }
+    @Test fun screenStaysOnOnlyWhileVisible() {
+        assertEquals(true, rules.keepScreenOn(true))
+        assertEquals(false, rules.keepScreenOn(false))
+    }
+    @Test fun aSecondStartNeverDuplicatesARunningCall() {
+        assertEquals(false, rules.replaceOnStart(existingActive = true, sameKind = true, hasCallId = false))
+    }
+    @Test fun aStuckOrDifferentCallIsReplaced() {
+        assertEquals(true, rules.replaceOnStart(existingActive = false, sameKind = true, hasCallId = false)) // stuck state
+        assertEquals(true, rules.replaceOnStart(existingActive = true, sameKind = false, hasCallId = false)) // Telecom answer over an in-app call
+        assertEquals(true, rules.replaceOnStart(existingActive = true, sameKind = true, hasCallId = true)) // the assistant's ring answered
     }
 }

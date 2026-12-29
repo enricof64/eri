@@ -3,6 +3,7 @@ package io.github.enricof64.eri.phone.assistantcall
 
 import android.Manifest
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -11,6 +12,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -30,6 +36,7 @@ import androidx.compose.material.icons.rounded.MicOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -45,6 +52,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.enricof64.eri.assist.voice.hasMicPermission
 import io.github.enricof64.eri.phone.R
+import io.github.enricof64.eri.phone.carcall.AssistantCarCall
+import kotlinx.coroutines.delay
 import io.github.enricof64.eri.phone.domain.AssistantFavourite
 import io.github.enricof64.eri.phone.phoneContainerOrNull
 import io.github.enricof64.eri.shared.model.AssistantNames
@@ -55,61 +64,78 @@ import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 
 /**
- * The in-phone voice call with the assistant (Favourites row): the orb, the assistant's name (the one the person
- * gave it, cached from `/v1/me`), what it is doing, mute / speaker / hang up. Needs the microphone (asked here the
- * first time) and an account; no ERI Chat involved. Leaving the screen (Home, Recents, screen off) hangs up in [onStop]:
- * the voice session closes and the microphone and audio focus are given back.
+ * The screen of the in-phone voice call with the assistant (Favourites row): the orb, the assistant's name (the one the person
+ * gave it, cached from `/v1/me`), what it is doing, mute / speaker / hang up. It owns NOTHING: the call (socket, microphone, audio
+ * focus) lives in the foreground service ([AssistantCarCallService], published through [AssistantCallHost]); this activity only
+ * renders it, so rotating or folding the phone (configChanges in the manifest), another app or the screen off never end the call.
+ * It asks for the microphone the first time, before the service starts (Android 14+ requires it for a microphone service).
  */
 class AssistantCallActivity : ComponentActivity() {
-    private var call: AssistantCall? = null
-
     private val askMic = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) begin() else finishAndRemoveTask()
     }
+    private var sawCall = false
+    private var askedAt = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val app = phoneContainerOrNull
-        // a recreated screen (process restore, rotation) has no call behind it any more: [onDestroy] ended it
-        if (app == null || app.profiles.state.value.active == null || !AssistantCallLifecycle.showsCall(savedInstanceState != null)) {
-            finishAndRemoveTask(); return
+        if (app == null || app.profiles.state.value.active == null) { finishAndRemoveTask(); return }
+        val live = AssistantCallHost.current.value != null
+        when (AssistantCallLifecycle.onCreate(live, savedInstanceState != null)) {
+            AssistantCallLifecycle.OnCreate.CLOSE -> { finishAndRemoveTask(); return }
+            AssistantCallLifecycle.OnCreate.ATTACH -> sawCall = true
+            AssistantCallLifecycle.OnCreate.START -> {
+                askedAt = SystemClock.elapsedRealtime()
+                if (hasMicPermission()) begin() else askMic.launch(Manifest.permission.RECORD_AUDIO)
+            }
         }
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        val c = AssistantCall(this, app)
-        call = c
         setContent {
             // the name follows the profile (a refresh of `/v1/me` while the call screen is open updates it)
             val profile by app.profiles.state.collectAsState()
             val name = remember(profile) { app.profiles.assistantName() }
-            BrainAppTheme { Screen(c, name) { hangUp() } }
-        }
-        if (savedInstanceState == null) {
-            if (hasMicPermission()) begin() else askMic.launch(Manifest.permission.RECORD_AUDIO)
+            val call by AssistantCallHost.current.collectAsState()
+            val c = call
+            LaunchedEffect(c != null) {
+                if (c != null) sawCall = true
+                else if (sawCall && AssistantCallLifecycle.closeScreen(true, false)) finishAndRemoveTask() // hung up elsewhere, or the call ended
+            }
+            LaunchedEffect(Unit) {
+                // a start that never produced a call (service refused, permission revoked meanwhile) closes the screen
+                while (!sawCall) {
+                    delay(500)
+                    if (askedAt != 0L && AssistantCallLifecycle.startTimedOut(sawCall, SystemClock.elapsedRealtime() - askedAt) && hasMicPermission()) { finishAndRemoveTask(); break }
+                }
+            }
+            BrainAppTheme { if (c != null) Screen(c, name) { hangUp() } else Waiting() }
         }
     }
 
-    private fun begin() { call?.start() }
+    /** A real (self-managed) Telecom call, so the system, the car and Bluetooth treat it as a call; the plain service only if Telecom cannot. */
+    private fun begin() { if (!AssistantCarCall.start(this, fromScreen = true)) AssistantCarCall.startInApp(this) }
 
-    /** The red button: end the call (socket, microphone, audio focus) and take the screen's task away, not only the activity. */
+    /** The red button: ends the call for good (the service closes socket, microphone, audio focus) and takes the screen's task away. */
     private fun hangUp() {
-        call?.end()
+        AssistantCarCall.hangUp(applicationContext)
         finishAndRemoveTask()
     }
 
+    // the screen is kept on only while it is visible; leaving it NEVER touches the call
+    override fun onStart() {
+        super.onStart()
+        if (AssistantCallLifecycle.keepScreenOn(true)) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    }
+
     override fun onStop() {
-        val c = call
-        if (c != null && AssistantCallLifecycle.endOnStop(isChangingConfigurations, c.active)) {
-            c.end()
-            // nothing left to show: a dead call screen must not wait in Recents
-            if (!isFinishing) finish()
-        }
+        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         super.onStop()
     }
 
-    override fun onDestroy() {
-        call?.end()
-        call = null
-        super.onDestroy()
+    @Composable
+    private fun Waiting() {
+        Box(Modifier.fillMaxSize().background(BrainTheme.colors.bg), contentAlignment = Alignment.Center) {
+            Text(stringResource(R.string.assistant_call_connecting), style = BrainType.meta, color = BrainTheme.colors.t3)
+        }
     }
 
     @Composable
@@ -127,20 +153,15 @@ class AssistantCallActivity : ComponentActivity() {
             AssistantCallStatus.FAILED -> R.string.assistant_call_failed
         })
         val said = ui.voice.partialTranscript.ifBlank { ui.voice.transcript }
-        Column(
-            Modifier.fillMaxSize().background(th.bg).systemBarsPadding().padding(horizontal = 24.dp, vertical = 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Spacer(Modifier.height(32.dp))
+        val title: @Composable () -> Unit = {
             Text(label, style = BrainType.screenTitle, color = th.t1, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(statusText, style = BrainType.meta, color = th.t3, modifier = Modifier.padding(top = 6.dp))
-            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                EriOrb(size = 200.dp, mode = AssistantCallModel.orb(status))
-            }
-            Text(
-                said, style = BrainType.body, color = th.t2, textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.fillMaxWidth().height(72.dp),
-            )
+        }
+        val saidText: @Composable () -> Unit = {
+            Text(said, style = BrainType.body, color = th.t2, textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 72.dp))
+        }
+        val controls: @Composable () -> Unit = {
             Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
                 RoundButton(
                     if (ui.muted) Icons.Rounded.MicOff else Icons.Rounded.Mic,
@@ -153,6 +174,31 @@ class AssistantCallActivity : ComponentActivity() {
                         stringResource(if (ui.earpiece) R.string.assistant_call_speaker else R.string.assistant_call_earpiece), th.s1, th.t1,
                     ) { c.toggleSpeaker() }
                 } else Spacer(Modifier.size(64.dp))
+            }
+        }
+        BoxWithConstraints(Modifier.fillMaxSize().background(th.bg).systemBarsPadding().padding(horizontal = 24.dp, vertical = 16.dp)) {
+            val orbMode = AssistantCallModel.orb(status)
+            val w = maxWidth; val h = maxHeight
+            if (w > h) {
+                // landscape / unfolded wide: the orb on one side, name + controls on the other (scrolls at a large font scale)
+                Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                        EriOrb(size = minOf(200.dp, h - 16.dp).coerceAtLeast(96.dp), mode = orbMode)
+                    }
+                    Column(
+                        Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
+                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+                    ) { title(); Spacer(Modifier.height(12.dp)); saidText(); controls() }
+                }
+            } else {
+                Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Spacer(Modifier.height(16.dp))
+                    title()
+                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        EriOrb(size = minOf(200.dp, h * 0.4f).coerceAtLeast(96.dp), mode = orbMode)
+                    }
+                    saidText(); controls()
+                }
             }
         }
     }
