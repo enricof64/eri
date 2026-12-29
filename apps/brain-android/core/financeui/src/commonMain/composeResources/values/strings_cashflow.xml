@@ -208,6 +208,9 @@
     <string name="bg_debt_title">New debt</string>
     <string name="bg_debt_label">Name</string>
     <string name="bg_debt_min">Minimum payment</string>
+    <string name="bg_edit_invalid_amount">Type an amount like 12 or 12.50 (no minus sign).</string>
+    <string name="bg_edit_invalid_amount_positive">Type an amount above 0, like 12 or 12.50.</string>
+    <string name="bg_edit_invalid_day">Type a day from 1 to 31, or leave it empty.</string>
     <string name="bg_debt_day">Day of the month (optional)</string>
     <string name="bg_debt_kind_loan">Loan</string>
     <string name="bg_debt_kind_mortgage">Mortgage</string>
