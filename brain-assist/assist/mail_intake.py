@@ -103,9 +103,9 @@ TEXTS: Dict[str, Dict[str, str]] = {
     "ask_fields": {"en": "I need one more thing to prepare this order: {missing}. Please send it again with that detail.",
                    "it": "Mi serve ancora una cosa per preparare l'ordine: {missing}. Rimandamelo con questo dettaglio.",
                    "fr": "Il me manque une chose pour préparer l'ordre : {missing}. Renvoyez-le avec ce détail."},
-    "ask_kind": {"en": "I could not tell what this is. Is it a document to file, or a bank/broker order to record? {q}",
-                 "it": "Non ho capito di cosa si tratta. È un documento da archiviare o un ordine di banca/broker da registrare? {q}",
-                 "fr": "Je n'ai pas compris de quoi il s'agit. Est-ce un document à classer ou un ordre de banque/courtier à enregistrer ? {q}"},
+    "ask_kind": {"en": "I could not tell what to do with this. {q}",
+                 "it": "Non ho capito cosa devo farne. {q}",
+                 "fr": "Je n'ai pas compris ce que je dois en faire. {q}"},
     "nothing": {"en": "Nothing to do: the mail had no usable attachment or text.",
                 "it": "Niente da fare: la mail non aveva allegati o testo utilizzabili.",
                 "fr": "Rien à faire : le mail n'avait ni pièce jointe ni texte exploitable."},
@@ -656,6 +656,13 @@ async def try_handle(acc: himalaya.Account, env: himalaya.Envelope, msg: himalay
     verdict = await classify(person, body, outcomes, msg.attachments) if (good or body) else {"kind": "nothing", "order": {}}
     if verdict is None:
         return "deferred", "model unavailable"
+    if verdict["kind"] in ("unclear", "unreadable", "nothing") and not msg.attachments:
+        # SPEC §1013.1: the intake could not tell what a plain text mail is: it is not a «document or order?» question, it is the owner
+        # talking to their assistant. The general assistant takes it when it is on; otherwise the old behaviour stays.
+        from . import mail_owner_reply
+        st, why = await mail_owner_reply.handle(acc, env, msg, dry=dry, out=out, item=item, authserv=authserv, after_intake=True)
+        if st is not None:
+            return st, why
     lines: List[str] = []
     notes: List[str] = []
     fp_state = sent.setdefault("proposals", {})
