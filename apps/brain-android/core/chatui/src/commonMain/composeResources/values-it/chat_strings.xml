@@ -339,11 +339,15 @@
     <string name="new_project_title">Crea un nuovo progetto</string>
     <string name="new_project_unlinked_fallback">Quella connessione</string>
     <string name="no_project">Nessun progetto</string>
-    <string name="notif_settings_body">Risposte delle chat, ERI Code e approvazioni chieste da una chat arrivano in questa app. Spento: arrivano in ERI Brain.</string>
+    <string name="notif_settings_body">Risposte delle chat, ERI Code e approvazioni chieste da una chat arrivano in questa app. Spento: a questo telefono non arriva nulla; ERI Chat li mostra quando lo apri.</string>
     <string name="notif_settings_error">Registrazione non riuscita: %1$s</string>
     <string name="notif_settings_no_distributor">Nessun distributore UnifiedPush installato (es. ntfy).</string>
     <string name="notif_settings_ok">Attive su questo telefono.</string>
     <string name="notif_settings_pending">Registrazione in corso…</string>
+    <string name="notif_settings_channel_answers">Suono e silenzio: risposte</string>
+    <string name="notif_settings_channel_approvals">Suono e silenzio: approvazioni</string>
+    <string name="notif_settings_channel_other">Suono e silenzio: altro</string>
+    <string name="notif_settings_quiet">Ore di silenzio: il server trattiene gli avvisi e ne manda uno riepilogativo; vale anche Non disturbare di Android.</string>
     <string name="notif_settings_system">Impostazioni notifiche di Android</string>
     <string name="notif_settings_title">Notifiche in ERI Chat</string>
     <string name="offline_composer">Offline · modello locale</string>
@@ -763,6 +767,9 @@
     <string name="consult_state_waiting">In attesa</string>
     <string name="consult_state_done">Fatto</string>
     <string name="consult_state_failed">Non riuscito</string>
+    <string name="consult_why_keyword">Interpellato perché le tue parole corrispondono alle sue parole chiave</string>
+    <string name="consult_why_model_choice">Scelto in automatico per la tua richiesta</string>
+    <string name="consult_why_user_picked">Hai chiesto tu questo agente</string>
     <plurals name="consult_group">
         <item quantity="one">%1$d specialista</item>
         <item quantity="other">%1$d specialisti</item>

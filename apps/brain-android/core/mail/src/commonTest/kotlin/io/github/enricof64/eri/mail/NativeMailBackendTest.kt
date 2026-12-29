@@ -10,6 +10,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -37,6 +38,16 @@ class NativeMailBackendTest {
         assertEquals(listOf("home", "work"), r.url.parameters.getAll("account"))
         assertEquals("true", r.url.parameters["unread"]); assertEquals("people", r.url.parameters["view"])
         assertEquals("cur", r.url.parameters["cursor"]); assertEquals("30", r.url.parameters["limit"])
+    }
+
+    @Test fun theEventStreamPassesOnOnlyMailboxesChangedAndAnOffServerJustEnds() = runTest {
+        val sse = headersOf(HttpHeaders.ContentType, "text/event-stream")
+        val body = "retry: 5000\n\nevent: ready\ndata: {}\n\n: hb\n\nevent: new_mail\ndata: {\"mailbox\":\"m\",\"n\":1}\n\nevent: mailboxes_changed\ndata: {\"n\":3,\"at\":1}\n\nevent: mailboxes_changed\ndata: {\"n\":2,\"at\":2}\n\n"
+        val on = NativeMailBackend("https://assist.example", "sbmcp_FAKE", brainHttpClient(MockEngine { req -> seen += req; respond(body, HttpStatusCode.OK, sse) }))
+        assertEquals(2, on.mailboxEvents().toList().size)
+        assertEquals("/v1/mail/events", seen.last().url.encodedPath); assertEquals("Bearer sbmcp_FAKE", seen.last().headers[HttpHeaders.Authorization])
+        val off = NativeMailBackend("https://assist.example", "sbmcp_FAKE", brainHttpClient(MockEngine { respond("{}", HttpStatusCode.NotFound, json) }))
+        assertEquals(0, off.mailboxEvents().toList().size)
     }
 
     @Test fun searchConversationMessageAndChangesPaths() = runTest {

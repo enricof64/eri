@@ -107,7 +107,9 @@ async def read_assets(wf: Any, today: date, base: str, category: str = "", statu
                        excludes=[i.name for i in items if i.value is None] + ["liabilities", "investment accounts"],
                        source="Wealthfolio", as_of=min(dates) if dates else None,
                        note="values are the latest valuation stored, per currency, not converted; the date of each is its own")
-    return Assets(meta=_meta(today, base, _warn(items, "asset")), assets=items, totals=_totals(items, "value"), basis=basis)
+    from ..assets import service
+    return Assets(meta=_meta(today, base, _warn(items, "asset")), assets=items, totals=_totals(items, "value"), basis=basis,
+                  groups=service.groups(items, total_fn=lambda rs: _totals(rs, "value")))
 
 
 async def read_asset(wf: Any, asset_id: str, today: date, base: str) -> Optional[AssetDetail]:

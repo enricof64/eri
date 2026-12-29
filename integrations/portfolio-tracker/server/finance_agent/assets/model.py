@@ -20,7 +20,7 @@ def allowed_categories():
     return CATEGORIES + (STAKE_CATEGORY,) if enabled() else CATEGORIES
 
 
-SUBTYPES = ("residence_primary", "residence_secondary", "rental", "land", "other")
+SUBTYPES = ("residence_primary", "residence_secondary", "rental", "for_sale", "land", "other")
 STATUSES = ("held", "sold", "archived")
 LINK_KINDS = ("liability", "account", "document", "project", "transaction", "invoice_payment")
 DOC_ROLES = ("deed", "insurance", "invoice", "lease", "certificate", "tax", "other")
@@ -183,7 +183,8 @@ def clean_owners(owners: Any, me: str) -> Tuple[Owner, ...]:
     return tuple(out)
 
 
-RENTAL_KEYS = {"rent_expected_monthly", "lease_start", "lease_end", "tenant", "rent_account", "deposit", "expected_costs"}
+RENTAL_KEYS = {"rent_expected_monthly", "lease_start", "lease_end", "tenant", "rent_account", "deposit", "expected_costs", "mode", "income_keywords", "rent_day", "activity_id"}
+RENTAL_MODES = ("fixed", "short_term", "mixed")
 
 
 def clean_rental(r: Any) -> Dict[str, Any]:
@@ -207,6 +208,38 @@ def clean_rental(r: Any) -> Dict[str, Any]:
         out["tenant"] = text(r["tenant"], "tenant", 120)
     if r.get("rent_account"):
         out["rent_account"] = text(r["rent_account"], "rent_account", 100)
+    if r.get("mode") not in (None, ""):
+        if r["mode"] not in RENTAL_MODES:
+            raise ValueError("mode: " + " | ".join(RENTAL_MODES))
+        out["mode"] = r["mode"]
+    if r.get("rent_day") not in (None, ""):
+        try:
+            day_of = int(r["rent_day"])
+        except (TypeError, ValueError):
+            raise ValueError("rent_day is a day of the month, 1 to 31") from None
+        if not 1 <= day_of <= 31:
+            raise ValueError("rent_day is a day of the month, 1 to 31")
+        out["rent_day"] = day_of
+    kws = r.get("income_keywords") or []
+    if not isinstance(kws, list) or len(kws) > 10:
+        raise ValueError("income_keywords is a list of up to 10 short texts")
+    clean = []
+    for k in kws:
+        k = text(k, "income keyword", 40).lower()
+        if len(k) < 3:
+            raise ValueError("an income keyword is at least 3 characters")
+        if k not in clean:
+            clean.append(k)
+    if clean:
+        out["income_keywords"] = clean
+    if r.get("activity_id") not in (None, ""):
+        try:
+            aid = int(r["activity_id"])
+        except (TypeError, ValueError):
+            raise ValueError("activity_id is the number of a cash-flow activity") from None
+        if aid < 1:
+            raise ValueError("activity_id is the number of a cash-flow activity")
+        out["activity_id"] = aid
     costs = []
     for c in r.get("expected_costs") or []:
         if not isinstance(c, dict) or c.get("kind") not in COST_KINDS or c.get("every") not in ("month", "quarter", "year"):

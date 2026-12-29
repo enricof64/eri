@@ -58,9 +58,16 @@ private val WIDE = 840.dp
 @Composable
 fun MailRoot(env: MailAppEnv, session: MailSession, onLeave: () -> Unit, initialScreen: MailScreen = MailScreen.INBOX) {
     val c = session.controller
+    val scope0 = rememberCoroutineScope()
     val composer = session.compose
     LaunchedEffect(session) { c.start() }
     LaunchedEffect(session, env) { env.refreshSignal.collect { c.refresh() } }
+    // the server's list of mailboxes is the truth: read on return to the front, then kept current from its event stream (a slow look as the
+    // fallback); stopped while the app is in the background
+    androidx.lifecycle.compose.LifecycleResumeEffect(session) {
+        val follow = scope0.launch { c.followServer() }
+        onPauseOrDispose { follow.cancel() }
+    }
     val inbox by c.inbox.collectAsState()
     val thread by c.thread.collectAsState()
     val search by c.search.collectAsState()
@@ -183,7 +190,7 @@ fun MailRoot(env: MailAppEnv, session: MailSession, onLeave: () -> Unit, initial
         }
         val openSaved: (io.github.enricof64.eri.mail.SavedSearch) -> Unit = { s -> c.runSearch(s.text, true); c.close(); screen = MailScreen.SEARCH; scope.launch { drawer.close() } }
         val drawerContent: @Composable (Modifier) -> Unit = { m ->
-            MailDrawer(inbox, select, onSettings = { screen = MailScreen.SETTINGS; c.close(); scope.launch { drawer.close() } }, modifier = m,
+            MailDrawer(inbox, select, nowMs = env.nowMs, onSettings = { screen = MailScreen.SETTINGS; c.close(); scope.launch { drawer.close() } }, modifier = m,
                 extras = extrasState, onSavedSearch = openSaved, onManageSaved = { managingSaved = it })
         }
         if (wide) Row(Modifier.fillMaxSize()) {

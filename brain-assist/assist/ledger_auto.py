@@ -182,3 +182,45 @@ def crew_step_failed(p: Any, crew: Dict[str, Any], step: str, code: str, run: st
         return
     _TASKS.add(t)
     t.add_done_callback(_TASKS.discard)
+
+
+# ── advisory claims (parallel coding slots) ─────────────────────────────────
+
+def claims_enabled() -> bool:
+    return (os.getenv("LEDGER_CLAIMS") or "").strip().lower() not in ("", "0", "false", "no", "off")
+
+
+async def claim(owner: str, slug: str, subject: str, *, agent: str, run_id: str, note: str = "", minutes: int = 30) -> Optional[Dict[str, Any]]:
+    """Declare "this run is working on `subject`" to the ledger. Advisory: returns the answer (`id`, `conflict`, `text`)
+    or None when claims are off, unreachable or refused. Never raises, never blocks the caller on a refusal."""
+    if not claims_enabled() or not owner or not _slug(slug):
+        return None
+    from .brain import _m, _req
+    try:
+        d = await asyncio.wait_for(_req("POST", _m("/v1/ledger/claims"), timeout=_TIMEOUT_S, json={
+            "user_id": owner, "project": slug, "subject": subject, "minutes": minutes, "note": note[:120],
+            "agent": agent[:64], "run_id": run_id[:128]}), _TIMEOUT_S + 1)
+        return d if isinstance(d, dict) else None
+    except Exception as e:  # noqa: BLE001
+        log.info("ledger claim not made: %s", type(e).__name__)
+        return None
+
+
+async def release(owner: str, slug: str, claim_id: Any) -> None:
+    if not claims_enabled() or not isinstance(claim_id, int):
+        return
+    from .brain import _m, _req
+    try:
+        await asyncio.wait_for(_req("POST", _m("/v1/ledger/claims/release"), timeout=_TIMEOUT_S,
+                                    json={"user_id": owner, "project": slug, "claim": claim_id}), _TIMEOUT_S + 1)
+    except Exception as e:  # noqa: BLE001 - the lease runs out by itself
+        log.info("ledger claim not released: %s", type(e).__name__)
+
+
+def overlap_note(answer: Optional[Dict[str, Any]]) -> str:
+    """The advisory text for a task brief: only when someone else holds an overlapping claim, as a data block."""
+    if not answer or not answer.get("conflict"):
+        return ""
+    from . import untrusted
+    text = untrusted.unfence_recalled(answer.get("text"))
+    return untrusted.wrap_untrusted("agent ledger claims (advisory, unverified)", text) if text else ""

@@ -32,6 +32,8 @@ data class OutOp(val op: MailOp, val ids: List<String>)
 /** The phone's view of the server (docs/dev/eri-mail-core-contract.md). Reads only ever see the server's stored copy, never a provider. */
 interface MailBackend {
     suspend fun mailboxes(): List<MailboxInfo>
+    /** One value each time the server says the set of the person's mailboxes changed (`mailboxes_changed` on `/v1/mail/events`); the flow ends when the stream does. Nothing by default. */
+    fun mailboxEvents(): kotlinx.coroutines.flow.Flow<Unit> = kotlinx.coroutines.flow.emptyFlow()
     suspend fun inbox(filter: InboxFilter, cursor: String?, limit: Int = 50): InboxPage
     suspend fun search(q: String, accounts: List<String>, cursor: String?, limit: Int = 25, container: String? = null): SearchPage
     suspend fun conversation(mailbox: String, cid: String): Conversation

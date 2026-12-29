@@ -6,7 +6,9 @@ The sync that sees the news and the process that serves the stream are not alway
 process serves), so an event is a row in the mailbox's own `meta.db`: `event(seq, ts, kind, n)`. The stream tails those rows
 with a cursor per mailbox (`Last-Event-ID` carries all of them). Rows hold counts only, never a subject, a sender or an id, and the
 table is cut to the newest `KEEP` rows on every write. Kinds: `new_mail`, `changed` (the store moved: `n` is its version),
-`needs_reauth`.
+`needs_reauth`. One more kind is not a row: `mailboxes_changed` is made by the stream itself when the SET of the person's mailboxes
+(an address added or removed, a name or an alias changed) differs from the one it saw a minute ago; it carries the new count only, and
+a client answers it by reading `GET /v1/mail/mailboxes` again. Nothing about a mailbox travels on the stream.
 
 `new_mail` is announced only for what an INCREMENTAL sync brought into the Inbox: unread, not sent by the person, not older than
 `MAIL_NEW_MAIL_MAX_AGE_H` (48). A first fill, a reset re-listing and a backfill never announce anything, so a UIDVALIDITY change
@@ -160,13 +162,14 @@ def frame(event: str, data: Dict[str, Any], eid: str = "") -> str:
 
 async def stream(person: str, stores: Callable[[], Awaitable[Dict[str, Any]]], last: Optional[Dict[str, int]], *,
                  gone: Callable[[], Awaitable[bool]], poll_s: float = 1.0, heartbeat_s: float = 15.0,
-                 max_polls: Optional[int] = None, sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+                 max_polls: Optional[int] = None, signature: Optional[Callable[[], Awaitable[Any]]] = None, sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
                  clock: Callable[[], float] = time.monotonic) -> AsyncIterator[str]:
     """The SSE frames of one person. `stores()` returns `{mailbox id: store}` of the mailboxes that already have one (it is asked
     again every poll, so a mailbox opened later joins). Without `last` the stream starts at «now» (no replay); with it, every
     event after each mailbox's own cursor is replayed first. A comment line every `heartbeat_s` keeps proxies from closing it.
     `gone()` says the client left; `max_polls` bounds a test."""
     seqs: Dict[str, int] = dict(last or {})
+    seen_sig: Any = None
     yield "retry: 5000\n\n"
     first = True
     quiet_since = clock()
@@ -181,6 +184,16 @@ async def stream(person: str, stores: Callable[[], Awaitable[Dict[str, Any]]], l
                 seqs[mid] = ev["seq"]
                 quiet_since = clock()
                 yield frame(ev["kind"], {"mailbox": mid, "n": ev["n"], "at": ev["ts"]}, encode_id(seqs))
+        if signature is not None:                                    # the set of mailboxes: the first look is the baseline, a later difference is the event
+            try:
+                sig = await signature()
+            except Exception:  # noqa: BLE001 - a provider list that fails must not end the stream
+                sig = seen_sig
+            if sig is not None and seen_sig is not None and sig != seen_sig:
+                quiet_since = clock()
+                yield frame("mailboxes_changed", {"n": int(sig[0]), "at": int(time.time())}, encode_id(seqs))
+            if sig is not None:
+                seen_sig = sig
         if first:
             first = False
             yield frame("ready", {"mailboxes": sorted(seqs)}, encode_id(seqs))

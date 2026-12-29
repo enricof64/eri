@@ -28,6 +28,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.enricof64.eri.chat.R
 import io.github.enricof64.eri.chat.push.ChatNotifier
+import io.github.enricof64.eri.chat.push.ChatPushChannel
 import io.github.enricof64.eri.chat.push.ChatPushManager
 import io.github.enricof64.eri.ui.theme.BrainColors
 import io.github.enricof64.eri.ui.theme.Space
@@ -73,6 +74,20 @@ fun NotificationsSection(modifier: Modifier = Modifier) {
                 else -> null
             }
             status?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = BrainTheme.colors.t2, modifier = Modifier.padding(top = Space.xs)) }
+            if (st.enabled) {
+                listOf(
+                    ChatPushChannel.ANSWERS to Res.string.notif_settings_channel_answers,
+                    ChatPushChannel.APPROVALS to Res.string.notif_settings_channel_approvals,
+                    ChatPushChannel.OTHER to Res.string.notif_settings_channel_other,
+                ).forEach { (ch, label) ->
+                    TextButton(onClick = {
+                        context.startActivity(Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                            .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                            .putExtra(Settings.EXTRA_CHANNEL_ID, ch.id))
+                    }) { Text(stringResource(label)) }
+                }
+                Text(stringResource(Res.string.notif_settings_quiet), style = MaterialTheme.typography.bodySmall, color = BrainTheme.colors.t2)
+            }
             if (st.enabled) TextButton(onClick = {
                 context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                     .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))

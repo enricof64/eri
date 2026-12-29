@@ -94,6 +94,20 @@ The mail intake job is documented in [mail-intake](../mail-intake.md); the mail 
 | `FINANCE_TARGET` | `wrapper` | The real variable is `MAIL_INTAKE_FINANCE_TARGET`: where a forwarded order is proposed. `wrapper` (default) keeps the old tracker path. `native` proposes it in the native ERI Finance portfolio as ONE approval card (see [orders by e-mail](../finance-orders-by-mail.md)); it needs `FINANCE_WRITES_ENABLED`, `FINANCE_VIEW_ENABLED` and, on the finance service, `FINANCE_PORTFOLIO_SCREEN_WRITES`. |
 | `IDLE_WARN_DAYS` | `7` | The real variable is `MAIL_INTAKE_IDLE_WARN_DAYS`: when intake is `live` and no owner mail was ever handled after this many days, `/health/deep` shows a `mail_intake:idle` warning (degraded) and one audit row a day. |
 | `FINANCE_SLUG` | `finance` | The real variable is `MAIL_INTAKE_FINANCE_SLUG`: project slug for documents the intake classifies as finance. An empty value falls back to `finance`. |
+| `FINANCE_WEEKLY_BRIEF` | off | Turns on the `finance-weekly` job: the weekly portfolio brief (a page in the person's Brain plus one short notification). Needs `FINANCE_VIEW_ENABLED`. Guide: `docs/operate/finance-weekly-brief.md`. |
+| `FINANCE_WEEKLY_BRIEF_USERS` | the owner | Comma-separated user ids that get the brief (each reads their own portfolio through the finance view). |
+| `FINANCE_WEEKLY_BRIEF_DAY` | `6` | Weekday of the brief, 0 = Monday ... 6 = Sunday. |
+| `FINANCE_WEEKLY_BRIEF_AT` | `19:00` | Local time (the instance timezone) from which the brief is due. |
+| `FINANCE_WEEKLY_BRIEF_GRACE_H` | `20` | Hours after the due time during which a cron tick may still send it (1-96). |
+| `FINANCE_WEEKLY_BRIEF_STATE` | `/data/finance_brief_state.json` | Which weeks and months were already sent (week and month keys only: no amounts). |
+| `FINANCE_WEEKLY_BRIEF_NEWS` | on | `0` skips the news section (no web search, no model call). |
+| `FINANCE_WEEKLY_BRIEF_NEWS_MAX` | `8` | How many of the largest positions get a news search (0-20). The query is the instrument's name and symbol only. |
+| `FINANCE_WEEKLY_BRIEF_MACRO_QUERIES` | two general market queries | `|`-separated general (non-personal) queries for market and macro news; empty = none. |
+| `FINANCE_WEEKLY_BRIEF_CONCENTRATION_PCT` | `25` | A position above this share of the positions is listed as a concentration risk. |
+| `FINANCE_WEEKLY_BRIEF_NONBASE_CCY_PCT` | `40` | Share held outside the base currency that raises the currency risk. |
+| `FINANCE_WEEKLY_BRIEF_REGION_PCT` | `60` | Share in one region that raises the area risk. |
+| `FINANCE_WEEKLY_BRIEF_CASH_MIN_PCT` | `3` | Cash and savings below this share of the account total raise the liquidity risk. |
+| `FINANCE_WEEKLY_BRIEF_DROP_PCT` | `3` | A weekly fall of the net worth beyond this raises the performance risk. |
 | `FINANCE_SCREEN_WRITES_ENABLED` | off | Turns on the writes of the ERI Finance app screens (record, correct, delete, restore) in brain-assist. Needs `FINANCE_VIEW_ENABLED`; the finance service has its own switch (`FINANCE_PORTFOLIO_SCREEN_WRITES`). Design: `docs/dev/eri-finance-app-writes.md`. |
 | `FINANCE_CARD_SECRET` / `FINANCE_CARD_SECRET_FILE` | unset | Secret shared with the finance service: brain-assist signs every approved plan card with it (`X-Finance-Card-Proof`), the service accepts `via: card` only with a valid proof. Unset = the plan cards are refused. See `docs/operate/finance-plan.md`. |
 | `FINANCE_SCREEN_WRITES_PER_MINUTE` | `10` | Screen writes one person may make in a minute. |

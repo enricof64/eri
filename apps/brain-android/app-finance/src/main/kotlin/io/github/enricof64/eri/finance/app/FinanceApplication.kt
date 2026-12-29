@@ -20,7 +20,17 @@ import java.io.File
 
 class FinanceApplication : Application() {
     val container: FinanceContainer by lazy { FinanceContainer(this) }
+
+    override fun onCreate() {
+        super.onCreate()
+        // the alert channels exist from the first start (visible in Android's settings); the registration is a no-op until the alerts are switched on
+        runCatching { io.github.enricof64.eri.finance.app.push.FinanceNotifier.createChannels(this) }
+        runCatching { io.github.enricof64.eri.finance.app.push.FinancePushManager.registerAll(this) }
+    }
 }
+
+/** The container of the running app (the push service has no activity to ask). */
+val Context.financeContainer: FinanceContainer get() = (applicationContext as FinanceApplication).container
 
 /** Hand-written dependencies (no DI framework for a few objects), as in ERI Task. */
 class FinanceContainer(
@@ -33,6 +43,14 @@ class FinanceContainer(
     private val watch = SessionWatch(profiles) { System.currentTimeMillis() }
     val http = brainHttpClient(observer = watch::observe)
     val repository = BrainRepository(profiles, http)
+
+    /** Outlives screens: the push registration keeps running while no activity is on screen. */
+    val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default)
+
+    /** Stable per-install id of this phone for the push registration (`device_id`). */
+    val deviceId: String = PrefsKeyValueStorage(context).let { kv ->
+        kv.getString("push_device_id") ?: java.util.UUID.randomUUID().toString().also { kv.putString("push_device_id", it) }
+    }
 
     /** The activity the biometric prompt attaches to. */
     val foreground = ForegroundActivity()

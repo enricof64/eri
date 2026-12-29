@@ -50,6 +50,12 @@ def _backend(request: httpx.Request) -> httpx.Response:
             return httpx.Response(503, json={"detail": "off"}, headers={"X-Error-Code": "ledger.disabled"})
         if path == "/v1/ledger/entries":
             return httpx.Response(201, json={"id": 5, "created": True, "repeat_count": 1, "support": 1, "confidence": 0.4})
+        if path == "/v1/ledger/claims":
+            if request.method == "POST":
+                return httpx.Response(200, json={"id": 9, "renewed": False, "expires_in_s": 900, "subject": "file:src/a.py",
+                                                 "conflict": True, "text": LEDGER_MODE["text"], "overlaps": []})
+        if path == "/v1/ledger/claims/release":
+            return httpx.Response(200, json={"released": 9})
         if path == "/v1/ledger/feedback":
             return httpx.Response(200, json={"entry": 5, "recorded": True, "withdrawn": False})
         return httpx.Response(200, json={"found": 1, "untrusted": True, "text": LEDGER_MODE["text"]})
@@ -224,3 +230,16 @@ def test_ledger_off_on_the_server_is_a_plain_message(client):
     finally:
         LEDGER_MODE["off"] = False
     assert not res.get("isError") and "not enabled" in text
+
+
+def test_ledger_claim_tools_never_take_an_owner_and_report_overlaps_as_fenced_data(client):
+    import json as _json
+    LEDGER_SEEN.clear()
+    LEDGER_MODE["off"] = False
+    assert {"ledger_claim", "ledger_release", "ledger_claims"} <= {t["name"] for t in _tools(client)}
+    _, text = _call(client, "ledger_claim", {"project": "nova", "subject": "src/a.py", "minutes": 20}, rid=44)
+    assert "Claim #9 made on file:src/a.py" in text and "<<<ERI-RECALLED-DATA-" in text
+    body = _json.loads(LEDGER_SEEN[-1][3])
+    assert body["user_id"] == "alice" and body["minutes"] == 20
+    _, text = _call(client, "ledger_release", {"project": "nova", "claim": 9}, rid=45)
+    assert text == "Claim released."

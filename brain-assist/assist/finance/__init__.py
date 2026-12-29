@@ -23,7 +23,7 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Tuple
 
-__all__ = ["enabled", "orders", "intake_hint", "view_data", "bank_connections", "register_setup_tools", "ROUTERS", "REGISTERS"]
+__all__ = ["enabled", "orders", "view_target", "intake_hint", "view_data", "bank_connections", "register_setup_tools", "ROUTERS", "REGISTERS"]
 
 #: submodules of `assist` whose `router` main.py includes, in registration order (see `assist.modules.TABLE`)
 ROUTERS: Tuple[str, ...] = ("finance.source", "finance.writes", "finance.screen_writes", "finance.portfolio_switch", "finance.view")
@@ -42,6 +42,14 @@ def orders() -> Any:
     through here (`finance.orders().validate(...)`), never by importing the submodule."""
     from . import order_native as m
     return m
+
+
+async def view_target(user_id: str) -> Tuple[str, Dict[str, str]]:
+    """(base URL of the finance read contract, the signed headers) for ONE person: what a background job needs to read
+    `/app/view/v1/*` as that person (the weekly brief). Raises `ApiError` when no finance service is registered."""
+    from . import view
+    base, headers = await view.target_for(user_id)
+    return base + view.UPSTREAM, headers
 
 
 async def intake_hint(principal: Any, subject: str) -> int:

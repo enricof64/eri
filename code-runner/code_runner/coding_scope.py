@@ -25,7 +25,8 @@ REPO_TOOLS = frozenset({"query_graph", "explain_node", "path_between", "affected
                         "architecture_diagram", "get_project_doc", "save_project_doc"})
 PROJECT_TOOLS = frozenset({"log_coding_session", "recall_coding_sessions", "search_coding_sessions",
                            "list_tickets", "create_ticket",
-                           "ledger_preflight", "ledger_record", "ledger_search", "ledger_feedback"})
+                           "ledger_preflight", "ledger_record", "ledger_search", "ledger_feedback",
+                           "ledger_claim", "ledger_release", "ledger_claims"})
 SPANNING_TOOLS = frozenset({"list_repos"})
 WILDCARD = "*"
 
