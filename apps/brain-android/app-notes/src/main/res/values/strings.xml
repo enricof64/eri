@@ -63,12 +63,18 @@
     <string name="notif_settings_title">Notifications</string>
     <string name="notif_settings_toggle">Notes notifications in ERI Note</string>
     <!-- eri-ok: platform (ERI and the server) -->
-    <string name="notif_settings_body">What ERI and the server tell you about your notes. Off: they arrive in ERI Brain.</string>
+    <string name="notif_settings_body">What ERI and the server tell you about your notes. Off: nothing is sent to this phone.</string>
     <string name="notif_settings_no_distributor">Install a UnifiedPush distributor (the ntfy app) to receive notifications.</string>
     <string name="notif_settings_error">Registration failed: %1$s</string>
     <string name="notif_settings_ok">Active on this phone.</string>
     <string name="notif_settings_pending">Registering this phone…</string>
     <string name="notif_settings_denied">Notifications are blocked for ERI Note: allow them in Android settings.</string>
+    <string name="channel_note_reminders">Note reminders</string>
+    <string name="channel_note_reminders_desc">Reminders you asked for on a note</string>
+    <string name="notif_snooze_hour">In 1 h</string>
+    <string name="notif_settings_channel_notes">Sound and mute: notes</string>
+    <string name="notif_settings_channel_reminders">Sound and mute: reminders</string>
+    <string name="notif_settings_quiet">Quiet hours: the server holds the alerts and sends one summary; Android’s Do Not Disturb applies as well.</string>
     <string name="notif_settings_system">Android notification settings</string>
     <string name="widget_label">Notes</string>
     <string name="widget_description">Your favourite and latest notes, and a new one.</string>
