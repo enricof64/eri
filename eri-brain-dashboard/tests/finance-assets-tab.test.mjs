@@ -162,3 +162,41 @@ test('the property sheet: purchase, gain, owners and the rest, the mortgage with
   const none = renderDetail({ asset: { ...flat, purchase: null, owners: [], attributes: {}, gain: null }, valuations: null }, {}, h);
   assert.doesNotMatch(none, /NaN|undefined|Gain on purchase|Bought for/);
 });
+
+test('registering a let property: the block first, then the keyword rules, then the account; a plain use clears the block', async () => {
+  const { registerOps } = await import('../js/finance/assets-tab.js');
+  const ops = registerOps('ast_1', { use: 'rental', mode: 'mixed', since: '2024-03-01', rent: '700', day: '5', account: 'acc-lmnp', keywords: 'Booking Payout, air host ,' });
+  assert.deepEqual(ops.map(o => o[0]), ['asset_update', 'asset_rule_set', 'asset_rule_set', 'asset_account_default']);
+  assert.deepEqual(ops[0][1].rental, { mode: 'mixed', lease_start: '2024-03-01', rent_expected_monthly: '700', rent_day: '5', rent_account: 'acc-lmnp', income_keywords: ['booking payout', 'air host'] });
+  assert.equal(ops[1][1].cost_kind, 'rent_short'); assert.equal(ops[1][1].contains, 'booking payout'); assert.equal(ops[3][1].cost_kind, 'rent');
+  assert.equal(registerOps('a', { use: 'rental', mode: 'short_term', account: 'x', keywords: '' }).at(-1)[1].cost_kind, 'rent_short');
+  assert.deepEqual(registerOps('a', { use: 'rental', mode: 'fixed', account: 'x', keywords: 'abc' }).map(o => o[0]), ['asset_update', 'asset_account_default']);
+  assert.deepEqual(registerOps('a', { use: 'rental', mode: 'fixed', account: '', keywords: '' }).map(o => o[0]), ['asset_update']);
+  assert.deepEqual(registerOps('a', { use: 'for_sale' }), [['asset_update', { asset: 'a', subtype: 'for_sale', rental: null }]]);
+});
+
+test('the use form is on a real-estate asset of the ERI store only; the movement list can mark each movement and a rule can be added', () => {
+  const home = { ...flat, rental: { mode: 'short_term', income_keywords: ['air host'], lease_start: '2024-03-01', rent_account: 'acc-lmnp' } };
+  const d = { asset: home, valuations: null, accounts: { accounts: [{ id: 'acc-lmnp', name: 'Rental account' }, { id: 'acc-2', name: 'Main' }] },
+    transactions: { meta, asset_id: 'ast_1', n_confirmed: 0, n_unconfirmed: 1, transactions: [{ id: 'tx1', link_id: 1, day: '2026-03-04', amount: -90, description: 'Condo fee', cost_kind: 'condominium', origin: 'rule', confirmed: false }] } };
+  const html = renderDetail(d, {}, h);
+  assert.doesNotMatch(html, /NaN|undefined|\[object|>null<|Infinity/);
+  for (const t of ['Use of the property', 'For sale', 'Short-term stays', 'value="air host"', '<option value="acc-lmnp" selected>', 'data-fx-as-reg="let"', 'data-fx-as-mark="tx1"', 'data-fx-as-rule', 'Recognise movements by their text']) assert.ok(html.includes(t), t);
+  assert.ok(!renderDetail({ asset: { ...flat, scope: undefined }, valuations: null }, {}, h).includes('Use of the property'));
+  assert.ok(!renderDetail({ asset: { ...flat, category: 'watch' }, valuations: null }, {}, h).includes('Use of the property'));
+  assert.match(renderDetail(d, {}, hi), /Uso dell(&#39;|')immobile/);
+});
+
+test('marking, adding a rule and registering go through assets/write in order', async () => {
+  const calls = [];
+  const client = { post: async (n, b) => { calls.push([n, b.operation, b.args]); return { message: 'ok' }; } };
+  const st = { as: { open: 'ast_1' } };
+  const tab = createAssetsTab({ client, st, h, get: async () => ({}), reload: async () => {} });
+  await tab.writeMany([['asset_update', { asset: 'ast_1' }], ['asset_rule_set', { asset: 'ast_1', contains: 'abc' }]], 'done');
+  assert.deepEqual(calls.map(c => c[1]), ['asset_update', 'asset_rule_set']);
+  assert.equal(st.as.msg, 'done');
+  const bad = { post: async () => { const e = new Error('nope'); e.status = 422; throw e; } };
+  const st2 = { as: {} };
+  await createAssetsTab({ client: bad, st: st2, h, get: async () => ({}), reload: async () => {} }).writeMany([['asset_update', {}], ['asset_rule_set', {}]]);
+  assert.equal(st2.as.msg, 'nope');
+});
