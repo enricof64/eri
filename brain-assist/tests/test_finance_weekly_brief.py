@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MPL-2.0
 """The weekly portfolio brief (`finance-weekly` job): flag, schedule, idempotency, privacy and the no-advice rules.
 Invented instruments only (Nova, Luna); every external call is replaced."""
+import asyncio
 import json
 from datetime import datetime
 from types import SimpleNamespace
@@ -93,26 +94,23 @@ def env(tmp_path, monkeypatch):
     return rec
 
 
-@pytest.mark.asyncio
-async def test_off_by_default(env, monkeypatch):
+def test_off_by_default(env, monkeypatch):
     monkeypatch.delenv("FINANCE_WEEKLY_BRIEF")
-    r = await wb.job_finance_weekly({})
+    r = asyncio.run(wb.job_finance_weekly({}))
     assert r["status"] == "ok" and "off" in r["detail"]
     assert not env.queries and not env.docs and not env.notes
 
 
-@pytest.mark.asyncio
-async def test_not_due_on_a_tuesday_and_after_the_grace(env):
+def test_not_due_on_a_tuesday_and_after_the_grace(env):
     env.now = datetime(2026, 12, 29, 10, 0, tzinfo=TZ)
-    assert (await wb.job_finance_weekly({}))["detail"] == "not due"
+    assert (asyncio.run(wb.job_finance_weekly({})))["detail"] == "not due"
     env.now = datetime(2026, 12, 27, 18, 59, tzinfo=TZ)        # before 19:00 the slot is last week's: 7 days late
-    assert (await wb.job_finance_weekly({}))["detail"] == "not due"
+    assert (asyncio.run(wb.job_finance_weekly({})))["detail"] == "not due"
     assert not env.docs
 
 
-@pytest.mark.asyncio
-async def test_due_sends_page_and_one_notification_then_is_idempotent(env):
-    r = await wb.job_finance_weekly({})
+def test_due_sends_page_and_one_notification_then_is_idempotent(env):
+    r = asyncio.run(wb.job_finance_weekly({}))
     assert r["status"] == "ok" and r["delivered"] == 1
     assert len(env.docs) == 1 and env.docs[0]["doc_id"] == "finance-week-2026-W52" and env.docs[0]["user_id"] == "erin"
     page = env.docs[0]["text"]
@@ -123,12 +121,11 @@ async def test_due_sends_page_and_one_notification_then_is_idempotent(env):
     assert note[0] == "erin" and note[2]["category"] == "job"
     assert "€" not in note[1]["body"] and "120" not in note[1]["body"]        # percentages and counts only
     # second run in the same week: nothing more
-    again = await wb.job_finance_weekly({})
+    again = asyncio.run(wb.job_finance_weekly({}))
     assert len(env.docs) == 1 and len(env.notes) == 1 and "already sent" in again["detail"]
 
 
-@pytest.mark.asyncio
-async def test_undelivered_notification_is_retried_without_rewriting_the_page(env, monkeypatch):
+def test_undelivered_notification_is_retried_without_rewriting_the_page(env, monkeypatch):
     calls = []
 
     async def send(uid, payload, **kw):
@@ -136,14 +133,13 @@ async def test_undelivered_notification_is_retried_without_rewriting_the_page(en
         return SimpleNamespace(delivered=len(calls) > 1)
 
     monkeypatch.setattr(notify, "notify", send)
-    assert (await wb.job_finance_weekly({}))["status"] == "undelivered"
-    assert (await wb.job_finance_weekly({}))["status"] == "ok"
+    assert (asyncio.run(wb.job_finance_weekly({})))["status"] == "undelivered"
+    assert (asyncio.run(wb.job_finance_weekly({})))["status"] == "ok"
     assert len(env.docs) == 1 and len(calls) == 2
 
 
-@pytest.mark.asyncio
-async def test_queries_carry_names_only_and_the_model_sees_no_amounts(env):
-    await wb.job_finance_weekly({})
+def test_queries_carry_names_only_and_the_model_sees_no_amounts(env):
+    asyncio.run(wb.job_finance_weekly({}))
     assert env.queries[:2] == ["Nova World ETF news", "Luna Bond 2031 news"]
     assert env.queries[2] == "central bank rates this week"
     sent = json.dumps(env.llm[0][1])
@@ -152,50 +148,45 @@ async def test_queries_carry_names_only_and_the_model_sees_no_amounts(env):
     assert env.llm[0][0] == "finance_brief"
 
 
-@pytest.mark.asyncio
-async def test_advice_wording_is_removed(env):
-    await wb.job_finance_weekly({})
+def test_advice_wording_is_removed(env):
+    asyncio.run(wb.job_finance_weekly({}))
     page = env.docs[0]["text"]
     assert "should sell" not in page and "Da valutare" in page
 
 
-@pytest.mark.asyncio
-async def test_search_down_still_delivers_the_figures(env, monkeypatch):
+def test_search_down_still_delivers_the_figures(env, monkeypatch):
     async def boom(q, **kw):
         raise websearch.SearchError("no_key", "")
 
     monkeypatch.setattr(websearch, "search", boom)
-    r = await wb.job_finance_weekly({})
+    r = asyncio.run(wb.job_finance_weekly({}))
     assert r["status"] == "ok"
     assert "ricerca non disponibile" in env.docs[0]["text"] and "Patrimonio" in env.docs[0]["text"]
     assert not env.llm
 
 
-@pytest.mark.asyncio
-async def test_model_down_lists_the_news_unrated(env, monkeypatch):
+def test_model_down_lists_the_news_unrated(env, monkeypatch):
     async def down(*a, **kw):
         raise ApiError(502, "llm.down", "x")
 
     monkeypatch.setattr(wb.job_models, "chat", down)
-    assert (await wb.job_finance_weekly({}))["status"] == "ok"
+    assert (asyncio.run(wb.job_finance_weekly({})))["status"] == "ok"
     page = env.docs[0]["text"]
     assert "non valutata" in page and "Valutazione del modello" not in page
 
 
-@pytest.mark.asyncio
-async def test_net_worth_unreadable_is_an_error_not_silence(env, monkeypatch):
+def test_net_worth_unreadable_is_an_error_not_silence(env, monkeypatch):
     async def view_target(uid):
         raise ApiError(501, "finance.unavailable", "x")
 
     monkeypatch.setattr(finance_area, "view_target", view_target)
-    r = await wb.job_finance_weekly({})
+    r = asyncio.run(wb.job_finance_weekly({}))
     assert r["status"] == "error" and not env.docs and not env.notes
 
 
-@pytest.mark.asyncio
-async def test_dry_run_writes_nothing_and_first_week_of_month_adds_the_month(env):
+def test_dry_run_writes_nothing_and_first_week_of_month_adds_the_month(env):
     env.now = datetime(2026, 12, 6, 19, 30, tzinfo=TZ)          # Sunday 6 December: first brief of the month
-    r = await wb.job_finance_weekly({"dry_run": True})
+    r = asyncio.run(wb.job_finance_weekly({"dry_run": True}))
     assert r["users"]["erin"]["status"] == "dry_run" and "Riepilogo del mese" in r["users"]["erin"]["text"]
     assert not env.docs and not env.notes and not wb._load_state()
 
