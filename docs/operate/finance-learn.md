@@ -17,7 +17,7 @@ local model proposes.
 | Operator keyword file | `FINANCE_CATEGORIES_FILE` | default keyword rules of the cash-flow reading |
 
 Screens: the new web page (`finance.html`, `js/finance-app`) and the Android/iOS finance app **had no screen** that sets a category on a movement
-or reviews suggestions (only the agent and the HTTP routes). This change adds one panel to the web page (see below); the Kotlin app still has none.
+or reviews suggestions (only the agent and the HTTP routes). This change adds one panel to the web page (see below); the finance app got its own screen afterwards (see below).
 
 ## The flags (finance-agent environment)
 
@@ -68,7 +68,7 @@ Audit lines and logs carry operation names, ids and counts only: no description,
 On the new finance page, section Settings, the panel «Categories» (module `js/finance-app/view-classify.js`) calls `books/classification` and the
 books write route: **Check my movements** (`classify_run`), the queue with **Accept** / **Dismiss** and a category field (typing another
 category is a manual correction), and the list «Applied by itself» with **Keep** / **Undo**. It stays hidden while `FINANCE_BOOKS_ENABLED` is off.
-There is no Android/iOS screen yet (follow-up).
+The finance app (Android and iOS, shared UI) has the same list under Settings, «Categories»: it reads `books/classification` and offers Run a check, Accept, Dismiss, Keep and Undo through the same books routes. Typing a different category by hand is not on the phone yet.
 
 ## Not done / limits
 
