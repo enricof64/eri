@@ -5,11 +5,14 @@
     python -m finance_agent.native.accounts_cli set  --person NAME --account ID [--name N] [--institution I] [--apply] [--force-name]
     python -m finance_agent.native.accounts_cli plan   --person NAME --plan-file F.json --revert-file R.json [--apply]
     python -m finance_agent.native.accounts_cli revert --person NAME --revert-file R.json [--apply]
+    python -m finance_agent.native.accounts_cli terms  --person NAME --account LOAN_ID --plan-file T.json [--apply]
 
 `set` is a dry run unless `--apply`. It never replaces a name the person chose: a name is changed only while it is still a generic
 placeholder (empty, `Account`, `Conto`, `Compte`) unless `--force-name` is given. The institution is only filled while empty unless
 `--force-institution`. Nothing else of the account changes (balance, kind, links, movements). The same change is available to the
-person in the app (`account_update` with `institution`). `plan` applies a batch from a JSON file `{"accounts": [{"account": ID, "name": N, "institution": I, "tipo": "personale|cointestato",
+person in the app (`account_update` with `institution`). `terms` fills the terms of a loan account (`principal_initial`, `rate_annual`, `rate_kind`, `instalment`, `instalment_every`,
+`maturity_date`, `next_due`; ISO dates) from a JSON file, ONLY the fields that are still empty, and prints the previous values of
+those it changed. `plan` applies a batch from a JSON file `{"accounts": [{"account": ID, "name": N, "institution": I, "tipo": "personale|cointestato",
 "titolari": [..], "is_card": bool, "liquidity_role": R}], "rentals": [{"account": ID, "asset": ID}]}` (every key but `account` optional):
 a dry run unless `--apply`; it writes the previous values to `--revert-file` (mode 0600) BEFORE the first write and `revert` puts them back.
 A chosen name, a known institution, a declared joint account, a set card flag or liquidity role and an existing rental block are never
@@ -140,7 +143,7 @@ async def revert_apply(person: str, revert_file: str, *, native, security, asset
 
 async def run(argv: Sequence[str], *, store, out: Callable[[str], None] = print, security=None, assets=None) -> int:
     p = argparse.ArgumentParser(prog="accounts_cli")
-    p.add_argument("cmd", choices=("list", "set", "plan", "revert"))
+    p.add_argument("cmd", choices=("list", "set", "plan", "revert", "terms"))
     p.add_argument("--plan-file", default="")
     p.add_argument("--revert-file", default="")
     p.add_argument("--person", required=True)
@@ -152,6 +155,29 @@ async def run(argv: Sequence[str], *, store, out: Callable[[str], None] = print,
     p.add_argument("--force-institution", action="store_true")
     a = p.parse_args(list(argv))
     person = a.person.strip().lower()
+    if a.cmd == "terms":
+        import json
+        from datetime import date as _date
+        from ..assets import model as M
+        if assets is None or not a.plan_file or not a.account:
+            out("refused: terms needs --account and --plan-file")
+            return 2
+        want = json.load(open(a.plan_file, encoding="utf-8"))
+        if not any(x.id == a.account and x.kind == "loan" and x.person == person for x in await store.accounts(person)):
+            out("refused: not a loan account of yours")
+            return 2
+        cur = (await assets.terms(person)).get(a.account) or M.Terms(a.account, person)
+        changed = []
+        for k in ("principal_initial", "rate_annual", "rate_kind", "instalment", "instalment_every", "maturity_date", "next_due"):
+            if k in want and getattr(cur, k) in (None, ""):
+                v = _date.fromisoformat(want[k]) if k in ("maturity_date", "next_due") else want[k]
+                cur = replace(cur, **{k: v})
+                changed.append(k)
+        out(f"{a.account}: " + (("would fill " + ", ".join(changed)) if changed else "nothing to fill") + ("" if a.apply or not changed else " (dry run: add --apply)"))
+        if changed and a.apply:
+            await assets.put_terms(person, cur)
+            out("saved (the fields were empty before; revert = clear them)")
+        return 0
     if a.cmd in ("plan", "revert"):
         import json
         if not a.revert_file or (a.cmd == "plan" and not a.plan_file) or security is None or assets is None:

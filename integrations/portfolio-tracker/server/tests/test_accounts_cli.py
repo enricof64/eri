@@ -67,3 +67,21 @@ def test_plan_applies_fields_flags_and_rental_link_and_revert_restores(tmp_path)
     got = {a.id: a for a in run(st.accounts("nova"))}
     assert got["a1"].name == "Account" and got["a2"].tipo == "personale"
     assert run(au.assets("nova"))[0].subtype is None and run(au.links("nova", "ast_1", "account")) == []
+
+
+def test_terms_fill_only_empty_fields():
+    from finance_agent.assets.store import MemoryAssets
+    st, au = MemoryStore(), MemoryAssets()
+    run(st.save_account(StoredAccount(id="ln_1", person="nova", name="Loan", kind="loan")))
+    from finance_agent.assets import model as M
+    run(au.put_terms("nova", M.Terms("ln_1", "nova", principal_residual=100.0, rate_annual=1.5)))
+    import json, tempfile, os
+    f = tempfile.NamedTemporaryFile("w", suffix=".json", delete=False)
+    json.dump({"principal_initial": 1000, "rate_annual": 9.9, "instalment": 50, "instalment_every": "month", "maturity_date": "2040-01-05"}, f)
+    f.close()
+    out = []
+    kw = dict(store=st, assets=au, out=out.append)
+    assert run(C.run(["terms", "--person", "nova", "--account", "ln_1", "--plan-file", f.name, "--apply"], **kw)) == 0
+    t = run(au.terms("nova"))["ln_1"]
+    assert (t.principal_initial, t.rate_annual, t.instalment, str(t.maturity_date)) == (1000, 1.5, 50, "2040-01-05")   # the typed rate stays
+    os.unlink(f.name)
