@@ -75,14 +75,19 @@ async def _p_create(ctx: BooksCtx, person: str, a: Dict[str, Any]) -> Prepared:
                     "come from statement files." if not exists else "That account is already there: nothing changes.")
 
 
+def new_account(person: str, a: Dict[str, Any]) -> StoredAccount:
+    """The account `account_create` stores for arguments already checked by `_v_create` (the operator CLI builds its loans the same way)."""
+    bal = float(a["balance"]) if a.get("balance") is not None else None
+    return StoredAccount(id=_acc_id(person, a["name"], a["kind"], a["currency"]), person=person, name=a["name"], kind=a["kind"],
+                         currency=a["currency"], tipo="personale", titolari=(person,), manual=True, balance=bal)
+
+
 async def _e_create(ctx: BooksCtx, person: str, a: Dict[str, Any]) -> str:
     nat = await ctx.get("native")
-    aid = _acc_id(person, a["name"], a["kind"], a["currency"])
+    acc = new_account(person, a)
+    aid = acc.id
     if any(x.id == aid for x in await nat.accounts(person)):
         return "That account is already there: nothing changed."
-    bal = float(a["balance"]) if a.get("balance") is not None else None
-    acc = StoredAccount(id=aid, person=person, name=a["name"], kind=a["kind"], currency=a["currency"], tipo="personale",
-                        titolari=(person,), manual=True, balance=bal)
     await nat.save_account(acc)
     if a["kind"] == "investment":
         from ..native.portfolio.store import PortfolioAccount

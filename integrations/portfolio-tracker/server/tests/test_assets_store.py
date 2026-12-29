@@ -39,7 +39,7 @@ def test_the_schema_file_is_additive_idempotent_and_has_a_rollback():
 def test_the_flag_off_ensure_schema_runs_exactly_what_it_always_ran():
     """The assets file is applied by its OWN store only: `PgStore.ensure_schema` and the plan/portfolio lists never name it."""
     assert "schema_assets" not in [p.name.rsplit(".", 1)[0] for p in nstore.plan_schema_files()] and "assets" not in nstore.PgStore.ensure_schema.__code__.co_names
-    assert S.PgAssets.schema_files == ("schema_assets.sql",)
+    assert S.PgAssets.schema_files == ("schema_assets.sql", "schema_liability_insurance.sql")
 
 
 def test_every_statement_is_vetted_bound_and_filtered_by_the_caller():

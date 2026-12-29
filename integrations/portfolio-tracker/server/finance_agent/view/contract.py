@@ -703,6 +703,11 @@ class AssetDetail(_M):
     asset: Asset
 
 
+class InsuranceStep(_M):
+    effective_from: date
+    monthly: float
+
+
 class Liability(_M):
     id: str
     name: str
@@ -720,6 +725,8 @@ class Liability(_M):
     instalment_every: Optional[Literal["month", "quarter", "year"]] = None
     maturity_date: Optional[date] = None
     next_due: Optional[date] = None
+    insurance_monthly: Optional[float] = None               # the loan insurance in force today, apart from the instalment (principal + interest)
+    insurance_steps: List[InsuranceStep] = Field(default_factory=list)
     asset_ids: List[str] = Field(default_factory=list)       # the assets this liability is linked to
 
 

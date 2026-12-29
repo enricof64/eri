@@ -6,6 +6,7 @@
     python -m finance_agent.native.accounts_cli plan   --person NAME --plan-file F.json --revert-file R.json [--apply]
     python -m finance_agent.native.accounts_cli revert --person NAME --revert-file R.json [--apply]
     python -m finance_agent.native.accounts_cli terms  --person NAME --account LOAN_ID --plan-file T.json [--apply]
+    python -m finance_agent.native.accounts_cli loan create --person NAME --name N --opening-balance AMOUNT [--currency EUR] [--dry-run]
 
 `set` is a dry run unless `--apply`. It never replaces a name the person chose: a name is changed only while it is still a generic
 placeholder (empty, `Account`, `Conto`, `Compte`) unless `--force-name` is given. The institution is only filled while empty unless
@@ -17,6 +18,10 @@ those it changed. `plan` applies a batch from a JSON file `{"accounts": [{"accou
 a dry run unless `--apply`; it writes the previous values to `--revert-file` (mode 0600) BEFORE the first write and `revert` puts them back.
 A chosen name, a known institution, a declared joint account, a set card flag or liquidity role and an existing rental block are never
 overwritten. A `rentals` entry marks the asset as a rental with the account as its `rent_account` and links the account to the asset.
+`terms` also takes `"insurance": [{"from": "YYYY-MM-DD", "monthly": 12.5}, ...]` (the monthly loan insurance in force from each date until the next step,
+apart from the instalment): filled only while the loan has no insurance step yet. `loan create` makes ONE manual loan account for the person (the same checks and the
+same id as the app's `account_create` with kind loan; the opening balance is the amount still owed and is stored negative whatever sign is typed). It applies unless
+`--dry-run`, is idempotent (the same name and currency again changes nothing), and writes one audit line (operation name and account id, no amount).
 Output lists ids, kinds and the words typed here; never a balance or an
 identifier of a bank account.
 """
@@ -141,9 +146,38 @@ async def revert_apply(person: str, revert_file: str, *, native, security, asset
     return 0
 
 
-async def run(argv: Sequence[str], *, store, out: Callable[[str], None] = print, security=None, assets=None) -> int:
+async def loan_create(person: str, name: str, opening_balance: str, currency: str, *, store, ledger=None, dry_run: bool = False,
+                      out: Callable[[str], None] = print) -> int:
+    from ..books import accounts as BA
+    from ..plan.opsbase import OpError
+    try:
+        args = BA._v_create({"name": name, "kind": "loan", "currency": currency or "EUR", "balance": opening_balance})
+    except OpError as e:
+        out(f"refused: {e}")
+        return 2
+    acc = BA.new_account(person, args)
+    if acc.balance is not None:
+        acc = replace(acc, balance=-abs(acc.balance))             # a debt: negative, like every loan account
+    if any(x.id == acc.id for x in await store.accounts(person)):
+        out(f"{acc.id}: already there, nothing to change")
+        return 0
+    if dry_run:
+        out(f"{acc.id}: would create 1 loan account (dry run)")
+        return 0
+    await store.save_account(acc)
+    if ledger is not None:
+        await ledger.audit("operator", f"person:{person}", f"accounts.loan_create account={acc.id}")
+    out(f"{acc.id}: created 1 loan account")
+    return 0
+
+
+async def run(argv: Sequence[str], *, store, out: Callable[[str], None] = print, security=None, assets=None, ledger=None) -> int:
     p = argparse.ArgumentParser(prog="accounts_cli")
-    p.add_argument("cmd", choices=("list", "set", "plan", "revert", "terms"))
+    p.add_argument("cmd", choices=("list", "set", "plan", "revert", "terms", "loan"))
+    p.add_argument("sub", nargs="?", default="", choices=("", "create"))
+    p.add_argument("--opening-balance", default="")
+    p.add_argument("--currency", default="EUR")
+    p.add_argument("--dry-run", action="store_true")
     p.add_argument("--plan-file", default="")
     p.add_argument("--revert-file", default="")
     p.add_argument("--person", required=True)
@@ -155,6 +189,11 @@ async def run(argv: Sequence[str], *, store, out: Callable[[str], None] = print,
     p.add_argument("--force-institution", action="store_true")
     a = p.parse_args(list(argv))
     person = a.person.strip().lower()
+    if a.cmd == "loan":
+        if a.sub != "create" or not a.name.strip() or a.opening_balance == "":
+            out("refused: loan create needs --name and --opening-balance")
+            return 2
+        return await loan_create(person, a.name.strip(), a.opening_balance, a.currency, store=store, ledger=ledger, dry_run=a.dry_run, out=out)
     if a.cmd == "terms":
         import json
         from datetime import date as _date
@@ -168,6 +207,15 @@ async def run(argv: Sequence[str], *, store, out: Callable[[str], None] = print,
             return 2
         cur = (await assets.terms(person)).get(a.account) or M.Terms(a.account, person)
         changed = []
+        new_ins = ()
+        if "insurance" in want and not cur.insurance:
+            try:
+                new_ins = M.clean_insurance(want["insurance"])
+            except ValueError as e:
+                out(f"refused: {e}")
+                return 2
+            if new_ins:
+                changed.append("insurance")
         for k in ("principal_initial", "rate_annual", "rate_kind", "instalment", "instalment_every", "maturity_date", "next_due"):
             if k in want and getattr(cur, k) in (None, ""):
                 v = _date.fromisoformat(want[k]) if k in ("maturity_date", "next_due") else want[k]
@@ -176,6 +224,8 @@ async def run(argv: Sequence[str], *, store, out: Callable[[str], None] = print,
         out(f"{a.account}: " + (("would fill " + ", ".join(changed)) if changed else "nothing to fill") + ("" if a.apply or not changed else " (dry run: add --apply)"))
         if changed and a.apply:
             await assets.put_terms(person, cur)
+            if new_ins:
+                await assets.put_insurance(person, a.account, new_ins)
             out("saved (the fields were empty before; revert = clear them)")
         return 0
     if a.cmd in ("plan", "revert"):
@@ -221,11 +271,13 @@ async def _main() -> int:  # pragma: no cover - thin wiring
         return 2
     store = PgStore(dsn)
     await store.ensure_schema()
+    from .budget import PgLedger
+    ledger = PgLedger(dsn)
     from ..assets.store import PgAssets
     from ..books.store_a import PgSecurity
     assets, security = PgAssets(dsn), PgSecurity(dsn)
     await assets.ensure_schema()
-    return await run(sys.argv[1:], store=store, security=security, assets=assets)
+    return await run(sys.argv[1:], store=store, security=security, assets=assets, ledger=ledger)
 
 
 if __name__ == "__main__":  # pragma: no cover

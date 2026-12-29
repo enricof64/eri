@@ -11,7 +11,7 @@ import hashlib
 import json
 from dataclasses import replace
 from datetime import date, datetime, timezone
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from ..native.store import StoreError
 from ..plan.pg import PgBase, stmt
@@ -44,6 +44,9 @@ class AssetStore(abc.ABC):
     async def terms(self, person: str) -> Dict[str, Terms]: ...
     @abc.abstractmethod
     async def put_terms(self, person: str, t: Terms) -> None: ...
+    @abc.abstractmethod
+    async def put_insurance(self, person: str, account_id: str, steps: Sequence[Tuple[date, float]]) -> None:
+        """Replace ALL the insurance steps (effective_from, monthly) of one loan of the caller; an empty list clears them. `terms()` returns them in `Terms.insurance`."""
     @abc.abstractmethod
     async def links(self, person: str, asset_id: Optional[str] = None, kind: Optional[str] = None) -> List[Link]: ...
     @abc.abstractmethod
@@ -104,6 +107,7 @@ class MemoryAssets(AssetStore):
         self._a: Dict[str, AssetRec] = {}
         self._v: Dict[str, List[Valuation]] = {}
         self._t: Dict[str, Dict[str, Terms]] = {}
+        self._ins: Dict[tuple, tuple] = {}
         self._l: Dict[int, Link] = {}
         self._link_asset_person: Dict[int, str] = {}
         self._r: Dict[int, Rule] = {}
@@ -176,10 +180,16 @@ class MemoryAssets(AssetStore):
         return len(keep) != len(rows)
 
     async def terms(self, person):
-        return dict(self._t.get(person, {}))
+        return {k: replace(v, insurance=tuple(self._ins.get((person, k), ()))) for k, v in self._t.get(person, {}).items()}
 
     async def put_terms(self, person, t):
-        self._t.setdefault(person, {})[t.account_id] = replace(t, person=person)
+        self._t.setdefault(person, {})[t.account_id] = replace(t, person=person, insurance=())
+
+    async def put_insurance(self, person, account_id, steps):
+        if steps:
+            self._ins[(person, account_id)] = tuple(sorted((d, float(v)) for d, v in steps))
+        else:
+            self._ins.pop((person, account_id), None)
 
     def _link_visible(self, person: str, l: Link) -> bool:
         return self._vis(person, l.asset_id) is not None if l.asset_id else self._link_asset_person.get(l.id) == person
@@ -314,6 +324,9 @@ SQL_T_PUT = stmt("INSERT INTO finance.liability_terms (account_id, person, princ
                  "residual_as_of = EXCLUDED.residual_as_of, rate_annual = EXCLUDED.rate_annual, rate_kind = EXCLUDED.rate_kind, "
                  "instalment = EXCLUDED.instalment, instalment_every = EXCLUDED.instalment_every, maturity_date = EXCLUDED.maturity_date, "
                  "next_due = EXCLUDED.next_due, source = EXCLUDED.source WHERE finance.liability_terms.person = %(person)s")
+SQL_INS = stmt("SELECT account_id, effective_from, monthly::float8 AS monthly FROM finance.liability_insurance WHERE person = %(person)s ORDER BY account_id, effective_from")
+SQL_INS_DEL = stmt("DELETE FROM finance.liability_insurance WHERE person = %(person)s AND account_id = %(account)s")
+SQL_INS_ADD = stmt("INSERT INTO finance.liability_insurance (account_id, person, effective_from, monthly) VALUES (%(account)s, %(person)s, %(on)s, %(monthly)s)")
 SQL_L = stmt("SELECT l.id, l.kind, COALESCE(l.asset_id, '') AS asset_id, l.target_id, COALESCE(l.role, '') AS role, l.allocation_percent::float8 AS alloc, "
              "COALESCE(l.cost_kind, '') AS cost_kind, l.origin, l.confirmed, COALESCE(l.created_by, '') AS created_by FROM finance.asset_link l "
              "WHERE (l.asset_id IN (SELECT asset_id FROM finance.asset_owner WHERE person = %(person)s) OR (l.asset_id IS NULL AND l.created_by = %(person)s)) "
@@ -357,7 +370,7 @@ def _j(v: Any) -> Any:
 
 
 class PgAssets(PgBase, AssetStore):
-    schema_files = (SCHEMA_FILE,)
+    schema_files = (SCHEMA_FILE, "schema_liability_insurance.sql")
 
     async def assets(self, person):
         out = []
@@ -415,9 +428,19 @@ class PgAssets(PgBase, AssetStore):
         return bool(await self._run([(SQL_V_DROP, {"person": person, "id": asset_id, "vid": valuation_id})], fetch=True))
 
     async def terms(self, person):
+        ins: Dict[str, List[Tuple[date, float]]] = {}
+        try:                                                  # a server whose schema predates the insurance table simply has none
+            for r in await self._run([(SQL_INS, {"person": person})], fetch=True):
+                ins.setdefault(r["account_id"], []).append((r["effective_from"], float(r["monthly"])))
+        except StoreError:
+            ins = {}
         return {r["account_id"]: Terms(r["account_id"], person, r["pi"], r["pr"], r["residual_as_of"], r["rate"], r["rate_kind"] or None,
-                                       r["instalment"], r["every"] or None, r["maturity_date"], r["next_due"], r["source"])
+                                       r["instalment"], r["every"] or None, r["maturity_date"], r["next_due"], r["source"], tuple(ins.get(r["account_id"], ())))
                 for r in await self._run([(SQL_T, {"person": person})], fetch=True)}
+
+    async def put_insurance(self, person, account_id, steps):
+        await self._run([(SQL_INS_DEL, {"person": person, "account": account_id})]
+                        + [(SQL_INS_ADD, {"person": person, "account": account_id, "on": d, "monthly": v}) for d, v in sorted(steps)])
 
     async def put_terms(self, person, t):
         await self._run([(SQL_T_PUT, {"person": person, "account": t.account_id, "pi": t.principal_initial, "pr": t.principal_residual,

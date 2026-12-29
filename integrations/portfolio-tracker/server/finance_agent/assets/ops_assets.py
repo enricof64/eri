@@ -373,7 +373,9 @@ async def _x_liab(ctx: Ctx, person: str, a: Dict[str, Any]) -> str:
 
 def _v_terms(a: Dict[str, Any]) -> Dict[str, Any]:
     a = _only(a, {"liability", "principal_initial", "principal_residual", "residual_as_of", "rate_annual", "rate_kind", "instalment",
-                  "instalment_every", "maturity_date", "next_due"}, {"liability"})
+                  "instalment_every", "maturity_date", "next_due", "insurance"}, {"liability"})
+    if "insurance" in a:
+        M.clean_insurance(a["insurance"])
     for k in ("principal_initial", "principal_residual", "instalment"):
         if a.get(k) not in (None, ""):
             M.money(a[k], k)
@@ -392,7 +394,7 @@ def _v_terms(a: Dict[str, Any]) -> Dict[str, Any]:
 async def _p_terms(ctx: Ctx, person: str, a: Dict[str, Any]) -> Prepared:
     if str(a["liability"]) not in await loans_of(ctx, person):
         raise ValueError("finance.asset_link_invalid")
-    return Prepared(rev="terms", preview="Save the terms of a loan (residual, rate, instalment, dates).")
+    return Prepared(rev="terms", preview="Save the terms of a loan (residual, rate, instalment, insurance, dates).")
 
 
 @_wrap
@@ -415,6 +417,8 @@ async def _x_terms(ctx: Ctx, person: str, a: Dict[str, Any]) -> str:
     if "principal_residual" in a and "residual_as_of" not in a:
         new.residual_as_of = today(ctx)
     await s.put_terms(person, new)
+    if "insurance" in a:
+        await s.put_insurance(person, lid, M.clean_insurance(a["insurance"]))
     return "Loan terms saved."
 
 

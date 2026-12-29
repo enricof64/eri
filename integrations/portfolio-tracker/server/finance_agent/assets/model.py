@@ -6,7 +6,7 @@ import re
 import uuid
 from dataclasses import dataclass, field
 from datetime import date
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from .calc import COST_KINDS, INCOME_KINDS
 
@@ -93,6 +93,40 @@ class Terms:
     maturity_date: Optional[date] = None
     next_due: Optional[date] = None
     source: str = "manual"
+    insurance: Tuple[Tuple[date, float], ...] = ()    # (effective_from, monthly amount) steps, ascending; stored apart from the terms
+
+
+def insurance_at(steps: Sequence[Tuple[date, float]], day: date) -> float:
+    """The monthly insurance in force on `day`: the latest step whose date is on or before it (0 before the first step)."""
+    cur = 0.0
+    for d, v in sorted(steps):
+        if d <= day:
+            cur = v
+    return cur
+
+
+MAX_INSURANCE_STEPS = 8
+
+
+def clean_insurance(v: Any) -> Tuple[Tuple[date, float], ...]:
+    """A list of `{"from": YYYY-MM-DD, "monthly": amount}` (or `[date, amount]`) steps -> ascending (date, amount). Dates are distinct, amounts >= 0; `[]` clears."""
+    if not isinstance(v, (list, tuple)) or len(v) > MAX_INSURANCE_STEPS:
+        raise ValueError(f"insurance is a list of up to {MAX_INSURANCE_STEPS} steps")
+    out: Dict[date, float] = {}
+    for e in v:
+        if isinstance(e, dict):
+            if set(e) - {"from", "monthly"}:
+                raise ValueError("an insurance step has `from` and `monthly`")
+            d, m = e.get("from"), e.get("monthly")
+        elif isinstance(e, (list, tuple)) and len(e) == 2:
+            d, m = e
+        else:
+            raise ValueError("an insurance step has `from` and `monthly`")
+        day_ = day(d, "insurance.from", allow_none=False)
+        if day_ in out:
+            raise ValueError("two insurance steps start on the same date")
+        out[day_] = float(money(m, "insurance.monthly"))
+    return tuple(sorted(out.items()))
 
 
 @dataclass
