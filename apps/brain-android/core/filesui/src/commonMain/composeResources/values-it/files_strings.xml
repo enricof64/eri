@@ -102,6 +102,17 @@
     <string name="action_move">Sposta</string>
     <string name="move_title">Sposta %1$s in</string>
     <string name="move_here">Sposta qui</string>
+    <string name="link_unavailable">Non disponibile</string>
+    <string name="link_remove">Rimuovi il collegamento</string>
+    <string name="link_a_folder">Collega una cartella</string>
+    <string name="link_picker_title">Collega una cartella a questo progetto</string>
+    <string name="link_here">Collega questa cartella</string>
+    <string name="link_note">La cartella resta dov\'è: non viene spostata né copiata, e il collegamento non dà accesso a nessuno.</string>
+    <string name="link_shared_confirm">Questa cartella è condivisa con te, non è tua. Collegarla comunque?</string>
+    <string name="link_shared_ok">Collega</string>
+    <string name="favourites_title">Preferiti</string>
+    <string name="favourite_add">Aggiungi ai preferiti</string>
+    <string name="favourite_remove">Togli dai preferiti</string>
     <string name="picker_choose_space">Scegli uno spazio</string>
     <string name="picker_no_folders">Nessuna cartella qui</string>
     <string name="picker_no_writable">Non c'è nessuno spazio in cui puoi aggiungere file</string>

@@ -93,6 +93,29 @@ class FilesRepository(
         }
 
     /**
+     * The links of a project folder (SPEC 1011), resolved for the person. NOT served from the cache when the server cannot be reached: a link
+     * list is the live one, and an old answer could name a target the person has lost since. A failure is simply "no links".
+     */
+    suspend fun links(space: String, folderId: String): LinksResponse? = try {
+        val r = fetchOnce { backend.folderLinks(space, folderId) }
+        r.copy(links = FolderLinks.order(r.links))
+    } catch (e: CancellationException) { throw e } catch (e: FilesError) { null }
+
+    suspend fun addLink(space: String, folderId: String, targetSpace: String, target: String, label: String?, allowShared: Boolean) {
+        backend.addFolderLink(space, folderId, targetSpace, target, label, allowShared)
+    }
+
+    suspend fun removeLink(space: String, folderId: String, linkId: Long) = backend.removeFolderLink(space, folderId, linkId)
+
+    suspend fun addFavourite(space: String, folderId: String, label: String? = null) { backend.addFavourite(space, folderId, label) }
+    suspend fun removeFavourite(id: Long) = backend.removeFavourite(id)
+
+    /** The person's favourites, live (same reason as [links]); null when they cannot be read. */
+    suspend fun favourites(): List<FavouriteFolder>? = try {
+        fetchOnce { backend.favourites() }.let { l -> l.filter { it.available } + l.filter { !it.available } }
+    } catch (e: CancellationException) { throw e } catch (e: FilesError) { null }
+
+    /**
      * What this phone already knows of the tree: every item of every folder page read before (and kept in the cache), for the
      * offline search. Built once per screen, not per keystroke. Items with no known path (an entry cached by an older build) are skipped.
      */

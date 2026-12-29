@@ -134,9 +134,9 @@ class FakeBackend(
 
     private fun call(what: String) { callLog.add(what); failures.removeFirstOrNull()?.let { throw it } }
 
-    private fun addSpace(name: String, scope: String, role: SpaceRole, quota: Long?) {
+    private fun addSpace(name: String, scope: String, role: SpaceRole, quota: Long?, kind: String = "personal") {
         val root = Node(newId(), "", true, null)
-        val info = Space(name, "personal", scope, role >= SpaceRole.WRITE, role == SpaceRole.OWNER, role.wire, quota, 0, 0, 1, 0, root.id)
+        val info = Space(name, kind, scope, role >= SpaceRole.WRITE, role == SpaceRole.OWNER, role.wire, quota, 0, 0, 1, 0, root.id)
         spaces[name] = SpaceState(info, root)
     }
 
@@ -477,6 +477,74 @@ class FakeBackend(
         call("purgeTrash"); val st = spaceOf(space)
         if (!st.info.writable) throw FilesError.Forbidden("read only")
         if (id == null) st.trash.clear() else if (!st.trash.removeAll { it.first == id }) throw FilesError.NotFound("no such trash entry")
+    }
+
+    // ---- links in a project folder and favourites (SPEC 1011): the server's rules, in memory ----
+    /** A space of kind `projects`, owned by the caller. A link can only live in a folder of one. */
+    fun addProjectsSpace(name: String) = addSpace(name, "demo", SpaceRole.OWNER, null, kind = "projects")
+
+    /** The path of a folder (names from the root), for tests that need an id: `idOf("personal", "Taxes/2025")`. */
+    fun idOf(space: String, path: String): String? =
+        FilePath.split(path).fold(spaceOf(space).root as Node?) { n, seg -> n?.children?.firstOrNull { !it.deleted && it.name == seg } }?.id
+
+    private class LinkRow(val id: Long, val space: String, val folder: String, val targetSpace: String, val target: String, var label: String)
+    private val linkRows = ArrayList<LinkRow>()
+    private class FavRow(val id: Long, val space: String, val folder: String, val label: String)
+    private val favRows = ArrayList<FavRow>()
+    private var linkIds = 0L
+    /** Folder ids the caller may NOT read, as the server would judge them: their links and favourites resolve to `unavailable`. */
+    val unreadable = HashSet<String>()
+
+    private fun target(space: String, id: String): LinkTarget? {
+        val st = spaces[space] ?: return null
+        val n = findById(st.root, id)?.takeIf { it.isDir && it.parent != null && id !in unreadable } ?: return null
+        return LinkTarget(space, n.id, n.name, n.parent?.takeIf { it.parent != null }?.name ?: space)
+    }
+
+    override suspend fun folderLinks(space: String, folderId: String): LinksResponse {
+        call("folderLinks"); val st = spaceOf(space); val f = folderOf(st, folderId)
+        val rows = linkRows.filter { it.space == space && it.folder == f.id }.map {
+            val t = target(it.targetSpace, it.target)
+            FolderLink(it.id, it.label, if (t != null) "ok" else "unavailable", t, if (st.info.writable) "demo" else null, clockSec())
+        }
+        return LinksResponse(f.id, st.info.writable, rows)
+    }
+
+    override suspend fun addFolderLink(space: String, folderId: String, targetSpace: String, target: String, label: String?, allowShared: Boolean): FolderLink {
+        call("addFolderLink"); val st = spaceOf(space)
+        if (st.info.kind != "projects") throw FilesError.BadRequest("not_a_folder", "a link lives in a Projects space")
+        if (!st.info.writable) throw FilesError.Forbidden("read-only access to this folder")
+        val f = folderOf(st, folderId)
+        val t = target(targetSpace, target) ?: throw FilesError.NotFound("no such folder")
+        if (!spaceOf(targetSpace).info.manage && !allowShared) throw FilesError.Forbidden("that folder is shared with you, not yours: confirm to link it")
+        if (linkRows.any { it.space == space && it.folder == f.id && it.targetSpace == targetSpace && it.target == target }) throw FilesError.NameExists("this folder is already linked here")
+        val row = LinkRow(++linkIds, space, f.id, targetSpace, target, label?.takeIf { it.isNotBlank() } ?: t.name)
+        linkRows.add(row)
+        return FolderLink(row.id, row.label, "ok", t, "demo", clockSec())
+    }
+
+    override suspend fun removeFolderLink(space: String, folderId: String, linkId: Long) {
+        call("removeFolderLink"); val st = spaceOf(space)
+        if (!st.info.writable) throw FilesError.Forbidden("read-only access to this folder")
+        if (!linkRows.removeAll { it.id == linkId && it.space == space && it.folder == folderId }) throw FilesError.NotFound("no such link")
+    }
+
+    override suspend fun favourites(): List<FavouriteFolder> {
+        call("favourites")
+        return favRows.map { val t = target(it.space, it.folder); FavouriteFolder(it.id, it.label, if (t != null) "ok" else "unavailable", t, clockSec()) }
+    }
+
+    override suspend fun addFavourite(space: String, folderId: String, label: String?): FavouriteFolder {
+        call("addFavourite"); val t = target(space, folderId) ?: throw FilesError.NotFound("no such folder")
+        if (favRows.any { it.space == space && it.folder == folderId }) throw FilesError.NameExists("already a favourite")
+        val row = FavRow(++linkIds, space, folderId, label?.takeIf { it.isNotBlank() } ?: t.name)
+        favRows.add(row)
+        return FavouriteFolder(row.id, row.label, "ok", t, clockSec())
+    }
+
+    override suspend fun removeFavourite(id: Long) {
+        call("removeFavourite")
+        if (!favRows.removeAll { it.id == id }) throw FilesError.NotFound("no such favourite")
     }
 
     // ---- sharing one folder ----

@@ -84,6 +84,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.enricof64.eri.files.BrowseController
+import io.github.enricof64.eri.files.FolderLinks
 import io.github.enricof64.eri.files.Entry
 import io.github.enricof64.eri.files.FileItem
 import io.github.enricof64.eri.files.EnqueueResult
@@ -242,6 +243,11 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Uni
     // the capabilities the server states by itself (folder sharing) are asked once per screen; until it answers the action stays hidden
     var capsRev by remember { mutableStateOf(0) }
     LaunchedEffect(env) { env.backend.refreshCapabilities(); capsRev++ }
+    // SPEC 1011: links are asked for only inside the folders of a Projects space, and only when the server has them
+    LaunchedEffect(spaces, capsRev) {
+        val on = Capability.FOLDER_LINKS in env.backend.capabilities
+        ctl.linkSpaces = if (on) (spaces as? FilesLoad.Ready)?.data.orEmpty().filter { it.kind == FolderLinks.PROJECTS_KIND }.map { it.name }.toSet() else emptySet()
+    }
     val pending = ctl.pendingSpace
     LaunchedEffect(pending, spaces) {
         val s = (spaces as? FilesLoad.Ready)?.data?.firstOrNull { it.name == pending } ?: return@LaunchedEffect
@@ -262,6 +268,7 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Uni
         Box(Modifier.fillMaxSize()) {
             SpacesList(spaces, { reload++ }, openServer, { ProfileButton(env, openSettings, openAbout) }, {
                 SortEntry(env, sortReload) { sortOpen = true }
+                FavouritesBar(env, capsRev) { f -> f.target?.let { t -> scope.launch { ctl.openTarget(t) } } }
                 if (linksOn) TextButton({ linksOpen = true }, Modifier.padding(horizontal = 8.dp)) { Icon(Icons.Default.Link, null); Text(stringResource(Res.string.action_my_links), Modifier.padding(start = 8.dp)) }
             }) { s -> scope.launch { ctl.openSpace(s) } }
             // the "+" of the spaces list: scan, upload or a new folder, after asking which space
@@ -366,12 +373,17 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Uni
             }
         }
         LazyColumn(Modifier.fillMaxSize(), listState, contentPadding = PaddingValues(bottom = 88.dp)) {
+            // the links of a project folder, above its files: shortcuts to folders that live elsewhere (never part of the tree)
+            items(state.links, key = { "link-" + it.id }) { l ->
+                LinkRow(l, { scope.launch { ctl.openLink(l) } }, if (state.linksWritable && may(FilesAction.ADD_LINK)) ({ scope.launch { ctl.removeLink(l)?.let { notice = WriteNotice.Failed(it) } } }) else null)
+            }
             items(state.entries, key = { it.item.id }) { e ->
                 EntryRow(env, crumb.space, e, pinned = e.item.id in state.pinned,
                     onRename = if (may(FilesAction.RENAME)) ({ dialog = WriteDialog.Rename(e.item) }) else null,
                     onMove = if (may(FilesAction.MOVE)) ({ dialog = WriteDialog.Move(e.item, e.path) }) else null,
                     onShare = if (e.item.isDir && may(FilesAction.SHARE_FOLDER)) ({ dialog = WriteDialog.Share(e.item) }) else null,
                     onShareLink = if (may(FilesAction.CREATE_EXTERNAL_LINK)) ({ dialog = WriteDialog.ShareLink(e.item) }) else null,
+                    onFavourite = if (e.item.isDir && may(FilesAction.FAVOURITE)) ({ scope.launch { runCatching { env.repo.addFavourite(crumb.space, e.item.id) } } }) else null,
                     onTrash = if (may(FilesAction.TRASH_ITEM)) ({ dialog = WriteDialog.Trash(e.item, e.path) }) else null,
                     onSystemShare = if (!e.item.isDir && env.local !== NoLocalFiles && may(FilesAction.OPEN)) ({ shareFile(e.item) }) else null,
                     onInfo = { dialog = WriteDialog.Info(e) },
@@ -396,6 +408,7 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Uni
         FloatingActionButton({ addMenu = true }) { Icon(Icons.Default.Add, stringResource(Res.string.action_add)) }
         DropdownMenu(addMenu, { addMenu = false }) {
             if (may(FilesAction.CREATE_FOLDER)) DropdownMenuItem({ Text(stringResource(Res.string.action_new_folder)) }, { addMenu = false; dialog = WriteDialog.NewFolder }, leadingIcon = { Icon(Icons.Default.CreateNewFolder, null) })
+            if (crumb.id != null && crumb.space in ctl.linkSpaces && may(FilesAction.ADD_LINK)) DropdownMenuItem({ Text(stringResource(Res.string.link_a_folder)) }, { addMenu = false; dialog = WriteDialog.LinkFolder }, leadingIcon = { Icon(Icons.Default.Link, null) })
             if (pick != null && env.local.canStageText) DropdownMenuItem({ Text(stringResource(Res.string.action_new_text_file)) }, { addMenu = false; dialog = WriteDialog.NewTextFile }, leadingIcon = { Icon(Icons.Default.NoteAdd, null) })
             if (pick != null) DropdownMenuItem({ Text(stringResource(Res.string.action_upload)) }, { addMenu = false; pick() }, leadingIcon = { Icon(Icons.Default.UploadFile, null) })
             if (scan != null) DropdownMenuItem({ Text(stringResource(Res.string.action_scan_document)) }, { addMenu = false; scan() }, leadingIcon = { Icon(Icons.Default.DocumentScanner, null) })
@@ -415,6 +428,13 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Uni
         is WriteDialog.Move -> MoveDialog(env, crumb.space, d.item, d.path, (spaces as? FilesLoad.Ready)?.data.orEmpty(), { dialog = null }) { dest, names ->
             dialog = null
             write { writer.move(d.item, d.path, dest.path, names) }
+        }
+        WriteDialog.LinkFolder -> LinkFolderDialog(env, (spaces as? FilesLoad.Ready)?.data.orEmpty(), { dialog = null }) { dest, shared ->
+            if (shared) dialog = WriteDialog.ConfirmSharedLink(dest)
+            else { dialog = null; scope.launch { ctl.addLink(dest)?.let { notice = WriteNotice.Failed(it) } } }
+        }
+        is WriteDialog.ConfirmSharedLink -> ConfirmDialog(stringResource(Res.string.link_shared_confirm), stringResource(Res.string.link_shared_ok), { dialog = null }) {
+            dialog = null; scope.launch { ctl.addLink(d.dest, allowShared = true)?.let { notice = WriteNotice.Failed(it) } }
         }
         is WriteDialog.Share -> FolderShareDialog(env, crumb.space, d.item) { dialog = null }
         is WriteDialog.ShareLink -> ShareLinkDialog(env, crumb.space, listOf(d.item)) { dialog = null }
@@ -502,7 +522,7 @@ private fun roleText(r: SpaceRole) = stringResource(when (r) { SpaceRole.OWNER -
  * shortened in the middle so its end stays visible), size and date below. Every control is 48 dp or more.
  */
 @Composable
-private fun EntryRow(env: FilesEnv, space: String, e: Entry, pinned: Boolean, onRename: (() -> Unit)?, onMove: (() -> Unit)?, onShare: (() -> Unit)?, onShareLink: (() -> Unit)?, onTrash: (() -> Unit)?, onSystemShare: (() -> Unit)?, onInfo: () -> Unit, officeMode: io.github.enricof64.eri.files.EditMode?, onOffice: (io.github.enricof64.eri.files.EditMode) -> Unit, onClick: () -> Unit, onPin: () -> Unit) {
+private fun EntryRow(env: FilesEnv, space: String, e: Entry, pinned: Boolean, onRename: (() -> Unit)?, onMove: (() -> Unit)?, onShare: (() -> Unit)?, onShareLink: (() -> Unit)?, onFavourite: (() -> Unit)? = null, onTrash: (() -> Unit)?, onSystemShare: (() -> Unit)?, onInfo: () -> Unit, officeMode: io.github.enricof64.eri.files.EditMode?, onOffice: (io.github.enricof64.eri.files.EditMode) -> Unit, onClick: () -> Unit, onPin: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     val sub = if (e.item.isDir) "" else FilesFormat.size(e.item.size) + (FilesFormat.date(e.item.mtime).let { if (it.isEmpty()) "" else " \u00b7 $it" })
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(onClick = onClick).padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -521,6 +541,7 @@ private fun EntryRow(env: FilesEnv, space: String, e: Entry, pinned: Boolean, on
                 if (onSystemShare != null) DropdownMenuItem({ Text(stringResource(Res.string.action_share_system)) }, { menu = false; onSystemShare() })
                 if (onShareLink != null) DropdownMenuItem({ Text(stringResource(Res.string.action_share_link)) }, { menu = false; onShareLink() })
                 if (onShare != null) DropdownMenuItem({ Text(stringResource(Res.string.action_share_folder)) }, { menu = false; onShare() })
+                if (onFavourite != null) DropdownMenuItem({ Text(stringResource(Res.string.favourite_add)) }, { menu = false; onFavourite() })
                 DropdownMenuItem({ Text(stringResource(Res.string.action_info)) }, { menu = false; onInfo() })
                 if (onRename != null) DropdownMenuItem({ Text(stringResource(Res.string.action_rename)) }, { menu = false; onRename() })
                 if (onMove != null) DropdownMenuItem({ Text(stringResource(Res.string.action_move)) }, { menu = false; onMove() })

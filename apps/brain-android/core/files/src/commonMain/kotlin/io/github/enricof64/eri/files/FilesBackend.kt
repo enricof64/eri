@@ -117,6 +117,17 @@ interface FilesBackend {
     suspend fun setFolderMember(space: String, folderId: String, member: String, role: SpaceRole): Unit = throw FilesError.Unsupported("folder sharing")
     suspend fun removeFolderMember(space: String, folderId: String, member: String): Unit = throw FilesError.Unsupported("folder sharing")
 
+    // ---- links in a project folder and favourites (FOLDER_LINKS, SPEC 1011) ----
+    /** The links of the project folder [folderId], each resolved for the caller (`state` ok or unavailable). */
+    suspend fun folderLinks(space: String, folderId: String): LinksResponse = throw FilesError.Unsupported("folder links")
+    /** A link from [folderId] to the folder [target] of [targetSpace]. [allowShared]: the person confirmed that the target is shared with them, not theirs. */
+    suspend fun addFolderLink(space: String, folderId: String, targetSpace: String, target: String, label: String? = null, allowShared: Boolean = false): FolderLink =
+        throw FilesError.Unsupported("folder links")
+    suspend fun removeFolderLink(space: String, folderId: String, linkId: Long): Unit = throw FilesError.Unsupported("folder links")
+    suspend fun favourites(): List<FavouriteFolder> = throw FilesError.Unsupported("favourites")
+    suspend fun addFavourite(space: String, folderId: String, label: String? = null): FavouriteFolder = throw FilesError.Unsupported("favourites")
+    suspend fun removeFavourite(id: Long): Unit = throw FilesError.Unsupported("favourites")
+
     // ---- sharing with an answer, and the person's devices (INVITATIONS) ----
     /** `GET /v1/files/invitations`: the offers waiting for the caller's answer and the ones the caller made. */
     suspend fun invitations(): InvitationsResponse = throw FilesError.Unsupported("invitations")

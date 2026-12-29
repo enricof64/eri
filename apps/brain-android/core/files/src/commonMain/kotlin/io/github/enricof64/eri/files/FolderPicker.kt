@@ -21,12 +21,19 @@ class FolderPicker(
     private val lockedSpace: String? = null,
     private val disabled: (space: String, path: String) -> Boolean = { _, _ -> false },
     now: () -> Long = { 0L },
+    /**
+     * The picker of a LINK (SPEC 1011): it offers every space the person can read (not only where they write), but never a Projects space
+     * (a link into a project folder is not a thing) nor a space seen only through shared folders. The folder chosen is only read.
+     */
+    private val forLink: Boolean = false,
 ) {
     private val browse = BrowseController(repo, MemoryPinStore(), now)
     val state: StateFlow<BrowseState> = browse.state
 
     /** The spaces to choose from: where the person can write, or the one the move is locked to. Empty list = nothing to choose. */
-    val writable: List<Space> get() = spaces.filter { s -> (lockedSpace == null && FilesGate.roleOf(s) >= SpaceRole.WRITE) || s.name == lockedSpace }
+    val writable: List<Space> get() =
+        if (forLink) spaces.filter { it.root != null && it.kind != FolderLinks.PROJECTS_KIND }
+        else spaces.filter { s -> (lockedSpace == null && FilesGate.roleOf(s) >= SpaceRole.WRITE) || s.name == lockedSpace }
 
     /** Starts: a locked space opens at once, a single writable space too; otherwise the screen shows [writable]. */
     suspend fun start() {
