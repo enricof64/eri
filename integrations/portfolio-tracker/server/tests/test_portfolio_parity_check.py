@@ -142,6 +142,28 @@ def test_returns_are_compared_only_when_the_valuation_is_clean_and_each_has_its_
     assert base.twr is not None and near.passed and any(d.layer == "performance" and d.field == "twr" for d in far.differences)
 
 
+def test_the_return_is_compared_under_the_flow_at_start_of_day_convention_of_the_other_tool(be, monkeypatch):
+    """The other tool chains `V_t / (V_{t-1} + F_t)`; the engine's published figure is end-of-day. The check compares the like-for-like
+    figure: a stand-in for it far from the engine's own value is what the other tool must match, and the engine's value alone is not enough."""
+    async def go():
+        w = await clean_world(be)
+        base = w.fake.perf[(REF, "ALL")]
+        like = base.twr + D("0.0300")
+        monkeypatch.setattr(PAR.perf_inputs, "time_weighted_flow_at_start", lambda series, start, end: float(like))
+        engine = dict(w.fake.perf)
+        for key, p in engine.items():
+            w.fake.perf[key] = PAR.WfPerf(like, p.irr)
+        matching = await check(w)
+        w.fake.perf.update(engine)                                                     # the engine's own end-of-day figures
+        engine_value = await check(w)
+        return base, matching, engine_value
+    base, matching, engine_value = run(go())
+    assert base.twr is not None
+    assert not [d for d in matching.differences if d.layer == "performance"]
+    assert {d.field for d in engine_value.differences if d.layer == "performance"} == {"twr"}
+    assert any("start-of-day" in c for c in PAR.CAVEATS["performance"])
+
+
 def test_a_cash_difference_inside_the_tolerance_passes_and_outside_fails_and_a_tolerance_can_be_loosened(be):
     async def go():
         w = await clean_world(be)
