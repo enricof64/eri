@@ -11571,6 +11571,15 @@
       "asof": "as of {date}",
       "novalue": "No valuation",
       "stale": "Old valuation",
+      "grp": {
+        "property": "Property",
+        "investment_property": "Investment property",
+        "vehicles": "Vehicles",
+        "valuables": "Valuables",
+        "holdings": "Stakes and other",
+        "subtotal": "Subtotal ({count} valued)",
+        "no_value": "{count} without a value yet"
+      },
       "total": "Total ({count} valued)",
       "cat": {
         "real_estate": "Property",

@@ -29,6 +29,9 @@ object FinanceDemoBudgetJson {
 {"id":"as-car","name":"City car","category":"vehicle","currency":"EUR","status":"held","value":9500.0,"value_as_of":"2026-06-02","value_kind":"estimate","stale":true,"stale_days":203,"owners":[{"person":"Alice","share_percent":100.0}],"my_share_percent":100.0},
 {"id":"as-watch","name":"Steel watch","category":"watch","currency":"EUR","status":"held","value":3200.0,"value_as_of":"2026-09-15","value_kind":"declared","stale":false,"owners":[{"person":"Alice","share_percent":100.0}],"my_share_percent":100.0}],
 "totals":[{"currency":"EUR","value":152700.0,"count":3}],
+"groups":[{"key":"property","asset_ids":["as-flat"],"totals":[{"currency":"EUR","value":140000.0,"count":1}],"count_no_value":0},
+{"key":"vehicles","asset_ids":["as-car"],"totals":[{"currency":"EUR","value":9500.0,"count":1}],"count_no_value":0},
+{"key":"valuables","asset_ids":["as-watch"],"totals":[{"currency":"EUR","value":3200.0,"count":1}],"count_no_value":0}],
 "basis":{"includes":["my share of each asset"],"excludes":["assets sold or archived","estimates not yet accepted"],"source":"declared values","as_of":"2026-12-22","note":""}}"""
 
     private const val LIABILITIES = """{$META,

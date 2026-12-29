@@ -11715,6 +11715,15 @@
       "asof": "al {date}",
       "novalue": "Nessuna valutazione",
       "stale": "Valutazione vecchia",
+      "grp": {
+        "property": "Immobili",
+        "investment_property": "Investimenti immobiliari",
+        "vehicles": "Veicoli",
+        "valuables": "Oggetti di valore",
+        "holdings": "Partecipazioni e altro",
+        "subtotal": "Subtotale ({count} con valore)",
+        "no_value": "{count} senza valore"
+      },
       "total": "Totale ({count} valutati)",
       "cat": {
         "real_estate": "Immobile",
