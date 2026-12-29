@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.mail
 
+import kotlinx.coroutines.CancellationException
 import kotlin.random.Random
 
 /** A list answered by the server ([fromCache] false) or, when it could not be reached, by the offline copy ([error] says why). */
@@ -83,9 +84,27 @@ class MailRepository(
         val acc = filter.accounts.singleOrNull() ?: return InboxResult(emptyList())
         return try {
             val page = if (isAgent(acc)) backend.boxMessages(acc, filter.container, cursor, limit) else backend.inbox(filter, cursor, limit)
-            val items = page.items.filter { (!filter.unreadOnly || it.isUnread) && (!filter.starredOnly || it.starred) }
+            val items = oneRowPerThread(page.items).filter { (!filter.unreadOnly || it.isUnread) && (!filter.starredOnly || it.starred) }
             InboxResult(items, page.nextCursor, accounts = page.accounts)
-        } catch (e: MailError) { InboxResult(emptyList(), cursor, fromCache = true, error = e) }
+        } catch (e: MailError) { InboxResult(emptyList(), cursor, fromCache = true, error = e)
+        } catch (e: CancellationException) { throw e
+        } catch (e: Exception) { InboxResult(emptyList(), cursor, fromCache = true, error = MailError(MailErrorKind.SERVER, "bad_answer", "unexpected answer", e)) }
+    }
+
+    /**
+     * An agent's mailbox (and a folder) lists MESSAGES, so a thread with several messages comes back as several rows with the same thread id. The list
+     * is keyed by mailbox and thread: a repeated key makes the lazy list throw. One row per thread, the newest (the first) standing for it, with the
+     * count of its messages and any unread or starred one showing.
+     */
+    internal fun oneRowPerThread(rows: List<ConversationItem>): List<ConversationItem> {
+        val out = LinkedHashMap<String, ConversationItem>()
+        for (r in rows) {
+            val first = out[r.key]
+            out[r.key] = if (first == null) r else first.copy(count = first.count + r.count, unread = first.unread + r.unread, starred = first.starred || r.starred,
+                hasAtt = first.hasAtt || r.hasAtt, firstDate = r.firstDate.ifBlank { first.firstDate },
+                participants = (first.participants + r.participants).distinct())
+        }
+        return out.values.toList()
     }
 
     // ── inbox ───────────────────────────────────────────────────────────────────
