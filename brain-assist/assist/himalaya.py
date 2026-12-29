@@ -576,7 +576,10 @@ async def fetch_attachments(acc: Union[str, Account], mid: str, *, folder: str =
 
 
 async def read_message(acc: Union[str, Account], mid: str, *, folder: str = "INBOX",
-                       headers: Sequence[str] = HEADERS) -> Message:
+                       headers: Sequence[str] = HEADERS, raw_trace: bool = False) -> Message:
+    """`raw_trace=True` (only the intake path that decides whether to act on an owner address) also exports the raw message to read
+    Received/Authentication-Results. Default False: every other reader, notably the read-only agent mailbox, sends exactly the
+    `message read --preview` it always did and never issues `message export`."""
     if not re.fullmatch(r"[A-Za-z0-9._:-]{1,64}", str(mid or "")):
         raise MailError("invalid message id")
     args = ["message", "read", "--preview", "--account", _name(acc), "--folder", folder]
@@ -588,7 +591,7 @@ async def read_message(acc: Union[str, Account], mid: str, *, folder: str = "INB
     if not m.headers and not m.body:
         # himalaya 1.2 answers rc=0 and empty text for a nonexistent id (measured)
         raise MailError(f"messaggio {mid} non trovato in {folder}")
-    if any(h.lower() in TRACE_HEADERS for h in headers):
+    if raw_trace and any(h.lower() in TRACE_HEADERS for h in headers):
         try:
             m = apply_raw_trace(m, await raw_headers(acc, mid, folder=folder))
         except MailError as e:

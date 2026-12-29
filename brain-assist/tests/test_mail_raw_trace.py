@@ -42,7 +42,7 @@ def patch(monkeypatch, read, raw):
 
 def go(monkeypatch, read=None, raw=RAW_OK):
     calls = patch(monkeypatch, read or read_out(), raw)
-    m = asyncio.run(himalaya.read_message("eri", "7"))
+    m = asyncio.run(himalaya.read_message("eri", "7", raw_trace=True))
     return m, calls
 
 
@@ -131,3 +131,17 @@ def test_export_argv_is_locked_down():
     with pytest.raises(himalaya.MailError):
         himalaya._check_argv(["message", "export", "7"])                  # the multi-part export writes a tree
     himalaya._check_argv(["message", "export", "--full", "--destination", "/tmp/x.eml", "7"])
+
+
+def test_a_plain_read_never_exports(monkeypatch):
+    """The read-only agent mailbox path (default) must not issue `message export`: only the intake path asks for the raw trace."""
+    calls = patch(monkeypatch, read_out(), RAW_OK)
+    asyncio.run(himalaya.read_message("eri", "7"))
+    assert [tuple(c[:2]) for c in calls] == [("message", "read")]
+
+
+def test_only_the_intake_callers_ask_for_the_raw_trace():
+    import pathlib
+    root = pathlib.Path(himalaya.__file__).parent
+    hits = sorted(str(p.relative_to(root)) for p in root.rglob("*.py") if "raw_trace=True" in p.read_text(encoding="utf-8"))
+    assert hits == ["himalaya.py", "mail_autoreply.py", "mail_profile_run.py"] or hits == ["mail_autoreply.py", "mail_profile_run.py"]
