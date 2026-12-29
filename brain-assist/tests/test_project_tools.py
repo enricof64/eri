@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 """The project tools (SPEC 1008): list, create with faces, change faces, file THIS chat, link a resource.
 Reads are free; every write is a draft that needs a later explicit yes; the server (faked here) decides membership."""
 import asyncio
