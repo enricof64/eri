@@ -23,6 +23,13 @@ class MailMvpTest {
 
     private suspend fun TestScope.started(): MailController { val c = MailController(repo, this) { now }; c.start(); advanceUntilIdle(); return c }
 
+    @Test fun anAgentMailboxListsItsRealAddressAndItsAliasesAsDistinctAddresses() {
+        val box = MailboxInfo(id = "a", label = "Nova", address = "assistant@example.org", ownerKind = "agent",
+            identity = MailboxIdentity("Nova", "assistant@example.org", listOf("nova@example.org", "ASSISTANT@example.org")))
+        assertEquals(listOf("assistant@example.org", "nova@example.org"), box.addresses)
+        assertEquals(listOf("a@example.org"), MailboxInfo(id = "b", address = "a@example.org").addresses)
+    }
+
     // ── drawer selection ────────────────────────────────────────────────────────
 
     @Test fun allAccountsNeverListsAnAgentMailbox() = runTest {
