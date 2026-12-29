@@ -55,7 +55,7 @@ async function probeLedger() {
   if (!bar || !ledgerOn) return;
   bar.hidden = false;
   bar.innerHTML = ['sessions', 'ledger'].map(v => `<button type="button" class="ss-project-pill${v === view ? ' active' : ''}"
-    data-action="sel-view" data-view="${v}" aria-pressed="${v === view}">${escHtml(t(`tab.sessioni.ledger.toggle_${v}`))}</button>`).join('');
+    data-action="sel-view" data-view="${escHtml(v)}" aria-pressed="${v === view}">${escHtml(t(`tab.sessioni.ledger.toggle_${v}`))}</button>`).join('');
 }
 
 async function showView(v) {

@@ -45,13 +45,14 @@ const trustLabel = x => t(`tab.sessioni.ledger.trust.${x}`);
 function card(e) {
   const days = M.daysLeft(e);
   const again = M.sameFailureAgain(e);
-  const flags = [
+  const flagsHtml = [
     again ? `<span class="sbadge" data-tone="red">${escHtml(t('tab.sessioni.ledger.again', { count: again }))}</span>` : '',
     e.afterWarning ? `<span class="sbadge" data-tone="red">${escHtml(t('tab.sessioni.ledger.after_warning', { count: e.afterWarning }))}</span>` : '',
     e.stale ? `<span class="sbadge" data-tone="amber">${escHtml(t('tab.sessioni.ledger.stale'))}</span>` : '',
     e.contradicted ? `<span class="sbadge" data-tone="amber">${escHtml(t('tab.sessioni.ledger.contradicted'))}</span>` : '',
   ].join('');
-  const btn = a => `<button type="button" class="btn" data-ledger="${a}" data-id="${e.id}">${escHtml(t(`tab.sessioni.ledger.action.${a}`))}</button>`;
+  const btn = a => `<button type="button" class="btn" data-ledger="${escHtml(a)}" data-id="${escHtml(String(e.id))}">${escHtml(t(`tab.sessioni.ledger.action.${a}`))}</button>`;
+  const actionsHtml = M.actionsFor(e).map(btn).join('');
   return `<article class="ss-card lg-card" data-outcome="${escHtml(e.outcome)}">
     <header class="ss-head">
       <span class="sbadge" data-tone="${e.outcome === 'failed' ? 'red' : e.outcome === 'worked' ? 'green' : 'amber'}">${escHtml(t(`tab.sessioni.ledger.outcome.${e.outcome}`))}</span>
@@ -60,12 +61,12 @@ function card(e) {
     </header>
     <p class="ss-summary">${escHtml(e.approach)}</p>
     ${e.reason ? `<p class="ss-modal-hint">${escHtml(e.reason)}</p>` : ''}
-    <div class="lg-meta">${flags}
+    <div class="lg-meta">${flagsHtml}
       <span class="ss-tag">${escHtml(trustLabel(e.trust))} · ${escHtml(String(Math.round(e.confidence * 100)))}%</span>
       ${days === null ? '' : `<span class="ss-tag">${escHtml(t('tab.sessioni.ledger.expires', { days }))}</span>`}
       ${e.agent ? `<span class="ss-tag">${escHtml(e.agent)}</span>` : ''}</div>
     ${e.evidence.length ? `<div class="lg-proofs">${e.evidence.map(x => `<span class="ss-tag">${escHtml(x)}</span>`).join('')}</div>` : ''}
-    <footer class="ss-foot">${M.actionsFor(e).map(btn).join('')}</footer>
+    <footer class="ss-foot">${actionsHtml}</footer>
   </article>`;
 }
 
@@ -96,11 +97,12 @@ async function review(id, action, extra = {}) {
 }
 
 function correctDialog(e) {
-  const opt = o => `<option value="${o}"${o === e.outcome ? ' selected' : ''}>${escHtml(t(`tab.sessioni.ledger.outcome.${o}`))}</option>`;
+  const opt = o => `<option value="${escHtml(o)}"${o === e.outcome ? ' selected' : ''}>${escHtml(t(`tab.sessioni.ledger.outcome.${o}`))}</option>`;
+  const optionsHtml = M.OUTCOMES.map(opt).join('');
   const bk = modal(`
     <h2 id="lg-title" class="ss-modal-title">${escHtml(t('tab.sessioni.ledger.correct_title'))}</h2>
     <p class="ss-modal-hint">${escHtml(e.approach.slice(0, 140))}</p>
-    <select id="lg-outcome" class="ss-modal-input" aria-label="${escHtml(t('tab.sessioni.ledger.outcome_label'))}">${M.OUTCOMES.map(opt).join('')}</select>
+    <select id="lg-outcome" class="ss-modal-input" aria-label="${escHtml(t('tab.sessioni.ledger.outcome_label'))}">${optionsHtml}</select>
     <input id="lg-reason" type="text" class="ss-modal-input" maxlength="200" value="${escHtml(e.reason)}"
       placeholder="${escHtml(t('tab.sessioni.ledger.reason_placeholder'))}" aria-label="${escHtml(t('tab.sessioni.ledger.reason_label'))}">
     <div class="ss-modal-actions">
