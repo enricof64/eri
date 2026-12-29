@@ -111,7 +111,8 @@ class AssistantCallActivity : ComponentActivity() {
         }
     }
 
-    private fun begin() { AssistantCarCall.startInApp(this) }
+    /** A real (self-managed) Telecom call, so the system, the car and Bluetooth treat it as a call; the plain service only if Telecom cannot. */
+    private fun begin() { if (!AssistantCarCall.start(this, fromScreen = true)) AssistantCarCall.startInApp(this) }
 
     /** The red button: ends the call for good (the service closes socket, microphone, audio focus) and takes the screen's task away. */
     private fun hangUp() {
