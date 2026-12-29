@@ -200,3 +200,15 @@ test('marking, adding a rule and registering go through assets/write in order', 
   await createAssetsTab({ client: bad, st: st2, h, get: async () => ({}), reload: async () => {} }).writeMany([['asset_update', {}], ['asset_rule_set', {}]]);
   assert.equal(st2.as.msg, 'nope');
 });
+
+test('the rental analysis: income by source, costs by kind, average net, the loan, yields on the purchase price, the months, and dashes where the server has no figure', () => {
+  const profit = { meta, asset_id: 'ast_1', date_from: '2024-03-01', date_to: '2026-12-29', currency: 'EUR', rent_received: 1500, noi: 1355, gross_yield: 1.5, net_yield: 1.4,
+    gross_yield_purchase: 1.7, net_yield_purchase: 1.5, cash_on_cash: null, versus_expected: null, vacancy_months: [], n_confirmed: 7, n_unconfirmed: 0,
+    costs_by_kind: { agency_fee: 45, condominium: 100, mortgage_interest: 400 }, income_by_kind: { rent: 1200, rent_short: 300 }, months: 3, months_with_income: 2, financing: 700,
+    cash_flow: 655, monthly_avg_noi: 451.67, monthly: [{ month: '2026-01', income: 600, costs: 0, net: 600 }, { month: '2026-02', income: 900, costs: 45, net: 855 }, { month: '2026-03', income: 0, costs: 100, net: -100 }], basis };
+  const html = renderDetail({ asset: { ...flat, subtype: 'rental' }, valuations: null, profitability: profit }, {}, h);
+  assert.doesNotMatch(html, /NaN|undefined|\[object|>null<|Infinity/);
+  for (const t of ['Income by source', 'Short-term stays (platform payouts)', 'Rent (fixed lease)', 'Costs by kind', 'Average net per month', 'Loan paid in the period', 'After the loan', 'Gross yield on the purchase price', '2 of 3', 'Month by month', '<svg', '<table', 'cannot be known']) assert.ok(html.includes(t), t);
+  const sparse = renderDetail({ asset: { ...flat, subtype: 'rental' }, valuations: null, profitability: { ...profit, income_by_kind: {}, monthly: [], months: null, months_with_income: null, financing: null, cash_flow: null, monthly_avg_noi: null, costs_by_kind: {}, gross_yield_purchase: null, net_yield_purchase: null } }, {}, h);
+  assert.doesNotMatch(sparse, /NaN|undefined|Average net|Income by source|Month by month/);
+});

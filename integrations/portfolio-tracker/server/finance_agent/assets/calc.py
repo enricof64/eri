@@ -101,6 +101,13 @@ class Profit:
     cash_base: Optional[str] = None
     vacancy_months: List[str] = field(default_factory=list)
     warnings: List[str] = field(default_factory=list)
+    income_by_kind: Dict[str, float] = field(default_factory=dict)
+    monthly: List[Dict[str, Any]] = field(default_factory=list)      # [{month, income, costs, net}] over every month of the period, zeros included
+    months: int = 0
+    months_with_income: int = 0
+    financing: Optional[float] = None                                # interest + principal paid in the period
+    cash_flow: Optional[float] = None                                # noi - financing
+    monthly_avg_noi: Optional[float] = None                          # noi / months of the period
 
 
 def profitability(entries: Sequence[Entry], start: date, end: date, value: Optional[float], purchase_price: Optional[float],
@@ -119,6 +126,23 @@ def profitability(entries: Sequence[Entry], start: date, end: date, value: Optio
             p.costs_by_kind[e.kind] = r2(p.costs_by_kind.get(e.kind, 0.0) + e.amount)
     p.operating_costs = r2(sum(v for k, v in p.costs_by_kind.items() if k not in FINANCING))
     p.noi = r2(p.rent_received - p.operating_costs)
+    for e in es:
+        if e.kind in INCOME_KINDS:
+            p.income_by_kind[e.kind] = r2(p.income_by_kind.get(e.kind, 0.0) + e.amount)
+    keys = month_keys(start, end)
+    inc = {k: 0.0 for k in keys}
+    cost = {k: 0.0 for k in keys}
+    for e in es:
+        k = f"{e.day.year:04d}-{e.day.month:02d}"
+        if e.kind in INCOME_KINDS:
+            inc[k] += e.amount
+        elif e.kind in COST_KINDS and e.kind not in FINANCING:
+            cost[k] += e.amount
+    p.monthly = [{"month": k, "income": r2(inc[k]), "costs": r2(cost[k]), "net": r2(inc[k] - cost[k])} for k in keys]
+    p.months, p.months_with_income = len(keys), sum(1 for k in keys if inc[k] > 0)
+    p.financing = r2(sum(p.costs_by_kind.get(k, 0.0) for k in FINANCING))
+    p.cash_flow = r2(p.noi - p.financing)
+    p.monthly_avg_noi = r2(p.noi / len(keys))
     ref, p.reference = (value, "value") if value and value > 0 else (purchase_price, "purchase") if purchase_price and purchase_price > 0 else (None, None)
     if ref is None:
         p.warnings.append("no value and no purchase price: yields are not computed")
