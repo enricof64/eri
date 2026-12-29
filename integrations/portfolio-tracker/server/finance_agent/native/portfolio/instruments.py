@@ -20,6 +20,7 @@ import hashlib
 import re
 from decimal import Decimal, InvalidOperation
 from dataclasses import dataclass, field, replace
+from datetime import date
 from typing import Any, Dict, List, Mapping, Optional, Protocol, Sequence
 
 from ...market import core
@@ -260,7 +261,8 @@ class MarketListingResolver:
 
 
 __all__ = ["Candidate", "ListingResolver", "Resolution", "resolve", "confirm", "create_instrument", "map_identifier",
-           "instrument_id", "detect_scheme", "MarketListingResolver", "SCHEMES", "set_class", "reclassify", "Reclass"]
+           "instrument_id", "detect_scheme", "MarketListingResolver", "SCHEMES", "set_class", "reclassify", "Reclass", "VenuePlan",
+           "plan_venue", "set_venue"]
 
 
 def parse_scale(text: str) -> Decimal:
@@ -344,3 +346,54 @@ async def reclassify(store: PortfolioStore, person: str, *, apply: bool = False,
         if apply and (r.changes or i.class_source != tx.SOURCE_RULE):
             await store.save_instrument(replace(i, kind=p.kind, asset_class=p.asset_class, class_source=tx.SOURCE_RULE))
     return out
+
+
+_MIC = re.compile(r"^[A-Z0-9]{4}$")
+
+
+@dataclass(frozen=True)
+class VenuePlan:
+    """What changing an instrument's venue would move. Counts and keys only."""
+    instrument: str
+    old_mic: str
+    new_mic: str
+    old_listing: str
+    new_listing: str
+    prices: int
+    coverage: int
+    moved: Optional[Dict[str, int]] = None      # the counts the store REPORTS it moved (set after an apply)
+
+    @property
+    def changes(self) -> bool:
+        return self.old_listing != self.new_listing
+
+
+async def plan_venue(store: PortfolioStore, person: str, instrument_id: str, mic: str) -> "tuple[VenuePlan, Instrument]":
+    """Read-only: the instrument as it would be after the change, and what the change moves. Refuses a manually quoted instrument
+    (its listing is `inst:<id>`, no venue), one without a ticker (the listing would not carry the venue), and a malformed MIC."""
+    inst = await store.instrument(person, instrument_id)
+    if inst is None:
+        raise PortfolioError("unknown instrument")
+    new_mic = (mic or "").strip().upper()
+    if new_mic and not _MIC.match(new_mic):
+        raise PortfolioError("a venue is a four-character MIC (for example XFRA), or empty")
+    if inst.quote_mode == "manual" or not inst.ticker:
+        raise PortfolioError("only an instrument priced by a provider and keyed by a ticker has a venue")
+    new = replace(inst, exchange_mic=new_mic)
+    new = replace(new, listing=listing_key(new))
+    prices = len(await store.prices(inst.listing, date.min, date.max, person))
+    coverage = len(await store.coverage(inst.listing))
+    return VenuePlan(inst.id, inst.exchange_mic, new_mic, inst.listing, new.listing, prices, coverage), new
+
+
+async def set_venue(store: PortfolioStore, person: str, instrument_id: str, mic: str, *, apply: bool = False) -> VenuePlan:
+    """Move an instrument to another venue: its price rows, coverage and ticker alias are re-keyed together with the listing, in one
+    transaction, so nothing is priced twice or left under the old key. Dry run by default. Reversible: run it again with the old venue
+    (the plan reports it). The holding accounts are marked dirty so the next recompute re-reads the prices. Never raw SQL."""
+    plan, new = await plan_venue(store, person, instrument_id, mic)
+    if not apply or not plan.changes:
+        return plan
+    moved = await store.move_listing(person, instrument_id, new)
+    for acct in {a.account_id for a in await store.activities(person) if a.instrument == instrument_id}:
+        await store.mark_dirty(person, acct, None)
+    return replace(plan, moved=dict(moved))
