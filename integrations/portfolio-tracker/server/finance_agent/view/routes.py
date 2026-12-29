@@ -19,7 +19,7 @@ from typing import Any, AsyncIterator, Dict, List, Optional, Tuple
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict
 
-from .. import cashflow
+from .. import cashflow, wfswitch
 from ..identity import Caller
 from ..wealthfolio import Wealthfolio
 from . import bank, engine, household
@@ -68,6 +68,8 @@ async def _wf(request: Request, who: Caller = Depends(_caller)) -> AsyncIterator
 
 
 def _adapter(w: Optional[Wealthfolio]) -> ViewAdapter:
+    if w is None and not wfswitch.enabled():
+        raise HTTPException(410, wfswitch.SOURCE_OFF)
     if w is None:
         raise HTTPException(401, "Wealthfolio is not linked for this person: link it in Settings → Connected modules")
     return WealthfolioAdapter(ReadOnlyWealthfolio(w))

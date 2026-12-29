@@ -1360,6 +1360,8 @@ services:
       - path: ${FINANCE_AGENT_ENV:-./finance-agent.env}
         required: false
     environment:
+      # 0 = the wrapper source is OFF: nothing in this service contacts it (see docs/operate/finance-wrapper-source-off.md)
+      FINANCE_WEALTHFOLIO_ENABLED: ${FINANCE_WEALTHFOLIO_ENABLED:-1}
       WEALTHFOLIO_URL: ${FINANCE_WEALTHFOLIO_URL:-http://wealthfolio:8088}
       WEALTHFOLIO_ALLOWED_URLS: ${FINANCE_WEALTHFOLIO_ALLOWED_URLS:-}
       FINANCE_PRIMARY_USER: ${FINANCE_PRIMARY_USER:-}

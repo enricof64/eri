@@ -12,6 +12,7 @@ from collections import defaultdict
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
+from .. import wfswitch
 from ..view import engine
 from ..view.adapters import _INVESTMENT_TYPES, AdapterError, ReadOnlyWealthfolio, ViewAdapter, WealthfolioAdapter
 from ..view.contract import (AccountSummary, Accounts, Allocation, AttentionCard, Component, Goal, Goals, HistoryPoint,
@@ -245,6 +246,15 @@ class NativeAdapter(ViewAdapter):
             log.warning("wrapper investments failed: %s", type(e).__name__)
             self._wfp = {"rows": [], "fill": {}, "other": [], "liab": [], "failed": True, "aliased": 0, "filled": 0}
 
+    def _wrapper_off_note(self) -> str:
+        """A switched-off wrapper source (`FINANCE_WEALTHFOLIO_ENABLED=0`, `wfswitch`) no longer «fills» an account the native
+        ledger cannot value (no bank balance, no portfolio data): the figure is missing, never a silent zero, and this line says
+        which source is gone. Empty while the source is on or the portfolio is already native."""
+        if wfswitch.enabled() or self._pf is not None:
+            return ""
+        return ("Wealthfolio source is off (FINANCE_WEALTHFOLIO_ENABLED=0): accounts without a bank balance or portfolio data "
+                "are no longer filled from it; their value is missing from these totals until the portfolio is on ERI")
+
     @staticmethod
     def _wf_source(today: date) -> Source:
         return Source(id="wealthfolio", label="Investments (Wealthfolio)", kind="provider", as_of=today)
@@ -342,6 +352,10 @@ class NativeAdapter(ViewAdapter):
         unvalued = [a.name for a in accs if a.kind == "investment" and a.balance is None and not self._pf_has(a) and a.id not in self._fill]
         if unvalued:                                # never a silent zero: say that these accounts are NOT in the totals
             warnings.append(f"{len(unvalued)} investment account(s) have no value yet and are NOT in these totals")
+        if unvalued or any(a.balance is None and not self._pf_has(a) for a in accs):
+            off = self._wrapper_off_note()
+            if off:                                 # FINANCE_WEALTHFOLIO_ENABLED=0: the wrapper no longer fills those accounts, say why
+                warnings.append(off)
         held, asset_notes, asset_excl = [], [], []
         if self._assets is not None:                # SPEC 922.1: the person's share of each held asset, in the base currency only
             held, asset_notes = await self._assets.load(self.person, today)
