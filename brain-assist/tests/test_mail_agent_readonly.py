@@ -107,3 +107,26 @@ def test_the_adapter_has_no_write_verb():
     from assist.mailclient.adapters import himalaya_agent as m
     strings = {n.value for n in ast.walk(ast.parse(inspect.getsource(m))) if isinstance(n, ast.Constant) and isinstance(n.value, str)}
     assert not strings & {"send", "save", "move", "delete", "flag"}
+
+
+READ_PATHS = {"/v1/mail/mailboxes/{mailbox}/folders", "/v1/mail/mailboxes/{mailbox}/messages", "/v1/mail/mailboxes/{mailbox}/threads/{tid}",
+              "/v1/mail/mailboxes/{mailbox}/messages/{mid}", "/v1/mail/mailboxes/{mailbox}/messages/{mid}/html"}
+
+
+def test_every_other_route_of_a_mailbox_still_refuses_the_assistant_mailbox(client, world):
+    """Only the five routes that READ open it. Every other route naming a mailbox (write, send, copy, rules, filing, unsubscribe, AI...) is
+    walked with the assistant mailbox and must answer no 2xx and must not reach the mail server at all."""
+    import re
+    from assist.main import app
+    walked = 0
+    for path, ops in app.openapi()["paths"].items():
+        if not path.startswith("/v1/mail/") or "{mailbox}" not in path or path in READ_PATHS:
+            continue
+        url = re.sub(r"\{[a-z_]+\}", "x1", path.replace("{mailbox}", "assistant"))
+        for method in sorted(m.upper() for m in ops if m.upper() in ("GET", "POST", "PUT", "PATCH", "DELETE")):
+            world.clear()
+            resp = client.request(method, url, headers={**bearer("sbmcp_erin"), "Idempotency-Key": "k1"}, json={})
+            assert resp.status_code >= 400, (method, path, resp.status_code)
+            assert not world, (method, path, world)
+            walked += 1
+    assert walked > 20

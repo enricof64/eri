@@ -45,11 +45,13 @@ def _err(e: B.MailError) -> ApiError:
     return ApiError(_STATUS.get(e.code, 502), e.code, _MSG.get(e.code, "the mail request failed"))
 
 
-async def _box(uid: str, mailbox_id: str) -> V.Box:
+async def _box(uid: str, mailbox_id: str, *, read: bool = False) -> V.Box:
+    """The person's mailbox by id. `read=True` is passed ONLY by the routes that read (folders, list, thread, message, HTML): the assistant's own
+    mailbox, which is set up on the server, opens for those and for nothing else."""
     box = await V.box_of(uid, mailbox_id)
     if box is None:
         raise ApiError(404, "mail.mailbox", "that mailbox is not yours")
-    if not box.supported and not box.is_file and not getattr(box, "agent_readable", False):
+    if not box.supported and not box.is_file and not (read and getattr(box, "agent_readable", False)):
         raise ApiError(409, "mail.unsupported", "this mailbox is set up on the server itself, not through your connections, so it cannot be opened here yet")
     return box
 

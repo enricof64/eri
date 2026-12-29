@@ -107,7 +107,7 @@ async def mailboxes_list(p: Principal = Depends(require_principal)):
 async def folders(mailbox: str, p: Principal = Depends(require_principal)):
     uid = _person(p)
     _rate(uid, "list", 120)
-    return await _guard(V.folders_view(await _box(uid, mailbox)))
+    return await _guard(V.folders_view(await _box(uid, mailbox, read=True)))
 
 
 @router.get("/mailboxes/{mailbox}/messages")
@@ -118,7 +118,7 @@ async def messages(mailbox: str, container: Optional[str] = Query(None, max_leng
     _rate(uid, "search" if q.strip() else "list", 30 if q.strip() else 120)
     if view is not None and view not in S.VIEWS:
         raise ApiError(400, "mail.bad_view", "unknown view")
-    box = await _box(uid, mailbox)
+    box = await _box(uid, mailbox, read=True)
     return await _guard(V.list_messages(box, container=container, view=view, q=q, unread=unread, cursor=cursor,
                                         limit=limit, provider=provider))
 
@@ -127,7 +127,7 @@ async def messages(mailbox: str, container: Optional[str] = Query(None, max_leng
 async def thread(mailbox: str, tid: str, open: str = Query("", max_length=1200), p: Principal = Depends(require_principal)):
     uid = _person(p)
     _rate(uid, "message", 240)
-    box = await _box(uid, mailbox)
+    box = await _box(uid, mailbox, read=True)
     ids = [_check_ref(x) for x in open.split(",") if x][:6]
     return await _guard(V.thread_view(box, _check_ref(tid), ids))
 
@@ -137,7 +137,7 @@ async def message(mailbox: str, mid: str, quotes: bool = False, p: Principal = D
     """One message as cleaned text (§940). `quotes=true` keeps the quoted chain the cleaner folds by default."""
     uid = _person(p)
     _rate(uid, "message", 240)
-    return await _guard(V.message_view(await _box(uid, mailbox), _check_ref(mid), quotes=quotes))
+    return await _guard(V.message_view(await _box(uid, mailbox, read=True), _check_ref(mid), quotes=quotes))
 
 
 @router.get("/mailboxes/{mailbox}/messages/{mid}/html")
@@ -147,7 +147,7 @@ async def message_html(mailbox: str, mid: str, p: Principal = Depends(require_pr
     frame's own `sandbox` (no scripts, no origin)."""
     uid = _person(p)
     _rate(uid, "message", 240)
-    d = await _guard(V.html_view(await _box(uid, mailbox), _check_ref(mid)))
+    d = await _guard(V.html_view(await _box(uid, mailbox, read=True), _check_ref(mid)))
     if d is None:
         raise ApiError(404, "mail.no_html", "this message has no formatted version")
     return Response(content=d["html"], media_type="text/html; charset=utf-8", headers={
