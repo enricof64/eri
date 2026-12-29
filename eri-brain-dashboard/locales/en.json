@@ -3396,7 +3396,48 @@
       "retag_label": "Comma-separated tags",
       "retag_placeholder": "tag1, tag2, coding",
       "retag_saved": "Tags updated",
-      "details_sum": "Decisions {d} · Files {f} · Next steps {n}"
+      "details_sum": "Decisions {d} · Files {f} · Next steps {n}",
+      "ledger": {
+        "toggle_sessions": "Sessions",
+        "toggle_ledger": "Tried by agents",
+        "pick_project": "Pick a project to see what agents tried on it",
+        "off": "The agent ledger is not turned on on this server",
+        "empty": "Nothing recorded for this project yet",
+        "summary": "Failed {failed} · partly worked {partial} · worked {worked} · same failure again {again}",
+        "more": "More entries exist than are shown",
+        "outcome": {
+          "failed": "Failed",
+          "partial": "Partly worked",
+          "worked": "Worked"
+        },
+        "trust": {
+          "machine_verified": "Verified by a check",
+          "agent_reported": "Reported by an agent",
+          "person_confirmed": "Confirmed by a person"
+        },
+        "again": "Same failure again: {count}",
+        "after_warning": "Again after the warning: {count}",
+        "stale": "Code changed since",
+        "contradicted": "Contradicted",
+        "expires": "Expires in {days} days",
+        "action": {
+          "confirm": "It is right",
+          "correct": "Correct",
+          "archive": "Archive"
+        },
+        "done": {
+          "confirm": "Confirmed",
+          "correct": "Corrected",
+          "archive": "Archived"
+        },
+        "correct_title": "Correct this entry",
+        "outcome_label": "How it ended",
+        "reason_label": "Why",
+        "reason_placeholder": "Why it failed, in one short sentence",
+        "reason_needed": "A failed attempt needs a short reason",
+        "archive_title": "Archive this entry?",
+        "archive_hint": "Agents will no longer be warned about it. The same attempt can still be recorded again later."
+      }
     },
     "finanza": {
       "region": "Finance",

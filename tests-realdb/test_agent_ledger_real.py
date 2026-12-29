@@ -293,3 +293,66 @@ def test_claim_statements_filter_scope_in_the_where():
     import inspect
     for fn in (CL._overlapping, CL.live, CL.release):
         assert "owner = %s AND scope_kind = %s AND scope_key = %s" in " ".join(inspect.getsource(fn).split()), fn.__name__
+
+
+# ── a person's view: list, confirm, correct, archive ───────────────────────────────────────────
+
+def test_list_shows_proofs_expiry_repeats_and_hides_other_scopes(conn):
+    a = rec(conn)
+    rec(conn, evidence=("pr:12",))
+    rec(conn, subject="file:src/app/api.py", outcome="worked", approach="split it", reason="")
+    rec(conn, owner="bob")                                                   # another person, same project slug
+    rec(conn, scope="luna")                                                  # the same person, another project
+    out = L.list_entries(conn, owner="alice", scope="nova")
+    assert [e["outcome"] for e in out["entries"]] == ["failed", "worked"] and out["more"] is False
+    f = out["entries"][0]
+    assert f["id"] == a["id"] and f["times"] == 2 and sorted(f["evidence"]) == ["commit:abc1234", "pr:12"]
+    assert f["status"] == "live" and len(f["expires"]) == 10 and f["trust"] == "agent_reported"
+    assert [e["outcome"] for e in L.list_entries(conn, owner="alice", scope="nova", outcome="worked")["entries"]] == ["worked"]
+    assert L.list_entries(conn, owner="alice", scope="nowhere")["entries"] == []
+    projects = {p["project"]: p for p in L.list_projects(conn, owner="alice")}
+    assert set(projects) == {"nova", "luna"} and projects["nova"]["entries"] == 2 and projects["nova"]["same_failure_again"] == 1
+    assert {p["project"] for p in L.list_projects(conn, owner="bob")} == {"nova"}
+
+
+def test_a_person_confirms_corrects_and_archives(conn):
+    e = rec(conn)
+    c = L.review(conn, owner="alice", scope="nova", entry_id=e["id"], action="confirm")
+    assert c["status"] == "confirmed" and c["confidence"] == 0.8
+    first = L.list_entries(conn, owner="alice", scope="nova")["entries"][0]
+    assert first["trust"] == "person_confirmed"
+    fixed = L.review(conn, owner="alice", scope="nova", entry_id=e["id"], action="correct", reason="it only fails under load")
+    assert fixed["status"] == "confirmed"
+    assert L.list_entries(conn, owner="alice", scope="nova")["entries"][0]["reason"] == "it only fails under load"
+    w = rec(conn, subject="file:src/app/api.py", outcome="worked", approach="split it", reason="")
+    with pytest.raises(L.LedgerError) as err:                                # worked -> failed needs a reason
+        L.review(conn, owner="alice", scope="nova", entry_id=w["id"], action="correct", outcome="failed")
+    assert err.value.code == "ledger.reason_required"
+    L.review(conn, owner="alice", scope="nova", entry_id=e["id"], action="correct", outcome="partial")
+    assert {x["outcome"] for x in L.list_entries(conn, owner="alice", scope="nova")["entries"]} == {"partial", "worked"}
+    L.review(conn, owner="alice", scope="nova", entry_id=e["id"], action="archive")
+    L.review(conn, owner="alice", scope="nova", entry_id=w["id"], action="archive")
+    assert L.list_entries(conn, owner="alice", scope="nova")["entries"] == []
+    gone = L.list_entries(conn, owner="alice", scope="nova", include_inactive=True)["entries"]
+    assert gone[0]["status"] == "archived" and gone[0]["withdrawn_reason"] == "archived by a person"
+    assert rec(conn)["created"]                                              # the same attempt can be recorded afresh
+
+
+def test_correcting_into_an_existing_outcome_is_a_conflict(conn):
+    f = rec(conn)
+    rec(conn, outcome="worked", reason="")
+    with pytest.raises(L.LedgerError) as err:
+        L.review(conn, owner="alice", scope="nova", entry_id=f["id"], action="correct", outcome="worked")
+    assert err.value.status == 409
+
+
+def test_review_never_reaches_another_owner_or_project(conn):
+    e = rec(conn)
+    for kw in (dict(owner="bob", scope="nova"), dict(owner="alice", scope="luna")):
+        for action in ("confirm", "archive", "correct"):
+            with pytest.raises(L.LedgerError) as err:
+                L.review(conn, entry_id=e["id"], action=action, **kw)
+            assert err.value.status == 404
+    assert L.list_entries(conn, owner="alice", scope="nova")["entries"][0]["trust"] == "agent_reported"
+    with pytest.raises(L.LedgerError):
+        L.review(conn, owner="alice", scope="nova", entry_id=e["id"], action="delete")

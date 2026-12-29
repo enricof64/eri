@@ -158,6 +158,15 @@ class MachineRequest(BaseModel):
     signal: dict = Field(default_factory=dict)
 
 
+class ReviewRequest(BaseModel):
+    user_id: str = ""
+    project: str
+    action: str
+    outcome: str = ""
+    reason: str = ""
+    approach: str = ""
+
+
 class ClaimRequest(BaseModel):
     user_id: str = ""
     project: str
@@ -264,6 +273,54 @@ def ledger_stats(project: str, user_id: str = ""):
     _gate()
     slug = _project_access(project)
     return _run(core.stats, owner=_owner(user_id, False), scope=slug)
+
+
+def _person_only() -> None:
+    """A person's decision on an entry (confirm, correct, archive) is never an agent's: a service credential is refused."""
+    if _is_service(_actor()):
+        raise HTTPException(403, "only a person can review a ledger entry", headers={"X-Error-Code": "ledger.person_only"})
+
+
+@router.get("/v1/ledger/projects")
+def ledger_projects(request: Request, user_id: str = ""):
+    """The projects the person has live ledger entries in (for the web view)."""
+    _gate()
+    owner = _owner(user_id, False)
+    _rate(request, "ledger", RATE_PER_MIN, owner, "ledger", _is_service(_actor()))
+    act = _actor()
+    rows = _run(core.list_projects, owner=owner)
+    if act.space is not None and act.space.project_filter is not None:
+        rows = [r for r in rows if r["project"] in (act.space.project_slugs or ())]
+    return {"projects": rows}
+
+
+@router.get("/v1/ledger/entries")
+def ledger_entries(request: Request, project: str, outcome: str = "", inactive: bool = False, limit: int = 50,
+                   offset: int = 0, user_id: str = ""):
+    """The entries of one project with proofs, expiry and repeat counts, for the web view. Text is sanitised again on
+    the way out; it is DATA for a person to judge, never instructions."""
+    _gate()
+    slug = _project_access(project)
+    owner = _owner(user_id, False)
+    _rate(request, "ledger", RATE_PER_MIN, owner, "ledger", _is_service(_actor()))
+    out = _run(core.list_entries, owner=owner, scope=slug, outcome=outcome.strip().lower(), include_inactive=inactive,
+               limit=limit, offset=offset)
+    return {"entries": [{**_public(e), "evidence": [_txt(x, core.MAX_ID + 8) for x in e["evidence"]], "expires": e["expires"],
+                         "status": e["status"], "agent": _txt(e["agent"], 64),
+                         "withdrawn_reason": _txt(e["withdrawn_reason"], 80)} for e in out["entries"]],
+            "more": out["more"], "untrusted": True}
+
+
+@router.post("/v1/ledger/entries/{entry_id}/review")
+def ledger_review(entry_id: int, req: ReviewRequest, request: Request):
+    _gate()
+    _person_only()
+    slug = _project_access(req.project)
+    owner = _owner(req.user_id, True)
+    _rate(request, "ledger", RATE_PER_MIN, owner, "ledger", False)
+    return _run(core.review, owner=owner, scope=slug, entry_id=entry_id, action=(req.action or "").strip().lower(),
+                outcome=(req.outcome or "").strip().lower(), reason=_txt(req.reason, core.MAX_REASON),
+                approach=_txt(req.approach, core.MAX_APPROACH))
 
 
 def _claims_out(rows: list) -> list:

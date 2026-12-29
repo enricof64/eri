@@ -226,3 +226,41 @@ def test_a_claim_needs_a_subject(client, monkeypatch):
     monkeypatch.setenv("AGENT_LEDGER_CLAIMS_ENABLED", "1")
     r = client.post("/v1/ledger/claims", headers=SVC, json={"user_id": "alice", "project": "nova", "subject": " "})
     assert r.status_code == 422
+
+
+# ── a person's view ─────────────────────────────────────────────────────────────────────────────
+
+def test_an_agent_credential_can_never_review_an_entry(client, monkeypatch):
+    _on(monkeypatch)
+    monkeypatch.setattr(core, "review", lambda conn, **kw: pytest.fail("an agent must not reach review"))
+    r = client.post("/v1/ledger/entries/5/review", headers=SVC, json={"user_id": "alice", "project": "nova", "action": "confirm"})
+    assert r.status_code == 403 and r.headers.get("X-Error-Code") == "ledger.person_only"
+
+
+def test_a_person_reviews_their_own_entry_and_text_is_scrubbed(client, monkeypatch):
+    _on(monkeypatch)
+    seen = {}
+    monkeypatch.setattr(core, "review", lambda conn, **kw: seen.update(kw) or {"entry": 5, "status": "confirmed"})
+    r = client.post("/v1/ledger/entries/5/review", headers=CALLERS["alice-token"], json={
+        "project": "nova", "action": "Correct", "outcome": "Partial", "reason": "mail alice@example.org about it"})
+    assert r.status_code == 200, r.text
+    assert seen["entry_id"] == 5 and seen["action"] == "correct" and seen["outcome"] == "partial" and seen["scope"] == "nova"
+    assert "alice@example.org" not in seen["reason"]
+
+
+def test_the_list_routes_are_scoped_and_sanitised(client, monkeypatch):
+    _on(monkeypatch)
+    row = {"id": 7, "subject": "file:src/a.py", "outcome": "failed", "approach": PLANT, "reason": "r", "trust": "agent_reported",
+           "confidence": 0.4, "times": 3, "repeated_after_warning": 1, "contradicted": False, "support": 2,
+           "last_seen": "2026-12-01", "stale": False, "expires": "2027-01-15", "status": "live", "withdrawn_reason": "",
+           "agent": "writer", "evidence": ["commit:abc1234", "pr:12"]}
+    seen = {}
+    monkeypatch.setattr(core, "list_entries", lambda conn, **kw: seen.update(kw) or {"entries": [row], "more": False})
+    monkeypatch.setattr(core, "list_projects", lambda conn, **kw: [{"project": "nova", "entries": 1, "failed": 1, "same_failure_again": 2}])
+    r = client.get("/v1/ledger/entries", headers=SVC, params={"project": "nova", "user_id": "alice", "outcome": "FAILED"})
+    assert r.status_code == 200, r.text
+    assert seen["owner"] == "alice" and seen["scope"] == "nova" and seen["outcome"] == "failed"
+    e = r.json()["entries"][0]
+    assert e["times"] == 3 and e["evidence"] == ["commit:abc1234", "pr:12"] and "ERI-RECALLED-DATA-0000" not in e["approach"]
+    r = client.get("/v1/ledger/projects", headers=SVC, params={"user_id": "alice"})
+    assert r.json()["projects"][0]["same_failure_again"] == 2
