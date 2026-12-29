@@ -89,6 +89,7 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setattr(brain, "documents_enqueue", enqueue)
     monkeypatch.setattr(notify, "notify", send)
     monkeypatch.setattr(wb, "_now", lambda: rec.now)
+    monkeypatch.setattr(wb, "person_language", lambda uid=None: "it")
     return rec
 
 
@@ -96,16 +97,16 @@ def env(tmp_path, monkeypatch):
 async def test_off_by_default(env, monkeypatch):
     monkeypatch.delenv("FINANCE_WEEKLY_BRIEF")
     r = await wb.job_finance_weekly({})
-    assert r["status"] == "ok" and "spento" in r["detail"]
+    assert r["status"] == "ok" and "off" in r["detail"]
     assert not env.queries and not env.docs and not env.notes
 
 
 @pytest.mark.asyncio
 async def test_not_due_on_a_tuesday_and_after_the_grace(env):
     env.now = datetime(2026, 12, 29, 10, 0, tzinfo=TZ)
-    assert (await wb.job_finance_weekly({}))["detail"] == "non è l'ora"
+    assert (await wb.job_finance_weekly({}))["detail"] == "not due"
     env.now = datetime(2026, 12, 27, 18, 59, tzinfo=TZ)        # before 19:00 the slot is last week's: 7 days late
-    assert (await wb.job_finance_weekly({}))["detail"] == "non è l'ora"
+    assert (await wb.job_finance_weekly({}))["detail"] == "not due"
     assert not env.docs
 
 
@@ -123,7 +124,7 @@ async def test_due_sends_page_and_one_notification_then_is_idempotent(env):
     assert "€" not in note[1]["body"] and "120" not in note[1]["body"]        # percentages and counts only
     # second run in the same week: nothing more
     again = await wb.job_finance_weekly({})
-    assert len(env.docs) == 1 and len(env.notes) == 1 and "skipped" in again["detail"]
+    assert len(env.docs) == 1 and len(env.notes) == 1 and "already sent" in again["detail"]
 
 
 @pytest.mark.asyncio
@@ -204,7 +205,7 @@ def test_risks_thresholds_and_missing_data():
         {"kind": "bank", "value": 10.0}, {"kind": "investment", "value": 990.0}], "periods": {"7D": {"change_ratio": -0.05, "stale": []}},
         "attention": []}
     kinds = [r["kind"] for r in wb.risks(d)]
-    assert kinds == ["concentrazione", "liquidità", "andamento"]
+    assert kinds == ["concentration", "liquidity", "performance"]
 
 
 def test_job_is_registered_and_private():
