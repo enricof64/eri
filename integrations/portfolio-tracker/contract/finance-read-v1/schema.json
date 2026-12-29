@@ -628,6 +628,35 @@
    "title": "AssetLinks",
    "type": "object"
   },
+  "AssetMonth": {
+   "additionalProperties": false,
+   "properties": {
+    "costs": {
+     "title": "Costs",
+     "type": "number"
+    },
+    "income": {
+     "title": "Income",
+     "type": "number"
+    },
+    "month": {
+     "title": "Month",
+     "type": "string"
+    },
+    "net": {
+     "title": "Net",
+     "type": "number"
+    }
+   },
+   "required": [
+    "month",
+    "income",
+    "costs",
+    "net"
+   ],
+   "title": "AssetMonth",
+   "type": "object"
+  },
   "AssetOwner": {
    "additionalProperties": false,
    "properties": {
@@ -3760,6 +3789,18 @@
      "default": null,
      "title": "Cash Base"
     },
+    "cash_flow": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Cash Flow"
+    },
     "cash_on_cash": {
      "anyOf": [
       {
@@ -3805,6 +3846,18 @@
      "default": null,
      "title": "Distributions Received"
     },
+    "financing": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Financing"
+    },
     "gross_yield": {
      "anyOf": [
       {
@@ -3829,6 +3882,13 @@
      "default": null,
      "title": "Gross Yield Purchase"
     },
+    "income_by_kind": {
+     "additionalProperties": {
+      "type": "number"
+     },
+     "title": "Income By Kind",
+     "type": "object"
+    },
     "meta": {
      "$ref": "#/$defs/Meta"
     },
@@ -3843,6 +3903,49 @@
      ],
      "default": null,
      "title": "Money Weighted Return"
+    },
+    "monthly": {
+     "items": {
+      "$ref": "#/$defs/AssetMonth"
+     },
+     "title": "Monthly",
+     "type": "array"
+    },
+    "monthly_avg_noi": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Monthly Avg Noi"
+    },
+    "months": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Months"
+    },
+    "months_with_income": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Months With Income"
     },
     "multiple": {
      "anyOf": [

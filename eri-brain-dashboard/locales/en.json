@@ -11720,6 +11720,22 @@
         "kind": "Treat as",
         "add": "Add rule"
       },
+      "an": {
+        "period": "From the start to today",
+        "by_source": "Income by source",
+        "monthly": "Month by month: income and costs",
+        "months_income": "Months with income",
+        "months_value": "{yes} of {all}",
+        "avg": "Average net per month",
+        "avg_hint": "Rent minus running costs, before the loan. Money that reaches your own account counts in your monthly budget once it lands there.",
+        "financing": "Loan paid in the period",
+        "cash_flow": "After the loan",
+        "y_purchase": "Gross yield on the purchase price",
+        "yn_purchase": "Net yield on the purchase price",
+        "costs": "Costs by kind",
+        "no_occupancy": "Occupancy of short-term stays cannot be known from the payouts alone.",
+        "table": "Month, income, costs, net"
+      },
       "history": "Value history",
       "rental": {
         "title": "Rental",

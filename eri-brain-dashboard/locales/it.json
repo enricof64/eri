@@ -11864,6 +11864,22 @@
         "kind": "Trattalo come",
         "add": "Aggiungi regola"
       },
+      "an": {
+        "period": "Dall'inizio a oggi",
+        "by_source": "Entrate per fonte",
+        "monthly": "Mese per mese: entrate e spese",
+        "months_income": "Mesi con entrate",
+        "months_value": "{yes} su {all}",
+        "avg": "Netto medio al mese",
+        "avg_hint": "Affitto meno spese correnti, prima del mutuo. I soldi che arrivano sul tuo conto contano nel budget mensile quando arrivano.",
+        "financing": "Mutuo pagato nel periodo",
+        "cash_flow": "Dopo il mutuo",
+        "y_purchase": "Rendimento lordo sul prezzo di acquisto",
+        "yn_purchase": "Rendimento netto sul prezzo di acquisto",
+        "costs": "Spese per tipo",
+        "no_occupancy": "L'occupazione degli affitti brevi non si ricava dai soli accrediti.",
+        "table": "Mese, entrate, spese, netto"
+      },
       "history": "Storico dei valori",
       "rental": {
         "title": "Affitto",

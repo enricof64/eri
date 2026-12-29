@@ -10,7 +10,7 @@
  */
 import { escHtml } from './esc.js';
 import { basisHtml } from './screens.js';
-import { lineArea } from './charts.js';
+import { bars, dataTable, lineArea } from './charts.js';
 
 const DASH = '—';
 const CATS = ['real_estate', 'vehicle', 'watch', 'precious_metal', 'art', 'collection', 'jewellery', 'business', 'other', 'equity_stake'];
@@ -213,7 +213,31 @@ function profitCard(p, a, h) {
     line('finance.as.yield.gross', pct(p.gross_yield, h)) + line('finance.as.yield.net', pct(p.net_yield, h)) + line('finance.as.cash_on_cash', pct(p.cash_on_cash, h)) +
     line('finance.as.rental.vs_expected', vs) +
     (p.vacancy_months && p.vacancy_months.length ? `<p class="fx-hint">${escHtml(h.t('finance.as.rental.vacancy', { months: p.vacancy_months.join(', ') }))}</p>` : '') +
+    analysisBlock(p, h) +
     `<p class="fx-hint">${escHtml(h.t('finance.as.tx.counted', { yes: p.n_confirmed, no: p.n_unconfirmed }))}</p>${warnHtml}${String(basisHtml(p.basis, h))}</section>`;
+}
+
+/** The analysis of the whole period (SPEC 922.5): income by source, month by month, what is left after the loan, the yields on the purchase price. Absent figures are dashes. */
+function analysisBlock(p, h) {
+  const has = v => v !== null && v !== undefined;
+  const line = (k, v) => `<div class="fx-row"><div class="fx-l"><span>${escHtml(h.t(k))}</span></div><div class="fx-r"><span class="fx-num">${escHtml(v)}</span></div></div>`;
+  let out = '';
+  const src = Object.entries(p.income_by_kind || {});
+  if (src.length) out += `<h3>${escHtml(h.t('finance.as.an.by_source'))}</h3>` + src.map(([k, v]) => line(`finance.as.ck.${k}`, h.money(v, { currency: p.currency }))).join('');
+  const cost = Object.entries(p.costs_by_kind || {});
+  if (cost.length) out += `<h3>${escHtml(h.t('finance.as.an.costs'))}</h3>` + cost.map(([k, v]) => line(`finance.as.ck.${k}`, h.money(v, { currency: p.currency }))).join('');
+  if (has(p.monthly_avg_noi)) out += line('finance.as.an.avg', h.money(p.monthly_avg_noi, { currency: p.currency })) + `<p class="fx-hint">${escHtml(h.t('finance.as.an.avg_hint'))}</p>`;
+  if (has(p.financing)) out += line('finance.as.an.financing', h.money(p.financing, { currency: p.currency })) + line('finance.as.an.cash_flow', num(p.cash_flow, p.currency, h));
+  if (has(p.gross_yield_purchase)) out += line('finance.as.an.y_purchase', pct(p.gross_yield_purchase, h));
+  if (has(p.net_yield_purchase)) out += line('finance.as.an.yn_purchase', pct(p.net_yield_purchase, h));
+  if (has(p.months) && has(p.months_with_income)) out += line('finance.as.an.months_income', h.t('finance.as.an.months_value', { yes: p.months_with_income, all: p.months }));
+  const m = (p.monthly || []).slice(-24);
+  if (m.length) {
+    out += `<h3>${escHtml(h.t('finance.as.an.monthly'))}</h3>` + bars(m.map(x => ({ label: x.month.slice(2), income: x.income, expenses: x.costs })), { fmt: v => h.money(v, { currency: p.currency }), label: h.t('finance.as.an.monthly') }) +
+      dataTable({ caption: h.t('finance.as.an.table'), columns: ['', h.t('finance.as.rental.received'), h.t('finance.as.an.costs'), h.t('finance.as.rental.noi')], rows: m.map(x => [x.month, h.money(x.income, { currency: p.currency }), h.money(x.costs, { currency: p.currency }), h.money(x.net, { currency: p.currency })]) });
+  }
+  if (out && (p.income_by_kind || {}).rent_short !== undefined) out += `<p class="fx-hint">${escHtml(h.t('finance.as.an.no_occupancy'))}</p>`;
+  return out;
 }
 
 const kindOptions = (h, sel) => [...INCOME_KINDS, ...COST_KINDS].map(k => `<option value="${escHtml(k)}"${k === sel ? ' selected' : ''}>${escHtml(h.t(`finance.as.ck.${k}`))}</option>`).join('');
@@ -351,7 +375,11 @@ export function createAssetsTab({ client, st, h, get, reload }) {
       documents: await safe(`${base}/documents`), reconciliation: null };
     out.accounts = asset.scope && asset.category === 'real_estate' ? await safe('accounts') : null;
     out.providers = asset.scope ? await safe('assets/providers', { category: asset.category, asset: id }) : null;
-    if (asset.subtype === 'rental') out.profitability = await safe(`${base}/profitability`);
+    if (asset.subtype === 'rental') {
+      const r = asset.rental || {};
+      const from = r.lease_start || (asset.purchase && asset.purchase.date) || '';           // from the start of the lease (or the purchase) to today
+      out.profitability = await safe(`${base}/profitability`, from ? { from } : undefined);
+    }
     if (out.documents && out.documents.documents.length) out.reconciliation = await safe('assets/reconciliation', { asset: id });
     return out;
   }
