@@ -72,7 +72,21 @@ export function renderHome() {
         + '</button>';
     }).join('') + '</div>';
   }
-  host.innerHTML = head + maintHtml() + body;
+  host.innerHTML = head + maintHtml() + stripHtml(now) + body;
+}
+
+/** «Agents at work»: who runs, queues or waits for you, one tile each (hidden when nothing is active). */
+function stripHtml(now) {
+  const v = C.stripView(M.sessions, now);
+  if (!v) return '';
+  const counts = [v.running && t('tab.chat.code.strip.running', { n: v.running }), v.waiting && t('tab.chat.code.strip.waiting', { n: v.waiting }),
+    v.queued && t('tab.chat.code.strip.queued', { n: v.queued })].filter(Boolean).join(' · ');
+  return `<div class="code-strip" role="region" aria-label="${escHtml(t('tab.chat.code.strip.title'))}">
+    <div class="code-strip-head"><strong>${escHtml(t('tab.chat.code.strip.title'))}</strong><span class="code-muted">${escHtml(counts)}</span></div>
+    <div class="code-strip-tiles">` + v.tiles.map(x => `<button type="button" class="chat-card code-strip-tile" data-code-open="${escHtml(x.id)}">
+      <span class="chat-card-top"><strong>${escHtml(x.title)}</strong>${statusChip(x.status)}</span>
+      <span class="chat-card-meta code-mono">${escHtml([x.branch, agoText(x.ago)].filter(Boolean).join(' · '))}</span></button>`).join('')
+    + `</div>` + (v.more ? `<div class="code-muted">${escHtml(t('tab.chat.code.strip.more', { n: v.more }))}</div>` : '') + '</div>';
 }
 
 /** A work session's project and «private» (SPEC §55.3); nothing on a personal one. */

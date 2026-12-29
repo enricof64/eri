@@ -6757,6 +6757,13 @@
           "cancel": "Annulla",
           "empty": "Scrivi prima il valore.",
           "error": "Impossibile salvare. Riprova."
+        },
+        "strip": {
+          "title": "Agenti al lavoro",
+          "running": "{n} in corso",
+          "waiting": "{n} aspettano te",
+          "queued": "{n} in coda",
+          "more": "Altre {n} nell'elenco qui sotto."
         }
       },
       "ask": {

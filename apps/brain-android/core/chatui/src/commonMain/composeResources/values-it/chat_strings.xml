@@ -648,6 +648,11 @@
     <string name="code_status_running">In corso</string>
     <string name="code_status_waiting">In attesa di approvazione</string>
     <string name="code_steer_hint">Aggiungi un'istruzione mentre lavora…</string>
+    <string name="code_strip_title">Agenti al lavoro</string>
+    <string name="code_strip_running">%1$d in corso</string>
+    <string name="code_strip_waiting">%1$d aspettano te</string>
+    <string name="code_strip_queued">%1$d in coda</string>
+    <string name="code_strip_more">Altre %1$d nell’elenco qui sotto.</string>
     <string name="code_terminal_hide">Nascondi output</string>
     <string name="code_terminal_show">Mostra output</string>
     <string name="code_work_private_hint">La vedi solo tu.</string>

@@ -12327,5 +12327,10 @@
   "tab.agenti.source.crews": "squadre in corso",
   "tab.agenti.source.consults": "consulenze",
   "tab.agenti.source.code": "sessioni di codice",
-  "tab.agenti.source.mail": "agenti di posta"
+  "tab.agenti.source.mail": "agenti di posta",
+  "tab.chat.code.strip.title": "Agenti al lavoro",
+  "tab.chat.code.strip.running": "{n} in corso",
+  "tab.chat.code.strip.waiting": "{n} aspettano te",
+  "tab.chat.code.strip.queued": "{n} in coda",
+  "tab.chat.code.strip.more": "Altre {n} nell'elenco qui sotto."
 }
