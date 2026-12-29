@@ -296,6 +296,10 @@ class NativeMailBackend(serverUrl: String, private val token: String, private va
     override suspend fun translateMessage(mailbox: String, messageId: String, lang: String): TranslateAnswer =
         postJson(TranslateAnswer.serializer(), buildJsonObject { if (lang.isNotBlank()) put("lang", lang) }, "mailboxes", mailbox, "messages", messageId, "ai", "translate")
 
+    override suspend fun financeOrder(mailbox: String, messageId: String, send: Boolean): FinanceOrderAnswer =
+        if (!send) get(FinanceOrderAnswer.serializer(), "mailboxes", mailbox, "messages", messageId, "ai", "finance-order")
+        else postJson(FinanceOrderAnswer.serializer(), buildJsonObject { }, "mailboxes", mailbox, "messages", messageId, "ai", "finance-order")
+
     override suspend fun extractProposals(mailbox: String, threadId: String, run: Boolean): ExtractAnswer =
         if (!run) get(ExtractAnswer.serializer(), "mailboxes", mailbox, "threads", threadId, "ai", "extract")
         else postJson(ExtractAnswer.serializer(), buildJsonObject { }, "mailboxes", mailbox, "threads", threadId, "ai", "extract")

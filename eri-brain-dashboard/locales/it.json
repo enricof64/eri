@@ -3413,7 +3413,48 @@
       "retag_label": "Tag separati da virgola",
       "retag_placeholder": "tag1, tag2, coding",
       "retag_saved": "Tag aggiornati",
-      "details_sum": "Decisioni {d} · File {f} · Prossimi passi {n}"
+      "details_sum": "Decisioni {d} · File {f} · Prossimi passi {n}",
+      "ledger": {
+        "toggle_sessions": "Sessioni",
+        "toggle_ledger": "Provato dagli agenti",
+        "pick_project": "Scegli un progetto per vedere cosa hanno provato gli agenti",
+        "off": "Il registro degli agenti non è attivo su questo server",
+        "empty": "Per ora non c'è niente di registrato per questo progetto",
+        "summary": "Falliti {failed} · riusciti in parte {partial} · riusciti {worked} · stesso fallimento di nuovo {again}",
+        "more": "Ci sono più voci di quelle mostrate",
+        "outcome": {
+          "failed": "Fallito",
+          "partial": "Riuscito in parte",
+          "worked": "Riuscito"
+        },
+        "trust": {
+          "machine_verified": "Verificato da un controllo",
+          "agent_reported": "Riferito da un agente",
+          "person_confirmed": "Confermato da una persona"
+        },
+        "again": "Stesso fallimento di nuovo: {count}",
+        "after_warning": "Di nuovo dopo l'avviso: {count}",
+        "stale": "Il codice è cambiato da allora",
+        "contradicted": "Contraddetto",
+        "expires": "Scade tra {days} giorni",
+        "action": {
+          "confirm": "È giusto",
+          "correct": "Correggi",
+          "archive": "Archivia"
+        },
+        "done": {
+          "confirm": "Confermato",
+          "correct": "Corretto",
+          "archive": "Archiviato"
+        },
+        "correct_title": "Correggi questa voce",
+        "outcome_label": "Com'è andata",
+        "reason_label": "Perché",
+        "reason_placeholder": "Perché è fallito, in una frase breve",
+        "reason_needed": "Un tentativo fallito ha bisogno di un motivo breve",
+        "archive_title": "Archiviare questa voce?",
+        "archive_hint": "Gli agenti non saranno più avvisati. Lo stesso tentativo potrà essere registrato di nuovo più avanti."
+      }
     },
     "finanza": {
       "region": "Finanza",
@@ -6781,6 +6822,13 @@
           "cancel": "Annulla",
           "empty": "Scrivi prima il valore.",
           "error": "Impossibile salvare. Riprova."
+        },
+        "strip": {
+          "title": "Agenti al lavoro",
+          "running": "{n} in corso",
+          "waiting": "{n} aspettano te",
+          "queued": "{n} in coda",
+          "more": "Altre {n} nell'elenco qui sotto."
         }
       },
       "ask": {
@@ -11863,6 +11911,33 @@
         "text": "Testo nella descrizione (almeno 3 lettere)",
         "kind": "Trattalo come",
         "add": "Aggiungi regola"
+      },
+      "an": {
+        "period": "Dall'inizio a oggi",
+        "by_source": "Entrate per fonte",
+        "monthly": "Mese per mese: entrate e spese",
+        "months_income": "Mesi con entrate",
+        "months_value": "{yes} su {all}",
+        "avg": "Netto medio al mese",
+        "avg_hint": "Affitto meno spese correnti, prima del mutuo. Non viene sommato da solo al budget mensile: i soldi contano quando arrivano su un tuo conto (per esempio con un giroconto dal conto dell'affitto), così lo stesso affitto non è mai contato due volte.",
+        "financing": "Mutuo pagato nel periodo",
+        "cash_flow": "Dopo il mutuo",
+        "y_purchase": "Rendimento lordo sul prezzo di acquisto",
+        "yn_purchase": "Rendimento netto sul prezzo di acquisto",
+        "costs": "Spese per tipo",
+        "no_occupancy": "L'occupazione degli affitti brevi non si ricava dai soli accrediti.",
+        "table": "Mese, entrate, spese, netto"
+      },
+      "mi": {
+        "title": "Indicatore di mercato (facoltativo)",
+        "value": "Superficie x prezzo di riferimento",
+        "vs": "{pct} rispetto al valore che hai dichiarato",
+        "note": "Solo un'indicazione da un prezzo al metro quadro che hai scritto tu. Non è una stima e non cambia mai il tuo valore dichiarato né nessun totale.",
+        "area": "Superficie (m2)",
+        "price": "Prezzo di riferimento al m2",
+        "source": "Da dove viene il prezzo",
+        "save": "Salva indicatore",
+        "clear": "Togli indicatore"
       },
       "history": "Storico dei valori",
       "rental": {

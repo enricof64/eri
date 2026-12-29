@@ -295,6 +295,17 @@ class FakeMailBackend(private val nowMs: () -> Long = { 1_798_000_000_000L }, se
         return askAnswer
     }
 
+    /** What «Send to the Finance agent» answers; [financeOrderCalls] holds `send:<id>` or `read:<id>`. */
+    var financeOrderAnswer = FinanceOrderAnswer("pending", summary = "BUY 25 Atlas World ETF", approvalId = "ap-1")
+    val financeOrderCalls = mutableListOf<String>()
+
+    override suspend fun financeOrder(mailbox: String, messageId: String, send: Boolean): FinanceOrderAnswer {
+        check(); aiError?.let { throw it }
+        financeOrderCalls += (if (send) "send:" else "read:") + messageId
+        return if (send || financeOrderSent) { financeOrderSent = true; financeOrderAnswer } else FinanceOrderAnswer("none")
+    }
+    var financeOrderSent = false
+
     var translateAnswer = TranslateAnswer("ready", translation = "Hello, can we meet on Friday?", sourceLang = "it", lang = "en")
     val translateCalls = mutableListOf<List<String>>()
 

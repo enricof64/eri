@@ -57,7 +57,19 @@ OWNER_BY_SOURCE: Dict[str, str] = {
     "proactive:*": "brain", "people:*": "brain", "digest:*": "brain", "push:*": "brain", "job:*": "brain", "apns:test": "brain",
 }
 
-APPS = ("brain", "chat", "notes", "tasks", "mail", "phone")
+APPS = ("brain", "chat", "notes", "tasks", "mail", "phone", "finance")
+
+
+# Apps that own their notifications: when one has no usable registration its alert is NOT shown in ERI Brain instead
+# (docs/dev/notifications-per-app.md). ERI Chat is NOT in the default list on purpose: it also carries the briefing, the news and the
+# approvals, and a person who has not enabled push in ERI Chat would lose them; switch it on with NOTIFY_NO_FALLBACK_APPS=mail,tasks,chat.
+NO_FALLBACK_DEFAULT = "mail,tasks"
+
+
+def no_fallback(app: Optional[str]) -> bool:
+    raw = os.getenv("NOTIFY_NO_FALLBACK_APPS")
+    apps = {a.strip().lower() for a in (NO_FALLBACK_DEFAULT if raw is None else raw).split(",") if a.strip()}
+    return bool(app) and str(app).strip().lower() in apps and not legacy()
 
 
 def legacy() -> bool:

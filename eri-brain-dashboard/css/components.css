@@ -3040,3 +3040,11 @@ html[data-impersonating] #dock, html[data-impersonating] #dock-btn { display: no
 .cr-sum-text { margin: 0 0 6px; line-height: 1.5; overflow-wrap: anywhere; }
 .cr-sum-wrap[hidden], .cr-ingest[hidden] { display: none; }
 .cr-ing > summary { cursor: pointer; }
+
+/* ═══ Agent ledger view, inside Sessioni (js/tabs/ledger-view.js) ═ the same cards as the sessions, plus the facts a
+ * person judges an entry by: flags, trust, expiry and the proofs. */
+#sess-ledger { display: flex; flex-direction: column; gap: 10px; }
+#sess-ledger[hidden], #sess-views[hidden] { display: none; }
+.lg-meta, .lg-proofs { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.lg-card[data-outcome="failed"] { border-left: 3px solid var(--red, #c0392b); }
+.lg-card[data-outcome="worked"] { border-left: 3px solid var(--green, #2e8b57); }

@@ -13,6 +13,7 @@ Each worker is started in the service lifespan. Setting its switch to `0` keeps 
 | Variable | Default | What it does |
 |---|---|---|
 | `APPROVALS_SWEEP` | `1` | The approvals sweeper (expires and closes pending approvals). Only `0`, `false` or `no` turn it off. |
+| `NOTIFY_NO_FALLBACK_APPS` | `mail,tasks` | Comma-separated apps that own their notifications: when one of them has no usable push registration, its alert is NOT shown in ERI Brain instead (see `docs/dev/notifications-per-app.md`). An empty value turns the policy off. Add `chat` only when every phone has ERI Chat registered, since ERI Chat also carries the briefing, the news and approvals. Ignored under `NOTIFY_OWNERSHIP=legacy`. |
 | `CALLS_WORKER` | `1` | The worker that processes recorded calls. Only `0`, `false` or `no` turn it off. |
 | `CALLS_STORE` | `/data/calls.sqlite` | SQLite file with the call summaries. |
 | `CALLS_RAW_STORE` | `calls-raw.sqlite` under the raw data folder | SQLite file with the raw call transcripts. Kept apart from the summaries because everything raw is left out of the file backups. |
@@ -173,6 +174,7 @@ Used only by the evaluation tooling, never by the running service.
 | `MAIL_ASSIST_ENABLED` | on | Kill switch of the mail writing help (`POST /v1/mail/assist/draft` and the `mail_assist` feature flag). `0`/`false`/`off` turns it off. |
 | `MAIL_ASSIST_RATE_PER_HOUR` | `30` | Writing-help requests per person per hour. |
 | `MAIL_AI_REPLY_CONTEXT` | unset (off) | `1` lets reply drafting read the Brain read-only: CRM contact of the sender, busy times (no titles) and a few memories. |
+| `MAIL_AI_FINANCE_ORDER` | unset (off) | `1` switches on «Send to the Finance agent» in ERI Mail (`POST|GET .../messages/{id}/ai/finance-order`): a message that is an order the person made becomes ONE approval card for the native portfolio. Local model only; nothing is recorded before the person approves on the phone. Needs `FINANCE_WRITES_ENABLED`. |
 | `MAIL_AI_EXTRACT` | unset (off) | `1` switches on extraction proposals (dates, tasks, commitments); each one is created only when the person accepts it. Local model only. |
 | `MAIL_AI_SEMANTIC` | unset (off) | `1` allows the opt-in semantic index of a mailbox (also needs the mailbox's own setting). Local embeddings only. |
 | `MAIL_AI_BRIEF` | unset (off) | `1` adds a line to the daily brief's mail section: how many messages need a reply and how many extraction proposals wait. Counts only, read from the sealed store; no model call. |

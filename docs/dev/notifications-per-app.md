@@ -13,6 +13,18 @@ later, ERI Phone and ERI Finance) each show their own notifications, from their 
 | Android receivers | `AppPushService` subclasses: `BrainPushService`, `ChatPushService`, `NotesPushService`, `TasksPushService`, `MailPushService` | Each app registers its own endpoint (`*PushManager`, instance = profile id) and builds its own notification. ERI Phone and ERI Finance have no push receiver yet. |
 | Brain router | `core/network/.../nav/BrainRoute.kt` | Every `brain://` link is parsed here. `MainActivity` hands chat, projects, files links to the owning app (`ChatHandoff`, `FilesHandoff`). Before this change `brain://mail` was `Unknown`: toast «Link non riconosciuto: apro Oggi». |
 
+## ERI Chat (done)
+
+* **Server policy in one place.** `notify()` takes the app's own policy when the caller says nothing (`notify_owner.no_fallback`; env
+  `NOTIFY_NO_FALLBACK_APPS`, default `mail,tasks`): the listed apps never fall back to ERI Brain. ERI Chat is **not** in the default list on purpose:
+  it also carries the briefing, the news and the approvals, so a person who has not switched push on in ERI Chat would lose them. Switch it on with
+  `NOTIFY_NO_FALLBACK_APPS=mail,tasks,chat` once every phone has ERI Chat registered.
+* **Mark read.** A conversation notification has Open and Mark read (a broadcast to ERI Chat's own receiver: clears this phone's unread dot, tells the
+  server's seen cursor, removes the notification). A typed reply stays in the conversation, one tap away (no inline reply: it would need a second send path).
+* **Settings.** Settings > Notifications has a button to Android's channel page for answers, approvals and other, and a line on quiet hours.
+* **Grouping.** Not added: each conversation already has one notification that a newer answer replaces, and the launcher badge counts the drawer, so an
+  extra summary per group would add a number nobody opened.
+
 ## What changed for ERI Mail (this PR)
 
 * **Only ERI Mail shows new-mail alerts.** The server no longer falls back to ERI Brain when ERI Mail is not registered (nothing is sent; the
@@ -80,3 +92,12 @@ a build; they have not been seen on a device (Android 13+ permission prompt, the
 * **Own channel for reminders** (`note_reminders_v1`, heads-up) next to the shipped `notes_v1`; Settings > Notifications has a button to Android's page for each.
 * **Button.** A reminder of one note has «In 1 h»: a new reminder for the same note one hour on, created from the phone with ERI Note's own token; no app opens.
 * **Links.** `brain://notes/note/<id>` opens ERI Note (unchanged).
+
+## ERI Finance (done: receiver and channels; no alert is produced yet)
+
+* `finance` is a push app of its own (`push.APPS`, aliases `eri-finance`, `eri_finance`; `PushApp.FINANCE`), so a registration made with it is no longer refused.
+* ERI Finance has a UnifiedPush receiver (`FinancePushService`, not exported), one channel per kind (`budget_alerts_v1`, `tax_deadlines_v1`, `sync_issues_v1`)
+  and a notifier that writes the sentence on the phone from a **kind and a count** (`brain://finance/<budget|tax|sync>`, body = a number). A figure, an account or a
+  payee sent by the server is never shown. The tap opens the app, which asks for the lock first (the intent carries no data and no extra).
+* **Not done here.** No server component sends these alerts yet, and the Settings switch that registers the phone (like ERI Mail's) is not in this change, so the
+  receiver stays inert until both exist. Approvals asked for finance actions keep going to ERI Chat.
