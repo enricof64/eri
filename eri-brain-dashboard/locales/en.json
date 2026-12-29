@@ -11697,6 +11697,17 @@
         "no_occupancy": "Occupancy of short-term stays cannot be known from the payouts alone.",
         "table": "Month, income, costs, net"
       },
+      "mi": {
+        "title": "Market indicator (optional)",
+        "value": "Area x reference price",
+        "vs": "{pct} against your declared value",
+        "note": "Only an indication from a price per square metre you typed. It is not an appraisal and it never changes your declared value or any total.",
+        "area": "Area (m2)",
+        "price": "Reference price per m2",
+        "source": "Where the price comes from",
+        "save": "Save indicator",
+        "clear": "Remove indicator"
+      },
       "history": "Value history",
       "rental": {
         "title": "Rental",

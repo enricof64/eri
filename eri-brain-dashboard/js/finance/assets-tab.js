@@ -104,6 +104,38 @@ function estimateBanner(a, h) {
     `<button type="button" class="fx-btn" data-fx-as-ignore="${escHtml(String(p.id))}">${escHtml(h.t('finance.as.estimate.ignore'))}</button></div>`;
 }
 
+/** The optional market indicator (SPEC 922.6): area x a price per m2 the person typed. Display only, beside the declared value; the form is how they turn it on or off. */
+function indicatorBlock(a, h) {
+  if (a.category !== 'real_estate' || !a.scope) return '';
+  const m = a.market_indicator;
+  const at = a.attributes || {};
+  let out = `<h3>${escHtml(h.t('finance.as.mi.title'))}</h3>`;
+  if (m) {
+    out += `<div class="fx-row"><div class="fx-l"><span>${escHtml(h.t('finance.as.mi.value'))}</span><span class="fx-muted">${escHtml(m.area_m2)} m2 x ${escHtml(h.money(m.per_m2, { currency: m.currency }))}${m.source ? ' · ' + escHtml(m.source) : ''}${m.as_of ? ' · ' + escHtml(m.as_of) : ''}</span></div>` +
+      `<div class="fx-r"><span class="fx-num">${escHtml(h.money(m.amount, { currency: m.currency }))}</span>${m.versus_declared_percent === null || m.versus_declared_percent === undefined ? '' : `<span class="fx-muted">${escHtml(h.t('finance.as.mi.vs', { pct: h.pct(m.versus_declared_percent / 100, { digits: 1 }) }))}</span>`}</div></div>`;
+  }
+  out += `<p class="fx-hint">${escHtml(h.t('finance.as.mi.note'))}</p><div class="fx-form">` +
+    `<label class="fx-lbl" for="fx-as-miarea">${escHtml(h.t('finance.as.mi.area'))}</label><input id="fx-as-miarea" class="fx-field" type="number" min="0" step="0.1" inputmode="decimal" value="${escHtml(at.area_m2 === undefined ? '' : String(at.area_m2))}">` +
+    `<label class="fx-lbl" for="fx-as-miprice">${escHtml(h.t('finance.as.mi.price'))}</label><input id="fx-as-miprice" class="fx-field" type="number" min="0" step="1" inputmode="decimal" value="${escHtml(at.ref_price_m2 === undefined ? '' : String(at.ref_price_m2))}">` +
+    `<label class="fx-lbl" for="fx-as-misrc">${escHtml(h.t('finance.as.mi.source'))}</label><input id="fx-as-misrc" class="fx-field" maxlength="200" autocomplete="off" value="${escHtml(at.ref_price_source === undefined ? '' : String(at.ref_price_source))}">` +
+    `<button type="button" class="fx-btn" data-fx-as-mi="save">${escHtml(h.t('finance.as.mi.save'))}</button>` +
+    (m ? ` <button type="button" class="fx-btn" data-fx-as-mi="clear">${escHtml(h.t('finance.as.mi.clear'))}</button>` : '') + '</div>';
+  return out;
+}
+
+/** The `attributes` to save for the indicator: the person's other attributes stay, the indicator keys are set or removed (`attributes` is replaced as a whole by the write). */
+export function indicatorAttributes(current, form, clear) {
+  const out = { ...(current || {}) };
+  for (const k of ['ref_price_m2', 'ref_price_source', 'ref_price_date']) delete out[k];
+  if (clear) return out;
+  if (form.area !== '' && form.area !== undefined) out.area_m2 = Number(form.area);
+  if (form.price !== '' && form.price !== undefined) out.ref_price_m2 = Number(form.price);
+  if (form.source) out.ref_price_source = form.source;
+  if (form.price !== '' && form.price !== undefined) out.ref_price_date = form.today || undefined;
+  if (out.ref_price_date === undefined) delete out.ref_price_date;
+  return out;
+}
+
 /** The property sheet of a `real_estate` asset (SPEC 922): purchase and gain, ownership, the linked mortgage with its rate, the declared values over time, the notes. */
 function propertyCard(d, h) {
   const a = d.asset;
@@ -142,6 +174,7 @@ function propertyCard(d, h) {
   if (pu.price && pu.date && !vals.some(v => v.date <= pu.date)) pts.unshift({ date: pu.date, value: pu.price });
   const chart = lineArea(pts, { fmt: v => h.money(v, { currency: a.currency }), label: h.t('finance.as.card.chart'), gid: 'fxas' });
   if (chart) html += `<h3>${escHtml(h.t('finance.as.card.chart'))}</h3>${chart}`;
+  html += indicatorBlock(a, h);
   const attrs = Object.entries(a.attributes || {});
   if (attrs.length) html += `<h3>${escHtml(h.t('finance.as.card.details'))}</h3>` + attrs.map(([k, v]) => `<div class="fx-row"><div class="fx-l"><span>${escHtml(k.replace(/_/g, ' '))}</span></div><div class="fx-r"><span class="fx-num">${escHtml(String(v))}</span></div></div>`).join('');
   if (a.notes) html += `<h3>${escHtml(h.t('finance.as.card.notes'))}</h3><p class="fx-muted">${escHtml(a.notes)}</p>`;
@@ -371,6 +404,8 @@ export function createAssetsTab({ client, st, h, get, reload }) {
     const safe = async (name, params) => { try { return await get(name, params); } catch (e) { if (e && e.name === 'AbortError') throw e; return null; } };
     const base = `assets/${encodeURIComponent(id)}`;
     const asset = (await get(base)).asset;
+    st.as = st.as || {};
+    st.as.attrs = asset.attributes || {};          // the write replaces `attributes` as a whole: the form sends the others back
     const out = { asset, valuations: await safe(`${base}/valuations`), liabilities: await safe('liabilities'), profitability: null, transactions: await safe(`${base}/transactions`),
       documents: await safe(`${base}/documents`), reconciliation: null };
     out.accounts = asset.scope && asset.category === 'real_estate' ? await safe('accounts') : null;
@@ -405,6 +440,10 @@ export function createAssetsTab({ client, st, h, get, reload }) {
         account: val('fx-as-racct'), keywords: val('fx-as-rkw') }), h.t('finance.as.reg.proposed'));
     }
     else if ((n = q('[data-fx-as-mark]'))) write('asset_link_transaction', { asset: st.as.open, transactions: [n.dataset.fxAsMark], cost_kind: val(`fx-as-mk-${n.dataset.fxAsMark}`) });
+    else if ((n = q('[data-fx-as-mi]'))) {
+      const clear = n.dataset.fxAsMi === 'clear';
+      write('asset_update', { asset: st.as.open, attributes: indicatorAttributes(st.as.attrs, { area: val('fx-as-miarea').trim(), price: val('fx-as-miprice').trim(), source: val('fx-as-misrc').trim(), today: new Date().toISOString().slice(0, 10) }, clear) });
+    }
     else if (q('[data-fx-as-rule]')) write('asset_rule_set', { asset: st.as.open, contains: val('fx-as-rltext').trim(), cost_kind: val('fx-as-rlkind') });
     else if ((n = q('[data-fx-as-accept]'))) write('asset_accept_estimate', { asset: st.as.open, valuation_id: Number(n.dataset.fxAsAccept) });
     else if ((n = q('[data-fx-as-ignore]'))) write('asset_ignore_estimate', { asset: st.as.open, valuation_id: Number(n.dataset.fxAsIgnore) });

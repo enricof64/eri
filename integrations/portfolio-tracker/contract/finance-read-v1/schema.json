@@ -209,6 +209,17 @@
      "default": null,
      "title": "Ltv"
     },
+    "market_indicator": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/MarketIndicator"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
     "my_share_percent": {
      "anyOf": [
       {
@@ -2150,6 +2161,72 @@
     "unit_cost"
    ],
    "title": "Lot",
+   "type": "object"
+  },
+  "MarketIndicator": {
+   "additionalProperties": false,
+   "description": "SPEC 922.6, display only: area x a price per square metre the PERSON typed from a public source. It is never a valuation, never stored as one, never in a total;\nit appears beside the declared value, and only when the person typed both numbers.",
+   "properties": {
+    "amount": {
+     "title": "Amount",
+     "type": "number"
+    },
+    "area_m2": {
+     "title": "Area M2",
+     "type": "number"
+    },
+    "as_of": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "As Of"
+    },
+    "currency": {
+     "title": "Currency",
+     "type": "string"
+    },
+    "per_m2": {
+     "title": "Per M2",
+     "type": "number"
+    },
+    "source": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Source"
+    },
+    "versus_declared_percent": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Versus Declared Percent"
+    }
+   },
+   "required": [
+    "amount",
+    "per_m2",
+    "area_m2",
+    "currency"
+   ],
+   "title": "MarketIndicator",
    "type": "object"
   },
   "Meta": {

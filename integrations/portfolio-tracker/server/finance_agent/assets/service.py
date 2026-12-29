@@ -84,7 +84,27 @@ def compose(rec: AssetRec, vals: Sequence[Valuation], links: Sequence[Link], ter
         rental=rec.rental if rec.subtype == "rental" else None, attributes=dict(rec.attributes),
         links=C.AssetLinks(liabilities=liab_ids, accounts=by_kind("account"), documents=by_kind("document"), projects=projects),
         debt=d, equity=calc.equity(value, d) if d is not None else None, ltv=calc.ltv(value, d) if d is not None else None,
-        pending_estimate=_val(pend) if pend else None, gain=gain, gain_percent=gain_pct, notes=rec.notes or None)
+        pending_estimate=_val(pend) if pend else None, gain=gain, gain_percent=gain_pct, notes=rec.notes or None,
+        market_indicator=market_indicator(rec, value_total))
+
+
+def market_indicator(rec: AssetRec, value_total: Optional[float]) -> Optional[C.MarketIndicator]:
+    """Real estate only, and only when the person typed `area_m2` and `ref_price_m2` (a positive number each): area x price. Optional `ref_price_source` and
+    `ref_price_date` say where and when the price comes from. No network, no stored value: it never reaches a total or the valuation history."""
+    if rec.category != "real_estate":
+        return None
+    at = rec.attributes or {}
+    try:
+        area, price = float(at.get("area_m2")), float(at.get("ref_price_m2"))
+    except (TypeError, ValueError):
+        return None
+    if not (0 < area <= 100000 and 0 < price <= 10_000_000):
+        return None
+    amount = round(area * price, 2)
+    vs = round((amount - value_total) / value_total * 100.0, 1) if value_total and value_total > 0 else None
+    src, when = at.get("ref_price_source"), at.get("ref_price_date")
+    return C.MarketIndicator(amount=amount, per_m2=round(price, 2), area_m2=round(area, 2), currency=rec.currency,
+                             source=str(src)[:200] if src else None, as_of=str(when)[:10] if when else None, versus_declared_percent=vs)
 
 
 def calc_day(v: Any) -> Optional[date]:

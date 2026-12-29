@@ -90,3 +90,15 @@ def test_the_rental_block_takes_the_registration_fields_and_refuses_the_rest():
                 {"activity_id": 0}, {"unknown": 1}):
         with pytest.raises(ValueError):
             M.clean_rental(bad)
+
+
+def test_market_indicator_needs_both_numbers_and_is_never_a_value():
+    from finance_agent.assets import service
+    from finance_agent.assets.model import AssetRec
+    mk = lambda cat="real_estate", **at: AssetRec(id="a", scope="person:x", person="x", name="n", category=cat, currency="EUR", attributes=at)  # noqa: E731
+    got = service.market_indicator(mk(area_m2=60, ref_price_m2=3000, ref_price_source="open sales data, my commune", ref_price_date="2026-10-12"), 150000.0)
+    assert (got.amount, got.per_m2, got.area_m2, got.versus_declared_percent, got.as_of) == (180000.0, 3000.0, 60.0, 20.0, "2026-10-12")
+    assert service.market_indicator(mk(area_m2=60), 150000.0) is None and service.market_indicator(mk(ref_price_m2=3000), 1.0) is None
+    assert service.market_indicator(mk(area_m2="abc", ref_price_m2=3000), 1.0) is None and service.market_indicator(mk(area_m2=-5, ref_price_m2=3000), 1.0) is None
+    assert service.market_indicator(mk("watch", area_m2=60, ref_price_m2=3000), 1.0) is None
+    assert service.market_indicator(mk(area_m2=60, ref_price_m2=3000), None).versus_declared_percent is None

@@ -618,6 +618,18 @@ class AssetStake(_M):
     shareholders_summary: Optional[str] = None   # only for a member of the entity: «N holders, X% not listed», no name
 
 
+class MarketIndicator(_M):
+    """SPEC 922.6, display only: area x a price per square metre the PERSON typed from a public source. It is never a valuation, never stored as one, never in a total;
+    it appears beside the declared value, and only when the person typed both numbers."""
+    amount: float
+    per_m2: float
+    area_m2: float
+    currency: str
+    source: Optional[str] = None
+    as_of: Optional[str] = None
+    versus_declared_percent: Optional[float] = None    # (indicator - value of the whole asset) / value of the whole asset
+
+
 class Asset(_M):
     """One asset as the provider states it. Everything the provider does not say is `None`/empty, never guessed: Wealthfolio has a
     `kind` (property, vehicle, collectible...) but no owners, no residence/rental subtype and no review interval, so those stay absent
@@ -652,6 +664,7 @@ class Asset(_M):
     gain: Optional[float] = None              # my share of (value_total - purchase price); None without both
     gain_percent: Optional[float] = None      # (value_total - price) / price, percent
     notes: Optional[str] = None               # the person's own free text
+    market_indicator: Optional[MarketIndicator] = None
     stake: Optional[AssetStake] = None        # SPEC 926: only for an `equity_stake`, only with FINANCE_ENTITIES_ENABLED
 
 
