@@ -8,9 +8,9 @@
     <string name="tx_year_prev">Earlier</string>
     <string name="tx_year_next">Later</string>
     <string name="tx_nofigure_title">No figure for this year</string>
-    <string name="tx_state_needs_profile">Tell ERI your tax country and household on the web page first: nothing can be estimated without them.</string>
+    <string name="tx_state_needs_profile">Set your tax country and household on the web page first: nothing can be estimated without them.</string>
     <string name="tx_state_needs_partner">Joint filing needs your partner to set the same on their side. No figure is shown until both have.</string>
-    <string name="tx_state_no_pack">ERI has no tax parameters for this country and year. You can write your own on the web page; they are labelled as custom and unverified.</string>
+    <string name="tx_state_no_pack">There are no tax parameters for this country and year. You can write your own on the web page; they are labelled as custom and unverified.</string>
     <string name="tx_state_refused">The calculation refused these inputs. Check the incomes and the declared items on the web page.</string>
     <string name="tx_state_unavailable">The estimate is not available right now. No figure is shown, and nothing is guessed.</string>
     <string name="tx_params">Your parameters</string>

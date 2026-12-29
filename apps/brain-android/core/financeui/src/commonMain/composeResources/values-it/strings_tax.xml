@@ -8,9 +8,9 @@
     <string name="tx_year_prev">Prima</string>
     <string name="tx_year_next">Dopo</string>
     <string name="tx_nofigure_title">Nessuna cifra per quest’anno</string>
-    <string name="tx_state_needs_profile">Indica prima a ERI il tuo paese fiscale e il nucleo familiare dalla pagina web: senza non si può stimare nulla.</string>
+    <string name="tx_state_needs_profile">Indica prima il tuo paese fiscale e il nucleo familiare dalla pagina web: senza non si può stimare nulla.</string>
     <string name="tx_state_needs_partner">La dichiarazione congiunta richiede che anche il partner imposti lo stesso dal suo lato. Finché non lo fanno entrambi non c’è nessuna cifra.</string>
-    <string name="tx_state_no_pack">ERI non ha i parametri fiscali di questo paese e anno. Puoi scrivere i tuoi dalla pagina web: saranno segnati come personali e non verificati.</string>
+    <string name="tx_state_no_pack">Non ci sono parametri fiscali per questo paese e anno. Puoi scrivere i tuoi dalla pagina web: saranno segnati come personali e non verificati.</string>
     <string name="tx_state_refused">Il calcolo ha rifiutato questi dati. Controlla i redditi e le spese dichiarate dalla pagina web.</string>
     <string name="tx_state_unavailable">La stima non è disponibile adesso. Nessuna cifra viene mostrata e nulla viene inventato.</string>
     <string name="tx_params">I tuoi parametri</string>
