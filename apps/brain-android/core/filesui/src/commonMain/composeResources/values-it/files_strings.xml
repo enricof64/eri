@@ -107,7 +107,7 @@
     <string name="link_a_folder">Collega una cartella</string>
     <string name="link_picker_title">Collega una cartella a questo progetto</string>
     <string name="link_here">Collega questa cartella</string>
-    <string name="link_note">La cartella resta dov\'è: non viene spostata né copiata, e il collegamento non dà accesso a nessuno.</string>
+    <string name="link_note">La cartella resta dov'è: non viene spostata né copiata, e il collegamento non dà accesso a nessuno.</string>
     <string name="link_shared_confirm">Questa cartella è condivisa con te, non è tua. Collegarla comunque?</string>
     <string name="link_shared_ok">Collega</string>
     <string name="favourites_title">Preferiti</string>
