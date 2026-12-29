@@ -12639,6 +12639,7 @@
         "joint": "Joint accounts"
       },
       "acc": {
+        "kind": {"bank": "Current account", "savings": "Savings", "investment": "Investments", "loan": "Loan", "other": "Other"},
         "tab_accounts": "Accounts",
         "filter": "Filter by name",
         "shown": "{count} shown",

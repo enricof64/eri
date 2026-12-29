@@ -89,7 +89,7 @@ function listHtml(list, h) {
       const kind = accountKind(a);
       const name = escHtml(a.name);
       const nameHtml = kind === 'other' ? `<span>${String(name)}</span>` : `<a href="${escHtml(routeHref('accounts', a.id))}">${String(name)}</a>`;
-      const metaHtml = [a.institution, a.as_of ? `${h.t('finance.basis.as_of')} ${h.f.day(a.as_of, 'short')}` : ''].filter(Boolean).map(escHtml).join(' · ');
+      const metaHtml = [h.t('finance.app.acc.kind.' + (['bank', 'savings', 'investment', 'loan'].includes(a.kind) ? a.kind : 'other')), a.as_of ? `${h.t('finance.basis.as_of')} ${h.f.day(a.as_of, 'short')}` : ''].filter(Boolean).map(escHtml).join(' · ');
       return `<li data-acc-name="${escHtml(`${a.name} ${a.institution || ''}`.toLowerCase())}"><div class="fa-acc-main">${nameHtml}<span class="fa-muted">${metaHtml}</span></div>${String(amtHtml(h, a.value))}</li>`;
     }).join('');
     return `<div class="fa-agroup"><div class="fa-agroup-h"><h3>${escHtml(g.group || h.t('finance.app.other'))}</h3>${String(amtHtml(h, g.total))}${String(barHtml(grand ? g.total / grand : 0))}</div><ul class="fa-rows">${rowsHtml}</ul></div>`;

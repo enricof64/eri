@@ -12782,6 +12782,7 @@
         "joint": "Conti cointestati"
       },
       "acc": {
+        "kind": {"bank": "Conto corrente", "savings": "Risparmio", "investment": "Investimenti", "loan": "Prestito", "other": "Altro"},
         "tab_accounts": "Conti",
         "filter": "Filtra per nome",
         "shown": "{count} mostrati",
