@@ -107,6 +107,7 @@ internal fun FinanceProfileButton(account: FinanceAccount, demo: Boolean, openSe
 internal fun FinanceSettingsScreen(lock: AppLockController, session: FinanceSession, writes: Boolean, screenshots: io.github.enricof64.eri.ui.privacy.ScreenshotPolicy?, close: () -> Unit) {
     var connections by remember { mutableStateOf(false) }
     var categories by remember { mutableStateOf(false) }
+    var taxes by remember { mutableStateOf(false) }
     Surface(Modifier.fillMaxSize(), color = BrainTheme.colors.bg) {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).verticalScroll(rememberScrollState()).padding(horizontal = Space.margin, vertical = Space.sm)) {
             TextButton(close) { Text(stringResource(Res.string.back), style = BrainType.label, color = BrainTheme.colors.t2) }
@@ -119,12 +120,17 @@ internal fun FinanceSettingsScreen(lock: AppLockController, session: FinanceSess
                 Text(stringResource(Res.string.cls_entry), style = BrainType.cardTitle, color = BrainTheme.colors.t1)
                 Text(stringResource(Res.string.cls_entry_hint), style = BrainType.meta, color = BrainTheme.colors.t3)
             }
+            BrainCard(onClick = { taxes = true }, modifier = Modifier.padding(top = Space.sm)) {
+                Text(stringResource(Res.string.tx_entry), style = BrainType.cardTitle, color = BrainTheme.colors.t1)
+                Text(stringResource(Res.string.tx_entry_hint), style = BrainType.meta, color = BrainTheme.colors.t3)
+            }
             PrivacySettings(lock, screenshots)
             io.github.enricof64.eri.ui.account.LegalLinksRow()
         }
     }
     if (connections) ConnectionsScreen(session.connections, writes) { connections = false }
     if (categories) CategoriesScreen(session.classify, writes, rememberBudgetCurrency(session)) { categories = false }
+    if (taxes) TaxScreen(session.tax) { taxes = false }
 }
 
 @Composable

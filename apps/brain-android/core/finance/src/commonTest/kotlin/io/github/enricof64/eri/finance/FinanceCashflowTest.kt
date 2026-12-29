@@ -153,8 +153,8 @@ class FinanceCashflowTest {
     // ── what leaves the phone ──
 
     @Test fun theCashflowReadsAreAllowedAndNothingElseOfTheLayerIs() {
-        for (p in listOf("status", "period", "roles", "transfers", "recurring", "occurrences", "reserves", "spendable", "forecast", "allocation", "report")) assertTrue(FinanceApi.allowed("cashflow/$p"), p)
-        for (bad in listOf("cashflow/write", "cashflow/../x", "cashflow/spendable/x", "cashflow/roles/a1", "cashflow/tax", "cashflow/")) assertTrue(!FinanceApi.allowed(bad), bad)
+        for (p in listOf("status", "period", "roles", "transfers", "recurring", "occurrences", "reserves", "spendable", "forecast", "allocation", "report", "tax")) assertTrue(FinanceApi.allowed("cashflow/$p"), p)
+        for (bad in listOf("cashflow/write", "cashflow/../x", "cashflow/spendable/x", "cashflow/roles/a1", "cashflow/tax/candidates", "cashflow/tax/write", "cashflow/")) assertTrue(!FinanceApi.allowed(bad), bad)
         assertTrue(FinanceApi.allowed("cashflow"))
     }
 

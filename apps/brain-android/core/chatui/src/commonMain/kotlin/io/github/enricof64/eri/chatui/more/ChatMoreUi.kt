@@ -190,6 +190,8 @@ private fun SettingsPage(model: ChatSettingsModel, host: ChatSettingsHost?, onCl
             s.saveError?.let { msg ->
                 Text(msg, style = BrainType.bodySmall, color = c.rose, modifier = Modifier.fillMaxWidth().clickable(onClick = model::dismissSaveError))
             }
+            // SPEC §1007: what the assistant used (a server without the page shows one calm line)
+            UsageSection(model.backend)
             // the rest is edited on the web (the owner's rule): spending caps and model access are admin-only there
             Text(stringResource(Res.string.settings_web_body), style = BrainType.bodySmall, color = c.t3, modifier = Modifier.padding(top = Space.md))
             s.webUrl?.let { url ->
@@ -243,4 +245,15 @@ fun MoveToProjectDialog(controller: ChatHost, cv: HistoryConversation, onDismiss
         status = when { ch == null -> loading; ch.error != null -> ch.error; ch.targets.isEmpty() -> empty; else -> null },
         statusIsError = ch?.error != null, requireChange = true,
     )
+}
+
+/** «Usage» at the end of the iOS settings page: the same content as Android's sub-page, drawn under a title. */
+@Composable
+private fun UsageSection(backend: io.github.enricof64.eri.chatui.ChatBackend) {
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val usage = androidx.compose.runtime.remember(backend) {
+        io.github.enricof64.eri.chat.usage.UsageModel(io.github.enricof64.eri.chat.usage.UsageSource { d, g, sc -> backend.usage(d, g, sc) }, scope) { it.message ?: "" }
+    }
+    Text(stringResource(Res.string.usage_title), style = BrainType.cardTitle, color = BrainTheme.colors.t1, modifier = Modifier.padding(top = Space.md))
+    io.github.enricof64.eri.chat.usage.UsageContent(usage)
 }

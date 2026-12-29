@@ -89,12 +89,7 @@ internal fun FolderPickerContent(picker: FolderPicker, confirm: String, onBack: 
         state.error?.let { ErrorBox(it) { scope.launch { picker.refresh() } } }
         Column(Modifier.weight(1f)) {
             if (dest == null) {
-                if (picker.writable.isEmpty()) Text(stringResource(Res.string.picker_no_writable), Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                LazyColumn {
-                    items(picker.writable, key = { it.name }) { s: Space ->
-                        ListItem(headlineContent = { Text(s.name) }, leadingContent = { Icon(Icons.Default.Folder, null) }, modifier = Modifier.clickable { scope.launch { picker.openSpace(s) } })
-                    }
-                }
+                SpaceChoiceList(picker.writable, null, inbox = false, selected = null, onPick = { c -> c.space?.let { sp -> scope.launch { picker.openSpace(sp) } } })
             } else {
                 val folders = picker.folders
                 if (!state.loading && state.error == null && folders.isEmpty()) Text(stringResource(Res.string.picker_no_folders), Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)

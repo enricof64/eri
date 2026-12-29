@@ -74,5 +74,7 @@ fun ChatSettingsPage(
             androidx.compose.ui.res.stringResource(if (on) R.string.urgent_call_summary_on else R.string.urgent_call_summary_off)
         }) { io.github.enricof64.eri.chat.urgentcall.UrgentCallSettingsSection() },
     )
-    ChatSettingsContent(vm, ChatSettingsSlots(account = slots.account, pages = pages), onClose, modifier)
+    // SPEC §1007: «Usage», read from brain-assist; a server without it answers 404 and the page says so
+    val usage = remember(app) { io.github.enricof64.eri.chat.usage.UsageSource { d, g, sc -> app.repository.code().usage(d, g, sc) } }
+    ChatSettingsContent(vm, ChatSettingsSlots(account = slots.account, pages = pages, usage = usage), onClose, modifier)
 }

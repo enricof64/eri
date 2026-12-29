@@ -49,6 +49,7 @@ class FinanceDemoSource : FinanceSource {
     override suspend fun fetch(path: String, query: Map<String, String>): String {
         if (path == "native/connections") return DEMO_CONNECTIONS
         if (path == "household") return household()
+        if (path == "cashflow/tax") return FinanceDemoTax.body(query["year"]?.toIntOrNull() ?: 0)
         if (path == "books/classification") return books.body()
         if (path.startsWith("cashflow/")) FinanceDemoActivities.body(path.removePrefix("cashflow/"))?.let { return it }
         if (path.startsWith("cashflow/")) return cashflow.body(path.removePrefix("cashflow/"))

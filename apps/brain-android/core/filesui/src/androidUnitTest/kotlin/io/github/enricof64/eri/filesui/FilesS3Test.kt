@@ -169,8 +169,8 @@ class FilesS3Test {
         var closed = false
         rule.setContent { BrainTheme { ShareToFilesScreen(e, listOf(IncomingFile("scan.pdf", 10, "file:/p/scan.pdf"), IncomingFile("photo.jpg", 20, "file:/p/photo.jpg"))) { closed = true } } }
         waitText("2 files to send")
-        waitText("alice")                      // two writable spaces: the choice comes first
-        rule.onNodeWithText("alice").performClick()
+        waitText("Alice")                      // two writable spaces: the choice comes first (readable name)
+        rule.onNodeWithText("Alice").performClick()
         waitText("Taxes")
         rule.onNodeWithText("Upload here").performClick()
         waitText("Upload started. It continues in the background, even if you close the app.")
