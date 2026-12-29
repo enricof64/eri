@@ -185,16 +185,24 @@ async def sync_connection(store: NativeStore, provider: BankFeedProvider, conn: 
                             rep.errors.append(_raw_error(e) if not raw_ok else str(e) if isinstance(e, StoreError) and str(e).startswith("derive:") else f"derive: error_{type(e).__name__}")
                         if not raw_ok:
                             fp_rows = with_fingerprints(a.id, rows)
-                            kept = await drop_derived_twins(store, a.id, fp_rows)
+                            held: list = []
+                            kept = await drop_derived_twins(store, a.id, fp_rows, held)
                             new, dup = await store.add_transactions(a.id, provider.id, kept)
-                            dup += len(fp_rows) - len(kept)
+                            dup += len(fp_rows) - len(kept) - len(held)
+                            if held:
+                                review = True
+                                rep.errors.append(f"{label} / {a.name}: needs_review: held_rows={len(held)}")
                 else:
                     if deriver is not None:
                         rep.direct_in_derive += len(rows)      # derive mode, but this account has no ledger path today: recorded, attached later
                     fp_rows = with_fingerprints(a.id, rows)
-                    kept = await drop_derived_twins(store, a.id, fp_rows)      # derive mode was on before: its `raw:<id>` copy is the row
+                    held = []
+                    kept = await drop_derived_twins(store, a.id, fp_rows, held)      # the ledger's `raw:<id>` copy is the row; a doubtful twin is held
                     new, dup = await store.add_transactions(a.id, provider.id, kept)
-                    dup += len(fp_rows) - len(kept)
+                    dup += len(fp_rows) - len(kept) - len(held)
+                    if held:
+                        review = True
+                        rep.errors.append(f"{label} / {a.name}: needs_review: held_rows={len(held)}")
                 if items is not None and deriver is None:
                     try:
                         res = await raw.append(conn.person, a, provider, conn, ref, number, items, since, today)
