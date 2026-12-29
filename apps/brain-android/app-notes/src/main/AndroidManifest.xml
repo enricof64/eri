@@ -71,6 +71,9 @@
             </intent-filter>
         </service>
 
+        <!-- «In 1 h» on a note-reminder notification: only our own PendingIntent starts it -->
+        <receiver android:name=".push.NoteSnoozeReceiver" android:exported="false" />
+
         <!-- Home-screen widget (Jetpack Glance, SPEC §185): favourite and latest notes + new note -->
         <receiver
             android:name=".widget.NotesWidgetReceiver"

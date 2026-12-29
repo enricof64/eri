@@ -10,6 +10,7 @@ let t = (key, p, fallback) => fallback ?? key;
 export const useTranslator = fn => { t = fn; };
 
 const RECENT = 4;
+const WHY = new Set(['keyword', 'model_choice', 'user_picked']);
 const escHtml = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 /** What the card shows for one consult step; `now` in ms (injected for tests). Pure. */
@@ -33,6 +34,9 @@ export function consultModel(step, now = Date.now()) {
     // what ERI asked the specialist, and why it failed (the step's own error)
     question: argsHint(s.args), error: state === 'failed' ? String(s.error || '').trim() : '',
     failedCalls: calls.filter(x => x.status === 'error').length,
+    // the first lines of the finished answer, and why ERI asked this agent (additive step fields; older servers send none)
+    answerHead: state === 'done' ? String(s.answer_head || '').trim().slice(0, 300) : '',
+    why: WHY.has(s.why) ? s.why : '',
     canOpen: calls.length > 0 || !!think || !!argsHint(s.args),
   };
 }
@@ -49,6 +53,9 @@ export function consultGroupModel(steps, now = Date.now()) {
 // literal keys (the i18n lint finds them): one word per state
 const stateWord = st => st === 'running' ? t('tab.chat.steps.consult_state_running') : st === 'waiting' ? t('tab.chat.steps.consult_state_waiting')
   : st === 'failed' ? t('tab.chat.steps.consult_state_failed') : t('tab.chat.steps.consult_state_done');
+
+const whyText = why => why === 'keyword' ? t('tab.chat.steps.consult_why_keyword') : why === 'model_choice' ? t('tab.chat.steps.consult_why_model_choice')
+  : why === 'user_picked' ? t('tab.chat.steps.consult_why_user_picked') : '';
 
 const label = name => t(`tab.chat.steps.tool.${name}`, undefined, prettyTool(name));
 
@@ -87,6 +94,8 @@ export function consultCardHtml(step, key, { open = false } = {}) {
     + `<span class="chat-consult-status"${m.state === 'running' ? ' role="status"' : ''}>${escHtml(status)}</span>`
     + (m.state === 'waiting' ? `<span class="chat-consult-question">${escHtml(m.waiting)}</span>`
       : m.question ? `<span class="chat-consult-asked">${escHtml(t('tab.chat.steps.consult_asked', { question: m.question }))}</span>` : '')
+    + (m.answerHead ? `<span class="chat-consult-result">${escHtml(m.answerHead)}</span>` : '')
+    + (m.why ? `<span class="chat-consult-why">${escHtml(whyText(m.why))}</span>` : '')
     + (meta ? `<span class="chat-consult-meta">${escHtml(meta)}</span>` : '') + '</span>'
     + `<span class="chat-consult-chip chat-consult-chip--${escHtml(m.state)}"><span class="chat-consult-dot" aria-hidden="true"></span>${escHtml(stateWord(m.state))}</span>`
     + `<span class="chat-consult-time"${atAttrHtml}>${escHtml(el)}</span>`
@@ -123,6 +132,7 @@ export function consultPanelHtml(m) {
     + `<strong>${escHtml(m.agent)}</strong><span class="chat-consult-time">${escHtml(m.elapsed != null ? fmtMs(m.elapsed) : '')}</span>`
     + `<button type="button" class="chat-consult-close" data-consult-close aria-label="${escHtml(t('tab.chat.steps.consult_close'))}">×</button></header>`
     + (m.question ? `<h4>${escHtml(t('tab.chat.steps.consult_question'))}</h4><p class="chat-consult-q">${escHtml(m.question)}</p>` : '')
+    + (m.why ? `<p class="chat-consult-why">${escHtml(whyText(m.why))}</p>` : '')
     + (m.error ? `<p class="chat-consult-error" role="alert">${escHtml(m.error)}</p>` : '')
     + `<h4>${escHtml(t('tab.chat.steps.consult_thinking'))}</h4>`
     + `<pre class="chat-consult-think">${escHtml(m.think || t('tab.chat.steps.consult_no_thought'))}</pre>${callsHtml}`;
