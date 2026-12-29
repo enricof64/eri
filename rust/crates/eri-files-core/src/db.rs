@@ -5,7 +5,7 @@
 
 /// The schema version this build creates and understands. A database with a HIGHER version was
 /// written by a newer build: opening it is refused (migrations are forward-only).
-pub const SCHEMA_VERSION: i64 = 11;
+pub const SCHEMA_VERSION: i64 = 12;
 
 pub const PRAGMAS: &str = "
 PRAGMA journal_mode=WAL;
@@ -108,6 +108,7 @@ pub const MIGRATIONS: &[(i64, &str)] = &[
     (9, MIGRATE_V9),
     (10, MIGRATE_V10),
     (11, MIGRATE_V11),
+    (12, MIGRATE_V12),
 ];
 
 /// v2 (F1b): durable commit intents, the one-to-many RAG identity table, idempotent operation
@@ -269,6 +270,22 @@ CREATE TABLE share_link_item(
 CREATE INDEX share_link_item_uid ON share_link_item(item_uid);
 ";
 
+/// v12 (SPEC 1011, the Projects space): which folder is a project's, links from a project folder to folders that live elsewhere, and a
+/// person's favourites. None of it is a tree entry: a link names its target by `(space, item uid)` and grants nothing, and no table here is
+/// read by the access checks. Additive; one-way like v6..v11. `eri-files rebuild` carries the rows over by space name (`Store::carry_over`).
+const MIGRATE_V12: &str = "
+CREATE TABLE project_folder(
+  project_id TEXT PRIMARY KEY, space INTEGER NOT NULL, item_uid BLOB NOT NULL, created INTEGER NOT NULL) WITHOUT ROWID;
+CREATE TABLE folder_link(
+  id INTEGER PRIMARY KEY, space INTEGER NOT NULL, folder_uid BLOB NOT NULL,
+  target_space INTEGER NOT NULL, target_uid BLOB NOT NULL, label TEXT NOT NULL, created_by TEXT NOT NULL, ts INTEGER NOT NULL,
+  UNIQUE(space, folder_uid, target_space, target_uid));
+CREATE INDEX folder_link_target ON folder_link(target_space, target_uid);
+CREATE TABLE favourite(
+  id INTEGER PRIMARY KEY, owner TEXT NOT NULL, target_space INTEGER NOT NULL, target_uid BLOB NOT NULL,
+  label TEXT NOT NULL, ts INTEGER NOT NULL, UNIQUE(owner, target_space, target_uid));
+";
+
 /// Bring `conn` to `SCHEMA_VERSION`: creates a fresh database, upgrades an older one, refuses a newer
 /// one. Idempotent: a second call does nothing.
 pub fn migrate(conn: &mut rusqlite::Connection) -> crate::model::Result<i64> {
@@ -411,7 +428,7 @@ mod tests {
             "ALTER TABLE folder_member DROP COLUMN admin;
              DROP TABLE share_audit;
              DROP TABLE share_link;
-             DROP TABLE share_invite; ALTER TABLE device DROP COLUMN owner; ALTER TABLE device DROP COLUMN readonly; ALTER TABLE device DROP COLUMN expires; DROP TABLE share_link_item;
+             DROP TABLE share_invite; ALTER TABLE device DROP COLUMN owner; ALTER TABLE device DROP COLUMN readonly; ALTER TABLE device DROP COLUMN expires; DROP TABLE share_link_item; DROP TABLE project_folder; DROP TABLE folder_link; DROP TABLE favourite;
              INSERT INTO folder_member(space,item_uid,member,role,granted_by,ts) VALUES(1,x'00','bob','write','alice',5);
              UPDATE meta SET v='6' WHERE k='schema_version';",
         )
@@ -486,7 +503,7 @@ mod tests {
         let mut c = rusqlite::Connection::open_in_memory().unwrap();
         migrate(&mut c).unwrap();
         c.execute_batch(
-            "DROP TABLE share_invite; ALTER TABLE device DROP COLUMN owner; ALTER TABLE device DROP COLUMN readonly; ALTER TABLE device DROP COLUMN expires; DROP TABLE share_link_item;
+            "DROP TABLE share_invite; ALTER TABLE device DROP COLUMN owner; ALTER TABLE device DROP COLUMN readonly; ALTER TABLE device DROP COLUMN expires; DROP TABLE share_link_item; DROP TABLE project_folder; DROP TABLE folder_link; DROP TABLE favourite;
              INSERT INTO device(name,scope,token_hash,created) VALUES('a','alice+family',x'01',1),('b','bob',x'02',1),('c','all',x'03',1);
              UPDATE meta SET v='8' WHERE k='schema_version';",
         )
@@ -514,7 +531,7 @@ mod tests {
         let mut c = rusqlite::Connection::open_in_memory().unwrap();
         migrate(&mut c).unwrap();
         c.execute_batch(
-            "ALTER TABLE device DROP COLUMN expires; DROP TABLE share_link_item;
+            "ALTER TABLE device DROP COLUMN expires; DROP TABLE share_link_item; DROP TABLE project_folder; DROP TABLE folder_link; DROP TABLE favourite;
              INSERT INTO device(name,scope,token_hash,created) VALUES('a','alice',x'01',1),('b','bob+all',x'02',1),('c','alice',x'03',strftime('%s','now'));
              UPDATE meta SET v='9' WHERE k='schema_version';",
         )

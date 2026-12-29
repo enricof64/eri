@@ -28,6 +28,7 @@ pub mod httpc;
 pub mod identity;
 pub mod intent;
 pub mod jobs;
+pub mod links;
 pub mod maint;
 pub mod members;
 pub mod model;
