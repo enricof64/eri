@@ -420,12 +420,13 @@ class PortfolioStore(abc.ABC):
     @abc.abstractmethod
     async def coverage(self, key: str) -> List[CoverageRow]: ...
 
-    @abc.abstractmethod
     async def move_listing(self, person: str, instrument_id: str, new: Instrument) -> Dict[str, int]:
         """Change the venue of the person's instrument as ONE unit: the instrument row (`new` carries the new exchange_mic and listing),
         its shared and own price rows, its coverage rows and its ticker alias move from the old listing key to the new one, or nothing
         does. Refuses a target key that another instrument already holds or that already has prices or coverage. Returns the counts
-        moved: {prices, coverage, aliases}. Reversible by calling it again with the old venue."""
+        moved: {prices, coverage, aliases}. Reversible by calling it again with the old venue. Not abstract (like `unvoid`): a store that
+        cannot says so."""
+        raise PortfolioError("this store cannot change an instrument's venue")
 
     # settings
     @abc.abstractmethod

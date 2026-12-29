@@ -276,7 +276,7 @@ async def _instrument(store: PortfolioStore, a: argparse.Namespace, out: Callabl
             return EXIT_REFUSED
         out(json.dumps({"instrument": p.instrument, "from": p.old_mic, "to": p.new_mic, "listing_from": p.old_listing,
                         "listing_to": p.new_listing, "prices": p.prices, "coverage": p.coverage,
-                        "applied": bool(a.apply and p.changes)}, sort_keys=True))
+                        "applied": bool(a.apply and p.changes), "moved": p.moved}, sort_keys=True))
         return EXIT_OK
     if a.action == "scale":
         i = await ins.set_quote_scale(store, a.person, a.instrument, ins.parse_scale(a.value))

@@ -3,7 +3,6 @@
 Invented person, ISIN and prices only."""
 from dataclasses import replace
 from datetime import date, datetime, timezone
-from decimal import Decimal
 
 import pytest
 from portfolio_store_support import D, make_backend, run
@@ -128,4 +127,4 @@ def test_the_cli_dry_run_then_apply(be, monkeypatch):
         return rc1, rc2, rc3, mid, (await be.store.instrument(CAROL, inst.id)).exchange_mic
     rc1, rc2, rc3, mid, end = run(go())
     assert (rc1, rc2, rc3, mid, end) == (0, 0, 2, "XSTU", "XFRA")
-    assert '"applied": false' in lines[0] and '"applied": true' in lines[1] and '"prices": 3' in lines[1]
+    assert '"applied": false' in lines[0] and '"applied": true' in lines[1] and '"prices": 3' in lines[1] and '"moved": {"aliases": 1, "coverage": 1, "prices": 3}' in lines[1]

@@ -361,6 +361,7 @@ class VenuePlan:
     new_listing: str
     prices: int
     coverage: int
+    moved: Optional[Dict[str, int]] = None      # the counts the store REPORTS it moved (set after an apply)
 
     @property
     def changes(self) -> bool:
@@ -392,7 +393,7 @@ async def set_venue(store: PortfolioStore, person: str, instrument_id: str, mic:
     plan, new = await plan_venue(store, person, instrument_id, mic)
     if not apply or not plan.changes:
         return plan
-    await store.move_listing(person, instrument_id, new)
+    moved = await store.move_listing(person, instrument_id, new)
     for acct in {a.account_id for a in await store.activities(person) if a.instrument == instrument_id}:
         await store.mark_dirty(person, acct, None)
-    return plan
+    return replace(plan, moved=dict(moved))
