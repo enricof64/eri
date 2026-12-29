@@ -103,8 +103,10 @@ def preflight(p: Any, crew: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
     return agents
 
 
-def _brief(task: str, role: str, material: List[Tuple[str, str]]) -> str:
+def _brief(task: str, role: str, material: List[Tuple[str, str]], ledger: str = "") -> str:
     parts = [task.strip()]
+    if ledger:
+        parts.append(ledger)             # the agent ledger's data block (delimited, unverified), see ledger_context
     if role:
         parts.append("Your part in this crew: " + role)
     if material:
@@ -135,6 +137,8 @@ class Run:
         self.human_ok: Dict[str, bool] = {}
         self.approved: Optional[bool] = None
         self.by_id = {s["id"]: s for s in [crew["lead"], *crew["slots"]]}
+        self._ledger: Optional[str] = None
+        self._ledger_lock = asyncio.Lock()
         self.proofs: Dict[str, List[Dict[str, Any]]] = {}      # per member: evidence for the blind verifier (CREW_BLIND_VERIFIER)
         self.blind: List[Dict[str, Any]] = []
         self.cap: Any = None
@@ -179,6 +183,14 @@ class Run:
         except Exception:  # noqa: BLE001
             log.debug("crew: ledger signal not sent", exc_info=True)
 
+    async def _ledger_text(self) -> str:
+        """What the agent ledger already knows about the goal, asked once per run (off unless LEDGER_CONTEXT)."""
+        async with self._ledger_lock:
+            if self._ledger is None:
+                from .. import ledger_context
+                self._ledger = await ledger_context.crew_block(self.p, self.crew, self.goal)
+            return self._ledger
+
     async def _do_member(self, sid: str, task: str, material: List[Tuple[str, str]]) -> str:
         from .. import orchestrator
         slot, a = self.by_id[sid], self.agents.get(sid)
@@ -191,7 +203,7 @@ class Run:
         if self.meter is not None:
             self.meter.check(lead=sid == "lead")  # SPEC §896: a reached cap stops the run before the next member starts
         c = consult.cfg()
-        text = _brief(task, slot.get("role") or "", material)
+        text = _brief(task, slot.get("role") or "", material, await self._ledger_text())
         if slot["kind"] != "chat":
             return await self.outside(sid, slot, a, text)
         async with self.sem:

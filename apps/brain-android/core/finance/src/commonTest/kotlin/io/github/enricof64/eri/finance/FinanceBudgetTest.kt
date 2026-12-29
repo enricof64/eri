@@ -48,7 +48,7 @@ class FinanceBudgetTest {
 
     @Test fun theDemoAssetsKeepOneTotalPerCurrencyAndAMissingValueIsNull() = runTest {
         val a = ready(repo.assets())
-        assertEquals(3, a.assets.size)
+        assertEquals(5, a.assets.size)
         assertEquals(listOf("EUR"), a.totals.map { it.currency })
         assertEquals(a.assets.sumOf { it.value!! }, a.totals.single().value, 0.001)
         assertTrue(a.assets.single { it.id == "as-car" }.stale)
@@ -72,8 +72,8 @@ class FinanceBudgetTest {
     }
 
     @Test fun theNewPathsAreAllowedAndTheirWritesAreNot() {
-        for (ok in listOf("household/split", "assets", "liabilities", "envelopes", "subscriptions", "affordability", "rules")) assertTrue(FinanceApi.allowed(ok), ok)
-        for (bad in listOf("household/split/settings", "household/common", "household/split/settle", "assets/prepare", "assets/x", "entities", "rules/1", "rules/prepare", "subscriptions/x", "affordability/x", "merchants/lookup", "native/plan/rule")) assertTrue(!FinanceApi.allowed(bad), bad)
+        for (ok in listOf("household/split", "assets", "liabilities", "entities", "assets/x/valuations", "envelopes", "subscriptions", "affordability", "rules")) assertTrue(FinanceApi.allowed(ok), ok)
+        for (bad in listOf("household/split/settings", "household/common", "household/split/settle", "assets/prepare", "assets/x", "entities/x", "assets/x/valuations/refresh", "rules/1", "rules/prepare", "subscriptions/x", "affordability/x", "merchants/lookup", "native/plan/rule")) assertTrue(!FinanceApi.allowed(bad), bad)
     }
 
     @Test fun theAssetsSwitchOffIsDisabledNotAnError() = runTest {

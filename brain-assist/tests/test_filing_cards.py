@@ -312,6 +312,21 @@ def test_the_watcher_files_only_settled_documents_from_the_inbox(world):
     assert [c["payload"]["name"] for c in st.list("alice", ("open",))] == ["Gas bill January.pdf"]
 
 
+def test_the_watcher_also_reads_the_downloads_folder_of_the_inbox_one_device_level_down(world):
+    ff, st = world
+    dl = "1b000000-0000-0000-0000-0000000000d1"
+    mac = "1b000000-0000-0000-0000-0000000000d2"
+    ff.mkdir("houses", dl, "Downloads", INB)
+    ff.mkdir("houses", mac, "Mac", dl)
+    for parent, name in ((dl, "Gas bill May.pdf"), (mac, "Gas bill June.pdf")):
+        u = ff.add("houses", parent, name, name.encode())
+        ff.doc(u, doc_type="invoice", correspondent="Energy Example", text="Gas supply invoice electricity")
+        ff.items["houses"][u]["mtime"] = NOW - 3600
+    res = run(W.scan(ff, ctx_of(ff, st), st, now=NOW))
+    assert res.cards == 2 and res.skipped.get("folder") is None and res.backlog == 0
+    assert sorted(c["payload"]["name"] for c in st.list("alice", ("open",))) == ["Gas bill June.pdf", "Gas bill May.pdf"]
+
+
 def test_a_file_that_sits_in_a_nobrain_place_carries_the_flag_into_the_decision(world):
     ff, st = world
     out = gas(ff, "Gas bill March.pdf")

@@ -43,6 +43,14 @@ class DebtTerm:
     next_due: Optional[date] = None      # a liability record's own next instalment date
     source: str = "manual"               # manual | liability
     state: str = "active"
+    insurance: tuple = ()                # ((effective_from, cents per month), ...) of a liability record: NOT part of `min_payment_cents` (principal + interest)
+
+    def insurance_cents(self, day: date) -> int:
+        cur = 0
+        for d, c in sorted(self.insurance):
+            if d <= day:
+                cur = c
+        return cur
 
 
 @dataclass(frozen=True)
@@ -153,6 +161,7 @@ SQL_DEBTS = stmt("SELECT id, label, kind, apr_bp, min_payment_cents, due_day, ba
                  "WHERE person = %(person)s AND state = 'active' ORDER BY id")
 SQL_LIABILITIES = stmt("SELECT account_id, instalment, instalment_every, next_due, principal_residual, rate_annual FROM finance.liability_terms "
                        "WHERE person = %(person)s AND instalment IS NOT NULL AND instalment > 0 ORDER BY account_id")
+SQL_INSURANCE = stmt("SELECT account_id, effective_from, monthly FROM finance.liability_insurance WHERE person = %(person)s ORDER BY account_id, effective_from")
 SQL_PUT_DEBT = stmt("INSERT INTO finance.debt_terms (person, label, kind, apr_bp, min_payment_cents, due_day, balance_cents, liability_id, recurring_sid) "
                     "VALUES (%(person)s, %(label)s, %(kind)s, %(apr)s, %(min)s, %(due_day)s, %(balance)s, %(liability)s, %(sid)s) RETURNING id")
 SQL_UPD_DEBT = stmt("UPDATE finance.debt_terms SET label = %(label)s, kind = %(kind)s, apr_bp = %(apr)s, min_payment_cents = %(min)s, due_day = %(due_day)s, "
@@ -171,7 +180,7 @@ def _cents(v) -> int:
 
 
 class PgGoals(PgBase, GoalStore):
-    schema_files = ("schema_plan_cf5.sql", "schema_plan_cf13.sql")
+    schema_files = ("schema_plan_cf5.sql", "schema_plan_cf13.sql", "schema_liability_insurance.sql")
 
     async def goals(self, person):
         return [GoalTerm(r["id"], r["name"], int(r["contribution_cents"]), r["contribution_kind"] or "per_month", r["recurring_sid"] or "", bool(r["achieved"]), r["target_date"])
@@ -194,12 +203,18 @@ class PgGoals(PgBase, GoalStore):
             loans = await self._run([(SQL_LIABILITIES, {"person": person})], fetch=True)
         except StoreError:
             loans = []
+        ins: dict = {}
+        try:                                          # a server without the insurance table has no insurance: the instalment alone is the outflow
+            for r in await self._run([(SQL_INSURANCE, {"person": person})], fetch=True) if loans else []:
+                ins.setdefault(r["account_id"], []).append((r["effective_from"], _cents(r["monthly"])))
+        except StoreError:
+            ins = {}
         for r in loans:
             if r["account_id"] in have:
                 continue
             out.append(DebtTerm(f"liability:{r['account_id']}", "", _cents(r["instalment"]), "loan", int(round(float(r["rate_annual"] or 0) * 100)), None,
                                 None if r["principal_residual"] is None else _cents(r["principal_residual"]), r["account_id"], "", r["instalment_every"] or "month",
-                                r["next_due"], "liability"))
+                                r["next_due"], "liability", "active", tuple(ins.get(r["account_id"], ()))))
         return out
 
     async def put_debt(self, person, d):

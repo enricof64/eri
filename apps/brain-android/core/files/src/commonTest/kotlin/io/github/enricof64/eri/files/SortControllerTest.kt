@@ -20,7 +20,8 @@ class SortControllerTest {
         var failMove: FilesError? = null
         var needConfirmFor: Set<String> = emptySet()
         override suspend fun sortStatus() = status
-        override suspend fun sortOpen(locale: String?) = status ?: throw FilesError.Unsupported()
+        var openedWith: String? = null
+        override suspend fun sortOpen(locale: String?): SortStatus { openedWith = locale; return status ?: throw FilesError.Unsupported() }
         override suspend fun sortSuggest(itemIds: List<String>) = itemIds.mapNotNull { answers[it] }
         override suspend fun sortMove(itemId: String, space: String, folderId: String?, confirmAudience: Boolean): FileItem {
             failMove?.let { throw it }
@@ -45,6 +46,14 @@ class SortControllerTest {
         c.load()
         assertEquals(SortController.Phase.UNAVAILABLE, c.state.value.phase)
         assertEquals(0, c.badge())
+    }
+
+    @Test fun openingTheFolderCarriesTheAppLanguageAndGivesTheDestinationOfAnAdd() = runTest {
+        val b = backend("a")
+        val folder = SortController(b, "it").open()
+        assertEquals("it", b.openedWith)
+        assertEquals("alice", folder?.space)
+        assertEquals("To sort", folder?.path)
     }
 
     @Test fun suggestingNeverMovesAnything() = runTest {

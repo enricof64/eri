@@ -24,6 +24,12 @@ class FinanceDemoSource : FinanceSource {
         return cashflow.plan(write, operation, args)
     }
 
+    override suspend fun assetsCall(write: Boolean, operation: String, args: kotlinx.serialization.json.JsonObject): String {
+        if (operation !in FinanceApi.ASSET_OPS) throw FinanceException(FinanceFailure.INVALID, "finance.invalid", "not an asset operation")
+        return if (write) """{"ok":true,"message":"Value recorded (demo: nothing was saved)."}"""
+        else """{"operation":"$operation","args":{},"rev":"demo","preview":"Record a value for a real estate (demo)."}"""
+    }
+
     private val books = FinanceDemoBooks()
 
     override suspend fun booksCall(write: Boolean, operation: String, args: kotlinx.serialization.json.JsonObject): String = books.call(write, operation, args)

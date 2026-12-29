@@ -57,6 +57,8 @@
     <string name="sort_entry_waiting">%1$d in attesa</string>
     <string name="sort_entry_empty">Niente in attesa</string>
     <string name="sort_empty_title">Niente da sistemare</string>
+    <string name="sort_scan">Scansiona</string>
+    <string name="sort_queued">I file che aggiungi finiscono in Da sistemare, finché scegli una cartella.</string>
     <string name="sort_empty_body">I file che metti qui aspettano finché scegli una cartella.</string>
     <string name="sort_suggest_all">Suggerisci le cartelle</string>
     <string name="sort_suggesting">Sto guardando…</string>

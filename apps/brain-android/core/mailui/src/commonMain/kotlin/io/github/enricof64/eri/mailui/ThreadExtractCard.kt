@@ -25,6 +25,8 @@ import androidx.compose.ui.unit.dp
 import io.github.enricof64.eri.mail.ExtractController
 import io.github.enricof64.eri.mail.ExtractProposal
 import io.github.enricof64.eri.mail.ExtractUi
+import io.github.enricof64.eri.mail.FinanceOrderSender
+import io.github.enricof64.eri.mail.FinanceOrderUi
 import io.github.enricof64.eri.mailui.resources.*
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
@@ -36,7 +38,7 @@ import org.jetbrains.compose.resources.stringResource
  * (no model); the button asks one. Nothing is created until the person taps a proposal's button, and a tap on «Not now» sets it aside.
  */
 @Composable
-internal fun ExtractCard(ex: ExtractController) {
+internal fun ExtractCard(ex: ExtractController, finance: FinanceOrderSender? = null, messageId: String? = null) {
     val colors = BrainTheme.colors
     LaunchedEffect(ex) { ex.peek() }
     val s by ex.state.collectAsState()
@@ -61,6 +63,7 @@ internal fun ExtractCard(ex: ExtractController) {
                 Text(stringResource(Res.string.extract_note), style = BrainType.meta, color = colors.t3, modifier = Modifier.padding(top = Space.xs))
             }
         }
+        if (finance != null && messageId != null) FinanceOrderAction(finance, messageId)
     }
 }
 
@@ -98,5 +101,48 @@ private fun ProposalRow(p: ExtractProposal, ex: ExtractController) {
                 TextButton(onClick = { ex.dismiss(p.id) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(Res.string.action_dismiss), color = colors.t2) }
             }
         }
+    }
+}
+
+/** The state of the order sent for one message, as one line (and, while it waits, a button to look again). Shown under the message and in the card. */
+@Composable
+internal fun FinanceOrderLine(finance: FinanceOrderSender, messageId: String) {
+    val colors = BrainTheme.colors
+    LaunchedEffect(finance, messageId) { finance.peek(messageId) }
+    val ui = finance.state.collectAsState().value[messageId] ?: return
+    Column(Modifier.fillMaxWidth().padding(top = Space.xs)) {
+        when (ui) {
+            FinanceOrderUi.Sending -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+                CircularProgressIndicator(color = colors.t2, strokeWidth = 2.dp, modifier = Modifier.size(16.dp)); Text(stringResource(Res.string.fin_sending), style = BrainType.meta, color = colors.t2)
+            }
+            is FinanceOrderUi.Failed -> Text(stringResource(Res.string.fin_failed, ui.code), style = BrainType.meta, color = colors.rose)
+            is FinanceOrderUi.Answer -> {
+                if (ui.summary.isNotBlank() && ui.state in setOf("pending", "recorded", "rejected")) Text(ui.summary, style = BrainType.meta, color = colors.t1)
+                val (text, tone) = when (ui.state) {
+                    "pending" -> stringResource(Res.string.fin_pending) to colors.t2
+                    "recorded" -> stringResource(Res.string.fin_recorded) to colors.aqua
+                    "rejected" -> stringResource(Res.string.fin_rejected) to colors.rose
+                    "duplicate" -> stringResource(Res.string.fin_duplicate) to colors.t2
+                    "needs_info" -> stringResource(Res.string.fin_needs, ui.missing.joinToString(", ")) to colors.rose
+                    "off" -> stringResource(Res.string.fin_off) to colors.t3
+                    else -> stringResource(Res.string.fin_unavailable) to colors.t3
+                }
+                Text(text, style = BrainType.meta, color = tone)
+                if (ui.state == "needs_info" && ui.choices.isNotEmpty()) Text(stringResource(Res.string.fin_choices, ui.choices.joinToString(", ")), style = BrainType.meta, color = colors.t3)
+                if (ui.state == "pending") TextButton(onClick = { finance.refresh(messageId) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(Res.string.fin_check), color = colors.t1) }
+            }
+        }
+    }
+}
+
+/** «Send to the Finance agent» in the extract card, next to the proposals' buttons: one tap, then the state of that message. */
+@Composable
+internal fun FinanceOrderAction(finance: FinanceOrderSender, messageId: String) {
+    val colors = BrainTheme.colors
+    val ui = finance.state.collectAsState().value[messageId]
+    Column(Modifier.fillMaxWidth().padding(horizontal = Space.margin, vertical = Space.xs)) {
+        if (ui == null || ui is FinanceOrderUi.Failed || (ui is FinanceOrderUi.Answer && ui.state in setOf("rejected", "needs_info")))
+            TextButton(onClick = { finance.send(messageId) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(Res.string.fin_send), color = colors.t1) }
+        FinanceOrderLine(finance, messageId)
     }
 }

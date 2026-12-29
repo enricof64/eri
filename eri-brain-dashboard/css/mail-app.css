@@ -358,3 +358,12 @@ html[data-theme="light"] .ma-body, html[data-theme="light"] .ma-embed-host {
 .ma-bulk-menu { position: absolute; top: 100%; right: 8px; display: grid; gap: 4px; padding: 8px; background: var(--s1); border: 1px solid var(--line2); border-radius: var(--r-btn); box-shadow: 0 6px 20px #0004; }
 .ma-bulk-item { justify-content: flex-start; }
 @media (max-width: 600px) { .ma-bulk-wide { display: none; } .ma-bulk-morebtn { display: inline-flex; } }
+
+/* «What the agent did»: a short panel under a message of an agent's mailbox */
+.ma-audit { margin: 12px 0 4px; padding: 12px; border: 1px solid var(--line2); border-radius: var(--r-card); background: var(--s1); overflow-wrap: anywhere; }
+.ma-audit h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; font-size: 14px; }
+.ma-audit-steps { display: flex; flex-wrap: wrap; gap: 4px 6px; margin: 0 0 8px; padding: 0; list-style: none; }
+.ma-audit-steps li { font-size: 13px; padding: 2px 10px; border: 1px solid var(--line2); border-radius: var(--r-pill); color: var(--t1); }
+.ma-audit-steps li + li::before { content: none; }
+.ma-audit p { margin: 4px 0; }
+.ma-expand-all { margin-left: auto; min-height: 44px; }

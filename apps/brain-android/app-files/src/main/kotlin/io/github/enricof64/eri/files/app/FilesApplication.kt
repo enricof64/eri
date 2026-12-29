@@ -209,6 +209,7 @@ class FilesContainer(private val context: Context) {
             account = account, onExitDemo = onExitDemo, connect = connect ?: this.connect,
             devices = if (demo) null else netDevices,
             downloadsLabel = io.github.enricof64.eri.files.DeviceLabel.ANDROID,
+            locale = java.util.Locale.getDefault().language,
         )
     }
 }

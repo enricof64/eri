@@ -207,3 +207,61 @@ async def _message(e: Dict[str, Any]) -> Dict[str, Any]:
     return {"available": True, "from": mail_rules.clean_text(h.get("from", ""), 200), "to": mail_rules.clean_text(h.get("to", ""), 200),
             "subject": mail_rules.clean_text(h.get("subject", ""), 200), "date": mail_rules.clean_text(h.get("date", ""), 60),
             "text": safe_text(msg.body), "attachments": [mail_rules.clean_text(a, 120) for a in (msg.attachments or [])[:20]]}
+
+
+# ── «what the agent did» for the messages of one conversation of an agent's mailbox ─────────────────────────────────────────────
+
+_MID = re.compile(r"^h\.[0-9a-f]{8}\.[0-9]{1,12}$")
+SNIP = 200
+
+
+def _audit_public(e: Dict[str, Any], pend: Dict[str, Dict[str, Any]], audit: List[Dict[str, Any]], *, texts: bool) -> Dict[str, Any]:
+    """One ledger row as the panel shows it: the decision record, no mail text. `summary` is the agent's own one-line summary of the mail
+    (sealed in the ledger, absent without the key file); `answered` is the start of the reply it wrote."""
+    pub = _public(e, pend, audit)
+    needs = bool(pub["pending"]) or e["decision"] == "escalated" or e["reason_code"] == "held_for_review"
+    out = {"handled": True, "entry_id": e["id"], "agent": e["agent"], "ts": e["ts"], "shadow": e["shadow"], "outcome": e["outcome"],
+           "decision": e["decision"], "reason_code": e["reason_code"], "reason": e["reason_human"], "spam": e["spam"], "trust": e["trust"],
+           "category": e["category"], "needs_you": needs, "replied": e["replied"], "would": e["would"],
+           "draft": pub.get("draft"), "proposal": pub.get("proposal"), "warning": e["warning"], "error": e["error"]}
+    if texts:
+        out["summary"] = mail_rules.clean_text(e.get("summary") or "", 300)
+        out["answered"] = mail_rules.clean_text(e.get("reply_text") or "", SNIP)
+    return out
+
+
+async def audit_view(sc: Scope, box: Any, envs: List[Any]) -> Dict[str, Any]:
+    """`{mid: audit}` for the INBOX mails of a conversation (the ledger keys a mail by the id the job read it with), plus, for a mail the agent
+    answered, `reply_id`: the first later message of the conversation that sits in a sent folder. A mail with no row says so (`handled: false`)
+    instead of staying silent. Read only; rows of someone else's agent are not shown."""
+    from .adapters.himalaya_agent import HimalayaReadAdapter, _role
+    ad = HimalayaReadAdapter(box.acc)
+    inbox_refs: Dict[str, str] = {}
+    sent: List[Any] = []
+    for e in envs:
+        m = _MID.match(e.id)
+        if not m:
+            continue
+        folder, uid = await ad._resolve(e.id)
+        if folder.upper() == "INBOX":
+            inbox_refs[e.id] = uid
+        elif _role(folder) == "sent":
+            sent.append(e)
+    rows = await asyncio.to_thread(ledger.by_ref, box.acc.name, list(inbox_refs.values()))
+    pend = {d["id"]: d for d in await asyncio.to_thread(_pending_drafts)}
+    aud = await asyncio.to_thread(mp.audit_tail, 500)
+    out: Dict[str, Any] = {}
+    for e in envs:
+        uid = inbox_refs.get(e.id)
+        if uid is None:
+            continue
+        row = rows.get(uid)
+        if row is None or not sc.may(row["source"], row["owner"], row["agent"]):
+            out[e.id] = {"handled": False, "decision": "unseen", "reason_code": "not_processed", "reason": "Not looked at by the agent yet.", "needs_you": False}
+            continue
+        a = _audit_public(row, pend, aud, texts=True)
+        later = [x for x in sent if x.date >= e.date]
+        if row["replied"] and later:
+            a["reply_id"] = sorted(later, key=lambda x: x.date)[0].id
+        out[e.id] = a
+    return out

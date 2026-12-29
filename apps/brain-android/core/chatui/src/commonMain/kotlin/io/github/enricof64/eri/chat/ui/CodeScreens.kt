@@ -5,6 +5,7 @@ import io.github.enricof64.eri.ui.theme.assistantLabel
 import io.github.enricof64.eri.chatui.code.CliDeleteDialog
 import io.github.enricof64.eri.chatui.code.CliSessionRow
 import io.github.enricof64.eri.chatui.code.CliTranscript
+import io.github.enricof64.eri.chat.code.CodeStrip
 import io.github.enricof64.eri.chatui.resources.Res
 import io.github.enricof64.eri.chatui.resources.codecli_delete
 import io.github.enricof64.eri.chatui.resources.codecli_title
@@ -306,6 +307,7 @@ private fun CodeHome(sessions: List<CodeSession>, loading: Boolean, error: Strin
             sessions.isEmpty() -> CodeMessage(Icons.Rounded.Code, stringResource(Res.string.code_empty))
             else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp, bottom = 100.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                CodeStrip.of(sessions)?.let { v -> item("strip") { AgentsStrip(v, onOpenSession) } }
                 item("h") { PageOverlineInList(stringResource(Res.string.code_sessions)) }
                 items(sessions, key = { it.id }) { s ->
                     // SPEC §495: the `eri` CLI's mirrored sessions open in their own read-only viewer, never in the chat view
@@ -315,6 +317,24 @@ private fun CodeHome(sessions: List<CodeSession>, loading: Boolean, error: Strin
         }
         // the sticky primary action at the bottom (handoff «Apri sessione»)
         StickyAction(stringResource(Res.string.code_new_session), Icons.Rounded.Add, { vm.newSession() }, Modifier.align(Alignment.BottomCenter))
+    }
+}
+
+/** «Agents at work»: who runs, queues or waits for you, one compact row each; a tap opens the session. */
+@Composable
+private fun AgentsStrip(v: CodeStrip.View, onOpen: (CodeSession) -> Unit) {
+    val c = BrainTheme.colors
+    val counts = listOfNotNull(
+        v.running.takeIf { it > 0 }?.let { stringResource(Res.string.code_strip_running, it) },
+        v.waiting.takeIf { it > 0 }?.let { stringResource(Res.string.code_strip_waiting, it) },
+        v.queued.takeIf { it > 0 }?.let { stringResource(Res.string.code_strip_queued, it) },
+    ).joinToString(" · ")
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        PageOverlineInList(stringResource(Res.string.code_strip_title))
+        Text(counts, style = MaterialTheme.typography.bodySmall, color = c.t2, modifier = Modifier.padding(start = 4.dp))
+        v.tiles.forEach { SessionRow(it) { onOpen(it) } }
+        if (v.more > 0) Text(stringResource(Res.string.code_strip_more, v.more), style = MaterialTheme.typography.bodySmall, color = c.t3,
+            modifier = Modifier.padding(start = 4.dp))
     }
 }
 

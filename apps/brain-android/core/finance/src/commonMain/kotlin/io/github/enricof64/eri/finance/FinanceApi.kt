@@ -57,6 +57,13 @@ interface FinanceSource {
     suspend fun booksCall(write: Boolean, operation: String, args: kotlinx.serialization.json.JsonObject): String =
         throw FinanceException(FinanceFailure.INVALID, "finance.invalid", "this source cannot write")
 
+    /**
+     * The person's own edit of an asset, in the two steps of the plan edits: `POST assets/prepare` (what would change, nothing written) and
+     * `POST assets/write` (with the revision of the prepare). [operation] must be one of [FinanceApi.ASSET_OPS]: the app records a declared value only.
+     */
+    suspend fun assetsCall(write: Boolean, operation: String, args: kotlinx.serialization.json.JsonObject): String =
+        throw FinanceException(FinanceFailure.INVALID, "finance.invalid", "this source cannot write")
+
     /** One approval row of the person (`GET /v1/app/approvals/<id>`): `status`, `summary`. The id is 32 hex characters. */
     suspend fun approval(id: String): String =
         throw FinanceException(FinanceFailure.INVALID, "finance.invalid", "this source cannot write")
@@ -106,6 +113,22 @@ class FinanceApi(
         }
         return answer {
             http.post("$baseUrl/v1/finance/view/plan/${if (write) "write" else "prepare"}") {
+                bearerAuth(token)
+                contentType(ContentType.Application.Json)
+                setBody(body.toString())
+            }
+        }
+    }
+
+    /** Same shape as [planCall]: the body is exactly `{operation, args}` and the operation is checked here first. */
+    override suspend fun assetsCall(write: Boolean, operation: String, args: JsonObject): String {
+        if (operation !in ASSET_OPS) throw FinanceException(FinanceFailure.INVALID, "finance.invalid", "not an asset operation")
+        val body = kotlinx.serialization.json.buildJsonObject {
+            put("operation", kotlinx.serialization.json.JsonPrimitive(operation))
+            put("args", args)
+        }
+        return answer {
+            http.post("$baseUrl/v1/finance/view/assets/${if (write) "write" else "prepare"}") {
                 bearerAuth(token)
                 contentType(ContentType.Application.Json)
                 setBody(body.toString())
@@ -187,6 +210,9 @@ class FinanceApi(
         )
 
         /** The books edits of the classification screen (a subset of the proxy's list): run a check, accept or dismiss a suggestion, keep or undo an automatic one. */
+        /** The asset edits the app may ask for: a declared value (the server's `asset_set_value`), nothing else. */
+        val ASSET_OPS: Set<String> = setOf("asset_set_value")
+
         val BOOKS_OPS: Set<String> = setOf("classify_run", "suggestion_accept", "suggestion_reject", "auto_undo", "auto_keep")
 
         /** True for a path of the contract; an account id made only of dots (`.`, `..`) is refused so it can never climb a level. */
@@ -198,10 +224,10 @@ class FinanceApi(
 
         /** The contract's GET paths and nothing else (the account id is a plain token, so it needs no escaping). */
         val PATH_RX = Regex(
-            "^(status|native/connections|books/classification|overview|net-worth|allocation|accounts|movers|goals|cashflow|categories|sankey|recurring|budget|attention|household|household/split|assets|liabilities|envelopes|subscriptions|affordability|rules|" +
+            "^(status|native/connections|books/classification|overview|net-worth|allocation|accounts|movers|goals|cashflow|categories|sankey|recurring|budget|attention|household|household/split|assets|liabilities|entities|envelopes|subscriptions|affordability|rules|" +
                 "cashflow/(status|period|roles|transfers|recurring|occurrences|reserves|spendable|forecast|allocation|report|activities|role-report|tax)|" +
                 "cashflow/activities/[0-9]{1,9}/(ledger|plan)|" +
-                "accounts/[A-Za-z0-9_.\\-]{1,100}/(investment|bank))$",
+                "accounts/[A-Za-z0-9_.\\-]{1,100}/(investment|bank)|assets/[A-Za-z0-9_.\\-]{1,100}/(valuations|profitability|return))$",
         )
 
         /** The server's codes (SPEC §900.1) first, then the plain HTTP status. */

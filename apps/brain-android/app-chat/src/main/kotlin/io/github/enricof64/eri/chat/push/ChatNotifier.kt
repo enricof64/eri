@@ -139,7 +139,19 @@ object ChatNotifier {
             .setPriority(if (ch.importance == ChannelImportance.HIGH) NotificationCompat.PRIORITY_HIGH else NotificationCompat.PRIORITY_DEFAULT)
         // SPEC §48: a notification about one conversation (a follow-up check,
         // a detached answer) also says «Apri», like an approval does
-        if (link.startsWith("brain://chat/")) b.addAction(0, context.getString(R.string.approval_open), pi)
+        if (link.startsWith("brain://chat/")) {
+            b.addAction(0, context.getString(R.string.approval_open), pi)
+            // «Mark read»: clears the dot and the notification without opening the app (a reply is typed in the conversation, one tap away)
+            io.github.enricof64.eri.shared.nav.ChatLink.conversationId(link)?.let { cid ->
+                val read = PendingIntent.getBroadcast(context, id + 1,
+                    Intent(context, ChatMarkReadReceiver::class.java)
+                        .putExtra(ChatMarkReadReceiver.EXTRA_CONVERSATION, cid)
+                        .putExtra(ChatMarkReadReceiver.EXTRA_PROFILE, profileId)
+                        .putExtra(ChatMarkReadReceiver.EXTRA_NOTIF, id),
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+                b.addAction(0, context.getString(R.string.notif_mark_read), read)
+            }
+        }
         // what it stands for: opening or reading it elsewhere takes it out of the drawer (the launcher badge counts the drawer)
         AppNotifications.stamp(b, NotificationGate.stampKey(msg) ?: OTHER_KEY, msg.notificationId)
         // generic on the lock screen, the real text once unlocked (SPEC §769)

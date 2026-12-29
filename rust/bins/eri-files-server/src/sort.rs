@@ -319,15 +319,58 @@ pub fn is_bound_inbox(store: &Store, m: &Meta) -> bool {
             .unwrap_or(false)
 }
 
+/// The folder every device's downloads land in, inside the inbox (`<inbox>/Downloads/<device label>/`, docs/dev/eri-files-downloads.md).
+fn is_downloads_dir(m: &Meta) -> bool {
+    m.is_dir && m.name.eq_ignore_ascii_case("downloads")
+}
+
 fn waiting(store: &Store, inbox: &Meta) -> Vec<Meta> {
-    let mut v: Vec<Meta> = store
-        .children(inbox.id)
-        .unwrap_or_default()
-        .into_iter()
-        .filter(|m| !m.is_dir && !m.name.starts_with('.'))
-        .collect();
+    let kids = store.children(inbox.id).unwrap_or_default();
+    let mut v: Vec<Meta> = Vec::new();
+    for m in kids {
+        if m.name.starts_with('.') {
+            continue;
+        }
+        if !m.is_dir {
+            v.push(m);
+        } else if is_downloads_dir(&m) {
+            // the files of the Downloads folder and of each device folder in it (one level down); nothing is created or moved
+            for d in store.children(m.id).unwrap_or_default() {
+                if d.name.starts_with('.') {
+                    continue;
+                }
+                if !d.is_dir {
+                    v.push(d);
+                } else {
+                    v.extend(
+                        store
+                            .children(d.id)
+                            .unwrap_or_default()
+                            .into_iter()
+                            .filter(|x| !x.is_dir && !x.name.starts_with('.')),
+                    );
+                }
+            }
+        }
+    }
     v.sort_by(|a, b| b.mtime_ns.cmp(&a.mtime_ns).then(a.name.cmp(&b.name)));
     v
+}
+
+/// Is this file one of those `waiting` lists: in the inbox itself or in its `Downloads` folder (or a device folder of it)?
+fn is_waiting(store: &Store, m: &Meta, inbox: &Meta) -> bool {
+    if m.is_dir || m.name.starts_with('.') {
+        return false;
+    }
+    if m.parent == inbox.id {
+        return true;
+    }
+    let up = |id: i64| store.get(id).ok().flatten();
+    let Some(p) = up(m.parent) else { return false };
+    if is_downloads_dir(&p) && p.parent == inbox.id {
+        return true;
+    }
+    p.is_dir && up(p.parent).is_some_and(|g| is_downloads_dir(&g) && g.parent == inbox.id)
 }
 
 // ---- GET /v1/files/sort and POST /v1/files/sort/open ------------------------------------------
@@ -372,12 +415,28 @@ async fn status(State(app): A, axum::Extension(pr): Pr) -> R {
     Ok(Json(v).into_response())
 }
 
-async fn open(State(app): A, axum::Extension(pr): Pr, body: Option<Json<Value>>) -> R {
+/// The language to name the folder in: the `locale` of the body, else the first tag of `Accept-Language`, else empty (English).
+fn open_locale(body: Option<&Value>, headers: &axum::http::HeaderMap) -> String {
+    body.and_then(|b| b["locale"].as_str())
+        .filter(|l| !l.trim().is_empty())
+        .or_else(|| {
+            headers
+                .get(axum::http::header::ACCEPT_LANGUAGE)
+                .and_then(|v| v.to_str().ok())
+                .and_then(|v| v.split(',').next())
+        })
+        .map(|l| l.trim().to_owned())
+        .unwrap_or_default()
+}
+
+async fn open(
+    State(app): A,
+    axum::Extension(pr): Pr,
+    headers: axum::http::HeaderMap,
+    body: Option<Json<Value>>,
+) -> R {
     gate(&app, &pr)?;
-    let locale = body
-        .as_ref()
-        .and_then(|b| b["locale"].as_str().map(str::to_owned))
-        .unwrap_or_default();
+    let locale = open_locale(body.as_ref().map(|b| &b.0), &headers);
     let a = app.clone();
     let v = blocking(move || {
         ensure_inbox(&a, &pr, &locale)?;
@@ -825,7 +884,7 @@ fn suggest_blocking(app: &App, pr: &Principal, ids: &[[u8; 16]]) -> Result<Value
             .get_uid(uid)
             .ok()
             .flatten()
-            .filter(|m| m.parent == inbox.id && !m.is_dir)
+            .filter(|m| is_waiting(store, m, &inbox))
         else {
             results.push(json!({"item_id": item_id, "error": "not_found"}));
             continue;
@@ -1004,7 +1063,7 @@ fn move_blocking(app: &App, pr: &Principal, b: &Value) -> Result<Value, ApiErr> 
         .get_uid(&uid)
         .ok()
         .flatten()
-        .filter(|m| m.parent == inbox.id && !m.is_dir)
+        .filter(|m| is_waiting(store, m, &inbox))
         .ok_or_else(|| {
             err(
                 StatusCode::NOT_FOUND,
@@ -1167,6 +1226,22 @@ async fn do_move(State(app): A, axum::Extension(pr): Pr, Json(b): Json<Value>) -
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn open_names_the_folder_from_the_body_then_the_header() {
+        use axum::http::{HeaderMap, HeaderValue, header::ACCEPT_LANGUAGE};
+        let mut h = HeaderMap::new();
+        assert_eq!(open_locale(None, &h), "");
+        h.insert(
+            ACCEPT_LANGUAGE,
+            HeaderValue::from_static("it-IT,it;q=0.9,en;q=0.8"),
+        );
+        assert_eq!(folder_name(&open_locale(None, &h)), "Da sistemare");
+        let body = json!({"locale": "en"});
+        assert_eq!(folder_name(&open_locale(Some(&body), &h)), "To sort");
+        let blank = json!({"locale": " "});
+        assert_eq!(open_locale(Some(&blank), &h), "it-IT");
+    }
 
     #[test]
     fn norm_folds_case_and_punctuation() {

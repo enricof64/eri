@@ -13,6 +13,7 @@ Each worker is started in the service lifespan. Setting its switch to `0` keeps 
 | Variable | Default | What it does |
 |---|---|---|
 | `APPROVALS_SWEEP` | `1` | The approvals sweeper (expires and closes pending approvals). Only `0`, `false` or `no` turn it off. |
+| `NOTIFY_NO_FALLBACK_APPS` | `mail,tasks` | Comma-separated apps that own their notifications: when one of them has no usable push registration, its alert is NOT shown in ERI Brain instead (see `docs/dev/notifications-per-app.md`). An empty value turns the policy off. Add `chat` only when every phone has ERI Chat registered, since ERI Chat also carries the briefing, the news and approvals. Ignored under `NOTIFY_OWNERSHIP=legacy`. |
 | `CALLS_WORKER` | `1` | The worker that processes recorded calls. Only `0`, `false` or `no` turn it off. |
 | `CALLS_STORE` | `/data/calls.sqlite` | SQLite file with the call summaries. |
 | `CALLS_RAW_STORE` | `calls-raw.sqlite` under the raw data folder | SQLite file with the raw call transcripts. Kept apart from the summaries because everything raw is left out of the file backups. |
@@ -37,6 +38,12 @@ These cap how long a chat turn waits for optional context. When a budget runs ou
 | `WORK_STATUS_TIMEOUT_S` | `90` | Seconds allowed for generating a project status when it is refreshed. Minimum 10. Related: `WORK_STATUS_MIN_REFRESH_S` (default 300). |
 | `CREWS_CODE_TIMEOUT_S` | `1800` | Seconds a crew waits for an ERI Code session slot to finish. Clamped to 60-14400. Only used when crew code slots are on (`CREWS_CODE_SLOTS`). |
 | `LEDGER_AUTO_RECORD` | `0` (off) | brain-assist sends the outcomes it observes to the agent ledger (a check's exit code, a session's CI conclusion and pull request end, a failed crew step) as structured signals, best effort and without waiting. Needs `AGENT_LEDGER_ENABLED` and `AGENT_LEDGER_AUTO_ENABLED` on eri-brain-api, otherwise the server refuses and nothing is stored. See [`agent-ledger.md`](../../dev/agent-ledger.md). |
+| `LEDGER_CONTEXT` | `0` (off) | At the start of an ERI Code session and of a crew run attached to a project, brain-assist asks the agent ledger what was already tried on the files the task names and adds it to the first message as one capped, delimited block of unverified data (never a system prompt). `LEDGER_CONTEXT_CHARS` (default 1500) caps it, `LEDGER_CONTEXT_TIMEOUT_S` (default 4) bounds the query. Needs `AGENT_LEDGER_ENABLED` on eri-brain-api. See [`agent-ledger.md`](../../dev/agent-ledger.md). |
+<<<<<<< HEAD
+| `LEDGER_CLAIMS` | `0` (off) | A crew coding slot declares an advisory claim on its project in the agent ledger and, if another run already works there, gets that as an unverified note in its task; released when the slot ends. Needs `AGENT_LEDGER_CLAIMS_ENABLED` on eri-brain-api and `CREWS_CODE_SLOTS`. See [`agent-ledger.md`](../../dev/agent-ledger.md). |
+=======
+| `CODE_MEMORY_CHARS` | `5000` | Cap, in characters, of the background block ERI Code puts before a session's first prompt (earlier sessions, project notes, code graph, lessons). The agent-ledger block (`LEDGER_CONTEXT`) has its own cap and is added after this one. |
+>>>>>>> origin/main
 | `AGENTS_ACTIVITY` | off | Turns on `GET /v1/agents/activity`, the read-only list of who is doing what (agents, crew runs, consults, code sessions, mail agents). While off the route answers 404 and the web menu does not list the «Agents» section. |
 | `CODE_CLI_STREAM_TICK_S` | `1.0` | Seconds between polls of a remote CLI session stream. Minimum 0.02. Lower means snappier output and more load. |
 | `HEALTH_GEN_TIMEOUT_S` | `30` | Seconds the health endpoint's generation probe waits for a model; it must leave room for a cold model load. |
@@ -167,6 +174,7 @@ Used only by the evaluation tooling, never by the running service.
 | `MAIL_ASSIST_ENABLED` | on | Kill switch of the mail writing help (`POST /v1/mail/assist/draft` and the `mail_assist` feature flag). `0`/`false`/`off` turns it off. |
 | `MAIL_ASSIST_RATE_PER_HOUR` | `30` | Writing-help requests per person per hour. |
 | `MAIL_AI_REPLY_CONTEXT` | unset (off) | `1` lets reply drafting read the Brain read-only: CRM contact of the sender, busy times (no titles) and a few memories. |
+| `MAIL_AI_FINANCE_ORDER` | unset (off) | `1` switches on «Send to the Finance agent» in ERI Mail (`POST|GET .../messages/{id}/ai/finance-order`): a message that is an order the person made becomes ONE approval card for the native portfolio. Local model only; nothing is recorded before the person approves on the phone. Needs `FINANCE_WRITES_ENABLED`. |
 | `MAIL_AI_EXTRACT` | unset (off) | `1` switches on extraction proposals (dates, tasks, commitments); each one is created only when the person accepts it. Local model only. |
 | `MAIL_AI_SEMANTIC` | unset (off) | `1` allows the opt-in semantic index of a mailbox (also needs the mailbox's own setting). Local embeddings only. |
 | `MAIL_AI_BRIEF` | unset (off) | `1` adds a line to the daily brief's mail section: how many messages need a reply and how many extraction proposals wait. Counts only, read from the sealed store; no model call. |

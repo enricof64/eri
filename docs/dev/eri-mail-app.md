@@ -138,6 +138,18 @@ An account is an agent's when the server says `owner_kind: "agent"` on `GET /v1/
 (the server leaves them out of `/v1/mail/inbox`), are read through `GET /mailboxes/{m}/messages` and `/threads/{tid}`, and offer no write button.
 Only the Inbox has an offline copy: any other folder, and an agent's mailbox, is read online and says so when offline. Search is scoped to what the drawer shows (account and folder) with a switch to «Everywhere».
 
+**Conversations and what the agent did.** Every mailbox shows a conversation as a stack: the newest message open, the older ones collapsed to sender, date
+and a snippet, quoted text folded, a count badge in the list and one button to expand or collapse them all. An agent's mailbox is read through himalaya,
+which lists no headers, so its conversations are grouped by subject (without `Re:`) and sender, plus the agent's own replies from the sent folders
+(`Re:` + same subject + the same correspondent). Under each received message of an agent's mailbox a short panel says **what the agent did**: read, seen as
+(category), sender trust, spam verdict, decision (replied, drafted, ignored, left for you, ...), the reason in one line, what the mail was about and what the
+agent answered. The source is the agents' ledger (`mail_agent_ledger`): one structured row per handled mail with `decision`, `reason_code`, a canned neutral
+`reason_human`, `spam`, `trust` (codes, never the model's reasoning, never the subject or address). Read-only routes, one per scope:
+`GET /v1/mail/mailboxes/{m}/threads/{tid}/agent-audit`, `.../messages/{mid}/agent-audit`, and the compact `GET /v1/mail/mailboxes/{m}/agent-audit` behind the
+list chip and the filter (all / replied / not replied / needs you / ignored). A mail the agent has not looked at says so (`handled: false`). Opening a message
+marks it read without a notice, and an agent's mailbox shows no per-message banner: the list says once that it is read only.
+
+
 ## Reading
 
 Conversation with its messages, the newest open; top bar actions (archive, delete, star, mark unread, snooze, spam); a bottom bar with **Reply**, **Reply all** and **Forward** where the mailbox may send.

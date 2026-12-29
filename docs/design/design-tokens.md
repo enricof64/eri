@@ -102,10 +102,9 @@ people with dyslexia and ADHD), and no aggressive animation.
 
 ### Known gaps
 
-- Light theme status tones are below AA 4.5:1 as body text on white
-  (danger about 4.2, ok about 3.9, warn about 3.6); they pass the 3:1 floor for
-  icons and large text and are always paired with a label. Darkening them is a
-  visual decision left to the owner.
+- Status tones (danger, ok, warn, info) meet AA 4.5:1 as text in both themes, also on
+  their own 20 % tint, and 3:1 as indicators; `tokens-contrast.test.mjs` (web) and
+  `TokenContrastTest` (Compose) guard it. They are always paired with a label.
 - `.btn` is now 48 px tall on the web (it was 44), matching the touch-target
   rule; a few dense toolbars set their own heights and still need review on a
   real device.

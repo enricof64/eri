@@ -72,3 +72,33 @@ def test_each_co_owner_sees_their_share_of_the_linked_loan():
     c = service.compose(sole, [Valuation(asset_id="h2", on_date=date(2026, 6, 1), amount=100000.0, currency="EUR", source="manual", kind="declared", accepted=True)],
                         [Link(kind="liability", target_id="l1", asset_id="h2", allocation_percent=50.0)], {}, loans, "alice", date(2026, 10, 1))
     assert c.debt == 100000.0
+
+
+@pytest.mark.parametrize("value,price,share,want", [
+    (300000, 200000, 50, (50000.0, 50.0)), (150000, 200000, 100, (-50000.0, -25.0)), (100000, 100000, None, (0.0, 0.0)),
+    (None, 200000, 50, (None, None)), (300000, None, 50, (None, None)), (300000, 0, 50, (None, None)),
+])
+def test_gain_since_purchase_is_the_whole_gain_times_my_share(value, price, share, want):
+    assert calc.gain(value, price, share) == want
+
+
+def test_the_rental_block_takes_the_registration_fields_and_refuses_the_rest():
+    from finance_agent.assets import model as M
+    r = M.clean_rental({"mode": "mixed", "rent_day": "5", "income_keywords": ["Booking Payout", "booking payout", "air host"], "activity_id": 3, "rent_expected_monthly": 700})
+    assert r == {"rent_expected_monthly": 700.0, "mode": "mixed", "rent_day": 5, "income_keywords": ["booking payout", "air host"], "activity_id": 3}
+    for bad in ({"mode": "weekly"}, {"rent_day": 0}, {"rent_day": 32}, {"income_keywords": ["ab"]}, {"income_keywords": ["x" * 41]}, {"income_keywords": "booking"},
+                {"activity_id": 0}, {"unknown": 1}):
+        with pytest.raises(ValueError):
+            M.clean_rental(bad)
+
+
+def test_market_indicator_needs_both_numbers_and_is_never_a_value():
+    from finance_agent.assets import service
+    from finance_agent.assets.model import AssetRec
+    mk = lambda cat="real_estate", **at: AssetRec(id="a", scope="person:x", person="x", name="n", category=cat, currency="EUR", attributes=at)  # noqa: E731
+    got = service.market_indicator(mk(area_m2=60, ref_price_m2=3000, ref_price_source="open sales data, my commune", ref_price_date="2026-10-12"), 150000.0)
+    assert (got.amount, got.per_m2, got.area_m2, got.versus_declared_percent, got.as_of) == (180000.0, 3000.0, 60.0, 20.0, "2026-10-12")
+    assert service.market_indicator(mk(area_m2=60), 150000.0) is None and service.market_indicator(mk(ref_price_m2=3000), 1.0) is None
+    assert service.market_indicator(mk(area_m2="abc", ref_price_m2=3000), 1.0) is None and service.market_indicator(mk(area_m2=-5, ref_price_m2=3000), 1.0) is None
+    assert service.market_indicator(mk("watch", area_m2=60, ref_price_m2=3000), 1.0) is None
+    assert service.market_indicator(mk(area_m2=60, ref_price_m2=3000), None).versus_declared_percent is None

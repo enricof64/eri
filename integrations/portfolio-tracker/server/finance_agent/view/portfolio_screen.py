@@ -232,6 +232,40 @@ async def screen_check(body: OpIn, request: Request, who: Caller = Depends(_call
     return out
 
 
+class OrderSpec(BaseModel):
+    """What a forwarded order states, as the mail side extracted it. Strings only; nothing here names anybody."""
+    model_config = ConfigDict(extra="forbid")
+    account_hint: str = Field(default="", max_length=80)
+    type: str = Field(max_length=20)
+    day: str = Field(max_length=10)
+    isin: str = Field(default="", max_length=20)
+    ticker: str = Field(default="", max_length=20)
+    name: str = Field(default="", max_length=80)
+    kind: str = Field(default="", max_length=20)
+    exchange_mic: str = Field(default="", max_length=4)
+    quantity: str = Field(default="", max_length=30)
+    unit_price: str = Field(default="", max_length=30)
+    amount: str = Field(default="", max_length=30)
+    fee: str = Field(default="", max_length=30)
+    currency: str = Field(default="", max_length=3)
+
+
+@router.post("/order/prepare", dependencies=[Depends(_on)])
+async def order_prepare(body: OrderSpec, request: Request, who: Caller = Depends(_caller)) -> Dict[str, Any]:
+    """READ-ONLY: resolve the account and the instrument of an order read from an e-mail, check it is not already recorded, and return what
+    an approval card must freeze (`finance_order_record`). Writes nothing; the person approves on their phone."""
+    from ..native import wiring
+    from ..native.portfolio import order_prepare as OP
+    ps = await _gate(request, who)
+    person = who.user.lower()
+    names: Dict[str, Any] = {}
+    ns = wiring.get_store(request)
+    if ns is not None:
+        for a in await ns.accounts(person):
+            names[a.id] = (a.name, a.institution)
+    return await OP.prepare(ps, person, body.model_dump(), names, PR._today())
+
+
 @router.post("/write", dependencies=[Depends(_on)])
 async def screen_write(body: OpIn, request: Request, who: Caller = Depends(_caller)) -> Dict[str, Any]:
     if body.operation not in OPERATIONS:
