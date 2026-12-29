@@ -159,6 +159,8 @@
     <string name="link_preview_title">Anteprime dei link</string>
     <string name="location_failed">Posizione non disponibile. Controlla che la localizzazione sia attiva.</string>
     <string name="location_permission_denied">Permesso posizione negato — non posso inviare la posizione.</string>
+    <string name="login_fill_all">Compila homeserver, nome utente e password.</string>
+    <string name="login_timeout">Il homeserver non ha risposto. Controlla l'indirizzo e la connessione, poi riprova.</string>
     <string name="login_homeserver">Homeserver</string>
     <string name="login_password">Password</string>
     <string name="login_sign_in">Accedi</string>
