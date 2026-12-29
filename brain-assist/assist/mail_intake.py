@@ -31,6 +31,7 @@ import time
 from datetime import date
 from typing import Any, Dict, List, Optional, Protocol, Tuple
 
+from .finance import order_native
 from . import approvals, himalaya, job_models, mail_bot_cap, mail_profile_attach as att, mail_profiles, mail_rules, mail_text, notify
 from .errors import ApiError
 from .lang import default_lang, person_language
@@ -89,6 +90,12 @@ TEXTS: Dict[str, Dict[str, str]] = {
     "ask_account": {"en": "Which Wealthfolio account is this for? The mail does not say it clearly, and I do not guess an account. {accounts}",
                     "it": "Per quale conto Wealthfolio è? La mail non lo dice chiaramente e non indovino il conto. {accounts}",
                     "fr": "Pour quel compte Wealthfolio ? Le mail ne le dit pas clairement et je ne devine pas le compte. {accounts}"},
+    "ask_account_native": {"en": "Which of your investment accounts is this for? The mail does not name it clearly and I do not guess an account. {accounts}",
+                           "it": "Per quale dei tuoi conti di investimento è? La mail non lo indica chiaramente e non indovino il conto. {accounts}",
+                           "fr": "Pour lequel de vos comptes d'investissement ? Le mail ne l'indique pas clairement et je ne devine pas le compte. {accounts}"},
+    "native_refused": {"en": "Not proposed: ERI Finance could not use these values ({why}).",
+                       "it": "Non proposta: ERI Finance non ha potuto usare questi valori ({why}).",
+                       "fr": "Non proposée : ERI Finance n'a pas pu utiliser ces valeurs ({why})."},
     "ask_fields": {"en": "I need one more thing to prepare this order: {missing}. Please send it again with that detail.",
                    "it": "Mi serve ancora una cosa per preparare l'ordine: {missing}. Rimandamelo con questo dettaglio.",
                    "fr": "Il me manque une chose pour préparer l'ordre : {missing}. Renvoyez-le avec ce détail."},
@@ -420,10 +427,11 @@ SYSTEM = (
     "You cannot act. Answer ONLY with a JSON object: {\"kind\": \"document|order|unclear\", \"title\": str, \"correspondent\": str, "
     "\"question\": str, \"order\": {\"account_hint\": str, \"tipo\": \"BUY|SELL|DIVIDEND|DEPOSIT|WITHDRAWAL|INTEREST|FEE|TAX\", "
     "\"data\": \"YYYY-MM-DD\", \"simbolo\": str, \"quantita\": number, \"prezzo\": number, \"importo\": number, "
-    "\"commissioni\": number, \"valuta\": str}}.\n"
+    "\"commissioni\": number, \"valuta\": str, \"isin\": str, \"ticker\": str, \"nome\": str, "
+    "\"tipo_strumento\": \"equity|bond|etf|fund\", \"mic\": str}}.\n"
     "kind=document: an invoice, receipt, letter, contract or any file to archive; give a short `title` and the sender organisation as "
     "`correspondent`. kind=order: a bank or broker order/confirmation (buy, sell, dividend, deposit...): fill `order` with the values "
-    "exactly as printed; `account_hint` is the account name or number as written in the document, empty when it is not written; leave a "
+    "exactly as printed (numbers too: copy the digits, never round or convert; `isin`, `ticker` and `nome` only when printed); `account_hint` is the account name or number as written in the document, empty when it is not written; leave a "
     "field null when the document does not state it, NEVER invent or guess a value. kind=unclear: you cannot tell, or the content is "
     "mixed; put ONE precise question for the owner in `question`.")
 
@@ -560,6 +568,51 @@ def evidence_text(body: str, outcomes: List[att.Outcome]) -> str:
     return "\n".join(parts)
 
 
+async def _order_native(person: str, order: Dict[str, Any], ev: str, lang: str, live: bool, now: float, fp_state: Dict[str, Any],
+                        item: Dict[str, Any], sinks: Dict[str, Any]) -> List[str]:
+    """The order as a PROPOSAL in the native portfolio (`MAIL_INTAKE_FINANCE_TARGET=native`): code-validated against the mail's own text,
+    prepared read-only by the finance service, then one approval card on the owner's phone. Nothing is recorded here."""
+    spec, miss, unclear = order_native.validate(order, ev)
+    if spec is None:
+        return [tx("ask_fields", lang, missing=", ".join(miss))]
+    if unclear:
+        return [tx("ask_account_native", lang, accounts="")]
+    res = await (sinks.get("order_prepare") or order_native.prepare)(person, spec)
+    st = res.get("status")
+    if st in ("not_native", "unavailable"):
+        return [tx("no_finance", lang)]
+    if st == "account_unclear":
+        return [tx("ask_account_native", lang, accounts=", ".join(res.get("choices") or [])[:300])]
+    if st == "needs":
+        return [tx("ask_fields", lang, missing=", ".join(str(x) for x in res.get("missing") or [])[:200])]
+    if st == "already_recorded":
+        return [tx("duplicate", lang, what=order_native.describe({"activity": {"type": spec["type"], "day": spec["day"]}}, spec))]
+    if st != "ready":
+        return [tx("native_refused", lang, why=", ".join(str(x) for x in res.get("fields") or ["?"])[:80])]
+    fp = str(res["fingerprint"])
+    what = order_native.describe(res, spec)
+    prev = fp_state.get(fp)
+    if prev is not None and now - float(prev.get("ts", 0) if isinstance(prev, dict) else prev) < approvals.ttl_s():
+        return [tx("duplicate", lang, what=what)]
+    if not live:
+        item["would_propose"] = what
+        return ["(dry run)"]
+    r = await (sinks.get("order_propose") or order_native.propose)(
+        person, res, what, source="mail-autoreply", channel={"client": "mail"}, card_label=tx("card_label", lang, what=what[:120]),
+        card_title=tx("card_title", lang), card_body=tx("card_body", lang, what=what))
+    code = r.get("status")
+    if code == "created":
+        item["proposed"], item["approval"] = "created", str(r.get("id") or "")
+        fp_state[fp] = {"ts": now}
+        return [tx("proposed", lang, what=what, mins=r.get("mins", 15))]
+    if code == "duplicate":
+        fp_state[fp] = {"ts": now}
+        return [tx("already_waiting", lang, what=what)]
+    if code in ("writes_off", "no_finance"):
+        return [tx("no_finance", lang)]
+    return [tx("approval_failed", lang, why=str(code or "?")[:40])]
+
+
 async def try_handle(acc: himalaya.Account, env: himalaya.Envelope, msg: himalaya.Message, *, dry: bool, out: Dict[str, Any],
                      item: Dict[str, Any], sinks: Optional[Dict[str, Any]] = None, source: Optional[att.AttachmentSource] = None,
                      scanner: Optional[att.AttachmentScanner] = None, authserv: str = "") -> Tuple[Optional[str], str]:
@@ -654,6 +707,8 @@ async def try_handle(acc: himalaya.Account, env: himalaya.Envelope, msg: himalay
             lines.append("(dry run)")
         if not lines and not bad:
             lines.append(tx("nothing", lang))
+    elif kind == "order" and order_native.target() == "native":
+        lines.extend(await _order_native(person, verdict["order"], evidence_text(body, outcomes), lang, live, now, fp_state, item, sinks))
     elif kind == "order":
         ev = evidence_text(body, outcomes)
         args, miss, acct_unclear = validate_order(verdict["order"], ev)
