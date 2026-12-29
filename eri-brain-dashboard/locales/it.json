@@ -321,7 +321,10 @@
         "connector": "Connettore",
         "draft": "Bozza",
         "digest": "Riepilogo",
-        "proposed_done": "Da verificare"
+        "proposed_done": "Da verificare",
+        "crew_gate": "Revisione squadra",
+        "code_waiting": "Sessione di codice",
+        "bank_consent": "Consenso bancario"
       },
       "source": {
         "approvals": "approvazioni",
@@ -329,7 +332,11 @@
         "proposals": "proposte degli agenti",
         "schedules": "attività pianificate",
         "connectors": "connettori",
-        "proactive": "bozze e riepilogo"
+        "proactive": "bozze e riepilogo",
+        "crew_gates": "revisioni delle squadre",
+        "code_sessions": "sessioni di codice",
+        "bank": "consensi bancari",
+        "integrations": "collegamenti"
       }
     },
     "cerca": {
