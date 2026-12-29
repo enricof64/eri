@@ -369,7 +369,8 @@ When a message has a useful attachment, ERI **proposes** saving it into the righ
   (pdf, Office, OpenDocument, text, csv, scans); small images and anything else come back in `skipped` with a code.
 - **Sensitive documents** (health, legal, finance) are offered only folders of the person's own space, or folders they marked `sensitive_ok`; a space the person cannot write never appears and an approval naming one is `409 mail.filing_folder_gone`. The check is repeated at approval against a fresh tree.
 - **Saving** (`approve`) re-reads the attachment, requires the attachment gate to pass it (`channel="share"`: quarantine and antivirus; without the gate `409 mail.filing_gate_needed`), then writes through `PUT /v1/files/{space}/content?root=<folder>&path=<name>` with `If-None-Match: *` and an operation id derived from (mailbox, message, attachment, folder). A second tap, or a retry after a lost answer, is the same file
-  (a same-named file of the same size is adopted; a different one gets ` (2)`; nothing is overwritten). Provenance is the mail id, kept in the proposal; nothing about the mail is sent to Files. **Undo** deletes the saved file (the Files trash keeps it) only if it is still the one saved, and forgets the habit it taught.
+  (a same-named file of the same size is adopted; a different one gets ` (2)`; nothing is overwritten). Provenance: the mail id stays in the proposal; the file's document card in Files gets one line of origin (`summary`: sender, date, subject, at most 500 characters; `correspondent`: the sender's name), written best-effort through `PATCH /v1/files/{space}/docs/{uid}` with the person's own session (a failure never undoes the save, and an adopted existing file is not annotated).
+  **No folder chosen** (`approve {nonce, to_sort: true}`): the file goes to the `inbox` role folder of the person's own space («To sort»; the filing policy says which folder, nothing is created, no name is assumed), where the filing agent proposes the right place; no such folder is `409 mail.filing_no_inbox`. **Same content, no second copy**: the saved record keeps the content's sha-256 (never returned); the same bytes saved from another message into the same folder is adopted (`saved.adopted`), and undoing an adopted one never deletes the file another proposal saved. **Undo** deletes the saved file (the Files trash keeps it) only if it is still the one saved, and forgets the habit it taught.
 
 | Route (person-only) | Purpose |
 |---|---|
@@ -378,9 +379,11 @@ When a message has a useful attachment, ERI **proposes** saving it into the righ
 | `PUT /v1/mail/filing/hints/{folder}` | `{text, off, sensitive_ok}` |
 | `GET /v1/mail/filing/rules` · `DELETE /v1/mail/filing/rules/{id}` | what was learned |
 | `GET` / `POST /v1/mail/mailboxes/{id}/messages/{mid}/filing` | the stored proposals / compute them (proposes only) |
-| `POST /v1/mail/mailboxes/{id}/filing/{pid}/approve` `{nonce, folder}` · `/dismiss` `{nonce}` · `/undo` `{nonce}` | the person's tap |
+| `POST /v1/mail/mailboxes/{id}/filing/{pid}/approve` `{nonce, folder}` or `{nonce, to_sort: true}` · `/dismiss` `{nonce}` · `/undo` `{nonce}` | the person's tap |
 
-**Phone apps (M4a, contract only).** An app shows the card on the message screen, calls `POST …/filing` when the message is opened (or reads `GET`), shows the top suggestion with its path and reason and the other two as alternatives, and `approve` on the person's tap with the card's `nonce`; the app never approves by itself and offers `undo` for the file it saved.
+**Phone apps.** ERI Mail (Android and iOS, shared `core:mailui`) draws «Save in ERI Files» under a message's attachments only when `GET /filing` says `available`. The sheet lists each attachment with its three suggestions, «To sort» and «Another folder» (from `GET /filing/tree`); a row's Save and «Save all» are the person's taps (nothing is saved by opening the sheet), then the row says where it went and offers Undo. There is no «Open in ERI Files» link: ERI Files has no deep link to an item or a folder yet.
+
+**Contract.** An app shows the card on the message screen, calls `POST …/filing` when the message is opened (or reads `GET`), shows the top suggestion with its path and reason and the other two as alternatives, and `approve` on the person's tap with the card's `nonce`; the app never approves by itself and offers `undo` for the file it saved.
 The hint and rule screens use `GET /filing/tree`, `PUT /filing/hints/{id}`, `GET`/`DELETE /filing/rules`.
 
 ### 941.4 The on-demand backfill job

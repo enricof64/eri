@@ -73,4 +73,19 @@ class ConsultCardModelTest {
         assertEquals(ConsultCardModel.State.FAILED, ConsultGroupModel.of(steps.drop(1), 0).state)
         assertEquals(ConsultCardModel.State.DONE, ConsultGroupModel.of(listOf(steps[1]), 0).state)
     }
+
+    @Test fun finishedConsultCarriesThePreviewAndTheReasonOnlyWhenKnown() {
+        val done = step("""{"id":"c1","kind":"tool","name":"consult_agent","status":"ok","agent":"ERI Fiscale",
+            "answer_head":"  The threshold is 100 EUR. ","why":"keyword"}""")
+        val m = ConsultCardModel.of(done, 0)
+        assertEquals("The threshold is 100 EUR.", m.answerHead)
+        assertEquals(ConsultCardModel.Why.KEYWORD, m.why)
+        // not finished: no preview; a reason this app does not know: hidden; an old server: neither
+        val running = step("""{"id":"c1","kind":"tool","name":"consult_agent","status":"running","answer_head":"x","why":"guess"}""")
+        assertEquals("", ConsultCardModel.of(running, 0).answerHead)
+        assertEquals(null, ConsultCardModel.of(running, 0).why)
+        val old = ConsultCardModel.of(step("""{"id":"c1","kind":"tool","name":"consult_agent","status":"ok"}"""), 0)
+        assertEquals("", old.answerHead)
+        assertEquals(null, old.why)
+    }
 }
