@@ -11786,7 +11786,31 @@
         "estimate": "Stima",
         "declared": "Dichiarato"
       },
+      "card": {
+        "title": "Scheda immobile",
+        "purchase": "Acquisto",
+        "price": "Comprato a",
+        "date": "Comprato il",
+        "fees": "Costi di acquisto",
+        "down": "Anticipo",
+        "value_total": "Intero immobile oggi",
+        "gain": "Plusvalenza sull'acquisto (tua quota)",
+        "owners": "Proprietà",
+        "others": "Altri",
+        "mortgage": "Mutuo",
+        "residual": "Ancora da pagare",
+        "initial": "Importo preso",
+        "rate": "Tasso di interesse",
+        "instalment": "Rata",
+        "maturity": "Scade il",
+        "next_due": "Prossima rata",
+        "equity": "Il tuo capitale netto",
+        "notes": "Note",
+        "details": "Dati inseriti",
+        "chart": "Valore dichiarato nel tempo"
+      },
       "setvalue": {
+        "note": "Nota (facoltativa)",
         "title": "Registra un nuovo valore",
         "save": "Registra il valore"
       },

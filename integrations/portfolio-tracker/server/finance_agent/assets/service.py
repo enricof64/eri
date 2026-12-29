@@ -73,6 +73,7 @@ def compose(rec: AssetRec, vals: Sequence[Valuation], links: Sequence[Link], ter
     by_kind = lambda k: [l.target_id for l in links if l.kind == k]       # noqa: E731
     projects = [p for p in by_kind("project") if visible_projects is None or p in visible_projects]
     pu = rec.purchase or {}
+    gain, gain_pct = calc.gain(value_total, pu.get("price"), mine)
     return C.Asset(
         id=rec.provider_asset_id if rec.provider_asset_id else rec.id, name=rec.name, category=rec.category,  # type: ignore[arg-type]
         subtype=rec.subtype, provider_kind=None, currency=rec.currency, status=rec.status,  # type: ignore[arg-type]
@@ -83,7 +84,7 @@ def compose(rec: AssetRec, vals: Sequence[Valuation], links: Sequence[Link], ter
         rental=rec.rental if rec.subtype == "rental" else None, attributes=dict(rec.attributes),
         links=C.AssetLinks(liabilities=liab_ids, accounts=by_kind("account"), documents=by_kind("document"), projects=projects),
         debt=d, equity=calc.equity(value, d) if d is not None else None, ltv=calc.ltv(value, d) if d is not None else None,
-        pending_estimate=_val(pend) if pend else None)
+        pending_estimate=_val(pend) if pend else None, gain=gain, gain_percent=gain_pct, notes=rec.notes or None)
 
 
 def calc_day(v: Any) -> Optional[date]:

@@ -11642,7 +11642,31 @@
         "estimate": "Estimate",
         "declared": "Declared"
       },
+      "card": {
+        "title": "Property sheet",
+        "purchase": "Purchase",
+        "price": "Bought for",
+        "date": "Bought on",
+        "fees": "Purchase costs",
+        "down": "Down payment",
+        "value_total": "Whole property now",
+        "gain": "Gain on purchase (your share)",
+        "owners": "Ownership",
+        "others": "Others",
+        "mortgage": "Mortgage",
+        "residual": "Still owed",
+        "initial": "Borrowed",
+        "rate": "Interest rate",
+        "instalment": "Instalment",
+        "maturity": "Ends on",
+        "next_due": "Next due",
+        "equity": "Your equity",
+        "notes": "Notes",
+        "details": "Details",
+        "chart": "Declared value over time"
+      },
       "setvalue": {
+        "note": "Note (optional)",
         "title": "Record a new value",
         "save": "Record value"
       },
