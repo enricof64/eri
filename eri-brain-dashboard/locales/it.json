@@ -11820,7 +11820,8 @@
         "rental": "Affittato",
         "land": "Terreno",
         "other": "Altro",
-        "for_sale": "In vendita"
+        "for_sale": "In vendita",
+        "garage": "Box o posto auto"
       },
       "rate": {
         "fixed": "fisso",
@@ -11876,7 +11877,10 @@
         "mortgage_interest": "Interessi del mutuo",
         "mortgage_principal": "Capitale del mutuo (non è una spesa)",
         "agency_fee": "Commissioni di gestione e piattaforme",
-        "other": "Altro"
+        "other": "Altro",
+        "condominium_extraordinary": "Condominio, straordinario",
+        "works": "Lavori (migliorie, riparazioni)",
+        "furnishing": "Mobilio e arredi"
       },
       "reg": {
         "title": "Uso dell'immobile",

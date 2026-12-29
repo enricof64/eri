@@ -84,6 +84,16 @@ def _not_stake(rec: M.AssetRec) -> None:
         raise ValueError("a stake takes its movements with the stake operations")
 
 
+OWN_USE = ("residence_primary", "residence_secondary", "garage")
+
+
+def _use_check(rec: M.AssetRec, kind: Optional[str]) -> None:
+    """A property declared for the owner's own use takes only what belongs to the property: condominium (ordinary and extraordinary) and works, plus the loan.
+    Bills, insurance and the furniture are the owner's own costs. A let property, or one with no declared use, takes every kind (what was linked before is untouched)."""
+    if rec.category == "real_estate" and rec.subtype in OWN_USE and kind in calc.COST_KINDS and kind not in calc.RESIDENCE_COSTS + calc.FINANCING:
+        raise ValueError(f"{kind} is not a cost of a property for your own use: condominium and works only")
+
+
 async def _check_rev(ctx: Ctx, person: str, rec: M.AssetRec, a: Dict[str, Any]) -> None:
     if a.get("rev") and a["rev"] != await (await _store(ctx)).rev(person, rec.id):
         raise StaleRequest("the asset changed since the request")
@@ -135,6 +145,11 @@ def _fields(a: Dict[str, Any], person: str, base: Optional[M.AssetRec] = None) -
     if "owners" in a:
         out["owners"] = M.clean_owners(a["owners"], person)
     sub = out.get("subtype", base.subtype if base else None)
+    pur = out["purchase"] if "purchase" in out else (base.purchase if base else None)
+    if any(x.get("kind") == "furniture" for x in (pur or {}).get("lines", [])) and sub != "rental" and person != "_":
+        raise ValueError("furniture and fit-out is a cost of a let property only")
+    if (out.get("attributes") or {}).get("appurtenance_of") and (out.get("attributes") or {}).get("appurtenance_of") == (base.id if base else None):
+        raise ValueError("a property cannot be its own appurtenance")
     if out.get("rental") and sub != "rental":
         raise ValueError("the rental block needs subtype=rental")
     if sub == "rental" and (out.get("category", base.category if base else "real_estate")) != "real_estate":
@@ -454,6 +469,7 @@ async def _p_tx(ctx: Ctx, person: str, a: Dict[str, Any]) -> Prepared:
     _not_stake(rec)
     rows = await _eligible(ctx, person, rec, a["transactions"])
     if not a.get("remove"):
+        _use_check(rec, a["cost_kind"])
         _kind_sign(a["cost_kind"], rows)
     s = await _store(ctx)
     for l in await s.links(person, None, "transaction"):
@@ -514,6 +530,8 @@ async def _readable_account(ctx: Ctx, person: str, rec: M.AssetRec, account: str
 async def _p_default(ctx: Ctx, person: str, a: Dict[str, Any]) -> Prepared:
     rec = await _rec(ctx, person, a["asset"])
     _not_stake(rec)
+    if not a.get("remove"):
+        _use_check(rec, a.get("cost_kind"))
     await _readable_account(ctx, person, rec, a["account"])
     return await _prep(ctx, person, rec, ("Stop" if a.get("remove") else "Start") + f" treating the movements of one account as {a.get('cost_kind', 'linked')} of a {rec.category.replace('_', ' ')}; each one waits for your confirmation.")
 
@@ -589,6 +607,7 @@ async def _p_rule(ctx: Ctx, person: str, a: Dict[str, Any]) -> Prepared:
     _not_stake(rec)
     if a.get("delete_rule") is not None:
         return await _prep(ctx, person, rec, "Delete a movement rule of a " + rec.category.replace("_", " ") + ".")
+    _use_check(rec, a["cost_kind"])
     if a.get("account"):
         await _readable_account(ctx, person, rec, a["account"])
     m = _match(a)
@@ -807,7 +826,7 @@ def _v_line(a: Dict[str, Any]) -> Dict[str, Any]:
         except (TypeError, ValueError):
             raise OpError("delete_line is the number of a line") from None
     else:
-        M.clean_line(a, "x")
+        M.clean_line(a, "x", "rental")                      # the kind is checked against the use of the property when it is prepared
     return a
 
 
@@ -817,7 +836,7 @@ async def _p_line(ctx: Ctx, person: str, a: Dict[str, Any]) -> Prepared:
     _not_stake(rec)
     if a.get("delete_line") is not None:
         return await _prep(ctx, person, rec, "Delete a dated line of a " + rec.category.replace("_", " ") + ".")
-    n = M.clean_line(a, rec.id)
+    n = M.clean_line(a, rec.id, rec.subtype)
     return await _prep(ctx, person, rec, f"Add a dated {n.section} line ({n.kind}, {n.amount}{', every ' + n.every if n.every else ''}) to a {rec.category.replace('_', ' ')}.")
 
 
@@ -830,7 +849,7 @@ async def _x_line(ctx: Ctx, person: str, a: Dict[str, Any]) -> str:
     if a.get("delete_line") is not None:
         await s.delete_line(person, rec.id, int(a["delete_line"]))
         return "Line deleted."
-    n = M.clean_line(a, rec.id)
+    n = M.clean_line(a, rec.id, rec.subtype)
     if not any((x.section, x.kind, x.amount, x.on_date, x.until, x.every) == (n.section, n.kind, n.amount, n.on_date, n.until, n.every) for x in await s.lines(person, rec.id)):
         await s.add_line(person, n)
     return "Line saved."

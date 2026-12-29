@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import Any, Dict, List, Optional, Tuple
 
-from .calc import ACQ_KINDS, COST_KINDS, INCOME_KINDS
+from .calc import ACQ_KINDS, COST_KINDS, INCOME_KINDS, line_kinds
 
 CATEGORIES = ("real_estate", "vehicle", "watch", "precious_metal", "art", "collection", "jewellery", "business", "other")
 STAKE_CATEGORY = "equity_stake"       # SPEC 926: allowed only with FINANCE_ENTITIES_ENABLED
@@ -20,7 +20,7 @@ def allowed_categories():
     return CATEGORIES + (STAKE_CATEGORY,) if enabled() else CATEGORIES
 
 
-SUBTYPES = ("residence_primary", "residence_secondary", "rental", "for_sale", "land", "other")
+SUBTYPES = ("residence_primary", "residence_secondary", "rental", "for_sale", "land", "garage", "other")
 STATUSES = ("held", "sold", "archived")
 LINK_KINDS = ("liability", "account", "document", "project", "transaction", "invoice_payment")
 DOC_ROLES = ("deed", "insurance", "invoice", "lease", "certificate", "tax", "other")
@@ -305,11 +305,11 @@ class Line:
     id: int = 0
 
 
-def clean_line(a: Any, asset_id: str) -> Line:
+def clean_line(a: Any, asset_id: str, subtype: Optional[str] = "rental") -> Line:
     section = a.get("section")
     if section not in LINE_SECTIONS:
         raise ValueError("section: " + " | ".join(LINE_SECTIONS))
-    kinds = INCOME_KINDS if section == "income" else tuple(k for k in COST_KINDS if k != "agency_fee")
+    kinds = INCOME_KINDS if section == "income" else line_kinds(subtype)
     if a.get("kind") not in kinds:
         raise ValueError("kind: " + " | ".join(kinds))
     amount = money(a.get("amount"), "amount")

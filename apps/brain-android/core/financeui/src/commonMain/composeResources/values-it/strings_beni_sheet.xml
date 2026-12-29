@@ -106,4 +106,8 @@
     <string name="rt_year_line">Entrate %1$s, costi di gestione %2$s</string>
     <string name="rt_year_interest_missing">Interessi del mutuo non registrati</string>
     <string name="rt_edit_web">Aggiungi o cambia le voci d'acquisto, i costi di gestione e i periodi di entrata dalla pagina web di ERI Finance.</string>
+    <string name="rt_ck_extraordinary">Condominio, straordinario</string>
+    <string name="rt_ck_works">Lavori (migliorie, riparazioni)</string>
+    <string name="rt_ck_furnishing">Mobilio e arredi</string>
+    <string name="beni_use_garage">Box o posto auto</string>
 </resources>

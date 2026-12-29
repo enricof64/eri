@@ -9,7 +9,7 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
 INCOME_KINDS = ("rent", "rent_short")                  # a fixed lease, and short-term stays (platform payouts)
 COST_KINDS = ("condominium", "property_tax", "insurance", "maintenance", "utilities", "mortgage_interest", "mortgage_principal",
-              "agency_fee", "other")
+              "agency_fee", "other", "condominium_extraordinary", "works", "furnishing")
 FINANCING = ("mortgage_interest", "mortgage_principal")
 
 
@@ -171,7 +171,19 @@ def profitability(entries: Sequence[Entry], start: date, end: date, value: Optio
 # ── acquisition cost and the return over the whole holding (SPEC 922.13) ──────
 
 ACQ_KINDS = ("notary", "agency", "furniture", "renovation", "tax", "other")   # a purchase line; apart from COST_KINDS (those are running costs of a rental)
-EXPECTED_RUNNING = ("condominium", "property_tax", "insurance")               # named as missing when a held property shows none of them
+EXPECTED_RUNNING = ("condominium", "property_tax", "insurance")               # a LET property: named as missing when it shows none of them
+RESIDENCE_COSTS = ("condominium", "condominium_extraordinary", "works")       # own use: only what belongs to the property (bills, insurance and furniture are the owner's own)
+LET_COSTS = RESIDENCE_COSTS + ("furnishing", "utilities", "insurance", "property_tax", "maintenance", "other")
+
+
+def line_kinds(subtype: Optional[str]) -> Tuple[str, ...]:
+    """The cost kinds a typed line may take, by use: a let property carries its whole activity, an own-use one only the condominium and the works. The loan's interest is financing, allowed for both."""
+    return (LET_COSTS if subtype == "rental" else RESIDENCE_COSTS) + ("mortgage_interest",)
+
+
+def acq_kinds(subtype: Optional[str]) -> Tuple[str, ...]:
+    """Furniture and fit-out is part of a let property's cost; for an own-use one it stays the owner's."""
+    return ACQ_KINDS if subtype == "rental" else tuple(k for k in ACQ_KINDS if k != "furniture")
 
 
 @dataclass
@@ -274,7 +286,8 @@ def _rd(x: Optional[float], n: int = 2) -> Optional[float]:
     return None if x is None else round(x + 0.0, n)
 
 
-def return_summary(entries: Sequence[Entry], acq: Acquisition, start: Optional[date], end: date, has_loan: bool, down_payment: Optional[float]) -> Return:
+def return_summary(entries: Sequence[Entry], acq: Acquisition, start: Optional[date], end: date, has_loan: bool, down_payment: Optional[float],
+                   expected: Sequence[str] = EXPECTED_RUNNING) -> Return:
     """The return of a property over its whole holding, and year by year (SPEC 922.13). Only dated facts count; what is not known is `None` and named.
 
     Definitions (also in docs/operate/finance-property-return.md):
@@ -326,7 +339,7 @@ def return_summary(entries: Sequence[Entry], acq: Acquisition, start: Optional[d
         if acq.total:
             row.gross_yield, row.net_yield = _rd(row.income / acq.total * 100), _rd(row.noi / acq.total * 100)
         r.by_year.append(row)
-    r.missing = [k for k in EXPECTED_RUNNING if not any(e.kind == k for e in es)]
+    r.missing = [k for k in expected if not any(e.kind == k for e in es)]
     if r.missing and es:
         r.warnings.append("no running cost recorded for: " + ", ".join(r.missing) + "; the net yield is an upper bound")
     r.income = r2(sum(x.income or 0.0 for x in r.by_year))

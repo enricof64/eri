@@ -8,7 +8,12 @@ import { basisHtml } from './screens.js';
 
 const DASH = '—';
 export const ACQ_KINDS = ['notary', 'agency', 'furniture', 'renovation', 'tax', 'other'];
-export const LINE_COST_KINDS = ['condominium', 'property_tax', 'insurance', 'maintenance', 'utilities', 'mortgage_interest', 'other'];
+const RESIDENCE_COSTS = ['condominium', 'condominium_extraordinary', 'works', 'mortgage_interest'];
+const LET_COSTS = ['condominium', 'condominium_extraordinary', 'works', 'furnishing', 'utilities', 'insurance', 'property_tax', 'maintenance', 'other', 'mortgage_interest'];
+/** The cost kinds a typed line may take by the use of the property: a let one carries its whole activity, an own-use one only the condominium and the works (the server enforces the same). */
+export const lineCostKinds = subtype => (subtype === 'rental' ? LET_COSTS : RESIDENCE_COSTS);
+/** Furniture and fit-out belongs to a let property's cost; for an own-use one it stays the owner's. */
+export const acqKinds = subtype => (subtype === 'rental' ? ACQ_KINDS : ACQ_KINDS.filter(k => k !== 'furniture'));
 export const LINE_INCOME_KINDS = ['rent', 'rent_short'];
 const EVERY = ['month', 'quarter', 'year'];
 
@@ -69,7 +74,7 @@ function costBlock(r, a, h) {
   if (q.total !== null && q.total !== undefined && !q.complete) html += `<p class="fx-hint">${escHtml(h.t('finance.as.rt.incomplete'))}</p>`;
   if (canEdit) {
     html += `<div class="fx-form"><h4>${escHtml(h.t('finance.as.rt.add_line'))}</h4>` +
-      `<label class="fx-lbl" for="fx-rt-pk">${escHtml(h.t('finance.as.rt.kind'))}</label><select id="fx-rt-pk" class="fx-field">${opts(ACQ_KINDS, h, 'finance.as.rt.ak')}</select>` +
+      `<label class="fx-lbl" for="fx-rt-pk">${escHtml(h.t('finance.as.rt.kind'))}</label><select id="fx-rt-pk" class="fx-field">${opts(acqKinds(a.subtype), h, 'finance.as.rt.ak')}</select>` +
       `<label class="fx-lbl" for="fx-rt-pa">${escHtml(h.t('finance.as.rt.amount_opt'))}</label><input id="fx-rt-pa" class="fx-field" type="number" min="0" step="0.01" inputmode="decimal" autocomplete="off">` +
       `<label class="fx-lbl" for="fx-rt-pd">${escHtml(h.t('finance.as.rt.date_opt'))}</label><input id="fx-rt-pd" class="fx-field" type="date">` +
       `<button type="button" class="fx-btn" data-fx-rt-pl-add>${escHtml(h.t('finance.as.rt.add'))}</button></div>`;
@@ -122,8 +127,8 @@ function linesBlock(r, a, h) {
     `<div class="fx-r"><span class="fx-num">${escHtml(money(l.amount, r.currency, h))}</span> <button type="button" class="fx-btn" data-fx-rt-ln-del="${escHtml(String(l.id))}">${escHtml(h.t('finance.as.rt.remove'))}</button></div></div>`).join('');
   return `<h3>${escHtml(h.t('finance.as.rt.lines'))}</h3><p class="fx-hint">${escHtml(h.t('finance.as.rt.lines_hint'))}</p>${list}` +
     `<div class="fx-form"><h4>${escHtml(h.t('finance.as.rt.add_dated'))}</h4>` +
-    `<label class="fx-lbl" for="fx-rt-ls">${escHtml(h.t('finance.as.rt.section'))}</label><select id="fx-rt-ls" class="fx-field"><option value="cost">${escHtml(h.t('finance.as.rt.run'))}</option><option value="income">${escHtml(h.t('finance.as.rt.inc'))}</option></select>` +
-    `<label class="fx-lbl" for="fx-rt-lk">${escHtml(h.t('finance.as.rt.kind'))}</label><select id="fx-rt-lk" class="fx-field">${[...LINE_INCOME_KINDS, ...LINE_COST_KINDS].map(k => `<option value="${escHtml(k)}">${escHtml(h.t(`finance.as.ck.${k}`))}</option>`).join('')}</select>` +
+    `<label class="fx-lbl" for="fx-rt-ls">${escHtml(h.t('finance.as.rt.section'))}</label><select id="fx-rt-ls" class="fx-field"><option value="cost">${escHtml(h.t('finance.as.rt.run'))}</option>${a.subtype === 'rental' ? `<option value="income">${escHtml(h.t('finance.as.rt.inc'))}</option>` : ''}</select>` +
+    `<label class="fx-lbl" for="fx-rt-lk">${escHtml(h.t('finance.as.rt.kind'))}</label><select id="fx-rt-lk" class="fx-field">${[...(a.subtype === 'rental' ? LINE_INCOME_KINDS : []), ...lineCostKinds(a.subtype)].map(k => `<option value="${escHtml(k)}">${escHtml(h.t(`finance.as.ck.${k}`))}</option>`).join('')}</select>` +
     `<label class="fx-lbl" for="fx-rt-la">${escHtml(h.t('finance.as.rt.amount'))}</label><input id="fx-rt-la" class="fx-field" type="number" min="0" step="0.01" inputmode="decimal" autocomplete="off">` +
     `<label class="fx-lbl" for="fx-rt-ld">${escHtml(h.t('finance.as.rt.date'))}</label><input id="fx-rt-ld" class="fx-field" type="date">` +
     `<label class="fx-lbl" for="fx-rt-le">${escHtml(h.t('finance.as.rt.every_opt'))}</label><select id="fx-rt-le" class="fx-field"><option value="">${DASH}</option>${EVERY.map(k => `<option value="${k}">${escHtml(h.t(`finance.as.rt.every.${k}`))}</option>`).join('')}</select>` +

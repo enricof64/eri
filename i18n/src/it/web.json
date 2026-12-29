@@ -12583,5 +12583,9 @@
   "finance.as.rt.note_opt": "Nota (facoltativa)",
   "finance.as.rt.every.month": "ogni mese",
   "finance.as.rt.every.quarter": "ogni trimestre",
-  "finance.as.rt.every.year": "ogni anno"
+  "finance.as.rt.every.year": "ogni anno",
+  "finance.as.ck.condominium_extraordinary": "Condominio, straordinario",
+  "finance.as.ck.works": "Lavori (migliorie, riparazioni)",
+  "finance.as.ck.furnishing": "Mobilio e arredi",
+  "finance.as.sub.garage": "Box o posto auto"
 }

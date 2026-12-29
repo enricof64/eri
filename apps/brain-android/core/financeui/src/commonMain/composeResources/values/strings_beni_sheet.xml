@@ -106,4 +106,8 @@
     <string name="rt_year_line">Income %1$s, running costs %2$s</string>
     <string name="rt_year_interest_missing">Loan interest not recorded</string>
     <string name="rt_edit_web">Add or change the purchase lines, running costs and income periods on the web page of ERI Finance.</string>
+    <string name="rt_ck_extraordinary">Condominium, extraordinary</string>
+    <string name="rt_ck_works">Works (improvements, repairs)</string>
+    <string name="rt_ck_furnishing">Furniture and fit-out</string>
+    <string name="beni_use_garage">Garage or parking space</string>
 </resources>

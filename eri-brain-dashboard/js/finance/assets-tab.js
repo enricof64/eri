@@ -16,10 +16,10 @@ import { datedLineArgs, purchaseLinesArgs, returnCard } from './property-return.
 const DASH = '—';
 const CATS = ['real_estate', 'vehicle', 'watch', 'precious_metal', 'art', 'collection', 'jewellery', 'business', 'other', 'equity_stake'];
 const ADD_CATS = CATS.filter(c => c !== 'equity_stake');   // a stake is added from the participations card (SPEC 926), never as a plain asset
-const SUBTYPES = ['residence_primary', 'residence_secondary', 'rental', 'for_sale', 'land', 'other'];
+const SUBTYPES = ['residence_primary', 'residence_secondary', 'rental', 'for_sale', 'land', 'garage', 'other'];
 const RENT_MODES = ['fixed', 'short_term', 'mixed'];
 const INCOME_KINDS = ['rent', 'rent_short'];
-const COST_KINDS = ['condominium', 'property_tax', 'insurance', 'maintenance', 'utilities', 'mortgage_interest', 'mortgage_principal', 'agency_fee', 'other'];
+const COST_KINDS = ['condominium', 'property_tax', 'insurance', 'maintenance', 'utilities', 'mortgage_interest', 'mortgage_principal', 'agency_fee', 'other', 'condominium_extraordinary', 'works', 'furnishing'];
 
 /** The ERI store answers: the rich screens apply. */
 export function isRich(assets) { return !!(assets && assets.meta && assets.meta.capabilities && assets.meta.capabilities.asset_valuations === true); }

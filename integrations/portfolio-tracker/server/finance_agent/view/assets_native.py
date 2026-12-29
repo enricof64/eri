@@ -605,7 +605,7 @@ async def return_of(request: Request, snap: Snap, who: Caller, r: AssetRec) -> C
     for x in typed:
         entries += calc.expand_line(x.on_date, x.until, x.every, x.amount, x.kind, first, end)
     has_loan = any(x.asset_id == r.id and x.kind == "liability" for x in snap.links)
-    p = calc.return_summary(entries, acq, start, end, has_loan, pu.get("down_payment"))
+    p = calc.return_summary(entries, acq, start, end, has_loan, pu.get("down_payment"), calc.EXPECTED_RUNNING if r.subtype == "rental" else ("condominium",))
     costs: Dict[str, float] = {}
     inc: Dict[str, float] = {}
     for e in entries:

@@ -17,6 +17,20 @@ All names and figures below are invented.
 
 Do not enter the same cost twice (once linked from the bank, once as a dated line): they are added together. `fees` in the purchase block is the old single lump; use lines instead.
 
+## The costs a property takes depend on its use
+
+| Use | Cost kinds (typed lines, links and rules) | Purchase lines |
+|---|---|---|
+| Own use (main or second home, garage) | condominium (ordinary), condominium (extraordinary), works (improvements and repairs, one dated entry each), loan interest | notary, agency, renovation, taxes, other. **No** furniture; bills and insurance are the owner's own costs and are refused |
+| Let out (furnished or not) | all of the above plus furniture and fit-out, utilities, insurance, property tax, maintenance, other costs of the activity | all, furniture included |
+
+A property with no declared use keeps accepting every kind of link it accepted before (nothing already linked changes); typed lines then follow the own-use list.
+
+## A garage or parking space
+
+A garage is its own asset (use: *Garage or parking space*) with its own ownership shares, its own purchase breakdown and its own costs. Point it at the flat it belongs to with the attribute `appurtenance_of` set to the flat's asset id.
+Ownership shares per person (for example 67.97% and 32.03%) are supported on any asset: each person's value, debt share and net worth use their own share.
+
 ## What the section shows
 
 1. **What it cost**: the total and each line. An unpriced line says *to add*.

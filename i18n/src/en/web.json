@@ -12435,5 +12435,9 @@
   "finance.as.rt.note_opt": "Note (optional)",
   "finance.as.rt.every.month": "every month",
   "finance.as.rt.every.quarter": "every quarter",
-  "finance.as.rt.every.year": "every year"
+  "finance.as.rt.every.year": "every year",
+  "finance.as.ck.condominium_extraordinary": "Condominium, extraordinary",
+  "finance.as.ck.works": "Works (improvements, repairs)",
+  "finance.as.ck.furnishing": "Furniture and fit-out",
+  "finance.as.sub.garage": "Garage or parking space"
 }

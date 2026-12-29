@@ -128,3 +128,38 @@ def test_a_rule_can_match_a_bank_category():
 def test_every_op_has_a_card_sentence_without_figures():
     from finance_agent.assets.ops_assets import AGENT_OPS, CARD_TEXT
     assert "asset_line_set" in ASSET_OPS and "asset_line_set" not in AGENT_OPS and not any(c.isdigit() for c in CARD_TEXT["asset_line_set"])
+
+
+def test_cost_kinds_depend_on_the_use_of_the_property():
+    own = run(make_asset(make_ctx(), subtype="residence_primary"))
+    ctx = make_ctx()
+    own = run(make_asset(ctx, subtype="residence_primary"))
+    base = {"asset": own.id, "section": "cost", "amount": 100, "date": "2024-01-01"}
+    for ok in ("condominium", "condominium_extraordinary", "works"):
+        run(apply("asset_line_set", ctx, "alice", {**base, "kind": ok}))
+    for bad in ("utilities", "insurance", "furnishing"):
+        with pytest.raises(OpError):
+            run(apply("asset_line_set", ctx, "alice", {**base, "kind": bad}))
+    with pytest.raises(OpError):                                                       # a rule cannot bring a bill into an own-use property either
+        run(apply("asset_rule_set", ctx, "alice", {"asset": own.id, "contains": "electric", "cost_kind": "utilities"}))
+    let = run(make_asset(ctx, name="Studio", subtype="rental"))
+    for ok in ("condominium", "works", "furnishing", "utilities", "insurance", "property_tax", "other"):
+        run(apply("asset_line_set", ctx, "alice", {**base, "asset": let.id, "kind": ok}))
+    with pytest.raises(OpError):                                                       # furniture in the purchase: let property only
+        run(apply("asset_update", ctx, "alice", {"asset": own.id, "purchase": {"price": 5, "lines": [{"kind": "furniture", "amount": 1}]}}))
+    run(apply("asset_update", ctx, "alice", {"asset": let.id, "purchase": {"price": 5, "lines": [{"kind": "furniture", "amount": 1}]}}))
+    assert calc.line_kinds("rental") != calc.line_kinds("residence_primary")
+
+
+def test_a_garage_is_its_own_asset_with_its_own_shares_and_costs_and_points_to_the_flat():
+    ctx = make_ctx()
+    flat = run(make_asset(ctx, subtype="residence_primary", value="200000", value_date="2026-01-01",
+                          owners=[{"person": "alice", "share_percent": 67.97}, {"person": "bob", "share_percent": 32.03}]))
+    gar = run(make_asset(ctx, name="Box", subtype="garage", value="20000", value_date="2026-01-01", attributes={"appurtenance_of": flat.id},
+                         owners=[{"person": "alice", "share_percent": 50}, {"person": "bob", "share_percent": 50}], purchase={"price": 18000, "lines": [{"kind": "notary", "amount": 900}]}))
+    s = run(ctx.get("assets"))
+    assert gar.subtype == "garage" and gar.attributes["appurtenance_of"] == flat.id and gar.purchase["price"] == 18000
+    from finance_agent.assets.service import compose
+    a = compose(flat, run(s.valuations("alice", flat.id)), [], {}, {}, "alice", date(2026, 10, 12))
+    b = compose(flat, run(s.valuations("bob", flat.id)), [], {}, {}, "bob", date(2026, 10, 12))
+    assert (a.my_share_percent, a.value) == (67.97, 135940.0) and (b.my_share_percent, b.value) == (32.03, 64060.0) and a.value_total == 200000.0

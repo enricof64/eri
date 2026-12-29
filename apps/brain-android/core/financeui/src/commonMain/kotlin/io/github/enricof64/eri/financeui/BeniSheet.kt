@@ -85,6 +85,7 @@ private fun useLabel(subtype: String?): String? = subtype?.let {
             "rental" -> Res.string.beni_use_rental
             "for_sale" -> Res.string.beni_use_for_sale
             "land" -> Res.string.beni_use_land
+            "garage" -> Res.string.beni_use_garage
             else -> Res.string.beni_use_other
         },
     )
@@ -145,6 +146,9 @@ private fun kindLabel(k: String): String = stringResource(
         "mortgage_interest" -> Res.string.beni_ck_mortgage_interest
         "mortgage_principal" -> Res.string.beni_ck_mortgage_principal
         "agency_fee" -> Res.string.beni_ck_agency_fee
+        "condominium_extraordinary" -> Res.string.rt_ck_extraordinary
+        "works" -> Res.string.rt_ck_works
+        "furnishing" -> Res.string.rt_ck_furnishing
         else -> Res.string.beni_ck_other
     },
 )
