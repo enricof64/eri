@@ -3144,6 +3144,19 @@
         "special": "Account e accessi",
         "trademark": "I loghi sono marchi dei rispettivi proprietari, usati solo per identificare il servizio."
       },
+      "unattended": {
+        "title": "Arresto di emergenza degli agenti non presidiati",
+        "intro": "Un solo interruttore per tutto ciò che gira senza che tu guardi: esecuzioni pianificate, routine e trigger. Finché è acceso nessuno parte e una squadra in corso si ferma prima del prossimo membro. Le chat e ciò che avvii tu non vengono toccati.",
+        "state_on": "Fermi: gli agenti non presidiati non girano.",
+        "state_off": "Spento: gli agenti non presidiati girano come pianificato.",
+        "since": "Dal {when}",
+        "stop": "Ferma tutti gli agenti non presidiati",
+        "resume": "Lasciali ripartire",
+        "stopped": "Agenti non presidiati fermati.",
+        "resumed": "Gli agenti non presidiati possono ripartire.",
+        "refused": "Questo client non può spegnerlo: usa il tuo browser o la tua app.",
+        "error": "Impossibile caricare l'arresto di emergenza: {message}"
+      },
       "approvals": {
         "title": "Approvazioni di ERI Code",
         "intro": "Cosa può fare ERI Code senza chiederti, per modalità e per tipo di azione. Alcune cose chiedono sempre: qui sono bloccate.",

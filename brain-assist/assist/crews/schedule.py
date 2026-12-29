@@ -46,9 +46,19 @@ async def run(p: Any, sch: Dict[str, Any], run_id: str, usage: Optional[Dict[str
     run, also when the run fails or is stopped) and the job's `budget` (token cap, step cap) stops it before the next member."""
     crew = find(p, str(sch.get("agent_id") or ""))
     b = _budget.of(sch)
-    meter = _budget.Meter(b.get("token_cap", 0), b.get("max_steps", 0))
+    meter = _budget.Meter(b.get("token_cap", 0), b.get("max_steps", 0), b.get("step_token_cap", 0))
+    why = meter.affordable()                     # flag on: not worth starting when it cannot buy a minimum useful answer
+    if why:
+        raise ApiError(409, "crews.budget_unaffordable", why + "; the run did not start")
+
+    def save(_progress: Dict[str, Any], _steps: int) -> None:
+        # the spend is written as it grows: a process that dies halfway leaves a run row that still says what it cost
+        from ..schedules import store as sstore
+        sstore.update_run(run_id, {"tokens": meter.tokens, "steps": meter.steps})
+
     try:
-        text, _steps = await runner.run(p, crew, str(sch.get("prompt") or ""), "sch-" + run_id, meter=meter)
+        text, _steps = await runner.run(p, crew, str(sch.get("prompt") or ""), "sch-" + run_id, save=save, meter=meter,
+                                        unattended=True)
     finally:
         meter.into(usage)
     return text
