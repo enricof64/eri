@@ -61,7 +61,7 @@ def test_insurance_steps_are_validated_sorted_and_looked_up_by_date():
 
 
 def test_terms_op_saves_insurance_apart_and_clearing_it_keeps_the_terms():
-    ctx = make_ctx(loans={"loan-1": LOAN})
+    ctx = make_ctx(store=MemoryAssets(), loans={"loan-1": LOAN})        # in memory on purpose: a real-Postgres run must not leave terms behind for other files
     run(apply("asset_liability_terms", ctx, "alice", {"liability": "loan-1", "instalment": 700, "instalment_every": "month",
                                                        "insurance": [{"from": "2026-03-21", "monthly": 18}]}))
     s = run(ctx.get("assets"))
