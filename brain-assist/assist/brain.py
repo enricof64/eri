@@ -554,6 +554,13 @@ async def set_project_link(space_id: str, project_id: str, user_id: str,
                       params={"as_user": user_id}, json=link, timeout=15)
 
 
+async def project_storage_sync(space_id: str, project_id: str, user_id: str, dry_run: bool = True) -> dict:
+    """Counts of the Files grants the project's members get (`dry_run`) or just got: `{enabled, eligible, added, changed, removed, pending,
+    conflicts}`. No names. As the person; they must be able to write the project's links."""
+    return await _req("POST", _m(f"/v1/internal/spaces/{quote(space_id, safe=':')}/projects/{quote(project_id, safe='')}/storage-sync"),
+                      params={"as_user": user_id, "dry_run": "true" if dry_run else "false"}, timeout=30)
+
+
 async def space_audit(space_id: str, user_id: str, action: str, target: str,
                       detail: Optional[Dict[str, Any]] = None) -> dict:
     """A row in the space's audit (SPEC §54.7), written by eri-brain-api as the

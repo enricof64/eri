@@ -122,14 +122,18 @@ def make_router(*, get_store: Callable[[], Any], any_actor, get_registry: Callab
                 get_faces: Optional[Callable[[], Any]] = None,
                 new_doc_id: Optional[Callable[[], str]] = None,
                 new_goal_id: Optional[Callable[[], str]] = None,
-                goals_on: Callable[[], bool] = lambda: True) -> APIRouter:
+                goals_on: Callable[[], bool] = lambda: True,
+                storage_changed: Optional[Callable[..., Any]] = None,
+                storage_sync: Optional[Callable[..., Any]] = None) -> APIRouter:
     """`spaces_router` is spaces.make_router()'s router: its `load_space`
     (membership + flag, 404 for non-members) and `space_audit` are reused.
     `ticket_count(project_id)` (SPEC §58): a project with tickets is not
     deleted (archive it, or delete its tickets first).
     `get_faces()` (design 2026-12-05-business-projects): the faces store, or None while
     migration 0029 is not applied; the project view then carries ``faces`` and the face
-    capabilities, and ``faces`` on create applies their templates."""
+    capabilities, and ``faces`` on create applies their templates.
+    `storage_changed(space_id, project_id)` (SPEC 1001/1012): a storage link was set or removed, so re-derive the Files grants (best effort,
+    never raises). `storage_sync(space_id, project_id, actor, dry_run)`: the counts route used by the Projects-space migration."""
     router = APIRouter()
     load = spaces_router.load_space
     audit = spaces_router.space_audit
@@ -346,6 +350,14 @@ def make_router(*, get_store: Callable[[], Any], any_actor, get_registry: Callab
         audit(s["id"], act, "project.delete", p["id"], slug=p["slug"])
         return {"status": "deleted", "id": p["id"]}
 
+    def _storage_changed(space_id: str, project_id: str, kind: str, removed_ref: str = "") -> None:
+        if storage_changed is not None and kind in ("files_ref", "notes_ref", "wiki_ref"):
+            try:
+                gone = (removed_ref.partition(":")[0],) if removed_ref else ()
+                storage_changed(space_id, project_id, gone) if gone else storage_changed(space_id, project_id)
+            except Exception:     # noqa: BLE001 - the link is committed; the next member change or sync repairs the grants
+                pass
+
     @router.get("/v1/spaces/{space_id}/projects/{project_id}/links")
     def list_links(space_id: str, project_id: str, act=Depends(any_actor)):
         s, ms = load(space_id, act)
@@ -370,6 +382,7 @@ def make_router(*, get_store: Callable[[], Any], any_actor, get_registry: Callab
                        "this repository is linked as a mirror: track the primary one")
         get_store().set_link(p["id"], lk, legacy_fields(s, p, after, {}))
         refresh()
+        _storage_changed(s["id"], p["id"], lk["kind"])
         audit(s["id"], act, "project.link.set", p["id"], kind=lk["kind"])
         return {"project_id": p["id"], "links": get_store().links(p["id"])}
 
@@ -383,6 +396,7 @@ def make_router(*, get_store: Callable[[], Any], any_actor, get_registry: Callab
         if not get_store().remove_link(p["id"], kind, ref, legacy_fields(s, p, after, {})):
             raise _err(404, "project.link_not_found", "link not found")
         refresh()
+        _storage_changed(s["id"], p["id"], kind, ref)
         audit(s["id"], act, "project.link.remove", p["id"], kind=kind)
         return {"project_id": p["id"], "links": get_store().links(p["id"])}
 
@@ -417,6 +431,18 @@ def make_router(*, get_store: Callable[[], Any], any_actor, get_registry: Callab
         def internal_set_link(space_id: str, project_id: str, req: LinkBody,
                               as_user: str = Query(...), _svc=Depends(require_service)):
             return set_link(space_id, project_id, req, act=as_person(as_user))
+
+        @router.post("/v1/internal/spaces/{space_id}/projects/{project_id}/storage-sync")
+        def internal_storage_sync(space_id: str, project_id: str, as_user: str = Query(...), dry_run: bool = Query(True),
+                                  _svc=Depends(require_service)):
+            """Counts of the Files grants the project's members get (or would get). Needs the right to write the project's links."""
+            act = as_person(as_user)
+            s, ms = load(space_id, act)
+            p = get_or_404(s, ms, project_id)
+            ensure(ms, sp.C_LINKS_WRITE, p["id"])
+            if storage_sync is None:
+                return {"enabled": False, "eligible": 0, "added": 0, "changed": 0, "removed": 0, "pending": 0, "conflicts": 0}
+            return storage_sync(s["id"], p["id"], act.user_id, dry_run)
 
     return router
 

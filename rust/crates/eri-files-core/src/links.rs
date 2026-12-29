@@ -474,6 +474,11 @@ mod tests {
         assert_eq!(folder_name(""), "Project");
         assert_eq!(space_name_for("Nova+x").as_deref(), Some("projects-nova-x"));
         assert!(space_name_for("++").is_none());
+        // a work space's authorisation scope is a valid owner of a Projects space
+        assert_eq!(
+            space_name_for("w-nova1").as_deref(),
+            Some("projects-w-nova1")
+        );
         assert!(clean_label("  ").is_none());
         assert!(clean_label(&"x".repeat(81)).is_none());
     }

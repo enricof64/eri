@@ -101,9 +101,19 @@ and who loses or keeps access (grants on the folder travel with it, §1001), and
 
 - **Provider `files`.** `knowledge_folders` gains `{provider: "files", path: "<space>:<item_uid>"}` (still ≤ 5 entries, appended, never
   replacing an existing entry; a project already at the cap is reported, not changed). `path` is validated as `[a-z0-9_-]+:<uuid>`.
-- **Provisioning** (`assist/projects_space.py`): for a project of the person's own personal space, ensure the folder (route above) then, in
-  this order and each idempotently: the `files_ref` link `<space>:<uid>` (key: an existing `files_ref` into the person's Projects space,
-  never the folder name), then the `knowledge_folders` entry. Called when a project is created (flag on) and by the migration.
+- **Provisioning** (`assist/projects_space.py`): for a project of one of the person's spaces, ensure the folder (route above) then, in
+  this order and each idempotently: the `files_ref` link `<space>:<uid>` (key: an existing `files_ref` into that scope's Projects space,
+  never the folder name), then the `knowledge_folders` entry. Called when a project is created (flag on) and by the migration. The Files
+  scope is ALWAYS the person who provisions it, for a work space too (the person must own or administer that space; a plain member
+  provisions nothing): the folders of a work space's projects live in `projects-<person>`, never under the work space's own scope, because
+  that scope is held by every member of the space and would show every project folder to members who reach only some projects.
+- **Shared projects.** The project's folder is the project's `files_ref`, so the existing reconciler (§1001.4, `granted_by = project:<id>`)
+  applies unchanged: each person in the project gets a folder grant on it (project role `admin|member|guest` -> write, `guest_readonly` ->
+  read; Files takes the maximum of the ancestors' grants), the folder shows up for them as a shared folder of `projects-<person>`, and the
+  grant is removed when they leave the project or the link is removed. Setting or removing the link now runs the reconciler at once (it ran
+  only on member changes before). A link INSIDE the folder still grants nothing: the target is judged as the viewer, so a person with no
+  access to it sees an `unavailable` link. Idempotent. Internal route `POST /v1/internal/spaces/{space}/projects/{pid}/storage-sync
+  ?as_user=P&dry_run=` returns counts only (`enabled, eligible, added, changed, removed, pending, conflicts`), used by the migration.
 - **What the agent sees.** `project_files list|read` on a `files` entry goes through the **viewer's own Files session** (`files_port.py`,
   `files_session.mint`), never the service token: the project folder, then the folders it links **one level deep** where the server says
   `state: ok` for that viewer. A turn that cannot mint a person's session (a space turn, an agent turn, a service credential) sees the
@@ -112,10 +122,13 @@ and who loses or keeps access (grants on the folder travel with it, §1001), and
 - **Tool `project_link_folder`** (§1008 conventions: two steps, confirmation in a later turn, as the person): `project`, `space`, `folder`
   (name or path; a folder is found only among the spaces the person reaches), `label?`. It calls the add-link route as the person.
   Declared irreversible in `undo_log` like its siblings. `project_list` shows the number of links.
-- **Migration** `python -m assist.projects_space --dry-run|--apply [--person P] [--exclude-space NAME ...]`: dry-run changes nothing and
-  prints, per project, `create folder`, `add files_ref`, `add knowledge folder`, `skip: <reason>` (`excluded space`, `not personal`,
-  `already provisioned`, `at the cap of 5 folders`). `--apply` is idempotent and resumable. A project of a space named in
-  `--exclude-space` (or in `PROJECT_FILES_SPACE_EXCLUDE`, comma list) is never provisioned for the person running it.
+- **Migration** `python -m assist.projects_space --person P --dry-run|--apply [--space ID ...] [--exclude-space NAME|ID ...] [--counts-only]
+  [--project X]`. By default it walks EVERY active space of the person (personal + work spaces, as `brain.person_spaces`); `--space ID`
+  (repeatable) narrows it and an id the person does not reach is refused (exit 2). A space named in `--exclude-space` (matched by id, name
+  or scope id, case-insensitive) or in `PROJECT_FILES_SPACE_EXCLUDE` (comma list) is not even read. `--counts-only` prints only the number
+  of projects per action (`create folder and add files_ref`, `add knowledge folder`, `skip: archived`, `skip: already provisioned`, ...):
+  no project, space or person names, plus `members to grant (total)` (people other than the owner who get, or would get, a grant on a shared project's folder); **it is the recommended output**. Without it each project is listed by name. `--apply` is idempotent
+  and resumable.
 
 ### 1012.8 Clients
 

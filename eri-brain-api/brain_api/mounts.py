@@ -87,12 +87,13 @@ def _list_space_memories(scope: str, limit: int) -> List[Dict[str, Any]]:
                           if k in ("project", "type", "source_ui")}}
             for m in (rows or [])[:limit]]
 
+_storage_hook = _pss.make_hook(lambda: _space_store)
 _spaces_router = _spaces_api.make_router(
     get_store=lambda: _space_store, any_actor=any_actor, admin_only=admin_only,
     get_registry=lambda: registry(), refresh=lambda: _refresh_registry(),
     list_memories=_list_space_memories, require_service=require_service,
     # SPEC 1001 P2: a member change re-derives the Files grants of the project's linked folders (flag PROJECT_STORAGE_REFS, off)
-    members_changed=_pss.make_hook(lambda: _space_store))
+    members_changed=_storage_hook)
 router.include_router(_spaces_router)
 
 # First-class projects (SPEC §51): a container in a space, optional
@@ -128,7 +129,9 @@ router.include_router(_projects_api.make_router(
     require_service=require_service, ticket_count=lambda pid: _ticket_store.ticket_count(pid),
     doc_count=lambda pid: _doc_store.doc_count(pid),
     get_faces=lambda: _face_store, new_doc_id=_new_doc_id, new_goal_id=_new_goal_id,
-    goals_on=lambda: _GOALS["on"]))
+    goals_on=lambda: _GOALS["on"],
+    storage_changed=_storage_hook,
+    storage_sync=lambda sid, pid, who, dry: _pss.sync_counts(_space_store, sid, pid, who, dry_run=dry)))
 
 router.include_router(_tickets_api.make_router(
     get_store=lambda: _ticket_store, get_space_store=lambda: _space_store,

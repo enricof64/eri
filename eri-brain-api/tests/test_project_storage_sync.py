@@ -31,7 +31,7 @@ class FakeFiles:
             return httpx.Response(200, json={"spaces": [{"name": "docs", "scope": "w-owner01"}]})
         m = re.match(r"^/v1/files/docs/items/([^/]+)/members$", path)
         if m:
-            if m[1] != FOLDER:
+            if m[1].replace('-', '') != FOLDER.replace('-', ''):
                 return httpx.Response(404)
             return httpx.Response(200, json={"members": [{"member": k[1], "role": v[0], "granted_by": v[1]}
                                                          for k, v in sorted(self.rows.items())]})
@@ -121,3 +121,43 @@ def test_flag_off_or_no_storage_link_means_no_call_and_files_down_never_breaks_t
     c2 = hx.build_client(store, lambda: store.reg, members_changed=raising)
     r = c2.put(f"/v1/spaces/{sid}/projects/{pid}/members/carol", headers=hx.H("alice"), json={"role": "member", "join": True})
     assert r.status_code == 200, r.text
+
+
+# ── SPEC 1012: the project folder of a shared project (alice and carol stand for Nova and Luna) ─────────────────────────────────
+
+PROJECTS_SPACE = "docs"
+
+
+def test_setting_the_storage_link_grants_the_existing_members_and_removing_it_revokes(world, monkeypatch):
+    monkeypatch.setenv("PROJECT_STORAGE_REFS", "1")
+    """Luna was added BEFORE the folder existed: setting the files_ref link must grant her (no later member change needed)."""
+    _, store, files, sid, pid = world
+    reg = hx.base_registry()
+    hook = pss.make_hook(lambda: store, env=ENV,
+                         port_factory=lambda: pss.HttpGrantPort("http://files.test", "tok-invented", httpx.MockTransport(files)))
+    c = hx.build_client(store, lambda: reg, members_changed=hook, storage_changed=hook,
+                        env={"SPACES_ENABLED": "1", "PROJECT_STORAGE_REFS": "1"})
+    c.put(f"/v1/spaces/{sid}/projects/{pid}/members/carol", headers=hx.H("alice"), json={"role": "guest_readonly", "join": True})
+    files.rows.clear()
+    store.remove_link(pid, "files_ref", f"docs:{FOLDER}", {})
+    r = c.post(f"/v1/spaces/{sid}/projects/{pid}/links", headers=hx.H("alice"), json={"kind": "files_ref", "ref": f"docs:{FOLDER.replace('-', '')}"})
+    assert r.status_code == 201, r.text
+    assert files.rows[(FOLDER.replace("-", ""), "carol")] == ("read", granted_by(pid)), "read-only project role -> read grant"
+    assert c.delete(f"/v1/spaces/{sid}/projects/{pid}/links", headers=hx.H("alice"),
+                    params={"kind": "files_ref", "ref": f"docs:{FOLDER.replace('-', '')}"}).status_code == 200
+    assert not [k for k in files.rows if files.rows[k][1] == granted_by(pid)], "unlinking revokes every grant the project wrote"
+
+
+def test_sync_counts_estimate_then_apply_then_are_idempotent(world):
+    c, store, files, sid, pid = world
+    c.put(f"/v1/spaces/{sid}/projects/{pid}/members/carol", headers=hx.H("alice"), json={"role": "member", "join": True})
+    files.rows.clear()
+    mk = lambda: pss.HttpGrantPort("http://files.test", "tok-invented", httpx.MockTransport(files))  # noqa: E731
+    dry = pss.sync_counts(store, sid, pid, "alice", dry_run=True, env=ENV, port_factory=mk)
+    assert dry["eligible"] == 1 and dry["added"] == 2 and not files.rows, "dry run counts and writes nothing"
+    done = pss.sync_counts(store, sid, pid, "alice", dry_run=False, env=ENV, port_factory=mk)
+    assert done["added"] == 2 and files.rows[(FOLDER, "carol")][0] == "write"
+    again = pss.sync_counts(store, sid, pid, "alice", dry_run=False, env=ENV, port_factory=mk)
+    assert again["added"] == again["changed"] == again["removed"] == 0
+    off = pss.sync_counts(store, sid, pid, "alice", dry_run=False, env={}, port_factory=mk)
+    assert off["enabled"] is False and off["added"] == 0
