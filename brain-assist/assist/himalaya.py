@@ -55,7 +55,7 @@ MAX_OUT = 2_000_000          # bytes read from stdout: a huge mail does not fill
 # Allowed subcommands. Everything else (flag, move, delete, copy, template,
 # attachment, account configure…) is rejected before launching the process.
 _ALLOWED = {("envelope", "list"), ("message", "read"), ("message", "send"), ("message", "save"),
-            ("folder", "list"), ("attachment", "download"), ("message", "move")}
+            ("folder", "list"), ("attachment", "download"), ("message", "move"), ("message", "export")}
 # `message move` is allowed ONLY into these two folders (report-intake filing): never a delete, never an arbitrary target.
 MOVE_TARGETS = ("prompt-injection", "Junk")
 _SAFE_TOKEN = re.compile(r"^[\w.@+\-/ \[\]]{1,200}$", re.UNICODE)
@@ -293,6 +293,9 @@ def _check_argv(args: Sequence[str]) -> None:
         raise MailError("message read senza --preview: rifiutato")
     if sub == ("message", "move") and (len(args) < 3 or args[-2] not in MOVE_TARGETS):
         raise MailError("message move: only into the report-intake folders")
+    if sub == ("message", "export") and ("--full" not in args or "--destination" not in args):
+        # Only the whole raw message into one file (read back for its trace headers): the multi-part export writes a tree.
+        raise MailError("message export: only --full into one --destination file")
     if sub == ("attachment", "download") and "--downloads-dir" not in args:
         # Never into the default downloads directory: only into the private temp dir of fetch_attachment().
         raise MailError("attachment download senza --downloads-dir: rifiutato")
@@ -455,6 +458,61 @@ def parse_read(text: str) -> Message:
     return Message(headers=headers, body=body.strip(), attachments=atts)
 
 
+TRACE_HEADERS = ("received", "authentication-results")
+_RAW_HEAD_MAX = 262144
+
+
+def parse_raw_headers(raw: str) -> List[Tuple[str, str]]:
+    """Header block of a raw RFC 5322 message as an ordered list of (lowercase name, unfolded value): every repeated header is kept.
+    Stops at the first blank line; a line that is not a header ends the block (never read as a header)."""
+    out: List[Tuple[str, str]] = []
+    for ln in (raw or "").replace("\r\n", "\n").replace("\r", "\n").split("\n"):
+        if not ln.strip():
+            break
+        if ln[:1] in (" ", "\t"):
+            if out:
+                out[-1] = (out[-1][0], out[-1][1] + " " + ln.strip())
+            continue
+        k, sep, v = ln.partition(":")
+        if not sep or not re.match(r"^[A-Za-z0-9-]+$", k):
+            break
+        out.append((k.lower(), v.strip()))
+    return out
+
+
+def apply_raw_trace(m: Message, raw: str) -> Message:
+    """Overlay what only the raw message tells right: himalaya 1.2.0 `message read --header Received` prints `Received:` with an EMPTY
+    value (and a single line), so the provenance check saw no Received at all. Received and Authentication-Results are taken from the raw
+    header block, every occurrence, topmost first (joined by a newline, as `parse_read` does), and `x-eri-order` is the real order."""
+    hs = parse_raw_headers(raw)
+    if not hs:
+        return m
+    for name in TRACE_HEADERS:
+        vals = [v for k, v in hs if k == name and v]
+        if vals:
+            m.headers[name] = "\n".join(vals)
+        else:
+            m.headers.pop(name, None)           # an empty `Received:` from the read output must not count as present
+    m.headers["x-eri-order"] = " ".join(k for k, _ in hs)
+    return m
+
+
+async def raw_headers(acc: Union[str, Account], mid: str, *, folder: str = "INBOX") -> str:
+    """Header block (at most 256 KiB) of the raw message, exported into a private temp file that is removed at once. Raises MailError."""
+    import tempfile
+    if not re.fullmatch(r"[A-Za-z0-9._:-]{1,64}", str(mid or "")):
+        raise MailError("invalid message id")
+    with tempfile.TemporaryDirectory(prefix="mailhdr-") as d:
+        os.chmod(d, 0o700)
+        dest = os.path.join(d, "m.eml")
+        await run(["message", "export", "--account", _name(acc), "--folder", folder, "--full", "--destination", dest, str(mid)],
+                  json_out=False, acc=acc if isinstance(acc, Account) else None)
+        if not os.path.isfile(dest) or os.path.islink(dest):
+            raise MailError("raw message not exported")
+        with open(dest, "rb") as fh:
+            return fh.read(_RAW_HEAD_MAX).decode("utf-8", "replace")
+
+
 MAX_ATTACHMENT = int(os.getenv("MAIL_ATTACH_MAX_BYTES", "15000000") or 15000000)
 
 
@@ -518,7 +576,10 @@ async def fetch_attachments(acc: Union[str, Account], mid: str, *, folder: str =
 
 
 async def read_message(acc: Union[str, Account], mid: str, *, folder: str = "INBOX",
-                       headers: Sequence[str] = HEADERS) -> Message:
+                       headers: Sequence[str] = HEADERS, raw_trace: bool = False) -> Message:
+    """`raw_trace=True` (only the intake path that decides whether to act on an owner address) also exports the raw message to read
+    Received/Authentication-Results. Default False: every other reader, notably the read-only agent mailbox, sends exactly the
+    `message read --preview` it always did and never issues `message export`."""
     if not re.fullmatch(r"[A-Za-z0-9._:-]{1,64}", str(mid or "")):
         raise MailError("invalid message id")
     args = ["message", "read", "--preview", "--account", _name(acc), "--folder", folder]
@@ -530,6 +591,12 @@ async def read_message(acc: Union[str, Account], mid: str, *, folder: str = "INB
     if not m.headers and not m.body:
         # himalaya 1.2 answers rc=0 and empty text for a nonexistent id (measured)
         raise MailError(f"messaggio {mid} non trovato in {folder}")
+    if raw_trace and any(h.lower() in TRACE_HEADERS for h in headers):
+        try:
+            m = apply_raw_trace(m, await raw_headers(acc, mid, folder=folder))
+        except MailError as e:
+            # fail closed: without the raw trace headers the provenance check finds no Received and rejects the sender
+            log.warning("HIMALAYA raw trace headers unavailable: %s", str(e)[:120])
     return m
 
 

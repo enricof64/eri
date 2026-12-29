@@ -530,7 +530,7 @@ async def _run(cfg: Dict[str, Any], acc: himalaya.Account, dry: bool,
             continue
         try:
             try:
-                msg = await himalaya.read_message(acc.name, env.id)
+                msg = await himalaya.read_message(acc.name, env.id, raw_trace=True)
             except himalaya.MailError as e:
                 _skip(out, "illeggibile")
                 log.warning("mail-autoreply: messaggio %s illeggibile: %s", env.id, e)

@@ -484,7 +484,7 @@ async def _run_account(g, doc, acc, plist, dry, out, backend, source, scanner, s
             continue
         try:
             try:
-                msg = await himalaya.read_message(acc.name, env.id)
+                msg = await himalaya.read_message(acc.name, env.id, raw_trace=True)
             except himalaya.MailError:
                 out["skipped"]["unreadable"] = out["skipped"].get("unreadable", 0) + 1
                 continue
