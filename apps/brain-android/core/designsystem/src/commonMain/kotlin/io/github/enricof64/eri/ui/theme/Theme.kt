@@ -142,8 +142,8 @@ val LightPalette = BrainPalette(
     line = InkLight.copy(alpha = 0.07f), line2 = InkLight.copy(alpha = 0.14f),
     t1 = Color(0xFF141518), t2 = Color(0xFF575A62), t3 = Color(0xFF666871),
     glass = Color(0xFFF7F7F5).copy(alpha = 0.88f),
-    // darker accents: they meet contrast on white
-    amber = Color(0xFFB97A12), lilac = Color(0xFF6C5BD6), aqua = Color(0xFF22907F), rose = Color(0xFFCF4A40),
+    // darker accents: AA 4.5:1 as text on bg/s1/s2 and on their own 20 % tint (TokenContrastTest)
+    amber = Color(0xFF79500C), lilac = Color(0xFF513DCE), aqua = Color(0xFF176358), rose = Color(0xFF9E3028),
     amberContainer = Color(0xFFF5E6CC), aquaContainer = Color(0xFFD6EEEA),
     lilacContainer = Color(0xFFE6E2FA), roseContainer = Color(0xFFF9E0DD), amberDeep = Color(0xFFFBF1DF),
     wa = Color(0xFF1FA855), sms = Color(0xFF3B6FD8), ig = Color(0xFFC4306F),
