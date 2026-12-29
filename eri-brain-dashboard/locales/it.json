@@ -11864,6 +11864,33 @@
         "kind": "Trattalo come",
         "add": "Aggiungi regola"
       },
+      "an": {
+        "period": "Dall'inizio a oggi",
+        "by_source": "Entrate per fonte",
+        "monthly": "Mese per mese: entrate e spese",
+        "months_income": "Mesi con entrate",
+        "months_value": "{yes} su {all}",
+        "avg": "Netto medio al mese",
+        "avg_hint": "Affitto meno spese correnti, prima del mutuo. Non viene sommato da solo al budget mensile: i soldi contano quando arrivano su un tuo conto (per esempio con un giroconto dal conto dell'affitto), così lo stesso affitto non è mai contato due volte.",
+        "financing": "Mutuo pagato nel periodo",
+        "cash_flow": "Dopo il mutuo",
+        "y_purchase": "Rendimento lordo sul prezzo di acquisto",
+        "yn_purchase": "Rendimento netto sul prezzo di acquisto",
+        "costs": "Spese per tipo",
+        "no_occupancy": "L'occupazione degli affitti brevi non si ricava dai soli accrediti.",
+        "table": "Mese, entrate, spese, netto"
+      },
+      "mi": {
+        "title": "Indicatore di mercato (facoltativo)",
+        "value": "Superficie x prezzo di riferimento",
+        "vs": "{pct} rispetto al valore che hai dichiarato",
+        "note": "Solo un'indicazione da un prezzo al metro quadro che hai scritto tu. Non è una stima e non cambia mai il tuo valore dichiarato né nessun totale.",
+        "area": "Superficie (m2)",
+        "price": "Prezzo di riferimento al m2",
+        "source": "Da dove viene il prezzo",
+        "save": "Salva indicatore",
+        "clear": "Togli indicatore"
+      },
       "history": "Storico dei valori",
       "rental": {
         "title": "Affitto",
