@@ -54,6 +54,7 @@
     <string name="oidc_or_token">or connect with a token or a QR code</string>
     <string name="oidc_sign_in_account">Sign in with your account</string>
     <string name="oidc_needs_server">Type your server address above: this button then opens your account sign-in.</string>
+    <string name="oidc_needs_https">Use an https address: sign-in with your account needs a secure connection.</string>
     <string name="oidc_checking">Checking which sign-in this server offers…</string>
     <string name="oidc_unreachable">Could not check the sign-in this server offers. Tap here to try again.</string>
     <string name="oidc_none">This server offers no account sign-in: use a QR code or a token below.</string>
