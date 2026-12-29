@@ -310,6 +310,8 @@ services:
       MONICA_URL: ${MONICA_URL:-}
       SIYUAN_URL: ${SIYUAN_URL:-}
       WEALTHFOLIO_URL: ${WEALTHFOLIO_URL:-}
+      # 0 = the wrapper source is OFF for the core API too: no legacy finance route or layer calls it
+      FINANCE_WEALTHFOLIO_ENABLED: ${FINANCE_WEALTHFOLIO_ENABLED:-1}
       # Per-user tasks (SPEC §36.11): /v1/ask, /v1/today, /v1/stats, /v1/tasks/*
       # read the archive of WHOEVER asks, via brain-assist. The token is the
       # same INTERNAL_TOKEN as brain-assist; empty = tasks "not countable"
