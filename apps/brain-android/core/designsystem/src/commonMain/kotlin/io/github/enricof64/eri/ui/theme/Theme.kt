@@ -308,6 +308,30 @@ object Space {
     val cardGap = 10.dp
 }
 
+/**
+ * Elevation layer (web `--elev-0..3`). The UI is flat by default: only floating
+ * things (menus, raised cards, dialogs) carry a shadow, and on dark surfaces
+ * the border does most of the work.
+ */
+object Elevation {
+    val e0 = 0.dp
+    val e1 = 1.dp
+    val e2 = 6.dp
+    val e3 = 12.dp
+}
+
+/** Durations (web `--dur-fast/base/slow`), in ms. Callers that honour reduce-motion pass 0. */
+object Dur {
+    const val FAST = 120
+    const val BASE = 250
+    const val SLOW = 400
+}
+
+/** Accessibility: the smallest touch target (web `--hit-min`). */
+object TouchTarget {
+    val min = 48.dp
+}
+
 /** Motion: Material 3 emphasized curves and soft springs; theme switch 0.4 s. */
 object Motion {
     val Emphasized = CubicBezierEasing(0.2f, 0f, 0f, 1f)

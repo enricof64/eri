@@ -61,7 +61,14 @@ import io.github.enricof64.eri.ui.theme.BrainType
 // Actions and states shared by the apps (Second Brain, ERI Chat, Notes, Tasks):
 // pill buttons, switch, dashed empty state / tile, the «N passaggi» steps pill.
 
-/** Pill button. [filled] = t1 fill + bg text (primary); otherwise outline `line2` + t1 (secondary). */
+/** The button looks (web `.btn--primary/--secondary/--ghost/--danger`; Outline is the bare `.btn`). */
+enum class ButtonKind { Primary, Secondary, Outline, Ghost, Danger }
+
+/**
+ * Pill button. [kind] picks the look: Primary = t1 fill + bg text; Secondary = s2 fill; Outline = `line2`
+ * border + t1; Ghost = text only; Danger = rose outline and text. When [kind] is null the older [filled]
+ * flag decides (true → Primary, false → Outline), so existing call sites are unchanged.
+ */
 @Composable
 fun BrainButton(
     label: String,
@@ -71,9 +78,23 @@ fun BrainButton(
     icon: ImageVector? = null,
     height: Dp = 38.dp,
     enabled: Boolean = true,
+    kind: ButtonKind? = null,
 ) {
     val c = BrainTheme.colors
-    val fg = if (filled) c.bg else c.t1
+    val k = kind ?: if (filled) ButtonKind.Primary else ButtonKind.Outline
+    val fg = when (k) {
+        ButtonKind.Primary -> c.bg
+        ButtonKind.Ghost -> c.t2
+        ButtonKind.Danger -> c.rose
+        else -> c.t1
+    }
+    val look = when (k) {
+        ButtonKind.Primary -> Modifier.background(c.t1)
+        ButtonKind.Secondary -> Modifier.background(c.s2)
+        ButtonKind.Outline -> Modifier.border(1.dp, c.line2, CircleShape)
+        ButtonKind.Ghost -> Modifier
+        ButtonKind.Danger -> Modifier.border(1.dp, c.rose, CircleShape)
+    }
     // drawn [height] high; the touch target is at least 48 dp
     Box(
         modifier.minimumInteractiveComponentSize().clip(CircleShape)
@@ -81,8 +102,7 @@ fun BrainButton(
         contentAlignment = Alignment.Center,
     ) {
         Row(
-            Modifier.height(height).clip(CircleShape)
-                .then(if (filled) Modifier.background(c.t1) else Modifier.border(1.dp, c.line2, CircleShape))
+            Modifier.height(height).clip(CircleShape).then(look)
                 .padding(horizontal = if (height >= 40.dp) 18.dp else 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
@@ -90,7 +110,7 @@ fun BrainButton(
             if (icon != null) Icon(icon, null, tint = fg.copy(alpha = if (enabled) 1f else 0.5f), modifier = Modifier.size(18.dp))
             Text(
                 label, color = fg.copy(alpha = if (enabled) 1f else 0.5f), maxLines = 1,
-                style = BrainType.label.copy(fontWeight = if (filled) FontWeight.SemiBold else FontWeight.Medium),
+                style = BrainType.label.copy(fontWeight = if (k == ButtonKind.Primary) FontWeight.SemiBold else FontWeight.Medium),
             )
         }
     }
