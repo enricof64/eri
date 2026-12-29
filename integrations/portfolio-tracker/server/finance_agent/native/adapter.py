@@ -212,6 +212,23 @@ class NativeAdapter(ViewAdapter):
                 "are no longer filled from it; their value is missing from these totals until the portfolio is on ERI")
 
     @staticmethod
+    def _wf_source(today: date) -> Source:
+        return Source(id="wealthfolio", label="Investments (Wealthfolio)", kind="provider", as_of=today)
+
+    def _fill_notes(self, accounts: Sequence[StoredAccount]) -> List[str]:
+        """The «from Wealthfolio» wording for accounts valued by the wrapper (`_fill`), the same in the list, the detail and the
+        overview; an account the wrapper itself values at zero says so instead of looking like a bug."""
+        mine = [a for a in accounts if a.id in self._fill]
+        if not mine:
+            return []
+        out = [f"{len(mine)} account(s) are valued from Wealthfolio until the portfolio is moved to ERI: "
+               + ", ".join(a.name for a in mine)]
+        zero = [a.name for a in mine if float(self._fill[a.id].value) == 0.0]
+        if zero:
+            out.append("Wealthfolio holds no value (no positions, no cash) for: " + ", ".join(zero) + ": check them there")
+        return out
+
+    @staticmethod
     def _wf_used(wfp: Optional[Dict[str, Any]], extras: Sequence[Any] = ()) -> bool:
         return wfp is not None and bool(wfp["rows"] or wfp["fill"] or extras)
 
@@ -471,15 +488,16 @@ class NativeAdapter(ViewAdapter):
         if wfp is not None:
             if wfp["failed"]:
                 warnings.append(self._WF_FAILED)
+            warnings.extend(self._fill_notes(accs))
             if self._wf_used(wfp):
                 rows = rows + sorted(wfp["rows"], key=lambda r: (r.group or "", r.name))
-                sources = sources + [Source(id="wealthfolio", label="Investments (Wealthfolio)", kind="provider", as_of=today)]
+                sources = sources + [self._wf_source(today)]
                 basis = TotalBasis(includes=["the balance of every account listed, including the investment accounts read from Wealthfolio"],
                                    excludes=["accounts not linked to ERI"], source="ERI accounts + Wealthfolio investments", as_of=today)
         pfa = [a.id for a in accs if self._pf_has(a)]
         if pfa:
             sources = sources + self._pf.sources(pfa)                                                  # type: ignore[union-attr]
-            warnings = self._pf.warnings(pfa, {a.id: a.name for a in accs})                            # type: ignore[union-attr]
+            warnings = warnings + self._pf.warnings(pfa, {a.id: a.name for a in accs})                            # type: ignore[union-attr]
             basis = TotalBasis(includes=["the balance of every account listed; investment accounts with portfolio data are "
                                          "cash plus positions at the latest prices"],
                                excludes=["accounts not linked to ERI"] + [f"positions without a price ({a.name})" for a in accs
@@ -597,7 +615,8 @@ class NativeAdapter(ViewAdapter):
         if acc.id in self._fill:                    # valued by the wrapper: its detail (positions, returns) is the wrapper's too
             try:
                 inv = await WealthfolioAdapter(self._wf, self.currency).investment_account(self._fill[acc.id].id, period, today)
-                return inv.model_copy(update={"account": self._summary(acc)})
+                meta = self.meta(today, [self._wf_source(today)], self._fill_notes([acc]))
+                return inv.model_copy(update={"account": self._summary(acc), "meta": meta})
             except Exception as e:  # noqa: BLE001 - fall back to the value only
                 log.warning("wrapper account detail failed: %s", type(e).__name__)
         rows = await self.store.transactions([acc.id], date(1970, 1, 1), today)
@@ -617,7 +636,8 @@ class NativeAdapter(ViewAdapter):
             ret.notes.append("returns are not available: the native store holds balances and movements, not positions")
         basis = TotalBasis(includes=["the balance of this account"], excludes=["positions and prices"], source="ERI accounts",
                            as_of=acc.balance_at or today)
-        return InvestmentAccount(meta=self.meta(today, self._src([acc], today), list(ret.notes)), account=self._summary(acc),
+        return InvestmentAccount(meta=self.meta(today, self._src([acc], today) + ([self._wf_source(today)] if acc.id in self._fill else []),
+                                         list(ret.notes) + self._fill_notes([acc])), account=self._summary(acc),
                                  basis=basis, positions=[], returns=ret, movements=moves)
 
     def _pf_account(self, acc: StoredAccount, period: str, today: date) -> InvestmentAccount:

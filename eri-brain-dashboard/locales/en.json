@@ -786,6 +786,14 @@
           "bank_stale": "No new data for several days",
           "bank_paused": "Sync paused"
         },
+        "updated": "Updated {when}",
+        "last_worked": "Last worked {when}",
+        "action": {
+          "reconnect": "Reconnect",
+          "retry": "Try again",
+          "configure": "Configure"
+        },
+        "banks_title": "Bank feeds",
         "server_env": "Set in the server environment",
         "github_title": "GitHub and forges",
         "tools_title": "Agent tools",
