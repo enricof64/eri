@@ -372,12 +372,11 @@ def _code_waiting(sc: Scope) -> List[Dict[str, Any]]:
 async def _bank(sc: Scope) -> List[Dict[str, Any]]:
     """Bank feeds whose consent is about to end or has ended (ERI Finance `native/connections`, the same read the
     Connections page makes). Personal space only; a service token has no person. Only the bank's own name is used."""
-    from .finance import view as finance_view
-    if sc.space is not None or getattr(sc.p, "unrestricted", False) or not finance_view.enabled():
+    from . import finance
+    if sc.space is not None or getattr(sc.p, "unrestricted", False) or not finance.enabled():
         return []
-    d = await finance_view._call(sc.p, "native/connections", {})
     out = []
-    for c in d.get("connections") or []:
+    for c in await finance.bank_connections(sc.p):
         state = str((c.get("consent") or {}).get("state") or "")
         ref = str(c.get("ref") or "")
         if state not in ("expiring", "expired") or not ref:
