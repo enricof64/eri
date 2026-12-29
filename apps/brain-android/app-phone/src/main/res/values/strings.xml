@@ -42,7 +42,7 @@
     <string name="ch_incoming">Incoming calls</string>
     <string name="ch_ongoing">Ongoing call</string>
     <string name="ch_call_notes">Call notes</string>
-    <string name="ch_call_notes_desc">Notes of the calls ERI processed</string>
+    <string name="ch_call_notes_desc">Notes of the calls that were processed</string>
     <string name="ch_missed">Missed calls</string>
     <string name="notif_ongoing">Call in progress</string>
     <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
