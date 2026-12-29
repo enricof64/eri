@@ -17,6 +17,7 @@ from ..view.adapters import _INVESTMENT_TYPES, AdapterError, ReadOnlyWealthfolio
 from ..view.contract import (AccountSummary, Accounts, Allocation, AttentionCard, Component, Goal, Goals, HistoryPoint,
                              InvestmentAccount, Meta, Movement, Movers, NetWorth, Returns, Slice, Source, StaleItem,
                              TotalBasis, TotalLine)
+from . import balance_anchor as BA
 from .model import StoredAccount
 from .portfolio.readmodel import PortfolioView
 from .portfolio.source import PortfolioSource
@@ -62,13 +63,16 @@ class NativeAdapter(ViewAdapter):
     id = "eri-native"
 
     def __init__(self, store: NativeStore, person: str, currency: str = "EUR", portfolio: Optional[PortfolioSource] = None,
-                 assets: Any = None, wrapper: Any = None, aliases: Any = None):
+                 assets: Any = None, wrapper: Any = None, aliases: Any = None, anchors: Any = None):
         self.store, self.person, self.currency = store, person, currency
         # The wrapper period: the person's Wealthfolio (read only) and the reader of `finance.account_alias`. While the
         # investments are NOT on the native ledger (no portfolio switch), the wrapper is the only place that knows them: the
         # views add its investment accounts (never an account that is aliased to a native one, so nothing counts twice).
         self._wf = ReadOnlyWealthfolio(wrapper) if wrapper is not None and not isinstance(wrapper, ReadOnlyWealthfolio) else wrapper
         self._aliases = aliases
+        self._anchors = anchors                     # `balance_anchor.AnchorStore` or None: the fallback balance for a feed with none
+        self._computed: Dict[str, BA.Computed] = {}      # native account id -> anchor + movements (see _load_computed)
+        self._computed_day: Optional[date] = None
         self._wfp: Optional[Dict[str, Any]] = None
         self._wfp_day: Optional[date] = None
         self._fill: Dict[str, AccountSummary] = {}      # native account id -> its wrapper account, valued by the wrapper (see _wrapper_part)
@@ -93,6 +97,40 @@ class NativeAdapter(ViewAdapter):
         balances stay and a warning says why."""
         await self._prepare_pf(today)
         await self._load_wrapper(today)
+        await self._load_computed(today)
+
+    async def _load_computed(self, today: date) -> None:
+        """«Balance computed from the ledger»: only for an account with NO feed balance, no portfolio value and no wrapper value, and only
+        when the person gave an anchor. A store that fails leaves the account as it was (the «no balance yet» warning), never a number."""
+        if self._anchors is None or self._computed_day == today:
+            return
+        self._computed_day, self._computed = today, {}
+        try:
+            need = [a for a in await self._mine() if a.balance is None and a.kind not in ("loan", "investment")
+                    and not self._pf_has(a) and a.id not in self._fill]
+            found = await self._anchors.anchors([a.id for a in need]) if need else {}
+            for a in need:
+                an = found.get(a.id)
+                if an is None:
+                    continue
+                rows = await self.store.transactions([a.id], an.as_of, today)
+                self._computed[a.id] = BA.compute(an, rows, a.currency, today)
+        except Exception as e:  # noqa: BLE001 - never a silent zero: the account keeps its «no balance yet» warning
+            log.warning("computed balances failed: %s", type(e).__name__)
+            self._computed = {}
+
+    def _computed_ok(self, a: StoredAccount) -> Optional[BA.Computed]:
+        c = self._computed.get(a.id)
+        return c if c is not None and c.ok and a.balance is None else None
+
+    def _computed_notes(self, accs: Sequence[StoredAccount]) -> List[str]:
+        out = []
+        for a in accs:
+            c = self._computed.get(a.id)
+            if c is None or a.balance is not None:
+                continue
+            out.append(c.label(a.name) if c.ok else f"{a.name}: balance NOT computed: {BA.REFUSALS.get(c.reason, c.reason)}")
+        return out
 
     async def _prepare_pf(self, today: date) -> None:
         if self._pf_source is None or self._pf_day == today:
@@ -134,6 +172,9 @@ class NativeAdapter(ViewAdapter):
             return self._pf.value(a.id)             # type: ignore[union-attr]
         if a.id in self._fill:                      # an investment account the native ledger does not value yet: the wrapper does
             return float(self._fill[a.id].value)
+        c = self._computed_ok(a)
+        if c is not None:                           # no feed balance, no wrapper value: the anchor plus the movements after it, said out loud
+            return float(c.value)                   # type: ignore[arg-type]
         return abs(a.balance) if a.kind == "loan" and a.balance is not None else float(a.balance or 0.0)
 
     def _src(self, accounts: Sequence[StoredAccount], today: date) -> List[Source]:
@@ -143,6 +184,9 @@ class NativeAdapter(ViewAdapter):
             out.append(Source(id="native-feed", label="Bank feed (ERI accounts)", kind="bank_feed", as_of=today))
         if any(a.manual for a in accounts):
             out.append(Source(id="native-manual", label="Statements and typed balances", kind="manual", as_of=today))
+        if any(self._computed_ok(a) is not None for a in accounts):
+            out.append(Source(id="native-computed", label="Balance computed from the ledger (anchor + movements after it)", kind="computed",
+                              as_of=max((c.last_move or c.anchor.as_of for c in self._computed.values() if c.ok), default=today)))
         return out or [Source(id="native", label="ERI accounts", kind="manual", as_of=today)]
 
 
@@ -255,7 +299,7 @@ class NativeAdapter(ViewAdapter):
         stale: List[StaleItem] = []
         for a in accs:
             val = self._value(a)
-            if a.balance is None and not self._pf_has(a) and a.id not in self._fill:
+            if a.balance is None and not self._pf_has(a) and a.id not in self._fill and self._computed_ok(a) is None:
                 warnings.append(f"{a.name}: no balance yet")
             if a.kind == "loan":
                 comps.append(Component(key="liability:" + a.id, label=a.name, kind="liability", value=round(val, 2),
@@ -265,6 +309,7 @@ class NativeAdapter(ViewAdapter):
                                        manual=a.manual and not self._pf_has(a) and a.id not in self._fill))
             if a.balance_at is not None and not a.manual and not self._pf_has(a) and (today - a.balance_at).days >= STALE_BALANCE_DAYS:
                 stale.append(StaleItem(label=a.name, days=(today - a.balance_at).days))
+        warnings += self._computed_notes(accs)
         wfp = await self._wrapper_part(today)
         if wfp is not None:
             if wfp["failed"]:
@@ -415,14 +460,17 @@ class NativeAdapter(ViewAdapter):
                     pf_value += v
                     pf_contrib += c
                     continue
-                if a.balance is None:
-                    continue
-                ref = a.balance_at or today
+                bal, ref = a.balance, a.balance_at or today
+                if bal is None:
+                    c = self._computed_ok(a)         # anchor + movements, as of today: the history walks back from it like from a feed balance
+                    if c is None:
+                        continue
+                    bal, ref = c.value, today
                 moves = by.get(a.id, [])
                 if d <= ref:
-                    v = a.balance - sum(x for day, x in moves if d < day <= ref)
+                    v = bal - sum(x for day, x in moves if d < day <= ref)
                 else:
-                    v = a.balance + sum(x for day, x in moves if ref < day <= d)
+                    v = bal + sum(x for day, x in moves if ref < day <= d)
                 assets += v
             pts.append(HistoryPoint(date=d, net=round(assets - liabs, 2), assets=round(assets, 2),
                                     liabilities=round(liabs, 2), portfolio=round(pf_value, 2) if pfa else None,
@@ -441,9 +489,11 @@ class NativeAdapter(ViewAdapter):
                                   cash=self._pf.cash(a.id), invested=self._pf.invested(a.id),       # type: ignore[union-attr]
                                   as_of=self._pf.as_of(a.id), active=a.active,                      # type: ignore[union-attr]
                                   institution=a.institution or None)
+        c = self._computed_ok(a)
         return AccountSummary(id=a.id, name=a.name, kind=kind, group=a.institution, currency=a.currency,
                               value=round(val, 2), cash=round(val, 2) if kind in ("bank", "savings") else None,
-                              invested=round(val, 2) if kind == "investment" else None, as_of=a.balance_at,
+                              invested=round(val, 2) if kind == "investment" else None,
+                              as_of=(c.last_move or c.anchor.as_of) if c is not None else a.balance_at,
                               active=a.active, institution=a.institution or None)
 
     async def accounts(self, today: date) -> Accounts:
@@ -471,6 +521,7 @@ class NativeAdapter(ViewAdapter):
                                excludes=["accounts not linked to ERI"] + [f"positions without a price ({a.name})" for a in accs
                                                                           if self._pf_has(a) and self._pf.excluded(a.id)],  # type: ignore[union-attr]
                                source="ERI accounts", as_of=today)
+        warnings = warnings + self._computed_notes(accs)
         return Accounts(meta=self.meta(today, sources, warnings), accounts=rows, basis=basis)
 
     # ── allocation ──────────────────────────────────────────────────────────
