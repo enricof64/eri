@@ -173,3 +173,4 @@ Used only by the evaluation tooling, never by the running service.
 | `DICTATION_MAX_PER_USER` | `6` | Open dictation sockets per person. |
 | `DICTATION_MAX_PER_IP` | `100` | Open dictation sockets per client address (high on purpose: behind a proxy every web user shares one address). |
 | `ASSIST_RATE_VOICE` | `60` | Spoken or typed turns per minute and person on the assistant's socket, and dictations per minute (`0` turns the tier off). |
+| `USAGE_PAGE` | `on` | `GET /v1/usage`, the per-day / model / agent usage view (SPEC §1007). `off`, `0`, `false` or `no` makes the route answer 404. |
