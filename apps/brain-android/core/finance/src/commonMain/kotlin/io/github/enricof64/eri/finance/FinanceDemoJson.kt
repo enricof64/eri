@@ -1643,11 +1643,14 @@ internal object FinanceDemoJson {
    "last": "2026-12-08",
    "merchant": "Streaming service",
    "next": "2027-01-08",
+   "share_percent": null,
+   "total_amount": null,
+   "total_yearly": null,
    "yearly": 162.0
   },
   {
    "active": true,
-   "amount": 35.0,
+   "amount": 17.5,
    "cadence": "monthly",
    "category": "Leisure",
    "count": 24,
@@ -1656,7 +1659,10 @@ internal object FinanceDemoJson {
    "last": "2026-12-02",
    "merchant": "Gym",
    "next": "2027-01-02",
-   "yearly": 420.0
+   "share_percent": 50.0,
+   "total_amount": 35.0,
+   "total_yearly": 420.0,
+   "yearly": 210.0
   },
   {
    "active": false,
@@ -1669,6 +1675,9 @@ internal object FinanceDemoJson {
    "last": "2025-05-04",
    "merchant": "Old magazine",
    "next": null,
+   "share_percent": null,
+   "total_amount": null,
+   "total_yearly": null,
    "yearly": 60.0
   }
  ],

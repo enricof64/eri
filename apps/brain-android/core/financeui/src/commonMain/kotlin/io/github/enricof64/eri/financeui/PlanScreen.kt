@@ -131,7 +131,7 @@ private fun SubscriptionsContent(s: Subscriptions, cur: String, style: NumberSty
                 Column(Modifier.weight(1f)) {
                     Text(it.name, style = BrainType.body, color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(it.nextDue.orEmpty(), style = BrainType.meta, color = c.t3)
-                    if (it.overdue && !it.expectedOn.isNullOrBlank()) Text(stringResource(Res.string.pl_subs_not_seen, it.expectedOn), style = BrainType.meta, color = c.amber)
+                    if (it.overdue && !it.expectedOn.isNullOrBlank()) Text(stringResource(Res.string.pl_subs_not_seen, it.expectedOn.orEmpty()), style = BrainType.meta, color = c.amber)
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     Text(amount, style = BrainType.body, color = c.t1, maxLines = 1)
