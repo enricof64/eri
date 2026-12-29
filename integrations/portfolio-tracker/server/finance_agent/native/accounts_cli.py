@@ -5,6 +5,7 @@
     python -m finance_agent.native.accounts_cli set  --person NAME --account ID [--name N] [--institution I] [--apply] [--force-name]
     python -m finance_agent.native.accounts_cli plan   --person NAME --plan-file F.json --revert-file R.json [--apply]
     python -m finance_agent.native.accounts_cli revert --person NAME --revert-file R.json [--apply]
+    python -m finance_agent.native.accounts_cli asset|asset-revert --person NAME ...   (properties: see assets_cli.py)
     python -m finance_agent.native.accounts_cli terms  --person NAME --account LOAN_ID --plan-file T.json [--apply]
     python -m finance_agent.native.accounts_cli loan create --person NAME --name N --opening-balance AMOUNT [--currency EUR] [--dry-run]
 
@@ -173,7 +174,7 @@ async def loan_create(person: str, name: str, opening_balance: str, currency: st
 
 async def run(argv: Sequence[str], *, store, out: Callable[[str], None] = print, security=None, assets=None, ledger=None) -> int:
     p = argparse.ArgumentParser(prog="accounts_cli")
-    p.add_argument("cmd", choices=("list", "set", "plan", "revert", "terms", "loan"))
+    p.add_argument("cmd", choices=("list", "set", "plan", "revert", "terms", "loan", "asset", "asset-revert"))
     p.add_argument("sub", nargs="?", default="", choices=("", "create"))
     p.add_argument("--opening-balance", default="")
     p.add_argument("--currency", default="EUR")
@@ -228,6 +229,16 @@ async def run(argv: Sequence[str], *, store, out: Callable[[str], None] = print,
                 await assets.put_insurance(person, a.account, new_ins)
             out("saved (the fields were empty before; revert = clear them)")
         return 0
+    if a.cmd in ("asset", "asset-revert"):
+        import json
+        from . import assets_cli as AC
+        if not a.revert_file or (a.cmd == "asset" and not a.plan_file) or assets is None:
+            out("refused: asset needs --plan-file and --revert-file, asset-revert needs --revert-file")
+            return 2
+        if a.cmd == "asset":
+            return await AC.asset_plan(json.load(open(a.plan_file, encoding="utf-8")), person, native=store, assets=assets, apply=a.apply,
+                                       revert_file=a.revert_file, out=out)
+        return await AC.asset_revert(person, a.revert_file, assets=assets, apply=a.apply, out=out)
     if a.cmd in ("plan", "revert"):
         import json
         if not a.revert_file or (a.cmd == "plan" and not a.plan_file) or security is None or assets is None:
