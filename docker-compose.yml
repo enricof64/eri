@@ -966,6 +966,9 @@ services:
       # Messaggi on the web talks to the Matrix homeserver directly (SPEC 441, docs/operate/web-messages.md).
       # Empty (default) = the tab shows the SMS copy only and the CSP keeps connect-src 'self'. One https origin, no path.
       MATRIX_HOMESERVER_ORIGIN: ${MATRIX_HOMESERVER_ORIGIN:-}
+      # The office editor service (docs/operate/office-editor.md): one https origin, no path. Empty (default) = CSP form-action stays GitHub only
+      # and the web Files page cannot open the editor. It is where the page POSTs the edit token.
+      OFFICE_EDITOR_ORIGIN: ${OFFICE_EDITOR_ORIGIN:-}
       # The dedicated Messages web app (messages.html on its own host, docs/dev/messages-web-app.md): one origin, no path. Empty = the
       # dashboard's Messages tab shows no «open in its own window» link.
       MESSAGES_WEB_URL: ${MESSAGES_WEB_URL:-}

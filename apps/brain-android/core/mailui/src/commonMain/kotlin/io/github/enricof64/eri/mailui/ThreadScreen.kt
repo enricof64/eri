@@ -126,18 +126,22 @@ internal fun ThreadScreen(
     val clipboard = LocalClipboardManager.current
     var msgNote by remember(item.key) { mutableStateOf<String?>(null) }
     val doneUnread = stringResource(Res.string.msg_done_unread)
+    val savedOffline = stringResource(Res.string.msg_queued)
+    val translator = remember(item.key, inbox.features.aiTranslate) { if (inbox.features.aiTranslate && box?.isAgent != true) io.github.enricof64.eri.mail.MessageTranslator(c.backend, scope, item.mailbox.id) { env.phoneLanguage() } else null }
+    val queued = c.queued.collectAsState().value.filter { it.mailbox == item.mailbox.id && it.cid == item.cid }
     val spamSent = stringResource(Res.string.msg_spam_sent)
     val acts = MessageActions(
         reply = if (canSend) { mode, m -> startCompose(item.mailbox.id, mode, m.id) } else null,
-        setStar = if (writable) { m, on -> c.actOnMessages(if (on) MailOp.STAR else MailOp.UNSTAR, listOf(m.id)) { e -> msgNote = e?.let { "!" + it.code } } } else null,
+        setStar = if (writable) { m, on -> c.actOnMessages(if (on) MailOp.STAR else MailOp.UNSTAR, listOf(m.id), onQueued = { msgNote = savedOffline }) { e -> msgNote = e?.let { "!" + it.code } } } else null,
         unreadFromHere = if (writable) { m ->
             val from = t.messages.indexOfFirst { it.id == m.id }
-            c.actOnMessages(MailOp.UNREAD, t.messages.drop(maxOf(from, 0)).map { it.id }) { e -> msgNote = if (e == null) doneUnread else "!" + e.code }
+            c.actOnMessages(MailOp.UNREAD, t.messages.drop(maxOf(from, 0)).map { it.id }, onQueued = { msgNote = savedOffline }) { e -> msgNote = if (e == null) doneUnread else "!" + e.code }
         } else null,
         reportSpam = if (inbox.features.mailFilter && writable) { m ->
             scope.launch { msgNote = try { c.backend.filterFeedback(item.mailbox.id, m.id, FilterAction.SPAM); spamSent } catch (e: MailError) { "!" + e.code } }
         } else null,
         copy = { text -> clipboard.setText(AnnotatedString(text)) },
+        translator = translator, phoneLang = env.phoneLanguage(),
     )
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(start = Space.xs, end = Space.xs, top = Space.sm), verticalAlignment = Alignment.CenterVertically) {
@@ -180,6 +184,7 @@ internal fun ThreadScreen(
         if (!writable && !embedded) { if (box != null && box.isAgent != true) SwitchBanner(box, MailboxFlag.WRITE, c, stringResource(Res.string.no_write_hint)) else Banner(stringResource(Res.string.no_write_hint), colors.amber) }
         msgNote?.let { n -> Banner(if (n.startsWith("!")) stringResource(Res.string.msg_failed, n.drop(1)) else n, if (n.startsWith("!")) colors.rose else colors.aqua, actionLabel = stringResource(Res.string.action_dismiss), onAction = { msgNote = null }) }
         if (t.offline) Banner(stringResource(Res.string.thread_offline), colors.amber)
+        MessageQueueBanner(queued, c::cancelQueued, c::retryQueued, c::dismissQueued)
         filterNote?.let { Banner(if (it.isEmpty()) filterDone else stringResource(Res.string.fb_failed, it), if (it.isEmpty()) colors.aqua else colors.rose, actionLabel = stringResource(Res.string.action_dismiss), onAction = { filterNote = null }) }
         if (inbox.features.mailFilter) Box(Modifier.padding(horizontal = Space.margin)) { FilterChips(FilterLabels.of(item)) }
         t.error?.let { e -> if (t.messages.isEmpty()) Banner(stringResource(Res.string.thread_error, e.code), colors.rose, actionLabel = stringResource(Res.string.thread_retry), onAction = { c.open(item) }) }

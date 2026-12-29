@@ -1017,6 +1017,10 @@ def _record(b: Binding, sess: Any, user_text: str, answer: str, turn_messages: L
     if st_steps:        # SPEC §23: the step timeline, compact and capped
         meta["steps"] = st_steps
     t = {k: timings.get(k) for k in ("total", "llm_total", "steps", "paid") if timings.get(k) is not None}
+    from ..usage import tokens_of          # SPEC §1007: tokens of the turn's LLM calls, for the Usage page
+    tk = tokens_of(timings.get("llm"))
+    if tk:
+        t["tokens"] = tk
     if t:
         meta["timings"] = t
     from ..feedback import trace as _trace

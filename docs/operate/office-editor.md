@@ -104,7 +104,7 @@ that matter:
 
 1. Add the `eri-office` network and the editor service to your compose project; start the editor and wait for its health.
 2. Publish the editor on the reverse proxy under its own host name, reachable from the apps (the proxy joins `eri-office`).
-3. Set the `ERI_FILES_WOPI_*` variables on ERI Files, join it to `eri-office`, restart it.
+3. Set the `ERI_FILES_WOPI_*` variables on ERI Files, join it to `eri-office`, restart it. If the web Files page of the dashboard is used, set `OFFICE_EDITOR_ORIGIN` (the same address as `ERI_FILES_WOPI_EDITOR_BROWSER_URL`) on the dashboard and recreate it: the page opens the editor by posting a form to that origin, and the dashboard's content security policy blocks the post unless the origin is listed in `form-action`. The apps are not affected.
 4. Check: `GET /v1/files/me` shows `edit_office: true`; an edit session for a test document returns an `editor_url`; opening it
    shows the document; typing and waiting a minute creates a version (`GET /v1/files/{space}/items/{id}/versions`).
 5. If the session answers `503 editor_unavailable`, ERI Files cannot read `ERI_FILES_WOPI_EDITOR_URL/hosting/discovery`: check the
