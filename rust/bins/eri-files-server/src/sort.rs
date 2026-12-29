@@ -1229,10 +1229,13 @@ mod tests {
 
     #[test]
     fn open_names_the_folder_from_the_body_then_the_header() {
-        use axum::http::{header::ACCEPT_LANGUAGE, HeaderMap, HeaderValue};
+        use axum::http::{HeaderMap, HeaderValue, header::ACCEPT_LANGUAGE};
         let mut h = HeaderMap::new();
         assert_eq!(open_locale(None, &h), "");
-        h.insert(ACCEPT_LANGUAGE, HeaderValue::from_static("it-IT,it;q=0.9,en;q=0.8"));
+        h.insert(
+            ACCEPT_LANGUAGE,
+            HeaderValue::from_static("it-IT,it;q=0.9,en;q=0.8"),
+        );
         assert_eq!(folder_name(&open_locale(None, &h)), "Da sistemare");
         let body = json!({"locale": "en"});
         assert_eq!(folder_name(&open_locale(Some(&body), &h)), "To sort");
