@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
-INCOME_KINDS = ("rent",)
+INCOME_KINDS = ("rent", "rent_short")                  # a fixed lease, and short-term stays (platform payouts)
 COST_KINDS = ("condominium", "property_tax", "insurance", "maintenance", "utilities", "mortgage_interest", "mortgage_principal",
               "agency_fee", "other")
 FINANCING = ("mortgage_interest", "mortgage_principal")
@@ -41,6 +41,15 @@ def ltv(value_my_share: Optional[float], debt_total: Optional[float]) -> Optiona
 
 def my_share(value_total: Optional[float], share_percent: Optional[float]) -> Optional[float]:
     return None if value_total is None or share_percent is None else r2(value_total * share_percent / 100.0)
+
+
+def gain(value_total: Optional[float], price: Optional[float], share_percent: Optional[float]) -> Tuple[Optional[float], Optional[float]]:
+    """Gain since purchase: `(my share of value_total - price, percent on the price)`. Both are the WHOLE asset's figures (`purchase.price` is the whole price), so
+    the person's gain is the whole gain times their share. No value or no positive price = `(None, None)`, never 0."""
+    if value_total is None or price is None or price <= 0:
+        return None, None
+    whole = value_total - price
+    return r2(whole * (100.0 if share_percent is None else share_percent) / 100.0), round(whole / price * 100.0, 2)
 
 
 def split_ok(allocs: Sequence[float]) -> bool:

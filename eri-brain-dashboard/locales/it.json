@@ -11771,7 +11771,8 @@
         "residence_secondary": "Seconda casa",
         "rental": "Affittato",
         "land": "Terreno",
-        "other": "Altro"
+        "other": "Altro",
+        "for_sale": "In vendita"
       },
       "rate": {
         "fixed": "fisso",
@@ -11788,9 +11789,80 @@
         "estimate": "Stima",
         "declared": "Dichiarato"
       },
+      "card": {
+        "title": "Scheda immobile",
+        "purchase": "Acquisto",
+        "price": "Comprato a",
+        "date": "Comprato il",
+        "fees": "Costi di acquisto",
+        "down": "Anticipo",
+        "value_total": "Intero immobile oggi",
+        "gain": "Plusvalenza sull'acquisto (tua quota)",
+        "owners": "Proprietà",
+        "others": "Altri",
+        "mortgage": "Mutuo",
+        "residual": "Ancora da pagare",
+        "initial": "Importo preso",
+        "rate": "Tasso di interesse",
+        "instalment": "Rata",
+        "maturity": "Scade il",
+        "next_due": "Prossima rata",
+        "equity": "Il tuo capitale netto",
+        "notes": "Note",
+        "details": "Dati inseriti",
+        "chart": "Valore dichiarato nel tempo"
+      },
       "setvalue": {
+        "note": "Nota (facoltativa)",
         "title": "Registra un nuovo valore",
         "save": "Registra il valore"
+      },
+      "ck": {
+        "rent": "Affitto (contratto fisso)",
+        "rent_short": "Affitti brevi (accrediti delle piattaforme)",
+        "condominium": "Condominio",
+        "property_tax": "Tasse sull'immobile",
+        "insurance": "Assicurazione",
+        "maintenance": "Manutenzione",
+        "utilities": "Utenze",
+        "mortgage_interest": "Interessi del mutuo",
+        "mortgage_principal": "Capitale del mutuo (non è una spesa)",
+        "agency_fee": "Commissioni di gestione e piattaforme",
+        "other": "Altro"
+      },
+      "reg": {
+        "title": "Uso dell'immobile",
+        "use": "Uso",
+        "howlet": "Come è affittato",
+        "mode": {
+          "fixed": "Affitto fisso",
+          "short_term": "Affitti brevi",
+          "mixed": "Entrambi"
+        },
+        "since": "Affittato dal",
+        "rent": "Affitto atteso al mese",
+        "day": "Giorno abituale dell'affitto (1-31)",
+        "account": "Conto che riceve gli incassi",
+        "no_account": "Nessuno",
+        "keywords": "Parole nei pagamenti delle piattaforme (separate da virgola)",
+        "keywords_hint": "Gli accrediti di quel conto che contengono una di queste parole sono proposti come affitto breve; gli altri accrediti come affitto fisso. Confermi tu ogni movimento.",
+        "save": "Salva uso",
+        "invest_hint": "Un immobile in locazione è un investimento: ha la sua analisi di redditività.",
+        "proposed": "Salvato. I movimenti sono proposti qui sotto, da confermare."
+      },
+      "tx": {
+        "mark": "Segna come",
+        "mark_go": "Segna",
+        "title": "Movimenti collegati",
+        "unconfirmed": "Da confermare",
+        "confirm_all": "Conferma {count} proposti",
+        "counted": "{yes} movimenti confermati contati, {no} in attesa di conferma esclusi."
+      },
+      "rule": {
+        "title": "Riconosci i movimenti dal testo",
+        "text": "Testo nella descrizione (almeno 3 lettere)",
+        "kind": "Trattalo come",
+        "add": "Aggiungi regola"
       },
       "history": "Storico dei valori",
       "rental": {
@@ -11805,12 +11877,6 @@
         "net": "Rendimento netto"
       },
       "cash_on_cash": "Rendimento sul capitale versato",
-      "tx": {
-        "title": "Movimenti collegati",
-        "unconfirmed": "Da confermare",
-        "confirm_all": "Conferma {count} proposti",
-        "counted": "{yes} movimenti confermati contati, {no} in attesa di conferma esclusi."
-      },
       "docs": {
         "title": "Documenti",
         "unavailable": "Un documento collegato non è disponibile",
