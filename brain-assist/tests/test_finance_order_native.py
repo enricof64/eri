@@ -6,7 +6,7 @@ from datetime import date
 from decimal import Decimal
 
 import pytest
-from test_mail_intake import GOOD_ORDER, go, w, with_pdf  # noqa: F401  (the fixtures of the intake tests)
+from test_mail_intake import go, w  # the fake mailbox world and its fixture
 
 from assist import approvals, mail_intake as mi
 from assist.finance import order_native as on
@@ -17,6 +17,9 @@ TEXT = ("Order confirmation. Account: Broker Main. You bought 1250 shares of Atl
         "at 130,50 EUR on 10 December 2026. Fees: 2,00 EUR. Total 163.127,00 EUR.")
 ORDER = {"account_hint": "Broker Main", "tipo": "BUY", "data": "2026-12-10", "isin": "GB00B03MLX29", "ticker": "ATLW", "nome": "Atlas World ETF",
          "tipo_strumento": "etf", "quantita": "1250", "prezzo": 130.5, "importo": None, "commissioni": "2,00", "valuta": "EUR"}
+
+
+FIXTURES = (w,)                                        # the fixture is used by name below; this keeps the import "used"
 
 
 def run(c):
