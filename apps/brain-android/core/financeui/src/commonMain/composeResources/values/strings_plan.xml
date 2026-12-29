@@ -9,7 +9,7 @@
     <string name="pl_subs_title">Recurring payments</string>
     <string name="pl_subs_yearly">%1$s a year</string>
     <string name="pl_subs_empty_title">No recurring payments found</string>
-    <string name="pl_subs_empty_body">ERI looks for the same merchant, at a regular interval and a similar amount, in your booked payments.</string>
+    <string name="pl_subs_empty_body">Recurring payments are recognised by the same merchant, at a regular interval and a similar amount, in your booked payments.</string>
     <string name="pl_subs_calendar">Next payments</string>
     <string name="pl_subs_ranking">Cost per year</string>
     <string name="pl_subs_price">Price changes</string>
@@ -19,7 +19,7 @@
         <item quantity="one">Maybe: %1$d possible payment</item>
         <item quantity="other">Maybe: %1$d possible payments</item>
     </plurals>
-    <string name="pl_subs_note">ERI reports what it finds. It never cancels, pauses or contacts a merchant.</string>
+    <string name="pl_subs_note">This only reports what was found. Nothing is cancelled, paused or sent to a merchant.</string>
     <string name="pl_subs_amount_cadence">%1$s · %2$s</string>
     <string name="pl_subs_row_desc">%1$s: %2$s, next payment %3$s</string>
     <string name="pl_cad_weekly">weekly</string>
@@ -39,7 +39,7 @@
     <string name="pl_ev_overlap">Overlapping services</string>
 
     <string name="pl_af_title">Can I afford it?</string>
-    <string name="pl_af_intro">Type an amount: ERI works out what would be left, step by step. It is arithmetic on your balances, not advice.</string>
+    <string name="pl_af_intro">Type an amount to see what would be left, step by step. It is arithmetic on your balances, not advice.</string>
     <string name="pl_af_amount">Amount (%1$s)</string>
     <string name="pl_af_date">Until (YYYY-MM-DD, optional)</string>
     <string name="pl_af_go">Check</string>
@@ -67,7 +67,7 @@
 
     <string name="pl_rules_title">Categorisation rules</string>
     <string name="pl_rules_empty_title">No rules yet</string>
-    <string name="pl_rules_empty_body">A rule puts the movements of a merchant, or with some text, in a category. Ask ERI in the chat to add one.</string>
+    <string name="pl_rules_empty_body">A rule puts the movements of a merchant, or with some text, in a category. Ask the assistant in the chat to add one.</string>
     <plurals name="pl_rules_uncategorised">
         <item quantity="one">%1$d movement has no category</item>
         <item quantity="other">%1$d movements have no category</item>
@@ -86,5 +86,5 @@
         <item quantity="one">%1$d movement now</item>
         <item quantity="other">%1$d movements now</item>
     </plurals>
-    <string name="pl_rules_readonly">Read only here. To change a rule, ask ERI in the chat.</string>
+    <string name="pl_rules_readonly">Read only here. To change a rule, ask the assistant in the chat.</string>
 </resources>
