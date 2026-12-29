@@ -35,6 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -54,7 +55,10 @@ import io.github.enricof64.eri.mail.ComposeMode
 import io.github.enricof64.eri.mail.InviteController
 import io.github.enricof64.eri.mail.MailCodes
 import io.github.enricof64.eri.mail.MailController
+import io.github.enricof64.eri.mail.LangGuess
 import io.github.enricof64.eri.mail.MailError
+import io.github.enricof64.eri.mail.MessageTranslator
+import io.github.enricof64.eri.mail.TranslateUi
 import io.github.enricof64.eri.mail.SenderCards
 import io.github.enricof64.eri.mail.SignalCards
 import io.github.enricof64.eri.mail.ThreadMessage
@@ -81,6 +85,10 @@ internal class MessageActions(
     /** Tell the server's mail filter this message is spam (only with the filter on). */
     val reportSpam: ((ThreadMessage) -> Unit)?,
     val copy: (String) -> Unit,
+    /** Translates single messages (only when the server offers it); null leaves «Translate» and the bar out. */
+    val translator: MessageTranslator? = null,
+    /** The phone's language («it»), to tell when a message is written in another one; blank = no bar. */
+    val phoneLang: String = "",
 )
 
 /** The letter in the round avatar: the first letter or digit of the name, else of the address. */
@@ -108,6 +116,10 @@ internal fun MessageCard(
     LaunchedEffect(expandTick) {
         if (expandTick > 0) { open = expandAll || newest; if (open && m.text == null) onNeedBody() }
     }
+    val tr = acts.translator
+    val trState = if (tr != null) tr.state.collectAsState().value[m.id] else null
+    val detected = remember(m.id, m.text, acts.phoneLang) { LangGuess.foreign(m.text, acts.phoneLang) }
+    val foreign = if (tr != null && trState == null) detected else null
     val time = whenText(m.date, env.nowMs(), env.utcOffsetMinutes())
     val starred = "flagged" in m.flags
     val sender = m.from.display.ifBlank { stringResource(Res.string.unknown_sender) }
@@ -141,6 +153,8 @@ internal fun MessageCard(
                         }
                         if (acts.unreadFromHere != null) DropdownMenuItem({ Text(stringResource(Res.string.msg_mark_unread_here)) }, onClick = { menu = false; acts.unreadFromHere.invoke(m) })
                         DropdownMenuItem({ Text(stringResource(Res.string.msg_show_original)) }, onClick = { menu = false; original = true })
+                        if (tr != null && !m.text.isNullOrBlank() && trState !is TranslateUi.Ready) DropdownMenuItem({ Text(stringResource(Res.string.msg_translate)) }, onClick = { menu = false; tr.translate(m.id) })
+                        if (unsub != null && m.unsubscribe) DropdownMenuItem({ Text(stringResource(Res.string.msg_unsubscribe)) }, onClick = { menu = false; unsub.open(mailbox, m.id) })
                         if (!m.text.isNullOrBlank()) DropdownMenuItem({ Text(stringResource(Res.string.msg_copy_text)) }, onClick = { menu = false; acts.copy(m.text!!); note = "" })
                         if (acts.reportSpam != null) DropdownMenuItem({ Text(stringResource(Res.string.msg_report_spam)) }, onClick = { menu = false; acts.reportSpam.invoke(m) })
                     }
@@ -164,8 +178,13 @@ internal fun MessageCard(
             if (canFormat) Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = { formatted = !formatted }) { Text(stringResource(if (formatted) Res.string.thread_show_text else Res.string.thread_show_formatted), color = colors.t2) }
             }
+            if (foreign != null) TextButton(onClick = { tr!!.translate(m.id) }, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(stringResource(Res.string.translate_bar, languageName(foreign), languageName(LangGuess.code(acts.phoneLang))), style = BrainType.meta, color = colors.aqua)
+            }
+            TranslateNotes(trState, onOriginal = { tr?.hide(m.id) })
             Box(Modifier.padding(top = Space.sm)) {
-                if (formatted && htmlHost != null) {
+                if (trState is TranslateUi.Ready && !formatted) SelectionContainer { Text(trState.text, style = BrainType.body, color = colors.t1) }
+                else if (formatted && htmlHost != null) {
                     val html by produceState<Result<String?>?>(null, m.id) { value = runCatching { c.backend.html(mailbox, m.id) } }
                     val r = html
                     when {
@@ -291,4 +310,27 @@ internal fun sizeText(bytes: Long): String = when {
     bytes < 1024 -> "$bytes B"
     bytes < 1024 * 1024 -> "${bytes / 1024} KB"
     else -> "${bytes * 10 / (1024 * 1024) / 10}.${bytes * 10 / (1024 * 1024) % 10} MB"
+}
+
+/** What the translation of one message says: working, done (with «Show original» and any figure the original does not contain), or why it did not happen. */
+@Composable
+private fun TranslateNotes(st: TranslateUi?, onOriginal: () -> Unit) {
+    val colors = BrainTheme.colors
+    when (st) {
+        null, TranslateUi.Idle -> Unit
+        TranslateUi.Loading -> Row(verticalAlignment = Alignment.CenterVertically) {
+            CircularProgressIndicator(color = colors.t2, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
+            Text(stringResource(Res.string.translate_working), style = BrainType.meta, color = colors.t2, modifier = Modifier.padding(start = Space.xs))
+        }
+        is TranslateUi.Ready -> Column {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(Res.string.translate_shown, languageName(st.sourceLang)), style = BrainType.meta, color = colors.t3, modifier = Modifier.weight(1f))
+                TextButton(onClick = onOriginal, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(Res.string.translate_original), color = colors.t2) }
+            }
+            if (st.cut) Text(stringResource(Res.string.translate_cut), style = BrainType.meta, color = colors.amber)
+            if (st.warnings.isNotEmpty()) Text(stringResource(Res.string.translate_check, st.warnings.joinToString(", ") { it.removePrefix("unverified:") }), style = BrainType.meta, color = colors.amber)
+        }
+        is TranslateUi.Skipped -> Text(stringResource(if (st.reason == "same_language") Res.string.translate_same else Res.string.translate_off), style = BrainType.meta, color = colors.t3)
+        is TranslateUi.Failed -> Text(stringResource(Res.string.translate_failed, st.code), style = BrainType.meta, color = colors.rose)
+    }
 }

@@ -219,6 +219,7 @@ def _google(data: Dict[str, Any]) -> List[Dict[str, Any]]:
 
 
 # ── B3. bank feeds of ERI Finance (read-only; the detailed card stays in the Finance page) ──
+# The sentences below are English fallbacks: clients translate `reason_code` from their catalogues.
 def _bank_item(c: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     ref = str(c.get("ref") or "")
     if not ref:
@@ -228,16 +229,16 @@ def _bank_item(c: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     err_code = str(err.get("code") or "")[:40]
     args: Dict[str, Any] = {}
     if consent.get("state") == "expired" or err_code == "consent_expired":
-        st = ("needs_action", "consent_expired", "Consenso della banca scaduto: ricollega la banca")
+        st = ("needs_action", "consent_expired", "The bank's consent has ended: link the bank again")
     elif consent.get("state") == "expiring":
-        st = ("needs_action", "consent_expiring", "Il consenso della banca sta per scadere")
+        st = ("needs_action", "consent_expiring", "The bank's consent ends soon")
         args = {"days": max(0, int(consent.get("days_left") or 0))}
     elif err_code:
-        st = ("needs_action", "bank_error", "Ultima sincronizzazione non riuscita")
+        st = ("needs_action", "bank_error", "The last sync failed")
     elif c.get("stale"):
-        st = ("needs_action", "bank_stale", "Nessun dato nuovo da alcuni giorni")
+        st = ("needs_action", "bank_stale", "No new data for several days")
     elif c.get("paused"):
-        st = ("connected", "bank_paused", "Sincronizzazione in pausa")
+        st = ("connected", "bank_paused", "Sync paused")
     else:
         st = ("connected", "registry", "Collegato")
     # the same Finance page the apps already open; `finance` is the dashboard section id
@@ -250,15 +251,15 @@ def _bank_item(c: Dict[str, Any]) -> Optional[Dict[str, Any]]:
 async def _banks(p: Principal, uid: str) -> List[Dict[str, Any]]:
     """The caller's own bank feeds, from the finance service's read contract. Cached for a minute and bounded in
     time: a slow or absent finance service must never slow `/v1/integrations`. Not linked / off / not registered = no rows."""
-    from .finance import view as finance_view
-    if not finance_view.enabled() or uid != p.user_id:
+    from . import finance           # the area's public API (tests/test_import_cycles.py)
+    if not finance.enabled() or uid != p.user_id:
         return []
     now = time.monotonic()
     hit = _BANKS.get(uid)
     if hit and hit[0] > now:
         return hit[1]
     try:
-        d = await asyncio.wait_for(finance_view._call(p, "native/connections", {}), BANKS_TIMEOUT_S)
+        d = await asyncio.wait_for(finance.view_data(p, "native/connections"), BANKS_TIMEOUT_S)
     except ApiError as e:
         if e.status_code in (404, 409, 501):
             _BANKS[uid] = (now + BANKS_TTL_S, [])

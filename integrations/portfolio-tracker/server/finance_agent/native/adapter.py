@@ -71,6 +71,7 @@ class NativeAdapter(ViewAdapter):
         self._aliases = aliases
         self._wfp: Optional[Dict[str, Any]] = None
         self._wfp_day: Optional[date] = None
+        self._fill: Dict[str, AccountSummary] = {}      # native account id -> its wrapper account, valued by the wrapper (see _wrapper_part)
         self._assets = assets                       # SPEC 922: `assets.networth.AssetsNetWorth`, or None (flag off: nothing below changes)
         # SPEC 942 (slice P4): the portfolio hook. `portfolio` is None unless FINANCE_PORTFOLIO_ENABLED is on (the route
         # decides), and `_pf` stays None until the source has data for THIS person: then nothing below differs from before.
@@ -87,8 +88,13 @@ class NativeAdapter(ViewAdapter):
         return caps
 
     async def prepare(self, today: date) -> None:
-        """Load the person's portfolio once per adapter and day. Public so `/status` (which only asks for capabilities)
-        can call it. A failing source never turns into zeros: the balances stay and a warning says why."""
+        """Load the person's portfolio (and, in the wrapper period, the wrapper's investments) once per adapter and day.
+        Public so `/status` (which only asks for capabilities) can call it. A failing source never turns into zeros: the
+        balances stay and a warning says why."""
+        await self._prepare_pf(today)
+        await self._load_wrapper(today)
+
+    async def _prepare_pf(self, today: date) -> None:
         if self._pf_source is None or self._pf_day == today:
             return
         self._pf_day, self._pf, self._pf_warn = today, None, []
@@ -126,6 +132,8 @@ class NativeAdapter(ViewAdapter):
     def _value(self, a: StoredAccount) -> float:
         if self._pf_has(a):                         # one helper: net worth, accounts, allocation, goals all agree
             return self._pf.value(a.id)             # type: ignore[union-attr]
+        if a.id in self._fill:                      # an investment account the native ledger does not value yet: the wrapper does
+            return float(self._fill[a.id].value)
         return abs(a.balance) if a.kind == "loan" and a.balance is not None else float(a.balance or 0.0)
 
     def _src(self, accounts: Sequence[StoredAccount], today: date) -> List[Source]:
@@ -140,57 +148,100 @@ class NativeAdapter(ViewAdapter):
 
     # ── the wrapper's investments (wrapper period) ──────────────────────────
     async def _wrapper_part(self, today: date) -> Optional[Dict[str, Any]]:
-        """The investment accounts of the person's Wealthfolio that the native ledger does not hold: `rows` (AccountSummary),
-        `ratio` (their share of the wrapper's investment value, 1.0 unless some are aliased), `failed`. None when there is
-        no wrapper to read or when the portfolio is on the native ledger (then it is the source of those accounts)."""
+        """The wrapper's investments for the views: `rows` (investment accounts of the person's Wealthfolio the native
+        ledger does not hold at all), `fill` ({native id: AccountSummary}: wrapper investment accounts ALIASED to a native
+        account that has no value of its own; they value that account, `_value` reads them), `other` / `liab` (the wrapper's
+        property-like assets and liabilities; the views use them only while the native side holds none of that kind), `failed`. None when there is no
+        wrapper to read or when the portfolio is on the native ledger (then it is the source of those accounts)."""
         await self.prepare(today)
+        return self._wfp
+
+    async def _load_wrapper(self, today: date) -> None:
         if self._wf is None or self._pf is not None:
-            return None
+            self._wfp, self._fill = None, {}
+            return
         if self._wfp_day == today:
-            return self._wfp
-        self._wfp_day, self._wfp = today, None
+            return
+        self._wfp_day, self._wfp, self._fill = today, None, {}
         try:
             wa = WealthfolioAdapter(self._wf, self.currency)
-            accs = [a for a in await wa._accounts() if bool(a.get("isActive", True))
-                    and str(a.get("accountType") or "").upper() in _INVESTMENT_TYPES]
+            active = [a for a in await wa._accounts() if bool(a.get("isActive", True))]
             cur = await self._wf.current()
             per = {x.get("accountId"): x for x in cur.get("accounts") or []}
             try:
-                aliased = set((await self._aliases.aliases()).keys()) if self._aliases is not None else set()
+                aliases = dict((await self._aliases.aliases()) if self._aliases is not None else {})
             except Exception:  # noqa: BLE001 - fail closed: no aliases known
-                aliased = set()
-            allrows = [wa._summary(a, per.get(a.get("id"), {})) for a in accs]
-            rows = [r for r in allrows if r.id not in aliased]
-            tot, mine = sum(r.value for r in allrows), sum(r.value for r in rows)
-            ratio = 1.0 if tot <= 0 else max(0.0, min(1.0, mine / tot))
-            self._wfp = {"rows": rows, "ratio": ratio, "failed": False, "aliased": len(allrows) - len(rows)}
+                aliases = {}
+            mine = {a.id: a for a in await self._mine()}
+            allrows = [wa._summary(a, per.get(a.get("id"), {})) for a in active]
+            rows, fill, aliased = [], {}, 0
+            for r, a in zip(allrows, active):
+                if r.id not in aliases:
+                    if str(a.get("accountType") or "").upper() in _INVESTMENT_TYPES:
+                        rows.append(r)                  # an investment account the native ledger does not hold at all
+                    continue                            # (an unaliased cash account is a bank account the feed owns)
+                nat = mine.get(aliases[r.id])
+                # an aliased account that the native ledger values itself is counted natively (once); one it cannot value
+                # (no balance, no portfolio data) takes the wrapper's value, or it would silently be zero. Any wrapper type.
+                if nat is not None and nat.kind != "loan" and nat.balance is None and not self._pf_has(nat) and nat.id not in fill:
+                    fill[nat.id] = r
+                else:
+                    aliased += 1
+            nw = await self._wf.net_worth()
+            other = [(str(c.get("category") or c.get("name") or "other"), str(c.get("name") or c.get("category") or "Other"),
+                      float(c.get("value") or 0.0))
+                     for c in (nw.get("assets") or {}).get("breakdown") or []
+                     if str(c.get("category") or "").lower() not in ("investments", "cash") and float(c.get("value") or 0.0) != 0.0]
+            liab = [("liability:" + str(c.get("name") or "liability"), str(c.get("name") or "Liability"), float(c.get("value") or 0.0))
+                    for c in (nw.get("liabilities") or {}).get("breakdown") or [] if float(c.get("value") or 0.0) != 0.0]
+            self._fill = fill
+            self._wfp = {"rows": rows, "fill": fill, "other": other, "liab": liab, "failed": False,
+                         "aliased": aliased, "filled": len(fill)}
         except Exception as e:  # noqa: BLE001 - never a silent zero: the totals say they miss the investments
             log.warning("wrapper investments failed: %s", type(e).__name__)
-            self._wfp = {"rows": [], "ratio": 1.0, "failed": True, "aliased": 0}
-        return self._wfp
+            self._wfp = {"rows": [], "fill": {}, "other": [], "liab": [], "failed": True, "aliased": 0, "filled": 0}
+
+    @staticmethod
+    def _wf_used(wfp: Optional[Dict[str, Any]], extras: Sequence[Any] = ()) -> bool:
+        return wfp is not None and bool(wfp["rows"] or wfp["fill"] or extras)
+
+    async def _wf_extras(self, today: date) -> Tuple[list, list]:
+        """The wrapper's other assets (property, vehicles, collectibles) and liabilities, while the native side holds none of that
+        kind: an entity-held asset (SPEC 922) or a native loan account takes over its side by itself, nothing is counted twice."""
+        wfp = await self._wrapper_part(today)
+        if wfp is None or wfp["failed"]:
+            return [], []
+        loans = any(a.kind == "loan" for a in await self._mine())
+        nat_assets = False
+        if self._assets is not None:
+            held, _ = await self._assets.load(self.person, today)
+            nat_assets = bool(held)
+        return ([] if nat_assets else list(wfp["other"])), ([] if loans else list(wfp["liab"]))
 
     _WF_FAILED = ("Wealthfolio investments could not be read right now: this total does NOT include them")
 
-    async def _wrapper_history(self, start: date, today: date, ratio: float) -> List[Tuple[date, float]]:
+    async def _wrapper_history(self, start: date, today: date) -> List[Tuple[date, float, float, float]]:
+        """(day, net worth, liabilities, investments) of the wrapper, sorted."""
         raw = await self._wf.net_worth_history(start.isoformat(), today.isoformat())     # type: ignore[union-attr]
-        out: List[Tuple[date, float]] = []
+        out: List[Tuple[date, float, float, float]] = []
         for p in sorted(raw, key=lambda p: str(p.get("date"))):
             try:
                 d = date.fromisoformat(str(p.get("date"))[:10])
             except ValueError:
                 continue
-            if p.get("portfolioValue") is not None:
-                out.append((d, float(p.get("portfolioValue") or 0.0) * ratio))
+            if p.get("netWorth") is None and p.get("portfolioValue") is None:
+                continue
+            pv = float(p.get("portfolioValue") or 0.0)
+            out.append((d, float(p["netWorth"]) if p.get("netWorth") is not None else pv, float(p.get("totalLiabilities") or 0.0), pv))
         return out
-
     @staticmethod
-    def _at(series: Sequence[Tuple[date, float]], d: date) -> float:
-        """The value on `d`: the last point on or before it, the first one for days before the series starts."""
-        v = series[0][1]
-        for day, x in series:
-            if day > d:
+    def _at(series: Sequence[Tuple[date, float, float, float]], d: date) -> Tuple[float, float, float]:
+        """The point on `d`: the last one on or before it, the first one for days before the series starts."""
+        v = series[0][1:]
+        for p in series:
+            if p[0] > d:
                 break
-            v = x
+            v = p[1:]
         return v
 
     # ── net worth ───────────────────────────────────────────────────────────
@@ -204,14 +255,14 @@ class NativeAdapter(ViewAdapter):
         stale: List[StaleItem] = []
         for a in accs:
             val = self._value(a)
-            if a.balance is None and not self._pf_has(a):
+            if a.balance is None and not self._pf_has(a) and a.id not in self._fill:
                 warnings.append(f"{a.name}: no balance yet")
             if a.kind == "loan":
                 comps.append(Component(key="liability:" + a.id, label=a.name, kind="liability", value=round(val, 2),
                                        manual=a.manual))
             else:
                 comps.append(Component(key=a.kind, label=a.name, kind="asset", value=round(val, 2),
-                                       manual=a.manual and not self._pf_has(a)))
+                                       manual=a.manual and not self._pf_has(a) and a.id not in self._fill))
             if a.balance_at is not None and not a.manual and not self._pf_has(a) and (today - a.balance_at).days >= STALE_BALANCE_DAYS:
                 stale.append(StaleItem(label=a.name, days=(today - a.balance_at).days))
         wfp = await self._wrapper_part(today)
@@ -220,6 +271,15 @@ class NativeAdapter(ViewAdapter):
                 warnings.append(self._WF_FAILED)
             for r in wfp["rows"]:
                 comps.append(Component(key="investment", label=r.name, kind="asset", value=round(r.value, 2), manual=False))
+        x_assets, x_liabs = await self._wf_extras(today)
+        for cat, label, v in x_assets:
+            comps.append(Component(key=cat, label=label, kind="asset", value=round(v, 2), manual=True))
+        for key, label, v in x_liabs:
+            comps.append(Component(key=key, label=label, kind="liability", value=round(abs(v), 2), manual=True))
+        wf_in = self._wf_used(wfp, list(x_assets) + list(x_liabs))
+        unvalued = [a.name for a in accs if a.kind == "investment" and a.balance is None and not self._pf_has(a) and a.id not in self._fill]
+        if unvalued:                                # never a silent zero: say that these accounts are NOT in the totals
+            warnings.append(f"{len(unvalued)} investment account(s) have no value yet and are NOT in these totals")
         held, asset_notes, asset_excl = [], [], []
         if self._assets is not None:                # SPEC 922.1: the person's share of each held asset, in the base currency only
             held, asset_notes = await self._assets.load(self.person, today)
@@ -237,7 +297,8 @@ class NativeAdapter(ViewAdapter):
         total_assets = round(sum(c.value for c in assets), 2)
         total_liab = round(sum(c.value for c in liabs), 2)
         fin = [c for c in assets if c.key == "investment"]
-        src = "ERI accounts" + (" + Wealthfolio investments" if wfp is not None and wfp["rows"] else "")
+        wf_extra = bool(x_assets or x_liabs)
+        src = "ERI accounts" + ((" + Wealthfolio (investments, property, debts)" if wf_extra else " + Wealthfolio investments") if wf_in else "")
         note = ("Balances typed or read from a statement file are as of that file." if any(a.manual for a in accs) else "")
         totals = [
             TotalLine(view="total", value=total_assets,
@@ -258,22 +319,42 @@ class NativeAdapter(ViewAdapter):
                 add = sum(x for x in (self._assets.value_on(v, sh, h.date) for r, v, sh in held if r.currency == self.currency) if x is not None)
                 shifted.append(h.model_copy(update={"assets": round(h.assets + add, 2), "net": round(h.net + add, 2)}))
             hist = shifted
-        if wfp is not None and wfp["rows"]:         # the wrapper's investments enter the history at the value they had on each day
+        if wf_in:                                   # what the wrapper contributes enters the history at the shape it had on each day
+            wf_net = sum(r.value for r in wfp["rows"])
+            wf_net += sum(r.value for r in wfp["fill"].values()) + sum(v for _, _, v in x_assets) - sum(abs(v) for _, _, v in x_liabs)
+            wf_liab = sum(abs(v) for _, _, v in x_liabs)
             try:
                 first = hist[0].date if hist else engine.period_start(period, today, first=engine.month_back(today, 120))
-                ser = await self._wrapper_history(first, today, wfp["ratio"])
+                ser = await self._wrapper_history(first, today)
             except Exception as e:  # noqa: BLE001
                 log.warning("wrapper history failed: %s", type(e).__name__)
                 ser = []
-                warnings.append("The history does not include the Wealthfolio investments (their daily values could not be read)")
+                warnings.append("The history does not include the Wealthfolio values (their daily values could not be read)")
             if ser:
+                # the wrapper's own curve, scaled so that its last day equals what the views add today: the part of the wrapper
+                # that the native side values itself is not in that figure, so the shape is an approximation, the end point is exact
+                last = ser[-1]
+                k_net = wf_net / last[1] if last[1] > 0 else 1.0
+                k_liab = wf_liab / last[2] if last[2] > 0 else 0.0
+
+                def add(d):
+                    n, li, pv = self._at(ser, d)
+                    return n * k_net, li * k_liab, pv * k_net
                 if hist:
-                    hist = [h.model_copy(update={"assets": round(h.assets + self._at(ser, h.date), 2), "net": round(h.net + self._at(ser, h.date), 2),
-                                                 "portfolio": round((h.portfolio or 0.0) + self._at(ser, h.date), 2)}) for h in hist]
+                    out = []
+                    for h in hist:
+                        n, li, pv = add(h.date)
+                        out.append(h.model_copy(update={"assets": round(h.assets + n + li, 2), "net": round(h.net + n, 2),
+                                                        "liabilities": round(h.liabilities + li, 2),
+                                                        "portfolio": round((h.portfolio or 0.0) + pv, 2)}))
+                    hist = out
                 else:
-                    hist = [HistoryPoint(date=d, net=round(v, 2), assets=round(v, 2), liabilities=0.0, portfolio=round(v, 2)) for d, v in ser]
+                    hist = [HistoryPoint(date=d, net=round(add(d)[0], 2), assets=round(add(d)[0] + add(d)[1], 2),
+                                         liabilities=round(add(d)[1], 2), portfolio=round(add(d)[2], 2)) for d, *_ in ser]
+            if wfp["filled"]:
+                warnings.append(f"{wfp['filled']} account(s) are valued from Wealthfolio until the portfolio is moved to ERI")
             if wfp["aliased"]:
-                warnings.append(f"{wfp['aliased']} Wealthfolio investment account(s) are also in ERI: counted once, history approximated")
+                warnings.append(f"{wfp['aliased']} Wealthfolio account(s) are also in ERI: counted once, history approximated")
         change_abs = change_ratio = None
         if len(hist) >= 2:
             a, b = hist[0], hist[-1]
@@ -283,10 +364,11 @@ class NativeAdapter(ViewAdapter):
             worst = max(stale, key=lambda s: s.days)
             warnings.append(f"{len(stale)} account(s) with an old balance (worst: {worst.label}, {worst.days} days)")
         sources, assumptions = self._src(accs, today), ["History is rebuilt backwards from the current balances and the booked movements."]
-        if wfp is not None and wfp["rows"]:
-            sources = sources + [Source(id="wealthfolio", label="Investments (Wealthfolio)", kind="provider", as_of=today)]
-            assumptions = assumptions + ["Investments are read from Wealthfolio until the portfolio is moved to ERI; money moved from a "
-                                         "bank account to an investment account is a change of place, not a loss."]
+        if wf_in:
+            sources = sources + [Source(id="wealthfolio", kind="provider", as_of=today,
+                                        label="Wealthfolio (investments, property, debts)" if wf_extra else "Investments (Wealthfolio)")]
+            assumptions = assumptions + ["Investments, property and debts are read from Wealthfolio until they are moved to ERI; money moved "
+                                         "from a bank account to an investment account is a change of place, not a loss."]
         contributions = None
         pfa = [a.id for a in accs if self._pf_has(a)]
         if pfa:
@@ -351,6 +433,9 @@ class NativeAdapter(ViewAdapter):
     def _summary(self, a: StoredAccount) -> AccountSummary:
         kind = _VIEW_KIND.get(a.kind, "other")
         val = self._value(a)
+        if a.id in self._fill:                      # the wrapper's figures under the native account's identity
+            return self._fill[a.id].model_copy(update={"id": a.id, "name": a.name, "group": a.institution or self._fill[a.id].group,
+                                                       "institution": a.institution or self._fill[a.id].institution, "active": a.active})
         if self._pf_has(a):
             return AccountSummary(id=a.id, name=a.name, kind=kind, group=a.institution, currency=a.currency, value=round(val, 2),
                                   cash=self._pf.cash(a.id), invested=self._pf.invested(a.id),       # type: ignore[union-attr]
@@ -372,7 +457,7 @@ class NativeAdapter(ViewAdapter):
         if wfp is not None:
             if wfp["failed"]:
                 warnings.append(self._WF_FAILED)
-            if wfp["rows"]:
+            if self._wf_used(wfp):
                 rows = rows + sorted(wfp["rows"], key=lambda r: (r.group or "", r.name))
                 sources = sources + [Source(id="wealthfolio", label="Investments (Wealthfolio)", kind="provider", as_of=today)]
                 basis = TotalBasis(includes=["the balance of every account listed, including the investment accounts read from Wealthfolio"],
@@ -413,23 +498,25 @@ class NativeAdapter(ViewAdapter):
         else:
             raise AdapterError("dimension must be one of asset, type, class, currency")
         wfp = await self._wrapper_part(today)
+        x_assets, _x_liabs = await self._wf_extras(today)
         wf_src: List[Source] = []
-        if wfp is not None and wfp["rows"]:
-            wf_src = [Source(id="wealthfolio", label="Investments (Wealthfolio)", kind="provider", as_of=today)]
+        if self._wf_used(wfp, x_assets):
+            wf_src = [Source(id="wealthfolio", kind="provider", as_of=today,
+                             label="Wealthfolio (investments, property)" if x_assets else "Investments (Wealthfolio)")]
             if dim == "asset":
-                items += [(r.id, r.name, r.value) for r in wfp["rows"]]
+                items += [(r.id, r.name, r.value) for r in wfp["rows"]] + [(c, lbl, v) for c, lbl, v in x_assets]
             elif dim == "currency":
-                items += [(r.currency, r.currency, r.value) for r in wfp["rows"]]
+                items += [(r.currency, r.currency, r.value) for r in wfp["rows"]] + [(self.currency, self.currency, v) for _, _, v in x_assets]
             else:
-                items += [("Investments", "Investments", sum(r.value for r in wfp["rows"]))]
+                items += [("Investments", "Investments", sum(r.value for r in wfp["rows"]))] + [(lbl, lbl, v) for _, lbl, v in x_assets]
             merged: Dict[str, Tuple[str, float]] = {}
             for k, lbl, v in items:
                 merged[k] = (lbl, merged.get(k, (lbl, 0.0))[1] + v)
             items = [(k, lbl, v) for k, (lbl, v) in merged.items()]
         slices = engine.allocation([(k, lbl, v) for k, lbl, v in items if v > 0], top=12)
         total = round(sum(v for _, _, v in items if v > 0), 2)
-        basis = TotalBasis(includes=["the balance of every account of the person" + (", plus the Wealthfolio investment accounts" if wf_src else "")],
-                           excludes=["liabilities"], source="ERI accounts" + (" + Wealthfolio investments" if wf_src else ""), as_of=today)
+        basis = TotalBasis(includes=["the balance of every account of the person" + (", plus the Wealthfolio investment accounts" + (" and property" if x_assets else "") if wf_src else "")],
+                           excludes=["liabilities"], source="ERI accounts" + ((" + Wealthfolio (investments, property)" if x_assets else " + Wealthfolio investments") if wf_src else ""), as_of=today)
         return Allocation(meta=self.meta(today, self._src(accs, today) + wf_src, [self._WF_FAILED] if wfp and wfp["failed"] else []),
                           dimension=dim, total=total,
                           slices=[Slice(**s) for s in slices], basis=basis)
@@ -493,6 +580,12 @@ class NativeAdapter(ViewAdapter):
             raise AdapterError("this account is not an investment or savings account")
         if self._pf_has(acc):
             return self._pf_account(acc, period, today)
+        if acc.id in self._fill:                    # valued by the wrapper: its detail (positions, returns) is the wrapper's too
+            try:
+                inv = await WealthfolioAdapter(self._wf, self.currency).investment_account(self._fill[acc.id].id, period, today)
+                return inv.model_copy(update={"account": self._summary(acc)})
+            except Exception as e:  # noqa: BLE001 - fall back to the value only
+                log.warning("wrapper account detail failed: %s", type(e).__name__)
         rows = await self.store.transactions([acc.id], date(1970, 1, 1), today)
         rows.sort(key=lambda r: (r["date"], r["transaction_id"]), reverse=True)
         moves = [Movement(id=r["transaction_id"][:12], date=r["date"], type="DEPOSIT" if r["amount"] > 0 else "WITHDRAWAL",

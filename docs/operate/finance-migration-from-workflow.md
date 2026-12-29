@@ -168,5 +168,21 @@ python -m finance_agent.assets.wf_migrate revert  --person P --revert-file rever
 there is never overwritten, and a killed run is resumed by running the same command. Each asset carries `attributes.migration` and each value
 `source = import:wrapper-migration-20261228`; the asset is ERI's own (it is not a wrapper sidecar). A quote in a currency other than the asset's is
 refused, never converted. Wrapper collectibles map to `collection`; `--review-file` lists them (mode 0600) so the person can answer with a category map.
-Liabilities, investments and assets with no value are counted and left alone. `verify` prints MATCH or MISMATCH per check (never an amount). `revert`
+Investments and assets with no value are counted and left alone; liabilities have their own command (next section). `verify` prints MATCH or MISMATCH per check (never an amount). `revert`
 is a dry run unless `--apply` and keeps anything edited, linked or not created by the migration.
+
+### Liabilities (mortgages, loans)
+
+A native liability is an account of kind `loan` plus a terms row. The wrapper keeps only the latest residual principal of a loan, so that is all
+`wf_liability` carries over (residual, its day, the currency); rate, instalment, maturity and the link to a property stay empty for the person to type.
+
+```
+python -m finance_agent.assets.wf_liability preview --person P
+python -m finance_agent.assets.wf_liability commit  --person P --expect-liabilities N --revert-file revert.json
+python -m finance_agent.assets.wf_liability verify  --person P
+python -m finance_agent.assets.wf_liability revert  --person P --revert-file revert.json [--apply]
+```
+
+Same rules as the assets command: preview is the default, commit needs the preview's number and writes the revert list first, a rerun adds nothing,
+an existing account is never overwritten, the wrapper id is never stored. The balance is stored as a negative number (a debt). `revert` switches the
+migrated accounts off (the store cannot delete an account); a full rollback is the dump taken before the run.
