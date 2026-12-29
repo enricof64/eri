@@ -1,9 +1,7 @@
 # SPDX-License-Identifier: MPL-2.0
 """FINANCE_WEALTHFOLIO_ENABLED: at 0 nothing reaches the wrapper source and every answer says so. Fictional data, no network."""
-import asyncio
-
 import pytest
-from conftest import ALICE, WF_URL
+from conftest import WF_URL
 
 from finance_agent import identity, wfmcp, wfswitch
 from finance_agent.native import legacy_feed
@@ -60,12 +58,3 @@ def test_off_cli_client_refused_before_any_io(monkeypatch):
     with pytest.raises(legacy_feed.WealthfolioOff) as e:
         legacy_feed.wf_from_env(env)
     assert isinstance(e.value, StoreError) and "source is off" in str(e.value)     # every CLI already prints a StoreError
-
-
-def test_off_feed_push_says_so_and_exits_clean(monkeypatch, capsys):
-    monkeypatch.setenv("FINANCE_WEALTHFOLIO_ENABLED", "0")
-    monkeypatch.setenv("FINANCE_LEGACY_FEED", "1")
-    # `run --dry-run` needs a store; the guard sits before any wrapper work, so a store-less environment still reaches it
-    monkeypatch.setattr(legacy_feed, "wf_from_env", legacy_feed.wf_from_env)
-    with pytest.raises(legacy_feed.WealthfolioOff):
-        legacy_feed.wf_from_env()
