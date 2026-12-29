@@ -73,7 +73,7 @@ function connectorCard(key, c, st, it, routingHtml = '') {
   return connCardHtml({ key, label, summary: cText(key, 'summary', c.summary), status,
     identity: identityOf(c, cfg), inner: inner + routingHtml, category: c.category ? t(`tab.sistema.cat.kind.${c.category}`, null, c.category) : '',
     testable: !!(c.testable && c.scope === 'per_user' && Object.keys(cfg).length),
-    canDisconnect: Object.keys(cfg).length > 0 });
+    canDisconnect: Object.keys(cfg).length > 0, integration: it });
 }// ── Multi-account connectors (e.g. Email: N mailboxes per person) ───────────
 // Each instance has an id chosen by the person (`personale`, `lavoro`) and lives
 // in /v1/users/<u>/services/<key>/instances/<id>. Same fields as the catalog,
@@ -153,7 +153,7 @@ function multiConnectorCard(key, c, st, it) {
   return connCardHtml({ key, label, summary: cText(key, 'summary', c.summary),
     status: statusOf({ it, instances: ids.length, missing: anyMissing ? ['x'] : [] }),
     identity: ids.length > 1 ? t('tab.sistema.svc.multi_count', { count: ids.length }) : identityOf(c, first),
-    inner, multi: true, category: c.category ? t(`tab.sistema.cat.kind.${c.category}`, null, c.category) : '' });
+    inner, multi: true, integration: it, category: c.category ? t(`tab.sistema.cat.kind.${c.category}`, null, c.category) : '' });
 }
 
 // An administrator looking at somebody ELSE's mailboxes (SPEC §311.1): read-only rows and «Remove» only.

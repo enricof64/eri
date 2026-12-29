@@ -127,6 +127,9 @@ export async function getOverview() {
 // 30 s cache per user; any error → null (callers fall back to old behaviour)
 let integrations = null, integrationsFor = '', integrationsAt = 0;
 
+/** The next `getIntegrations` asks the server again (a «Try again» must not be answered from the 30 s cache). */
+export function invalidateIntegrations() { integrationsAt = 0; }
+
 export async function getIntegrations(uid) {
   if (integrations && integrationsFor === uid && Date.now() - integrationsAt < 30000) return integrations;
   try {
