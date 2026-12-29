@@ -1,27 +1,21 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.filesui
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.DocumentScanner
-import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Scanner
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -37,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import io.github.enricof64.eri.files.EnqueueResult
 import io.github.enricof64.eri.files.Space
+import io.github.enricof64.eri.files.SortController
 import io.github.enricof64.eri.files.DownloadsArea
 import io.github.enricof64.eri.files.DownloadsRemote
 import io.github.enricof64.eri.files.UploadTargets
@@ -55,6 +50,7 @@ private enum class AddKind { SCAN, NETSCAN, UPLOAD, FOLDER, DOWNLOAD }
  * then runs the same scan / pick / new-folder flow as inside a folder, at the root of the chosen space. Draws nothing when the person
  * writes nowhere or the platform has no upload queue.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SpacesAddButton(env: FilesEnv, spaces: List<Space>, modifier: Modifier = Modifier) {
     val uploads = env.uploads
@@ -97,41 +93,37 @@ internal fun SpacesAddButton(env: FilesEnv, spaces: List<Space>, modifier: Modif
     }
 
     if (choosing) {
-        // the last used space first and marked: one tap on it is the usual case
-        val ordered = targets.sortedBy { it.name != last }
-        AlertDialog(
-            onDismissRequest = { choosing = false },
-            title = { Text(stringResource(Res.string.add_pick_space)) },
-            text = {
-                Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
-                    Text(stringResource(Res.string.add_pick_space_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 8.dp))
-                    for (s in ordered) ListItem(
-                        headlineContent = { Text(s.name, style = MaterialTheme.typography.titleMedium) },
-                        supportingContent = if (s.name == last) ({ Text(stringResource(Res.string.add_last_used)) }) else null,
-                        leadingContent = { Icon(Icons.Default.Folder, null) },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable {
-                            choosing = false; target = s; last = s.name
-                            folderPath = ""
-                            when (kind) {
-                                AddKind.SCAN -> scan?.invoke()
-                                AddKind.NETSCAN -> netScan?.invoke()
-                                AddKind.UPLOAD -> pick?.invoke()
-                                AddKind.DOWNLOAD -> scope.launch {
-                                    // the folder must exist before the queue sends into it (a second call finds it)
-                                    runCatching { DownloadsRemote.ensureDeviceFolder(env.backend, s.name, downloads.orEmpty()) }
-                                        .onSuccess { folderPath = DownloadsArea.folderFor(downloads.orEmpty()); pick?.invoke() }
-                                        .onFailure { notice = WriteNotice.Failed(it as? FilesError ?: FilesError.Unreachable(it.message.orEmpty(), it)) }
-                                }
-                                AddKind.FOLDER -> naming = true
-                                null -> Unit
-                            }
-                        },
-                    )
+        val quick = kind == AddKind.SCAN || kind == AddKind.NETSCAN || kind == AddKind.UPLOAD
+        ModalBottomSheet({ choosing = false }) {
+            SpaceChooserSheetContent(targets, last, inbox = quick, quick = quick, onCancel = { choosing = false }, onChoose = { c ->
+                choosing = false
+                folderPath = ""
+                fun go(s: Space) {
+                    target = s
+                    when (kind) {
+                        AddKind.SCAN -> scan?.invoke()
+                        AddKind.NETSCAN -> netScan?.invoke()
+                        AddKind.UPLOAD -> pick?.invoke()
+                        AddKind.DOWNLOAD -> scope.launch {
+                            // the folder must exist before the queue sends into it (a second call finds it)
+                            runCatching { DownloadsRemote.ensureDeviceFolder(env.backend, s.name, downloads.orEmpty()) }
+                                .onSuccess { folderPath = DownloadsArea.folderFor(downloads.orEmpty()); pick?.invoke() }
+                                .onFailure { notice = WriteNotice.Failed(it as? FilesError ?: FilesError.Unreachable(it.message.orEmpty(), it)) }
+                        }
+                        AddKind.FOLDER -> naming = true
+                        null -> Unit
+                    }
                 }
-            },
-            confirmButton = {},
-            dismissButton = { TextButton({ choosing = false }) { Text(stringResource(Res.string.dialog_cancel)) } },
-        )
+                val chosen = c.space
+                if (chosen != null) { last = chosen.name; go(chosen) }
+                else scope.launch {
+                    // To sort is made on demand; the files go to its folder, the assistant suggests where they belong
+                    val f = SortController(env.backend).open()
+                    if (f == null) notice = WriteNotice.Failed(FilesError.NotFound())
+                    else { go(spaces.firstOrNull { it.name == f.space } ?: Space(name = f.space, writable = true)); folderPath = f.path }
+                }
+            })
+        }
     }
     val t = target
     if (naming && t != null) NameDialog(stringResource(Res.string.action_new_folder), "", { naming = false }) { name ->

@@ -154,6 +154,10 @@ interface FilesBackend {
     /** `POST /v1/files/{space}/office/new`: a blank docx, xlsx or pptx named [name] in the folder [parent] (null = the space root). 409 `name_exists`, never overwrites. */
     suspend fun newOfficeDocument(space: String, name: String, parent: String?): FileItem = throw FilesError.Unsupported("editing documents")
 
+    // ---- document info card ----
+    /** `PATCH /v1/files/{space}/docs/{id}` with `tags`: replaces the tags of a file (the person's own correction) and answers with the refreshed item. Needs write access. */
+    suspend fun setDocTags(space: String, id: String, tags: List<String>): FileItem = throw FilesError.Unsupported("tags")
+
     // ---- To sort (`/v1/files/sort`: an inbox of the person's own space, suggestions, a move on their tap) ----
     /** Null when the server does not have the feature (404) or it is switched off. */
     suspend fun sortStatus(): SortStatus? = null
@@ -214,6 +218,7 @@ class GatedBackend(private val inner: FilesBackend) : FilesBackend {
         need(Capability.EDIT_OFFICE, if (mode == EditMode.EDIT) Capability.WRITE else Capability.READ); return inner.editSession(space, id, mode)
     }
     override suspend fun newOfficeDocument(space: String, name: String, parent: String?): FileItem { need(Capability.EDIT_OFFICE, Capability.WRITE); return inner.newOfficeDocument(space, name, parent) }
+    override suspend fun setDocTags(space: String, id: String, tags: List<String>): FileItem { need(Capability.WRITE); return inner.setDocTags(space, id, tags) }
     override suspend fun sortStatus(): SortStatus? = inner.sortStatus()
     override suspend fun sortOpen(locale: String?): SortStatus { need(Capability.WRITE); return inner.sortOpen(locale) }
     override suspend fun sortSuggest(itemIds: List<String>): List<SortResult> = inner.sortSuggest(itemIds)
