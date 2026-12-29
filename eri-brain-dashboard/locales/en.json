@@ -3163,6 +3163,19 @@
         "special": "Accounts and sign-ins",
         "trademark": "Logos are trademarks of their owners, used only to identify the service."
       },
+      "unattended": {
+        "title": "Emergency stop for unattended agents",
+        "intro": "One switch for everything that runs without you watching: scheduled runs, routines and triggers. While it is on, none of them starts and a running crew stops before its next member. Chats and runs you start yourself are not touched.",
+        "state_on": "Stopped: unattended agents are not running.",
+        "state_off": "Off: unattended agents run as scheduled.",
+        "since": "Since {when}",
+        "stop": "Stop all unattended agents",
+        "resume": "Let them run again",
+        "stopped": "Unattended agents stopped.",
+        "resumed": "Unattended agents can run again.",
+        "refused": "This client cannot turn it off: use your own browser or app.",
+        "error": "Could not load the emergency stop: {message}"
+      },
       "approvals": {
         "title": "Approvals of ERI Code",
         "intro": "What ERI Code may do without asking you, by mode and by kind of action. Some things always ask: they are locked here.",
