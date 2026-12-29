@@ -14,7 +14,7 @@ import { axisLabel } from './fmt.js';
 import { lineArea, donut, bars, legendHtml, tableHtml } from './chart.js';
 import { attachCrosshair, attachDonutLinks } from './interact.js';
 import { headline, allocationRows, cashflowModel, whatChanged, accountGroups, accountKind, lastMonthsRange, familyModel } from './model.js';
-import { amtHtml, deltaHtml, segmentHtml, cardHtml, chartFigureHtml, basisHtml, barHtml, partMissingHtml, chartWidth } from './parts.js';
+import { amtHtml, deltaHtml, segmentHtml, cardHtml, chartFigureHtml, basisHtml, barHtml, partMissingHtml, chartWidth, accountTypeWords } from './parts.js';
 import { soonHtml } from './states.js';
 import { routeHref } from './router.js';
 
@@ -220,7 +220,8 @@ function accountsHtml(data, h) {
     const rowsHtml = g.accounts.map(a => {
       const kind = accountKind(a);
       const nameHtml = kind === 'other' ? escHtml(a.name) : `<a href="${escHtml(routeHref('accounts', a.id))}">${escHtml(a.name)}</a>`;
-      return `<li><span>${nameHtml}</span>${String(amtHtml(h, a.value))}</li>`;
+      const kindLabel = accountTypeWords(h, a).join(' · ');
+      return `<li><span>${nameHtml} <span class="fa-muted">${escHtml(kindLabel)}</span></span>${String(amtHtml(h, a.value))}</li>`;
     }).join('');
     return `<div class="fa-agroup"><div class="fa-agroup-h"><h3>${escHtml(g.group || h.t('finance.app.other'))}</h3>${String(amtHtml(h, g.total))}${String(barHtml(g.total / grand))}</div><ul class="fa-rows">${rowsHtml}</ul></div>`;
   }).join('');

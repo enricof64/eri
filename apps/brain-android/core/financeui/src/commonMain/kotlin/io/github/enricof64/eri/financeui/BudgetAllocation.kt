@@ -138,6 +138,7 @@ private fun AllocationDialog(a: MonthAllocation, cur: String, style: NumberStyle
                         value = text, onValueChange = { typed[r.id] = it.take(12) }, singleLine = true,
                         label = { Text(r.name + " (" + FinanceFormat.symbol(cur) + ")") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), isError = text.isNotBlank() && BudgetMath.parseCents(text) == null,
+                        supportingText = if (text.isNotBlank() && BudgetMath.parseCents(text) == null) ({ Text(stringResource(Res.string.bg_edit_invalid_amount)) }) else null,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }

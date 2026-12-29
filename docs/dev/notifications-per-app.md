@@ -32,7 +32,20 @@ later, ERI Phone and ERI Finance) each show their own notifications, from their 
   registers the scheme in its manifest and opens the conversation after the app lock. ERI Brain parses it (`BrainRoute.Mail`) and hands it to
   ERI Mail by package (`MailHandoff`); with ERI Mail not installed it says so instead of «unknown».
 
-## Plan for the other apps (not in this PR)
+## ERI Task (done)
+
+* **Only ERI Task shows task alerts.** Shared-list changes (`tasks:shared`) and check-ins now send with `app_fallback=False`: without an ERI Task
+  registration nothing goes to ERI Brain (ERI Task checks again when it is opened). The in-app switch text says so.
+* **Own channels, own settings.** Shared lists (`shared_lists_v1`) and reminders (`reminders`); Settings > Notifications has a button to Android's
+  channel page for each (sound, mute, per-channel Do Not Disturb) and a line on the server's quiet hours.
+* **Grouping.** One Android group per shared list (`TasksNotifLogic.groupKey`) plus a summary that carries no list name, person or title.
+* **Buttons.** Check-ins keep Yes / Snooze (a broadcast to ERI Task's own receiver); task reminders keep Done / Snooze 1 h (local alarms). A shared-list
+  alert has no button: the tap opens the list or the task.
+* **Links.** `brain://tasks/list/<key>[/task/<uid>]` opens ERI Task (the tap is an explicit intent); ERI Brain's own Tasks section is unchanged.
+* **Not done here.** The shared-list push still carries the batch text (it is also what the archive, the iPhone and the browser show); moving it to a
+  count-only push with a preview built from the phone's own sync is a separate server contract change.
+
+## Plan for the other apps
 
 1. **Server: topic per app, no silent fallback.** Add a per-category `app_fallback` policy in `notify_owner` (today only the mail alert opts out):
    chat/notes/tasks events go to their own app and fall back to ERI Brain only while the app is not yet registered, with `app_fallback` in the
@@ -46,6 +59,15 @@ later, ERI Phone and ERI Finance) each show their own notifications, from their 
 5. **ERI Brain** keeps only what is not an app's: briefing, Today, approvals, infra alerts. Its Settings lists which app owns which category.
 6. **Compatibility.** Until an app is updated its notifications keep arriving in ERI Brain through the fallback; the route table in `BrainRoute`
    keeps handing links to the owning app when it is installed and says so when it is not.
+
+## ERI Phone (done)
+
+* **The notes of processed calls are ERI Phone's** (`calls` source, owner `phone`, `app_fallback=False`): «Call with … saved» / «could not be processed» no longer
+  appear in ERI Brain. They have their own channel (`call_notes_v1`); the tap opens the Recents list.
+* **Missed calls** keep being ERI Phone's local notifications (`CallNotifications`: Call back and Message buttons, own channel); the assistant's incoming call is
+  unchanged (`AssistantRingNotifier`).
+* **Not done here.** A «Call back» button on the call-note notification (the push carries no number, by design); a Settings entry for the new channel
+  (the Android channel page already lists it).
 
 ## Not verified on a real phone
 

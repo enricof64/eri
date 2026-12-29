@@ -129,3 +129,18 @@ test('the project block: refs of the finance_asset links, names for the own, a n
   const card = { hidden: false }; await mountProjectAssets({ innerHTML: '', closest: () => card }, project, { t, assist: async () => { throw new Error('404'); } });
   assert.equal(card.hidden, true);                                                                           // no assets on this server: the block hides
 });
+
+test('the list is drawn in the server sections with a subtotal per currency; no sections = the flat list; a row no section names is still drawn', () => {
+  const grouped = { ...assets, groups: [
+    { key: 'investment_property', asset_ids: ['ast_1'], totals: [{ currency: 'EUR', value: 150000, count: 1 }], count_no_value: 0 },
+    { key: 'valuables', asset_ids: ['ast_2'], totals: [], count_no_value: 1 }] };
+  const html = renderList({ assets: grouped, liabilities: null }, {}, h);
+  assert.doesNotMatch(html, /NaN|undefined|\[object|>null<|Infinity/);
+  assert.ok(html.indexOf('data-fx-as-group="investment_property"') < html.indexOf('data-fx-as-open="ast_1"'));
+  assert.ok(html.indexOf('data-fx-as-open="ast_1"') < html.indexOf('data-fx-as-group="valuables"'));
+  for (const t of ['Investment property', 'Valuables', 'Subtotal (1 valued)', '1 without a value yet']) assert.ok(html.includes(t), t);
+  assert.match(renderList({ assets: grouped, liabilities: null }, {}, hi), /Investimenti immobiliari[\s\S]*Oggetti di valore/);
+  assert.doesNotMatch(renderList({ assets, liabilities: null }, {}, h), /data-fx-as-group/);
+  const partial = renderList({ assets: { ...assets, groups: [{ key: 'valuables', asset_ids: ['ast_2'], totals: [], count_no_value: 1 }] }, liabilities: null }, {}, h);
+  assert.ok(partial.includes('data-fx-as-open="ast_1"') && partial.includes('data-fx-as-open="ast_2"'));
+});

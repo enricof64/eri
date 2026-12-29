@@ -97,6 +97,27 @@ class FinanceRepository(
         return FinanceLoad.Ready(data)
     }
 
+    /**
+     * A read that is never cached and never answered from a saved copy: for an answer computed for ONE question (a what-if), where an old
+     * copy would read as current. Same decoding and the same failure reasons as [load].
+     */
+    suspend fun <T> fresh(path: String, query: Map<String, String>, serializer: KSerializer<T>): FinanceLoad<T> {
+        val text = try {
+            source.fetch(path, query)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: FinanceException) {
+            return FinanceLoad.Unavailable(reasonOf(e.failure), e.code)
+        } catch (e: Exception) {
+            return FinanceLoad.Unavailable(FinanceReason.UNREACHABLE, "network")
+        }
+        return try {
+            FinanceLoad.Ready(BrainJson.decodeFromString(serializer, text))
+        } catch (e: Exception) {
+            FinanceLoad.Unavailable(FinanceReason.DECODE, "decode")
+        }
+    }
+
     private fun <T> failed(key: String, e: FinanceException, serializer: KSerializer<T>): FinanceLoad<T> {
         val reason = reasonOf(e.failure)
         val keepCache = e.failure == FinanceFailure.UNREACHABLE || e.failure == FinanceFailure.TIMEOUT || e.failure == FinanceFailure.SERVER

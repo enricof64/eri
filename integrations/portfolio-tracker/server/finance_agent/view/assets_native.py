@@ -231,7 +231,8 @@ def _filter(rows: List[C.Asset], category: str, status: str) -> List[C.Asset]:
 async def list_native(request: Request, snap: Snap, category: str, status: str) -> C.Assets:
     rows = _filter(sorted((snap.compose(r) for r in snap.recs), key=lambda a: (a.category, a.name.lower())), category, status)
     return _with_held(snap, C.Assets(meta=_meta(request, snap.today, service.warnings(rows)), assets=rows, totals=service.totals(_counted(snap, rows)),
-                                     basis=service.basis(_counted(snap, rows), "ERI assets")), rows)
+                                     basis=service.basis(_counted(snap, rows), "ERI assets"),
+                                     groups=service.groups(rows, _counted(snap, rows))), rows)
 
 
 async def list_overlay(request: Request, snap: Snap, base: C.Assets, category: str, status: str) -> C.Assets:
@@ -250,7 +251,8 @@ async def list_overlay(request: Request, snap: Snap, base: C.Assets, category: s
     rows = _filter(sorted(rows, key=lambda a: (a.category, a.name.lower())), category, status)
     meta = base.meta.model_copy(update={"capabilities": {**base.meta.capabilities, **_caps(request)}})
     return _with_held(snap, C.Assets(meta=meta, assets=rows, totals=service.totals(_counted(snap, rows)) if any(a.scope for a in rows) else base.totals,
-                                     basis=service.basis(_counted(snap, rows), "Wealthfolio and ERI assets") if any(a.scope for a in rows) else base.basis), rows)
+                                     basis=service.basis(_counted(snap, rows), "Wealthfolio and ERI assets") if any(a.scope for a in rows) else base.basis,
+                                     groups=service.groups(rows, _counted(snap, rows))), rows)
 
 
 async def liabilities_view(request: Request, snap: Snap) -> C.Liabilities:

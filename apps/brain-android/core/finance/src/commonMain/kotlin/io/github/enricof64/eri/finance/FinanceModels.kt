@@ -124,6 +124,8 @@ data class AccountSummary(
     @SerialName("as_of") val asOf: String? = null,
     val active: Boolean = true,
     val institution: String? = null,
+    /** Badges: `shared` (joint account), `card`, `rental`. */
+    val tags: List<String> = emptyList(),
 )
 
 @Serializable

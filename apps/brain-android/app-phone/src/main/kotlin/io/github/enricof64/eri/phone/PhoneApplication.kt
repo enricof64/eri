@@ -197,6 +197,7 @@ class PhoneApplication : Application() {
         // first: count crashes during calls, so a crash loop never prevents answering (G1)
         SafeMode.install(this)
         runCatching { CallNotifications.channels(this) }
+        runCatching { io.github.enricof64.eri.phone.push.PhoneNotifier.createChannels(this) }
         ProfileDefaults.serverUrl = BuildConfig.DEFAULT_SERVER_URL
         try {
             val c = PhoneContainer(this)

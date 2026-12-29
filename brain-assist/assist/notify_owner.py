@@ -50,7 +50,7 @@ OWNER_BY_SOURCE: Dict[str, str] = {
     "note-reminder": "notes", "tasks:shared": "tasks",
     # Second Brain: everything about the person's day and the house
     "job:compleanni": "brain", "needs_you": "brain", "checkin": "tasks", "checkins": "tasks", "urgent_call": "chat", "assistant_call": "brain",
-    "calls": "brain", "location": "brain", "secretary": "brain", "mail": "brain",
+    "calls": "phone", "location": "brain", "secretary": "brain", "mail": "brain",
     "tickets": "brain", "work-budget": "brain", "paperless_upload": "brain",
     "ops_devices": "brain", "booking:*": "brain", "wa-bridge": "brain", "internal:notify": "brain",
     "server": "brain", "mcp:*": "brain", "agent:*": "brain", "mail-autoreply": "brain",
