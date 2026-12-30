@@ -435,7 +435,7 @@ internal fun ErifScreen(
         }
     }
     deleting?.let { es ->
-        DeleteDialog(es.map { it.item.name }, server = true, ok = {
+        DeleteDialog(es.map { it.item.name }, kind = DeleteKind.ERIF, ok = {
             deleting = null
             val sp = space ?: return@DeleteDialog
             scope.launch { val w = writer(sp); writeSummary(es.map { w.delete(it.item, it.path) }); leaveSelect() }

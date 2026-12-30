@@ -27,6 +27,8 @@ data class Clip(val mode: ClipMode, val source: ClipSource) {
 sealed interface PasteTarget {
     data class Phone(val root: String) : PasteTarget
     data class Erif(val profile: String, val space: String, val role: SpaceRole, val caps: Capabilities, val inSharedFolder: Boolean) : PasteTarget
+    /** A file server of the house (WebDAV, SMB): only an upload from the phone lands there. */
+    data object Remote : PasteTarget
 }
 
 /** What a paste turns into. [originalsStay] is true when the person asked to MOVE but the places differ: the result is a copy, and the screen says so. */
@@ -56,6 +58,7 @@ object Paste {
                     target.inSharedFolder || !FilesGate.allowed(FilesAction.MOVE, target.caps, target.role) -> PastePlan(PasteKind.NOT_ALLOWED_HERE)
                     else -> PastePlan(PasteKind.ERIF_MOVE)
                 }
+            src is ClipSource.Phone && target is PasteTarget.Remote -> PastePlan(PasteKind.UPLOAD, originalsStay = clip.mode == ClipMode.MOVE)
             else -> PastePlan(PasteKind.NOT_SUPPORTED)
         }
     }

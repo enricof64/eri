@@ -46,6 +46,12 @@ class PasteTest {
         assertEquals(PasteKind.NOT_ALLOWED_HERE, Paste.plan(Clip(ClipMode.MOVE, erif), erifTarget(role = SpaceRole.READ)).kind)
     }
 
+    @Test fun aFileServerTakesOnlyUploadsFromThePhone() {
+        assertEquals(PastePlan(PasteKind.UPLOAD), Paste.plan(Clip(ClipMode.COPY, phone), PasteTarget.Remote))
+        assertEquals(PastePlan(PasteKind.UPLOAD, originalsStay = true), Paste.plan(Clip(ClipMode.MOVE, phone), PasteTarget.Remote))
+        assertEquals(PasteKind.NOT_SUPPORTED, Paste.plan(Clip(ClipMode.COPY, erif), PasteTarget.Remote).kind)
+    }
+
     @Test fun confirmationShowsTheCountAndFirstThreeNames() {
         assertEquals(5 to listOf("a", "b", "c"), Paste.confirmNames(listOf("a", "b", "c", "d", "e")))
         assertFalse(Paste.needsConfirmation(1, anyFolder = false))

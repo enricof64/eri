@@ -294,4 +294,41 @@
     </plurals>
     <string name="ops_delete_phone">They go to the trash of this app and stay there 30 days. You can put them back.</string>
     <string name="ops_delete_server">They go to the trash of ERI Files and stay there 30 days.</string>
+    <string name="folder_auth">The server did not accept the user name or the password.</string>
+
+    <!-- A4: file servers and the Add a place screen -->
+    <string name="add_title">Add a place</string>
+    <string name="add_card">A file server, or ERI Files</string>
+    <string name="add_intro">Choose what to add. SD cards and USB drives appear by themselves.</string>
+    <string name="add_eri_files">ERI Files</string>
+    <string name="add_file_server">File server</string>
+    <string name="add_auto">Your phone, SD cards and USB drives are already in the list.</string>
+    <string name="add_dav_intro">For the file server of your home or of your own server (WebDAV). The password stays encrypted on this phone and goes only to that server.</string>
+    <string name="add_name">A name for this place</string>
+    <string name="add_address">Server address</string>
+    <string name="add_user">User name</string>
+    <string name="add_password">Password</string>
+    <string name="add_test_save">Test and add</string>
+    <string name="add_p_name">Give the place a short name.</string>
+    <string name="add_p_address">This is not a server address.</string>
+    <string name="add_p_plain_http">Plain http is accepted only on your own network. Use https for any other address.</string>
+    <string name="add_p_user">Type the user name.</string>
+    <string name="add_p_share">The share name cannot be used.</string>
+    <string name="add_p_smb1">The old SMB 1 is never used: it is not safe.</string>
+    <string name="add_p_admin_share">Administrative shares (ending with a dollar sign) are not offered.</string>
+    <string name="remote_gone">This place is not in the list any more.</string>
+    <string name="remote_done">Done.</string>
+    <string name="remote_working">Working on %1$s...</string>
+    <string name="remote_forget">Remove this place</string>
+    <string name="remote_forget_confirm">Remove %1$s from the list? The files on the server are not touched. The password is deleted from this phone.</string>
+    <string name="remote_why_denied">The server does not let you do this.</string>
+    <string name="remote_why_not_found">It is not on the server any more.</string>
+    <string name="remote_why_exists">The name is already taken there. Nothing was replaced.</string>
+    <string name="remote_why_no_space">The server is full.</string>
+    <string name="remote_why_too_large">The server does not take a file this large.</string>
+    <string name="remote_why_locked">Someone is using it right now. Try again later.</string>
+    <string name="remote_why_moved">The server sent us somewhere else. For your safety the app does not follow: check the address.</string>
+    <string name="remote_why_bad_answer">This does not look like a file server, or the answer was cut short.</string>
+    <string name="remote_why_other">The server refused. Nothing was changed.</string>
+    <string name="ops_delete_final">They are removed from the server for good. This app cannot put them back.</string>
 </resources>

@@ -114,12 +114,15 @@ internal fun NameDialog(title: Int, initial: String, ok: (String) -> Unit, cance
     )
 }
 
+/** Where a deletion goes: the app's trash, the trash of ERI Files, or nowhere (a file server has no trash behind it). */
+internal enum class DeleteKind { PHONE, ERIF, SERVER_FINAL }
+
 /**
  * «Delete» always names what goes: the count and the first three names (spec 1000.7). [server] says the files go to the server's trash
  * (kept 30 days there); otherwise they go to the app's trash on the phone (30 days too). Nothing is deleted for good here.
  */
 @Composable
-internal fun DeleteDialog(names: List<String>, server: Boolean, ok: () -> Unit, cancel: () -> Unit) {
+internal fun DeleteDialog(names: List<String>, kind: DeleteKind, ok: () -> Unit, cancel: () -> Unit) {
     val (count, first) = Paste.confirmNames(names)
     AlertDialog(
         onDismissRequest = cancel,
@@ -128,7 +131,7 @@ internal fun DeleteDialog(names: List<String>, server: Boolean, ok: () -> Unit, 
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 first.forEach { Text(it, style = MaterialTheme.typography.bodyLarge) }
                 if (count > first.size) Text(pluralStringResource(R.plurals.ops_delete_more, count - first.size, count - first.size), style = MaterialTheme.typography.bodyMedium)
-                Text(stringResource(if (server) R.string.ops_delete_server else R.string.ops_delete_phone), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp))
+                Text(stringResource(when (kind) { DeleteKind.PHONE -> R.string.ops_delete_phone; DeleteKind.ERIF -> R.string.ops_delete_server; DeleteKind.SERVER_FINAL -> R.string.ops_delete_final }), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp))
             }
         },
         confirmButton = { TextButton(ok, Modifier.heightIn(min = BigTarget)) { Text(stringResource(R.string.ops_delete)) } },

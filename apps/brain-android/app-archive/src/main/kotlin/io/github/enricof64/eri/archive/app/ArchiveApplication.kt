@@ -47,6 +47,16 @@ class ArchiveContainer(private val context: Context) {
     val trash = io.github.enricof64.eri.archive.trash.AppTrash(java.io.File(context.filesDir, "trash"))
     /** What was copied or cut, across places (phone to ERI Files is an upload, back is a download). In memory: it never outlives the app. */
     val clipboard = kotlinx.coroutines.flow.MutableStateFlow<io.github.enricof64.eri.archive.ops.Clip?>(null)
+    /** The places the person added (file servers): a list in plain storage, one password each in the Keystore. */
+    val places = io.github.enricof64.eri.archive.remote.PlaceStore(PrefsKeyValueStorage(context), KeystoreSecretStorage(context)) { Profile.newId() }
+    /** The client of file servers: no redirect is followed (a password must not travel to a host nobody typed) and plain http goes only to a private address. */
+    val davHttp: io.ktor.client.HttpClient by lazy { brainHttpClient(lanOnlyCleartext = true).config { followRedirects = false } }
+
+    /** The source of a saved place, or null when its kind has no connector in this build. */
+    fun remoteSource(r: io.github.enricof64.eri.archive.remote.PlaceRecord): io.github.enricof64.eri.archive.remote.RemoteSource? = when (r.kind) {
+        io.github.enricof64.eri.archive.remote.PlaceRecord.Kind.WEBDAV -> io.github.enricof64.eri.archive.remote.DavClient(davHttp, r.address, r.user) { places.password(r.id) }
+        io.github.enricof64.eri.archive.remote.PlaceRecord.Kind.SMB -> null
+    }
     val sync = io.github.enricof64.eri.archive.sync.SyncStore(io.github.enricof64.eri.archive.sync.AndroidSyncPrefs(context))
 
     /** "Paste a token": a Files-only profile whose server IS the Files host and whose token is the `erif_` device token (checked by the screen first). */

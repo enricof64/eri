@@ -288,4 +288,41 @@
     </plurals>
     <string name="ops_delete_phone">Vanno nel cestino di questa app e ci restano 30 giorni. Puoi rimetterli a posto.</string>
     <string name="ops_delete_server">Vanno nel cestino di ERI Files e ci restano 30 giorni.</string>
+    <string name="folder_auth">Il server non ha accettato il nome utente o la password.</string>
+
+    <!-- A4: server di file e schermata Aggiungi un posto -->
+    <string name="add_title">Aggiungi un posto</string>
+    <string name="add_card">Un server di file, o ERI Files</string>
+    <string name="add_intro">Scegli cosa aggiungere. Le schede SD e le chiavette USB compaiono da sole.</string>
+    <string name="add_eri_files">ERI Files</string>
+    <string name="add_file_server">Server di file</string>
+    <string name="add_auto">Il telefono, le schede SD e le chiavette USB sono già nell\'elenco.</string>
+    <string name="add_dav_intro">Per il server di file di casa o del tuo server (WebDAV). La password resta cifrata su questo telefono e va solo a quel server.</string>
+    <string name="add_name">Un nome per questo posto</string>
+    <string name="add_address">Indirizzo del server</string>
+    <string name="add_user">Nome utente</string>
+    <string name="add_password">Password</string>
+    <string name="add_test_save">Prova e aggiungi</string>
+    <string name="add_p_name">Dai al posto un nome breve.</string>
+    <string name="add_p_address">Questo non è un indirizzo di server.</string>
+    <string name="add_p_plain_http">Il semplice http è accettato solo nella tua rete. Per ogni altro indirizzo usa https.</string>
+    <string name="add_p_user">Scrivi il nome utente.</string>
+    <string name="add_p_share">Il nome della condivisione non si può usare.</string>
+    <string name="add_p_smb1">Il vecchio SMB 1 non si usa mai: non è sicuro.</string>
+    <string name="add_p_admin_share">Le condivisioni amministrative (che finiscono con il simbolo del dollaro) non si offrono.</string>
+    <string name="remote_gone">Questo posto non è più nell\'elenco.</string>
+    <string name="remote_done">Fatto.</string>
+    <string name="remote_working">Lavoro su %1$s...</string>
+    <string name="remote_forget">Togli questo posto</string>
+    <string name="remote_forget_confirm">Togliere %1$s dall\'elenco? I file sul server non vengono toccati. La password viene cancellata da questo telefono.</string>
+    <string name="remote_why_denied">Il server non te lo permette.</string>
+    <string name="remote_why_not_found">Sul server non c\'è più.</string>
+    <string name="remote_why_exists">Lì il nome è già preso. Non è stato sostituito nulla.</string>
+    <string name="remote_why_no_space">Il server è pieno.</string>
+    <string name="remote_why_too_large">Il server non accetta un file così grande.</string>
+    <string name="remote_why_locked">Qualcuno lo sta usando adesso. Riprova più tardi.</string>
+    <string name="remote_why_moved">Il server ci manda altrove. Per sicurezza l\'app non lo segue: controlla l\'indirizzo.</string>
+    <string name="remote_why_bad_answer">Non sembra un server di file, oppure la risposta si è interrotta.</string>
+    <string name="remote_why_other">Il server ha rifiutato. Non è stato cambiato nulla.</string>
+    <string name="ops_delete_final">Vengono tolti dal server per sempre. Questa app non può rimetterli a posto.</string>
 </resources>

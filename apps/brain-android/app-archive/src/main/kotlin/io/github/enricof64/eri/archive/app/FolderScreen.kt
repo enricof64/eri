@@ -212,7 +212,7 @@ internal fun FolderScreen(app: ArchiveContainer, rootId: String, path: String, g
             }
         }
     }
-    toTrash?.let { es -> DeleteDialog(es.map { it.name }, server = false, ok = { trash(es) }, cancel = { toTrash = null }) }
+    toTrash?.let { es -> DeleteDialog(es.map { it.name }, kind = DeleteKind.PHONE, ok = { trash(es) }, cancel = { toTrash = null }) }
     renaming?.let { e ->
         NameDialog(R.string.ops_rename, e.name, ok = { n ->
             val f = fileOf(e)
@@ -267,6 +267,7 @@ private fun problemText(p: BrowseProblem): Int = when (p) {
     BrowseProblem.DENIED -> R.string.folder_denied
     BrowseProblem.OUTSIDE -> R.string.folder_not_found
     BrowseProblem.UNREACHABLE -> R.string.folder_unreachable
+    BrowseProblem.AUTH -> R.string.folder_auth
 }
 
 /** Before the system page for all-files access: what it is for, what the app will not do, one button (spec 1000.2, screen 10). */

@@ -15,7 +15,7 @@ data class ArchiveEntry(
 enum class SortBy { NAME, DATE }
 
 /** Why a folder could not be shown, in terms a screen turns into a sentence. */
-enum class BrowseProblem { NOT_FOUND, NOT_A_FOLDER, DENIED, OUTSIDE, UNREACHABLE }
+enum class BrowseProblem { NOT_FOUND, NOT_A_FOLDER, DENIED, OUTSIDE, UNREACHABLE, AUTH }
 
 sealed interface Listing {
     data class Ok(val entries: List<ArchiveEntry>) : Listing

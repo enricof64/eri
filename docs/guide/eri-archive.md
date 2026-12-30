@@ -26,6 +26,10 @@ It is Android only and installed with Obtainium, like the other apps ([Obtainium
   trash of ERI Files. **Copy** or **Move**, then open another folder, even in another place, and tap **Paste here**. Phone to ERI Files uploads; ERI Files
   to the phone saves a copy. Between places a move is a copy: the originals stay. Folders of other apps (`Android/data`) say *Protected by Android* and
   have no action. A name that is taken gets a number, nothing is ever replaced.
+- **File servers**: *Add a place* on the first screen, then *File server*: a name, the address, your user name and password (WebDAV). The app tries
+  them before it saves anything; the password stays encrypted on the phone. Plain http is accepted only on your own network. Then it works like the other
+  places: open, save to the phone, upload, paste from the phone, new folder, rename. **Delete on a file server is final**: there is no trash behind it, and
+  the app says so before. Nothing is ever replaced: a name that is taken gets a number. The app does not follow a redirect to another address.
 - **Connect**: sign in with your ERI profile to browse, or paste an ERI Files token (it starts with `erif_`) and the server address; the token is what the background sync uses.
   Use https; plain http is accepted only on your own network or VPN.
 - **All files access**: to show every folder, Android asks you to allow access to all files on a system page. The app explains
