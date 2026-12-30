@@ -190,7 +190,7 @@ class ShareLinksUiTest {
         rule.setContent { BrainTheme { MyLinksScreen(e) {} } }
         waitText("Tax papers 2026")
         rule.onNodeWithText("Not scanned for viruses").assertIsDisplayed()
-        waitText("Active · Expires in 5 days (" + FilesFormat.date(clock + 5 * 86_400) + ")")
+        waitText("Active · Expires in 5 days (" + FilesFormat.label(clock + 5 * 86_400, MONTHS_EN) + ")")
         waitText("Expired", true)
     }
 
@@ -215,7 +215,7 @@ class ShareLinksUiTest {
         rule.onNodeWithText("Extend").performClick()
         waitText("Extend “Holiday photos”")
         // 6 days left: the first choice is 7 days, never fewer
-        waitText("New expiry: 7 days from today (" + FilesFormat.date(clock + 7 * 86_400) + ")")
+        waitText("New expiry: 7 days from today (" + FilesFormat.label(clock + 7 * 86_400, MONTHS_EN) + ")")
         rule.onAllNodesWithText("Extend").let { it[it.fetchSemanticsNodes().size - 1].performClick() }
         rule.waitUntil(5_000) { runBlocking { fake.shareLinks() }.first { it.title == "Holiday photos" }.expires > before.expires }
     }
@@ -324,3 +324,5 @@ class ShareLinksUiTest {
         rule.onNodeWithText("Scan files for viruses").assertIsNotEnabled()
     }
 }
+
+private val MONTHS_EN = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
