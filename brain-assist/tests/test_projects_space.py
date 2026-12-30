@@ -510,3 +510,80 @@ def test_rerun_after_a_failed_link_reuses_the_folder_and_writes_the_link():
     Api.fail = False
     st = run(ps.provision(f.client(), "alice", proj, None, Api(), apply=True))
     assert list(f.ensured) == [PID] and links == [(PID, f"projects-alice:{UID}")] and st.ref == links[0][1]
+
+
+# ── the approval card (SPEC 1012.7) ─────────────────────────────────────────
+
+@pytest.fixture
+def card_env(tool_env, monkeypatch):
+    from assist import approvals
+    asked = []
+
+    async def create_custom(p, channel, session_id, kind, verb, arg, label, payload, title, body, source, **kw):
+        asked.append({"kind": kind, "verb": verb, "payload": payload, "title": title, "body": body, "params": kw.get("params"),
+                      "channel": channel})
+        return {"status": "created", "inline": True, "row": {"id": "a" * 32}}
+    monkeypatch.setattr(approvals, "available", lambda: True)
+    monkeypatch.setattr(approvals, "create_custom", create_custom)
+    return tool_env + (asked,)
+
+
+def test_with_approvals_on_the_tool_asks_a_card_and_writes_nothing(card_env):
+    f, b, h, asked = card_env
+    out = call(ctx(), project="Garden", space="personal-alice", folder="Taxes", label="Taxes 2025")
+    assert "needs the person's approval" in out and "NOTHING has been done" in out and "confirm_id" not in out
+    assert not f.added and not PT.DRAFTS and not b.links
+    [a] = asked
+    assert a["kind"] == "project_link_folder" and a["channel"]["channel"] == "projects"
+    assert a["params"] == {"project": "Garden", "folder": "personal-alice/Taxes", "label": "Taxes 2025", "shared with you": ""}
+    assert "nothing is moved or copied" in a["body"] and "«Garden»" in a["title"]
+    assert a["payload"]["target"] == TAX and a["payload"]["person"] == "alice" and a["payload"]["shared"] is False
+
+
+def test_a_shared_folder_is_marked_on_the_card(card_env):
+    f, b, h, asked = card_env
+    call(ctx(), project="Garden", space="personal-bob", folder="Shared stuff")
+    assert asked[0]["params"]["shared with you"] == "yes" and asked[0]["payload"]["shared"] is True
+
+
+def test_the_card_refusals_are_plain_and_never_fall_back_to_a_typed_yes(card_env, monkeypatch):
+    from assist import approvals
+    f, b, h, asked = card_env
+    for st, said in (("duplicate", "already waiting"), ("recently_refused", "refused"), ("too_many", "could not be asked")):
+        async def cc(*a, _st=st, **k):
+            return {"status": _st}
+        monkeypatch.setattr(approvals, "create_custom", cc)
+        out = call(ctx(), project="Garden", space="personal-alice", folder="Taxes")
+        assert said in out and "confirm_id" not in out and not PT.DRAFTS and not f.added
+
+
+def test_approving_the_card_links_as_the_person_and_only_what_was_frozen(card_env):
+    f, b, h, asked = card_env
+    call(ctx(), project="Garden", space="personal-alice", folder="Taxes", label="Taxes 2025")
+    row = {"owner": "alice", "token_name": "t", "payload": json.dumps(asked[0]["payload"])}
+    ok, title, text = run(PT.execute_approved(row))
+    assert ok and title == "Folder linked" and "a link: nothing was moved" in text
+    path, body = f.added[0]
+    assert path == f"/v1/files/projects-alice/items/{UID}/links"
+    assert body["target"] == TAX and body["label"] == "Taxes 2025" and body["allow_shared"] is False
+    assert [x[2]["x-eri-act-as"] for x in f.calls if x[1].endswith("/links") and x[0] == "POST"] == ["alice"]
+    assert [x[3]["ref"] for x in b.links] == [f"projects-alice:{UID}"]       # a linked target is never a files_ref (D6)
+
+
+def test_a_refusal_from_files_at_approval_time_is_a_failed_card_not_a_widening(card_env, monkeypatch):
+    f, b, h, asked = card_env
+    call(ctx(), project="Garden", space="personal-alice", folder="Taxes")
+
+    async def refuse(*a, **k):
+        raise ps.FilesProblem("no_such_folder", 404)
+    monkeypatch.setattr(RealClient, "add_link", refuse)
+    ok, title, text = run(PT.execute_approved({"owner": "alice", "payload": json.dumps(asked[0]["payload"])}))
+    assert not ok and title == "Not linked" and "ERI Files refused" in text and not f.added
+    # the card of another person's turn (a work space) is not executable
+    monkeypatch.setattr(ps, "act_for", lambda p: None)
+    assert run(PT.execute_approved({"owner": "alice", "payload": json.dumps(asked[0]["payload"])}))[0] is False
+
+
+def test_the_kind_is_registered_and_never_batched():
+    from assist import approvals, approval_batch
+    assert PT.KIND in approvals.EXECUTORS and PT.KIND in approval_batch.NO_BATCH_KINDS

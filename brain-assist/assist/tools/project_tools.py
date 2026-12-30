@@ -19,6 +19,7 @@ Rules, enforced here and not left to the prompt:
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import time
 import uuid
@@ -26,6 +27,7 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
 
 from .. import brain, idempotency, mail_rules, spaces
+from ..auth import Principal
 from ..errors import ApiError
 from ..tool_core import ServerTool, ToolContext, register, report
 
@@ -455,6 +457,88 @@ async def _walk(files: Any, act: Any, space: str, path: str) -> Any:
     return parent, "/".join(shown)
 
 
+KIND = "project_link_folder"          # the approval kind of the card (SPEC 1012.7)
+
+
+async def _apply_link(files: Any, act: Any, f: Dict[str, Any]) -> Tuple[bool, str]:
+    """The write itself, as the person: the project's own folder first (idempotent), then the link. `(done, a sentence)`."""
+    from .. import projects_space as ps
+    try:
+        from .. import brain
+        from ..history import service as history
+        step = await ps.provision(files, act.person, f["project_row"], history.store(), brain, apply=True)
+        ref = ps.parse_ref(step.ref) if step.ref else None
+        if ref is None:
+            return False, "Not done: the project has no folder in ERI Files yet and it could not be created."
+        await files.add_link(act, ref[0], ref[1], f["space"], f["target"], f["label"], allow_shared=bool(f["shared"]))
+    except ps.FilesProblem as e:
+        if e.code in ("exists",):
+            return False, "That folder is already linked to the project."
+        if e.code in ("would_loop", "already_inside"):
+            return False, "Not done: that folder contains, or is already inside, the project's folder."
+        if e.code == "too_many_links":
+            return False, "Not done: the project's folder already has the most links it can hold."
+        return False, "Not done: ERI Files refused (the folder does not exist, or you cannot read it or write the project's folder)."
+    except ApiError as e:
+        return False, _plain(e, "link a folder to this project")
+    report(source="projects", results=1)
+    return True, f"Linked the folder «{f['shown']}» into the project «{f['name']}» (a link: nothing was moved or copied)."
+
+
+def _card_text(s: Any, n: int = 120) -> str:
+    from ..approvals_pkg.creation import clean_card_text
+    return " ".join(clean_card_text(s).split())[:n]
+
+
+async def _ask_card(ctx: ToolContext, fields: Dict[str, Any]) -> Optional[str]:
+    """Put the confirmation in front of the person as an approval card (Approve / Deny, after the phone unlock) instead of a typed
+    yes. None when approvals are not available here (the two-step draft is used then), else the sentence for the model."""
+    from .. import approvals
+    if not approvals.available() or KIND not in approvals.EXECUTORS:
+        return None
+    pr = fields["project_row"]
+    # frozen now: approving cannot change it. Only what the write needs of the project row (its own Files folder, if any).
+    row = {k: pr.get(k) for k in ("id", "name", "space_id", "status") if pr.get(k) is not None}
+    row["links"] = [lk for lk in (pr.get("links") or []) if isinstance(lk, dict) and lk.get("kind") == "files_ref"][:3]
+    payload = {"person": ctx.principal.user_id, "name": fields["name"], "space": fields["space"], "target": fields["target"],
+               "shown": fields["shown"], "label": fields["label"], "shared": bool(fields["shared"]), "project_row": row,
+               "conversation_id": _cid(ctx)}
+    params = {"project": _card_text(fields["name"], 80), "folder": _card_text(fields["shown"], 120),
+              "label": _card_text(fields["label"], 80), "shared with you": "yes" if fields["shared"] else ""}
+    channel = {**(ctx.channel or {}), **approvals.origin(ctx), "channel": "projects"}
+    res = await approvals.create_custom(
+        ctx.principal, channel, getattr(ctx.session, "id", None), KIND, "link", f"{fields['name']}:{fields['shown']}"[:120],
+        "Link a folder to a project", payload, f"Link the folder «{_card_text(fields['shown'], 80)}» to the project "
+        f"«{_card_text(fields['name'], 80)}»",
+        "A link: nothing is moved or copied, and it gives nobody access to that folder.", "projects", params=params)
+    st = res.get("status")
+    if st == "duplicate":
+        return "The same request is already waiting for the person's approval. Nothing was done: do not repeat it."
+    if st == "recently_refused":
+        return "The person refused the same request a moment ago. Nothing was done: do not offer it again now."
+    if st != "created":
+        return "The approval could not be asked for. Nothing was done: say so."
+    report(no_undo=True)
+    where = "a card is shown in this conversation" if res.get("inline") else "the person was asked on their phone"
+    return (f"Linking «{fields['shown']}» to «{fields['name']}» needs the person's approval: {where} (Approve / Deny). NOTHING has "
+            "been done yet. A typed «yes» approves nothing, only the card does. Do not repeat the request and do not say it is done.")
+
+
+async def execute_approved(row: Dict[str, Any]) -> Tuple[bool, str, str]:
+    """Executor of the approval kind: the FROZEN link, as the person the card was made for, with the Files server judging
+    the request as that person (so a permission that went away while the card waited makes it fail, not widen)."""
+    from .. import projects_space as ps
+    pl = json.loads(row.get("payload") or "{}")
+    person = str(row.get("owner") or pl.get("person") or "")
+    p = Principal(user_id=person, scopes=(person,), token_name=row.get("token_name") or "card", declared_scope=person,
+                  display_name=person)
+    act = ps.act_for(p)
+    if act is None or not ps.enabled():
+        return False, "Not linked", "Linking a folder is not possible here any more."
+    ok, text = await _apply_link(ps.FilesClient(), act, pl)
+    return ok, ("Folder linked" if ok else "Not linked"), text
+
+
 async def _link_folder(ctx: ToolContext, args: Dict[str, Any]) -> str:
     from .. import projects_space as ps
     if not available() or not ps.enabled():
@@ -467,27 +551,7 @@ async def _link_folder(ctx: ToolContext, args: Dict[str, Any]) -> str:
         d = _take(ctx, "project_link_folder", str(args["confirm_id"]))
         if isinstance(d, str):
             return d
-        f = d.fields
-        try:
-            from .. import brain
-            from ..history import service as history
-            step = await ps.provision(files, act.person, f["project_row"], history.store(), brain, apply=True)
-            ref = ps.parse_ref(step.ref) if step.ref else None
-            if ref is None:
-                return "Not done: the project has no folder in ERI Files yet and it could not be created."
-            await files.add_link(act, ref[0], ref[1], f["space"], f["target"], f["label"], allow_shared=bool(f["shared"]))
-        except ps.FilesProblem as e:
-            if e.code in ("exists",):
-                return "That folder is already linked to the project."
-            if e.code in ("would_loop", "already_inside"):
-                return "Not done: that folder contains, or is already inside, the project's folder."
-            if e.code == "too_many_links":
-                return "Not done: the project's folder already has the most links it can hold."
-            return "Not done: ERI Files refused (the folder does not exist, or you cannot read it or write the project's folder)."
-        except ApiError as e:
-            return _plain(e, "link a folder to this project")
-        report(source="projects", results=1)
-        return f"Linked the folder «{f['shown']}» into the project «{f['name']}» (a link: nothing was moved or copied)."
+        return (await _apply_link(files, act, d.fields))[1]
     found = await _find(ctx, str(args.get("project") or ""))
     if isinstance(found, str):
         return found
@@ -516,8 +580,19 @@ async def _link_folder(ctx: ToolContext, args: Dict[str, Any]) -> str:
     text = (f"Add a LINK to the folder «{space}/{shown}» inside the project «{proj.get('name')}». Nothing is moved or copied, and "
             "the link gives nobody access to that folder."
             + (" This folder is shared with you, not yours." if shared else ""))
-    return _draft(ctx, "project_link_folder", {"project_row": {**proj, "space_id": sp["id"]}, "name": str(proj.get("name") or ""),
-                                              "space": space, "target": uid, "shown": f"{space}/{shown}", "label": label, "shared": shared}, text)
+    fields = {"project_row": {**proj, "space_id": sp["id"]}, "name": str(proj.get("name") or ""),
+              "space": space, "target": uid, "shown": f"{space}/{shown}", "label": label, "shared": shared}
+    asked = await _ask_card(ctx, fields)
+    return asked if asked is not None else _draft(ctx, "project_link_folder", fields, text)
+
+
+try:
+    from .. import approvals as _approvals
+    _approvals.register_executor(KIND, execute_approved)
+except Exception:  # noqa: BLE001 — a build without approvals keeps the typed two-step
+    pass
+
+
 
 
 # ── registration ────────────────────────────────────────────────────────────
@@ -568,7 +643,8 @@ TOOLS = [
     ServerTool("project_link_folder",
                "Link a folder of the person's ERI Files (any of their spaces) into a project's own Files folder, so it shows up "
                "there without being moved or copied. space: the Files space; folder: the path inside it (A/B). label is optional. "
-               "A link never gives anybody access. " + _TWO_STEP,
+               "A link never gives anybody access. The person confirms on an approval card (Approve / Deny) when approvals are on, "
+               "else by a typed yes. " + _TWO_STEP,
                {"type": "object", "properties": {
                    "project": _PROJECT, "space": {"type": "string"}, "folder": {"type": "string"}, "label": {"type": "string"},
                    "confirm_id": _CID},
