@@ -171,7 +171,7 @@ fun MailRoot(env: MailAppEnv, session: MailSession, onLeave: () -> Unit, initial
                         screen == MailScreen.SETTINGS -> SettingsScreen(env, session, inbox, c, onBack = { screen = MailScreen.INBOX }, onLeave = onLeave)
                         wide -> Row(Modifier.fillMaxSize()) {
                             Box(Modifier.weight(0.42f).fillMaxHeight()) {
-                                InboxScreen(env, session, inbox, c, wide = true, onMenu = {}, onSearch = { screen = MailScreen.SEARCH }, onCompose = startCompose, extras = extras)
+                                InboxScreen(env, session, inbox, c, wide = true, onMenu = {}, onSearch = { screen = MailScreen.SEARCH }, onSettings = { screen = MailScreen.SETTINGS; c.close() }, onCompose = startCompose, extras = extras)
                             }
                             Box(Modifier.width(1.dp).fillMaxHeight().background(BrainTheme.colors.line))
                             Box(Modifier.weight(0.58f).fillMaxHeight()) {
@@ -182,7 +182,7 @@ fun MailRoot(env: MailAppEnv, session: MailSession, onLeave: () -> Unit, initial
                             }
                         }
                         t != null -> ThreadScreen(env, session, t, inbox, c, startCompose)
-                        else -> InboxScreen(env, session, inbox, c, wide = false, onMenu = { scope.launch { drawer.open() } }, onSearch = { screen = MailScreen.SEARCH }, onCompose = startCompose, extras = extras)
+                        else -> InboxScreen(env, session, inbox, c, wide = false, onMenu = { scope.launch { drawer.open() } }, onSearch = { screen = MailScreen.SEARCH }, onSettings = { screen = MailScreen.SETTINGS; c.close() }, onCompose = startCompose, extras = extras)
                     }
                 }
                 SnackbarHost(snack, Modifier.align(Alignment.BottomCenter))

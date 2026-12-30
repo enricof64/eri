@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.messaggi.ui
 
+import io.github.enricof64.eri.ui.components.BrainTopBar
 import android.annotation.SuppressLint
 import android.webkit.CookieManager
 import android.webkit.WebStorage
@@ -70,12 +71,7 @@ fun RelinkScreen(vm: RelinkViewModel, onClose: (relinked: Boolean) -> Unit) {
     }
     BackHandler { onClose(ui is RelinkUi.Done) }
     Column(Modifier.fillMaxSize().background(c.bg).statusBarsPadding().navigationBarsPadding()) {
-        Row(Modifier.height(56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { onClose(ui is RelinkUi.Done) }) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(Res.string.back), tint = c.t1, modifier = Modifier.size(22.dp))
-            }
-            Text(stringResource(Res.string.relink_title), style = BrainType.screenTitle.copy(fontSize = 20.sp), color = c.t1)
-        }
+        BrainTopBar(stringResource(Res.string.relink_title), onBack = { onClose(ui is RelinkUi.Done) }, backLabel = stringResource(Res.string.back))
         when (val s = ui) {
             RelinkUi.Starting -> Busy(Res.string.relink_starting)
             RelinkUi.Sending -> Busy(Res.string.relink_sending)
