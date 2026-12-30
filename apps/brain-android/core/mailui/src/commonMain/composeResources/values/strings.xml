@@ -69,7 +69,10 @@
 
     <!-- banners -->
     <string name="banner_offline">Offline: showing the mail saved on this phone.</string>
-    <string name="banner_error">The server answered with an error (%1$s). Showing what this phone has.</string>
+    <string name="banner_error">Something went wrong on the server. Showing what this phone has.</string>
+    <string name="banner_error_auth">Sign-in to this mailbox needs renewing. Sign in again in the mail settings. Showing what this phone has.</string>
+    <string name="banner_error_busy">The server is busy. Showing what this phone has; pull down to refresh.</string>
+    <string name="banner_error_server">The mail server has a problem. Showing what this phone has; pull down to refresh.</string>
     <string name="banner_pending">%1$d changes waiting to be sent. They go out when the server is reachable.</string>
     <string name="banner_failed">%1$d changes could not be applied and were undone: %2$s</string>
     <string name="reason_write_off">organising mail is off for that mailbox</string>
@@ -272,7 +275,7 @@
     <string name="attachment_failed">Could not get the file (%1$s).</string>
     <string name="attachment_working">Downloading...</string>
     <string name="thread_retry">Try again</string>
-    <string name="thread_error">Could not load this conversation (%1$s).</string>
+    <string name="thread_error">Could not load this conversation. Try again.</string>
     <string name="chip_needs_reply">To reply</string>
     <string name="chip_important">Important</string>
     <string name="chip_newsletter">Newsletter</string>

@@ -71,7 +71,16 @@ internal fun StateBanners(offline: Boolean, error: MailError?, pending: Int, fai
     val c = BrainTheme.colors
     Column {
         if (offline) {
-            val text = if (error != null && error.kind != io.github.enricof64.eri.mail.MailErrorKind.NETWORK) stringResource(Res.string.banner_error, error.code) else stringResource(Res.string.banner_offline)
+            // no technical code in the words: each kind says what happened and what to do
+            val text = stringResource(
+                when (error?.kind) {
+                    null, io.github.enricof64.eri.mail.MailErrorKind.NETWORK -> Res.string.banner_offline
+                    io.github.enricof64.eri.mail.MailErrorKind.AUTH -> Res.string.banner_error_auth
+                    io.github.enricof64.eri.mail.MailErrorKind.RATE -> Res.string.banner_error_busy
+                    io.github.enricof64.eri.mail.MailErrorKind.SERVER -> Res.string.banner_error_server
+                    else -> Res.string.banner_error
+                },
+            )
             Banner(text, c.amber)
         }
         if (pending > 0) Banner(stringResource(Res.string.banner_pending, pending), c.aqua)
