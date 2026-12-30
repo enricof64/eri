@@ -304,7 +304,7 @@ private fun remoteProblemRes(p: BrowseProblem): Int = when (p) {
 private fun RemoteRow(e: ArchiveEntry, onClick: () -> Unit, open: () -> Unit, save: () -> Unit, rename: () -> Unit, delete: () -> Unit) {
     val date = remember(e.modified) { if (e.modified > 0) DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(e.modified)) else "" }
     var menu by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().heightIn(min = BigTarget).clickable(onClick = onClick).padding(vertical = 8.dp), verticalArrangement = Arrangement.Center) {
+    Column(Modifier.fillMaxWidth().heightIn(min = BigTarget).clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick).padding(vertical = 8.dp), verticalArrangement = Arrangement.Center) {
         Text((if (e.isFolder) stringResource(R.string.kind_folder) + ": " else "") + e.name, style = MaterialTheme.typography.titleMedium)
         if (!e.isFolder) Text(listOf(StorageRules.size(e.size), date).filter { it.isNotEmpty() }.joinToString(" - "), style = MaterialTheme.typography.bodyMedium)
         TextButton({ menu = true }, Modifier.heightIn(min = BigTarget)) { Text(stringResource(R.string.ops_more)) }

@@ -44,12 +44,12 @@ class SyncStore(private val prefs: SyncPrefs) {
     fun settings(): SyncSettings = prefs.get(SETTINGS)?.let { t ->
         runCatching {
             val o = Json.parseToJsonElement(t).jsonObject
-            SyncSettings(o["wifiOnly"]?.jsonPrimitive?.boolean ?: true, o["chargingOnly"]?.jsonPrimitive?.boolean ?: false)
+            SyncSettings(o["wifiOnly"]?.jsonPrimitive?.boolean ?: true, o["chargingOnly"]?.jsonPrimitive?.boolean ?: false, o["largeFilesOnWifi"]?.jsonPrimitive?.boolean ?: true)
         }.getOrNull()
     } ?: SyncSettings()
 
     fun saveSettings(s: SyncSettings) =
-        prefs.put(SETTINGS, buildJsonObject { put("wifiOnly", s.wifiOnly); put("chargingOnly", s.chargingOnly) }.toString())
+        prefs.put(SETTINGS, buildJsonObject { put("wifiOnly", s.wifiOnly); put("chargingOnly", s.chargingOnly); put("largeFilesOnWifi", s.largeFilesOnWifi) }.toString())
 
     /** Unpair. The files stay where they are, on the phone and on the server. */
     fun remove() { prefs.put(FOLDER, null); prefs.put(ADOPT, null) }

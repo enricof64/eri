@@ -329,4 +329,21 @@
     <string name="add_smb_intro">Una cartella condivisa di un computer o di un NAS della tua rete di casa. Il vecchio SMB 1 non si usa mai. La password resta cifrata su questo telefono.</string>
     <string name="add_smb_host">Nome o indirizzo del server</string>
     <string name="add_smb_share">Nome della condivisione</string>
+
+    <!-- A7: regole della sincronizzazione e conflitti -->
+    <string name="sync_large_wifi">File grandi solo con il Wi-Fi</string>
+    <string name="sync_conflicts_open">Vedi i conflitti</string>
+    <plurals name="sync_conflicts_n">
+        <item quantity="one">%d file è stato cambiato su due dispositivi.</item>
+        <item quantity="other">%d file sono stati cambiati su due dispositivi.</item>
+    </plurals>
+    <string name="sync_conflicts_title">Conflitti</string>
+    <string name="sync_conflicts_intro">Quando due dispositivi cambiano lo stesso file, il server tiene il suo e l\'altra versione viene salvata accanto con la parola conflict nel nome. Tienila come file a sé, oppure mettila nel cestino. Non viene sostituito nulla.</string>
+    <string name="sync_conflicts_none">Nessun conflitto.</string>
+    <string name="sync_conflicts_keep">Tieni come file</string>
+
+    <!-- A8: controllo dei file in arrivo -->
+    <string name="scan_never_open">Questo file è un programma, uno script o un pacchetto di app. Questa app non lo apre mai. Puoi comunque spostarlo, condividerlo o inviarlo.</string>
+    <string name="scan_too_large">Un file oltre i 4 GB è stato lasciato fuori.</string>
+    <string name="scan_careful">Un programma o uno script è stato inviato, ma da questa app non si apre mai.</string>
 </resources>

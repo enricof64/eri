@@ -48,7 +48,14 @@ deletes the copy on the server. Each person has their own Downloads; a couple do
   and opened. A fetched copy is kept in the app's cache and is never sent back up.
 - **Show hidden files** is off: files whose name starts with a dot stay out of the list until you turn it on.
 - If the server does not answer, the list says so and shows only this phone.
-- It syncs on Wi-Fi by default and again by itself when the network is back. The state is one sentence: *In step*, *Waiting*,
+- It syncs on Wi-Fi by default and again by itself when the network is back, and soon after a new download lands (about two minutes
+  later). On the sync card you can turn **Only on Wi-Fi** and **Only while charging** on or off; with Wi-Fi only off, **Large files
+  only on Wi-Fi** keeps a big new download (50 MB or more) from using your mobile data. A low battery always waits.
+- **Conflicts**: if two devices change the same file, the server keeps its version and the other one is saved next to it with *conflict* in its
+  name. *See the conflicts* lists them: **Keep as a file** or move to the trash. Nothing is replaced.
+- **Programs and scripts**: a file that is a program, a script or an Android package is never opened from this app (so it can never be run or
+  installed by it); you can still move, share or send it.
+- The state is one sentence: *In step*, *Waiting*,
   *Offline, nothing is lost*, *Many files would be deleted: nothing was done, check them first*, *The phone is full*.
 - **Stop syncing this folder** never deletes files, on the phone or on the server.
 - For now the background sync needs an ERI Files token pasted on the connection screen: the shared sign-in is too short-lived.

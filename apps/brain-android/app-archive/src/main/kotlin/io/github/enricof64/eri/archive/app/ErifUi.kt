@@ -53,6 +53,8 @@ import io.github.enricof64.eri.files.Entry
 import io.github.enricof64.eri.files.FavouriteFolder
 import io.github.enricof64.eri.files.FileItem
 import io.github.enricof64.eri.archive.ops.Clip
+import io.github.enricof64.eri.archive.ops.IncomingScan
+import io.github.enricof64.eri.filesui.AndroidIncomingFiles
 import io.github.enricof64.eri.archive.ops.ClipMode
 import io.github.enricof64.eri.archive.ops.ClipSource
 import io.github.enricof64.eri.archive.ops.LocalOps
@@ -158,6 +160,8 @@ internal fun ErifScreen(
     val textQueued = stringResource(R.string.erif_queued)
     val textNameTaken = stringResource(R.string.erif_name_taken)
     val textKept = stringResource(R.string.erif_kept_now)
+    val textTooLarge = stringResource(R.string.scan_too_large)
+    val textCareful = stringResource(R.string.scan_careful)
     val clip by app.clipboard.collectAsStateWithLifecycle()
     var selecting by remember { mutableStateOf(false) }
     var picked by remember { mutableStateOf(setOf<String>()) }
@@ -216,28 +220,45 @@ internal fun ErifScreen(
     }
 
     val siblings = state.entries.map { it.item.name }
+
+    /** The scan of what is about to be queued (spec 1000.7): too large is left out; a program or a script goes on, and is never opened here. Returns the files and the sentence to add. */
+    fun screened(files: List<IncomingFile>): Pair<List<IncomingFile>, String> {
+        var big = 0
+        var careful = 0
+        val ok = files.filter { f ->
+            val head = if (f.ref.startsWith(AndroidIncomingFiles.FILE_PREFIX)) app.incoming.read(f.ref, 0, IncomingScan.HEAD) else ByteArray(0)
+            when (IncomingScan.check(f.name, f.size, head)) {
+                IncomingScan.Verdict.TooLarge -> { big++; app.incoming.discard(f.ref); false }
+                is IncomingScan.Verdict.Careful -> { careful++; true }
+                IncomingScan.Verdict.Ok -> true
+            }
+        }
+        return ok to listOfNotNull(textTooLarge.takeIf { big > 0 }, textCareful.takeIf { careful > 0 }).joinToString(" ")
+    }
     /** Puts files at the folder on screen in the upload queue (resumable, it goes on with the app closed). */
     fun upload(files: List<IncomingFile>) {
         val c = crumbs.lastOrNull() ?: return
         notice = null
         var taken = false
         var n = 0
-        for (f in files) {
+        val (checked, extra) = screened(files)
+        for (f in checked) {
             when (session.uploads.enqueue(c.space, c.path, f.name, f.size, f.ref, siblings)) {
                 is EnqueueResult.Queued -> n++
                 else -> taken = true
             }
         }
         if (n > 0) UploadWork.kick(ctx, profile.id)
-        notice = if (taken) textNameTaken else textQueued
+        notice = listOf(if (taken) textNameTaken else textQueued, extra).filter { it.isNotEmpty() }.joinToString(" ")
     }
 
     /** Files sent from another app: a name that is taken is not refused, it gets a number (`report (2).pdf`). */
     fun putIncoming() {
         val c = crumbs.lastOrNull() ?: return
-        val n = session.uploads.enqueueIncoming(c.space, c.path, incoming, siblings)
+        val (checked, extra) = screened(incoming)
+        val n = session.uploads.enqueueIncoming(c.space, c.path, checked, siblings)
         if (n > 0) UploadWork.kick(ctx, profile.id)
-        notice = textQueued
+        notice = listOf(textQueued, extra).filter { it.isNotEmpty() }.joinToString(" ")
         dropIncoming()
     }
 
@@ -577,7 +598,7 @@ private fun Header(text: String) =
 private fun PlainRow(title: String, note: String?, enabled: Boolean = true, onClick: () -> Unit) {
     // the kind is a word ("Folder:"), not only an icon
     Column(
-        Modifier.fillMaxWidth().heightIn(min = BigTarget).clickable(enabled = enabled, onClick = onClick).padding(vertical = 8.dp),
+        Modifier.fillMaxWidth().heightIn(min = BigTarget).clickable(enabled = enabled, role = androidx.compose.ui.semantics.Role.Button, onClick = onClick).padding(vertical = 8.dp),
         verticalArrangement = Arrangement.Center,
     ) {
         Text(stringResource(R.string.kind_folder) + ": " + title, style = MaterialTheme.typography.titleMedium)
@@ -641,7 +662,7 @@ private fun EntryRow(e: Entry, kept: Boolean, showPath: Boolean, open: (Entry) -
     val kind = stringResource(R.string.kind_folder)
     Column(Modifier.fillMaxWidth()) {
         Column(
-            Modifier.fillMaxWidth().heightIn(min = BigTarget).clickable { open(e) }.padding(vertical = 8.dp),
+            Modifier.fillMaxWidth().heightIn(min = BigTarget).clickable(role = androidx.compose.ui.semantics.Role.Button) { open(e) }.padding(vertical = 8.dp),
             verticalArrangement = Arrangement.Center,
         ) {
             // the selection is a word, not only a colour or a tick

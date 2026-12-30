@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -26,12 +27,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.enricof64.eri.archive.R
 import io.github.enricof64.eri.files.DeviceLabel
 import io.github.enricof64.eri.files.DownloadsRemote
+import io.github.enricof64.eri.archive.sync.Conflicts
 import io.github.enricof64.eri.archive.sync.NativeSync
 import io.github.enricof64.eri.archive.sync.PassResult
 import io.github.enricof64.eri.archive.sync.SyncFolder
@@ -65,15 +70,18 @@ private fun stateText(r: PassResult): Int = when (r.state) {
 
 /** The «Sync folders» block of the home screen: one line with the state, «Sync now», and the way to turn it off. */
 @Composable
-internal fun SyncCard(app: ArchiveContainer, setup: () -> Unit, downloads: () -> Unit = {}) {
+internal fun SyncCard(app: ArchiveContainer, setup: () -> Unit, downloads: () -> Unit = {}, conflicts: () -> Unit = {}) {
     val ctx = LocalContext.current
     var tick by remember { mutableStateOf(0) }
     val folder = remember(tick) { app.sync.folder() }
     var result by remember { mutableStateOf<PassResult?>(null) }
+    var conflictCount by remember { mutableStateOf(0) }
+    var rules by remember(tick) { mutableStateOf(app.sync.settings()) }
     LaunchedEffect(folder, tick) {
         result = folder?.let { f -> withContext(Dispatchers.IO) { SyncRunner(NativeSync).status(f) } }
+        conflictCount = folder?.let { f -> withContext(Dispatchers.IO) { Conflicts.find(java.io.File(f.dir)).size } } ?: 0
     }
-    Text(stringResource(R.string.sync_title), style = MaterialTheme.typography.titleMedium)
+    Text(stringResource(R.string.sync_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (folder == null) {
@@ -85,7 +93,16 @@ internal fun SyncCard(app: ArchiveContainer, setup: () -> Unit, downloads: () ->
                     Text(stringResource(stateText(it)), style = MaterialTheme.typography.bodyMedium)
                     if (it.kept > 0) Text(stringResource(R.string.sync_kept, it.kept), style = MaterialTheme.typography.bodyMedium)
                 }
+                if (conflictCount > 0) {
+                    Text(pluralStringResource(R.plurals.sync_conflicts_n, conflictCount, conflictCount), style = MaterialTheme.typography.bodyMedium)
+                    OutlinedButton(conflicts, Modifier.fillMaxWidth().heightIn(min = BigTarget)) { Text(stringResource(R.string.sync_conflicts_open)) }
+                }
                 OutlinedButton(downloads, Modifier.fillMaxWidth().heightIn(min = BigTarget)) { Text(stringResource(R.string.dl_open)) }
+                // the rules of the sync, changed here and kept at once (Wi-Fi only is the default, nothing else is on by default but the large-file rule)
+                fun change(s: SyncSettings) { rules = s; app.sync.saveSettings(s); SyncWorker.schedule(ctx, s) }
+                SwitchRow(stringResource(R.string.sync_wifi_only), rules.wifiOnly) { change(rules.copy(wifiOnly = it)) }
+                SwitchRow(stringResource(R.string.sync_charging_only), rules.chargingOnly) { change(rules.copy(chargingOnly = it)) }
+                if (!rules.wifiOnly) SwitchRow(stringResource(R.string.sync_large_wifi), rules.largeFilesOnWifi) { change(rules.copy(largeFilesOnWifi = it)) }
                 Button({ SyncWorker.now(ctx, app.sync.settings()); tick++ }, Modifier.fillMaxWidth().heightIn(min = BigTarget)) { Text(stringResource(R.string.sync_now)) }
                 OutlinedButton({ SyncWorker.cancel(ctx); app.sync.remove(); tick++ }, Modifier.fillMaxWidth().heightIn(min = BigTarget)) { Text(stringResource(R.string.sync_remove)) }
                 Text(stringResource(R.string.sync_remove_note), style = MaterialTheme.typography.bodySmall)
@@ -170,6 +187,41 @@ internal fun SyncSetup(app: ArchiveContainer, back: () -> Unit) {
                 Text(stringResource(R.string.sync_pick_space), style = MaterialTheme.typography.titleMedium)
                 spaces.orEmpty().forEach { sp ->
                     OutlinedButton({ chosen = sp }, Modifier.fillMaxWidth().heightIn(min = BigTarget)) { Text(sp.name) }
+                }
+            }
+        }
+        OutlinedButton(back, Modifier.fillMaxWidth().heightIn(min = BigTarget)) { Text(stringResource(R.string.connect_back)) }
+    }
+}
+
+/** The copies the engine set aside when two devices changed the same file: keep one as a file of its own, or move it to the trash. Nothing is replaced. */
+@Composable
+internal fun ConflictsScreen(app: ArchiveContainer, back: () -> Unit) {
+    val folder = remember { app.sync.folder() }
+    var list by remember { mutableStateOf<List<io.github.enricof64.eri.archive.sync.ConflictFile>?>(null) }
+    var tick by remember { mutableStateOf(0) }
+    var failed by remember { mutableStateOf(false) }
+    BackHandler(onBack = back)
+    LaunchedEffect(tick) { list = folder?.let { f -> withContext(Dispatchers.IO) { Conflicts.find(java.io.File(f.dir)) } }.orEmpty() }
+    Column(Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(stringResource(R.string.sync_conflicts_title), style = MaterialTheme.typography.headlineSmall)
+        Text(stringResource(R.string.sync_conflicts_intro), style = MaterialTheme.typography.bodyMedium)
+        if (failed) Text(stringResource(R.string.ops_why_other), style = MaterialTheme.typography.bodyLarge)
+        val l = list
+        when {
+            l == null -> Text(stringResource(R.string.sync_loading))
+            l.isEmpty() -> Text(stringResource(R.string.sync_conflicts_none), style = MaterialTheme.typography.bodyLarge)
+            else -> androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                items(l.size, key = { l[it].file.path }) { i ->
+                    val c = l[i]
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(c.originalName, style = MaterialTheme.typography.titleMedium)
+                        Text(c.file.name, style = MaterialTheme.typography.bodySmall)
+                        androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton({ failed = Conflicts.keepAsFile(c) == null; tick++ }, Modifier.heightIn(min = BigTarget)) { Text(stringResource(R.string.sync_conflicts_keep)) }
+                            OutlinedButton({ failed = app.trash.moveIn(c.file) == null; tick++ }, Modifier.heightIn(min = BigTarget)) { Text(stringResource(R.string.trash_move)) }
+                        }
+                    }
                 }
             }
         }

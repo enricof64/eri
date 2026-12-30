@@ -238,7 +238,7 @@ private fun EntryRow(e: ArchiveEntry, protected: Boolean, selecting: Boolean, pi
     val date = remember(e.modified) { if (e.modified > 0) DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(e.modified)) else "" }
     var menu by remember { mutableStateOf(false) }
     Column(
-        Modifier.fillMaxWidth().heightIn(min = BigTarget).clickable(enabled = !protected, onClick = onClick).padding(vertical = 8.dp),
+        Modifier.fillMaxWidth().heightIn(min = BigTarget).clickable(enabled = !protected, role = androidx.compose.ui.semantics.Role.Button, onClick = onClick).padding(vertical = 8.dp),
         verticalArrangement = Arrangement.Center,
     ) {
         // the kind and the selection are words, not only an icon or a colour

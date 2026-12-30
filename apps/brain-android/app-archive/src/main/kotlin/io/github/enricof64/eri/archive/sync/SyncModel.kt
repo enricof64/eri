@@ -33,18 +33,36 @@ data class SyncFolder(
 }
 
 /** What the person chose for the sync folder (spec 1000.2, screen 9). Wi-Fi only is the default; nothing else is on by default. */
-data class SyncSettings(val wifiOnly: Boolean = true, val chargingOnly: Boolean = false)
+data class SyncSettings(
+    val wifiOnly: Boolean = true,
+    val chargingOnly: Boolean = false,
+    /**
+     * Slice A7: when Wi-Fi only is OFF, a large new file still waits for an unmetered network (a download of a film must not eat the
+     * mobile data). On by default, because the person who turned Wi-Fi only off wanted small files, not the film.
+     */
+    val largeFilesOnWifi: Boolean = true,
+)
 
-/** The system's answer to "may a pass run now?", for the three rules the person can see. */
-enum class RunDecision { RUN, WAIT_WIFI, WAIT_CHARGING, WAIT_BATTERY }
+/** The system's answer to "may a pass run now?", for the rules the person can see. */
+enum class RunDecision { RUN, WAIT_WIFI, WAIT_CHARGING, WAIT_BATTERY, WAIT_LARGE }
 
 object SyncRules {
-    /** Battery low always waits (no wake-ups to drain a phone); the other two follow the person's settings. */
-    fun mayRun(s: SyncSettings, unmetered: Boolean, connected: Boolean, charging: Boolean, batteryLow: Boolean): RunDecision = when {
+    /** A file at or above this many bytes is «large» for the metered-network rule (50 MB). */
+    const val LARGE_BYTES = 50L * 1024 * 1024
+
+    /**
+     * Battery low always waits (no wake-ups to drain a phone); the other rules follow the person's settings.
+     * [largeFilePending]: the folder holds a large file newer than the last time it was in step (see [SyncPaths.hasLargeSince]); it only
+     * matters on a metered network, with Wi-Fi only off.
+     */
+    fun mayRun(
+        s: SyncSettings, unmetered: Boolean, connected: Boolean, charging: Boolean, batteryLow: Boolean, largeFilePending: Boolean = false,
+    ): RunDecision = when {
         batteryLow -> RunDecision.WAIT_BATTERY
         s.wifiOnly && !unmetered -> RunDecision.WAIT_WIFI
         !connected -> RunDecision.WAIT_WIFI
         s.chargingOnly && !charging -> RunDecision.WAIT_CHARGING
+        s.largeFilesOnWifi && !unmetered && largeFilePending -> RunDecision.WAIT_LARGE
         else -> RunDecision.RUN
     }
 
@@ -157,6 +175,14 @@ class SyncRunner(private val engine: SyncEngine) {
 /** Where the Download folder is: the public Download directory of the primary volume. */
 object SyncPaths {
     fun downloads(primaryRoot: String): String = primaryRoot.trimEnd('/') + "/Download"
+
+    /**
+     * Whether [dir] holds a file of at least [threshold] bytes that changed after [sinceMs] (all levels, the engine's own folder left out).
+     * The engine has no «skip large files» setting, so the app decides before a pass on a metered network: a large new file makes the
+     * whole pass wait for Wi-Fi. Cautious on purpose: small files wait for that moment too, and nothing is lost.
+     */
+    fun hasLargeSince(dir: java.io.File, threshold: Long, sinceMs: Long): Boolean =
+        dir.walkTopDown().onEnter { it.name != ".eri-sync" }.any { it.isFile && it.length() >= threshold && it.lastModified() > sinceMs }
 
     /** How many files, and how many bytes, a folder holds (all levels, hidden ones included): what the first pass would send. */
     fun summary(dir: java.io.File): Pair<Int, Long> {
