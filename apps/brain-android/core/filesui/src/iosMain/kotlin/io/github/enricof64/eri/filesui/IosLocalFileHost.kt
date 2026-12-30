@@ -88,10 +88,58 @@ class IosLocalFileHost(
     /** The index names `<revision>/<name>`: the whole revision folder goes. */
     private fun dropCopy(file: String) = IosFiles.delete("$dir/${file.substringBefore('/')}")
 
-    override fun forget(space: String, itemId: String) { index.forget(space, itemId).forEach(::dropCopy) }
+    override fun forget(space: String, itemId: String) {
+        index.forget(space, itemId).forEach(::dropCopy)
+        IosFiles.delete("$previews/${safeBase(space, itemId)}")
+    }
 
-    private fun safeBase(space: String, item: FileItem): String =
-        "${space}_${item.id}_${item.etag}".map { if (it.isLetterOrDigit() || it == '-') it else '_' }.joinToString("")
+    private fun safeBase(space: String, item: FileItem): String = safeBase(space, item.id) + "_" + clean(item.etag)
+
+    /** The part shared by every revision of one item: the folder of its office previews is named with it. */
+    private fun safeBase(space: String, itemId: String): String = clean("${space}_$itemId")
+
+    private fun clean(s: String) = s.map { if (it.isLetterOrDigit() || it == '-') it else '_' }.joinToString("")
+
+    // ---- Office files: the server's page-for-page PDF (spec 1015) is kept as a local file the PDF viewer draws with PDFKit.
+
+    private val previews get() = IosFiles.appDir("preview")
+
+    override val canStagePreviewPdf: Boolean get() = true
+
+    /** One preview per item: `preview/<space>_<item>/<revision>.pdf`; a newer revision replaces the older one. */
+    override fun stagePreviewPdf(space: String, item: FileItem, pdf: ByteArray): String? = runCatching {
+        val folder = "$previews/${safeBase(space, item.id)}"
+        IosFiles.delete(folder)
+        IosFiles.mkdirs(folder)
+        val out = "$folder/${clean(item.etag)}.pdf"
+        IosFiles.append(out, pdf)
+        check(IosFiles.size(out) == pdf.size.toLong()) { "cannot keep the preview" }
+        out
+    }.getOrNull()
+
+    /** A PDF PDFKit cannot open (damaged, locked, no pages) gets the details card, not a blank viewer. */
+    override fun canRender(kind: PreviewKind, handle: String): Boolean = kind != PreviewKind.PDF || this.pdf.canDraw(handle)
+
+    override suspend fun pdfThumbnail(handle: String, widthPx: Int): ImageBitmap? = withContext(Dispatchers.Default) {
+        when (val r = pdf.openChecked(handle)) {
+            is PdfOpenResult.Failed -> null
+            is PdfOpenResult.Opened -> try { r.doc.render(0, widthPx) } finally { r.doc.close() }
+        }
+    }
+
+    // ---- the editor inside the app (a WKWebView) and text files made in the app
+
+    override val canEditOffice: Boolean get() = true
+
+    @Composable
+    override fun OfficeEditorView(
+        load: io.github.enricof64.eri.files.EditorLoad, renewed: io.github.enricof64.eri.files.EditSession?, renewCount: Int, saveTick: Int,
+        onLoaded: () -> Unit, onFailed: () -> Unit, modifier: Modifier,
+    ) = IosOfficeEditor(load, renewed, renewCount, saveTick, onLoaded, onFailed, modifier)
+
+    override val canStageText: Boolean get() = true
+
+    override fun stageText(name: String, text: String): PickedFile? = stageBytes(name, text.encodeToByteArray())
 
     override fun canShow(kind: PreviewKind) = kind == PreviewKind.PDF || kind == PreviewKind.IMAGE
 

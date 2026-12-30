@@ -17,6 +17,10 @@ The iOS app shares its logic and its screens with Android: `:core:files` (contra
 Files live in Application Support, not Caches, so a pinned file is not purged by the system, and the folder is excluded from the iCloud backup (it is
 a copy of the server).
 
+## Parity with Android (spec 1016)
+
+The host also keeps the office PDF preview (`preview/<space>_<item>/<revision>.pdf`), makes thumbnails of PDFs, stages new text files, and shows the document editor in a `WKWebView` (`IosOfficeEditor`, same hardening as Android's). The app wiring mints a short-lived Files session from the ERI token (`FilesSessionProvider`), keeps the share address, the Files server screen, "paste a device token", the profile menu (switch, add, sign out) and wipes the local data of a profile on sign out (`IosFilesStorage`). The gap table is in spec 1016.
+
 ## Run it without a server
 
 ```
