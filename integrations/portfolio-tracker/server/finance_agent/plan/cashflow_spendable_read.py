@@ -9,7 +9,7 @@ import calendar
 from datetime import date, timedelta
 from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
-from . import cashflow_occurrence as CO, cashflow_period as CP, cashflow_reserves as CRes
+from . import cashflow_occurrence as CO, cashflow_period as CP, cashflow_reserves as CRes, recurring_share as RS
 from .cashflow_spendable import (Bill, DebtIn, GoalIn, Household, Inputs, MonthIn, Period, ReserveIn, daily_variable, month_bounds, month_window)
 from .merchants import normalise
 from .types import PlanAccount, PlanTx
@@ -170,7 +170,8 @@ def month_income(schedules: Sequence[Any], streams: Sequence[Mapping[str, Any]],
 async def assemble(*, person: str, today: date, pay: Mapping[str, Any], txs: Sequence[PlanTx], accounts: Mapping[str, PlanAccount], balances: Mapping[str, Optional[int]],
                    last_booked: Mapping[str, Optional[date]], roles: Iterable[Tuple[str, str, Optional[int]]], schedules: Sequence[Any], items_store, occ_store, reserve_store,
                    goal_store, pairs: Sequence[Mapping[str, Any]], env_rows: Sequence[Any] = (), auto: bool = False, holidays: Iterable[date] = (), min_runway: int = 3,
-                   cap_bp: int = 1500, stale_days: int = 3, pending_cards: int = 0, month_mode: str = "calendar", activity_sweep_cents: int = 0, attr: Optional[Attr] = None, env=None, transport=None, sweep_months: int = 0) -> Dict[str, Any]:
+                   cap_bp: int = 1500, stale_days: int = 3, pending_cards: int = 0, month_mode: str = "calendar", activity_sweep_cents: int = 0, attr: Optional[Attr] = None, env=None, transport=None, sweep_months: int = 0,
+                   shares: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
     """Everything `spendable()` needs, plus `extra` (the numbers the screen shows beside it). Nothing is written."""
     hol = frozenset(holidays)
     pl = pay["period"]
@@ -183,7 +184,7 @@ async def assemble(*, person: str, today: date, pay: Mapping[str, Any], txs: Seq
     occ = await CO.read(items_store, occ_store, person, recent, today, auto=auto, env=env, transport=transport)
     res = await CRes.read(items_store, reserve_store, person, txs, today, pay, holidays=hol, min_runway=min_runway, cap_bp=cap_bp, env=env, transport=transport)
     goals = await goal_store.goals(person)
-    debts = await goal_store.debts(person)
+    debts = RS.scale_debts(await goal_store.debts(person), (shares or {}).get("loans", ()))       # SPEC 1010.1: a loan's instalment at the person's quota
     carried = {g.recurring_sid: "goal" for g in goals if g.recurring_sid and not g.achieved}
     carried.update({d.recurring_sid: "debt" for d in debts if d.recurring_sid})
     rmap = {r["sid"]: r for r in res["reserves"]}
@@ -198,10 +199,12 @@ async def assemble(*, person: str, today: date, pay: Mapping[str, Any], txs: Seq
         if it is None or r["direction"] != "out":
             continue
         pool = pools.get(it.account, {}).get("pool", "personal" if not pools else "other")
-        cents = _c(r["expected"])
+        row = {"direction": r["direction"], "cadence": it.cadence, "account_id": it.account}
+        mine = lambda v, _r=r, _row=row: RS.occurrence_part(_c(_r["expected"]), _c(v), _row, today, shares)  # noqa: E731 — the quota of the recurring rows (SPEC 1010.1)
+        cents = mine(r["expected"])
         d = date.fromisoformat(r["due"])
         if r["state"] == "manual_paid" and pool == "personal":
-            manual.append((r["occ"], _c(r.get("manual_paid_amount", r["expected"]))))
+            manual.append((r["occ"], mine(r.get("manual_paid_amount", r["expected"]))))
         if r["state"] in LIVE:
             if pool != "personal":
                 other_pool += 1 if d <= period.end else 0

@@ -13,7 +13,7 @@ import hashlib
 from datetime import date, timedelta
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
-from . import cashflow_occurrence as CO, cashflow_spendable_read as CSR, cashflow_sweep as SW
+from . import cashflow_occurrence as CO, cashflow_spendable_read as CSR, cashflow_sweep as SW, recurring_share as RS
 from .cashflow_forecast import add_months
 from .merchants import normalise
 from .types import PlanAccount, PlanTx
@@ -115,7 +115,8 @@ def _income_items(schedules: Sequence[Any], streams: Sequence[Mapping[str, Any]]
 async def assemble(*, person: str, today: date, days: int, paths: int, pay: Mapping[str, Any], txs: Sequence[PlanTx], accounts: Mapping[str, PlanAccount],
                    balances: Mapping[str, Optional[int]], last_booked: Mapping[str, Optional[date]], roles: Iterable[Tuple[str, str, Optional[int]]], schedules: Sequence[Any],
                    items_store, occ_store, reserve_store, goal_store, pairs: Sequence[Mapping[str, Any]], buffer_cents: int = 0, auto: bool = False, holidays: Iterable[date] = (),
-                   stale_days: int = 3, split_personal: bool = False, attr=None, env=None, transport=None, income_model: Optional[Mapping[str, Any]] = None, sweep_months: int = 0) -> Dict[str, Any]:
+                   stale_days: int = 3, split_personal: bool = False, attr=None, env=None, transport=None, income_model: Optional[Mapping[str, Any]] = None, sweep_months: int = 0,
+                   shares: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
     hol = frozenset(holidays)
     last = today + timedelta(days=days)
     pools = merged = CSR.pools_of(accounts, roles)
@@ -148,7 +149,7 @@ async def assemble(*, person: str, today: date, days: int, paths: int, pay: Mapp
     recent = [t for t in txs if (today - t.day).days <= CO.HISTORY_DAYS]
     occ = await CO.read(items_store, occ_store, person, recent, today, auto=auto, env=env, transport=transport)
     goals = await goal_store.goals(person)
-    debts = await goal_store.debts(person)
+    debts = RS.scale_debts(await goal_store.debts(person), (shares or {}).get("loans", ()))       # SPEC 1010.1: a loan's instalment at the person's quota
     carried = {g.recurring_sid for g in goals if g.recurring_sid} | {d.recurring_sid for d in debts if d.recurring_sid}
     items: List[Dict[str, Any]] = []
     cents = lambda v: int(round(v * 100))   # noqa: E731
@@ -161,10 +162,11 @@ async def assemble(*, person: str, today: date, days: int, paths: int, pay: Mapp
             continue
         due = date.fromisoformat(r["due"])
         kind = "income" if r["direction"] == "in" else "bill"
+        mine = lambda v, _r=r, _it=it: RS.occurrence_part(cents(_r["expected"]), cents(v), {"direction": _r["direction"], "cadence": _it.cadence, "account_id": _it.account}, today, shares)  # noqa: E731
         base = {"id": r["occ"], "kind": kind, "pool": name, "p": 1.0, "_label": r["label"], "_source": "item", "_account": it.account, "_state": r["state"], "_sid": r["sid"],
                 "_covered": "goal" if r["sid"] in {g.recurring_sid for g in goals} else ("debt" if r["sid"] in carried else "")}
         if r["state"] == "manual_paid" and name == "personal" and kind == "bill":
-            c = cents(r.get("manual_paid_amount", r["expected"]))
+            c = mine(r.get("manual_paid_amount", r["expected"]))
             items.append({**base, "id": r["occ"] + ":manual", "window": [today.isoformat()] * 2, "low_cents": c, "expected_cents": c, "high_cents": c})
             continue
         if r["state"] not in LIVE:
@@ -172,7 +174,7 @@ async def assemble(*, person: str, today: date, days: int, paths: int, pay: Mapp
         w = [max(date.fromisoformat(r["window"]["from"]), today).isoformat(), r["window"]["to"]] if r["state"] == "expected" else [today.isoformat()] * 2
         if date.fromisoformat(w[1]) < today or date.fromisoformat(w[0]) > last:
             continue
-        items.append({**base, "window": w, "low_cents": cents(r["low"]), "expected_cents": cents(r["expected"]), "high_cents": cents(r["high"])})
+        items.append({**base, "window": w, "low_cents": mine(r["low"]), "expected_cents": mine(r["expected"]), "high_cents": mine(r["high"])})
     inc, notes = _income_items(schedules, pay.get("streams", ()), today, last, hol)
     if income_model and income_model.get("income"):                       # CF16: confirmed income versions take precedence over the income guessed from the transactions (25.4a)
         inc, notes = [dict(i) for i in income_model["income"]], list(income_model.get("notes", ()))

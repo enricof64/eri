@@ -46,6 +46,14 @@ question and was not asked to change.
 - loans: the owners of the asset (`asset_update` owners with `share_percent`) and the loan's link to the asset (`asset_link_liability`, `allocation_percent`),
   or the batch `accounts_cli asset`.
 
+**One quota everywhere (2026-12-30, branch `fix/finance-loan-share-source`).** The cash forecast, the year coverage and the spendable month read the full
+amount of a loan instalment while the recurring rows showed the person's part, so the same payment had two figures. They now read the decision of
+`plan/recurring_share.py` (`decide` and `part`, the same two functions `apply_shares` uses): an outgoing occurrence is cut like its recurring row (loan quota,
+else the joint-account split, else whole) and the loan debts of the cash plan (`scale_debts`, by `liability_id`) pay their quota of the instalment and of the
+insurance. Precedence when both exist: **the explicit per-loan quota (asset owner share x the loan's allocation) overrides the joint-account split (50% by
+default)**. A loan with no quota the rules can prove (allocations not adding up to 100%, two loans that fit) stays whole: never guessed. The routes pass
+`view.recurring_shares.load(...)`; a store that is down leaves the whole amount, as for the recurring rows. Tests: `tests/test_loan_share_everywhere.py`.
+
 ### 1010.2 One shared account, counted once
 
 Design, native layer only (the raw ledger and its tables are not read for writing and have no schema change here; no schema is added at all).
