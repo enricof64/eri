@@ -210,3 +210,53 @@ def test_unset_mx_hosts_is_a_configuration_gap_not_a_verdict(monkeypatch, tmp_pa
     msg = himalaya.Message(headers=hs(), body="x", attachments=[])
     st = asyncio.run(mi.try_handle(acc, env, msg, dry=True, out={}, item={}, authserv=SERV))
     assert st[0] == "deferred" and "MAIL_AUTOREPLY_MX_HOSTS" in st[1]       # kept for the run after the fix, never dropped for good
+
+
+# ── connecting address of a real (nested-comment) Received line ───────────────
+
+REAL = ("from mail-out.example.org (mail-out.example.org [203.0.113.7] (AS64500 Example Net, ZZ)) "
+        "(using TLSv1.3 with cipher TLS_AES_256_GCM_SHA384 (256/256 bits)) by mx.example.net (Stalwart SMTP) "
+        "with ESMTPS id 123456; Wed, 30 Dec 2026 01:00:00 +0000")
+
+
+def test_nested_comment_received_line_parses_the_connecting_ip(monkeypatch):
+    import ipaddress
+    monkeypatch.setenv("MAIL_AUTOREPLY_MX_HOSTS", SERV)
+    assert mr._connecting_ip(REAL) == ipaddress.ip_address("203.0.113.7")
+    assert mr.hop_reason(hs(received=REAL)) is None
+    assert mr.auth_reason(hs(received=REAL), True, SERV, strict_hop=True) is None
+
+
+def test_nested_line_with_another_by_host_or_private_address_is_refused(monkeypatch):
+    monkeypatch.setenv("MAIL_AUTOREPLY_MX_HOSTS", SERV)
+    assert mr.hop_reason(hs(received=REAL.replace("by mx.example.net", "by other.example.net"))) is not None
+    assert "own networks" in mr.hop_reason(hs(received=REAL.replace("203.0.113.7", "192.168.1.5")))
+    monkeypatch.setenv("MAIL_AUTOREPLY_TRUSTED_RELAYS", "192.168.1.0/24")
+    assert mr.hop_reason(hs(received=REAL.replace("203.0.113.7", "192.168.1.5"))) is None
+
+
+def test_ip_only_in_the_nested_asn_comment_or_later_groups_is_not_taken():
+    import ipaddress
+    assert mr._connecting_ip("from a.example.org (a.example.org (AS64500 [203.0.113.9], ZZ)) by mx.example.net") is None
+    forged = "from a.example.org (a.example.org [198.51.100.4]) (using TLS [10.0.0.1]) by mx.example.net (x [10.0.0.2])"
+    assert mr._connecting_ip(forged) == ipaddress.ip_address("198.51.100.4")
+    # the real address is the last bracket at the group's own level
+    assert mr._connecting_ip("from h (h [10.9.9.9] [203.0.113.7] (AS64500 [192.0.2.1])) by mx") == ipaddress.ip_address("203.0.113.7")
+
+
+def test_ipv6_literal_and_folded_whitespace():
+    import ipaddress
+    assert mr._connecting_ip("from h.example.org (h.example.org [IPv6:2001:db8::1])\r\n\tby mx.example.net") == ipaddress.ip_address("2001:db8::1")
+    assert mr._connecting_ip("from h.example.org\r\n\t(h.example.org\r\n [203.0.113.7]\r\n (AS64500 Net))") == ipaddress.ip_address("203.0.113.7")
+
+
+@pytest.mark.parametrize("line", [
+    "from h (h [203.0.113.7] (AS64500 x) by mx.example.net",      # unbalanced open
+    "from h (h [203.0.113.7])) by mx.example.net",                 # unbalanced close
+    "from x) (y [203.0.113.7]) by mx.example.net",                 # forged close in the HELO
+    "by mx.example.net with ESMTPS (x [203.0.113.7])",             # no from
+    "from h by mx.example.net",                                     # no group
+    "", "from",
+])
+def test_malformed_received_lines_give_none(line):
+    assert mr._connecting_ip(line) is None
