@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -464,7 +465,7 @@ private fun MessaggiListHeader(
             BrainButton(stringResource(Res.string.fab_new_label), onNewChat, icon = Icons.Rounded.Create, height = 36.dp)
         }
         Box(
-            Modifier.size(40.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onEriSummaryTap)
+            Modifier.minimumInteractiveComponentSize().clip(CircleShape).clickable(role = Role.Button, onClick = onEriSummaryTap)
                 .semantics { contentDescription = eriSummaryCd },
             contentAlignment = Alignment.Center,
         ) { EriOrb(size = 40.dp, style = OrbStyle.TopBar) }
