@@ -124,6 +124,8 @@ fun Pill(text: String, modifier: Modifier = Modifier, color: Color = MaterialThe
 
 /** Riflesso che scorre: segnaposto mentre si carica. */
 fun Modifier.shimmer(): Modifier = composed {
+    // reduce-motion: a still placeholder, no endless sweep
+    if (reducedMotion()) return@composed background(MaterialTheme.colorScheme.surfaceContainer)
     val t = rememberInfiniteTransition(label = "shimmer")
     val x by t.animateFloat(-1f, 2f, infiniteRepeatable(tween(1300, easing = LinearEasing)), label = "x")
     background(
@@ -146,7 +148,7 @@ fun ErrorState(
     message: String,
     modifier: Modifier = Modifier,
     icon: ImageVector = Icons.Rounded.CloudOff,
-    actionLabel: String = "Riprova",
+    actionLabel: String,
     onAction: (() -> Unit)? = null,
 ) {
     Column(

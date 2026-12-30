@@ -39,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -168,6 +169,8 @@ internal fun MessageBubble(
     val tone = if (msg.mine) LocalChatColorPreset.current.toneFor(msg.roomId) else null
     val bg = if (!msg.mine) c.s1 else tone?.bg(c.isDark) ?: c.t1
     val fg = if (!msg.mine) c.t1 else tone?.fg(c.isDark) ?: c.bg
+    // Quiet text on the bubble (time, edited, read): a solid colour at 4.5:1 or better on this bubble's own bg, not fg at 60 % alpha.
+    val meta = remember(bg, fg) { Color(metaColor(bg.toArgb().toLong() and 0xFFFFFFFFL, fg.toArgb().toLong() and 0xFFFFFFFFL)) }
     // SPEC §682: inside a run of bubbles from one sender the corners facing that sender's side are
     // tight (6dp); the run's first bubble keeps the round 20dp top corner, every bubble keeps the 6dp
     // tail at the bottom (an inner corner or the tail, same size).
@@ -331,23 +334,21 @@ internal fun MessageBubble(
                 // The time sits on the last bubble of a run only; the per-message markers stay on every one.
                 if (groupPosition.last || msg.edited || msg.fromPhone || msg.readByOther) Row(Modifier.padding(top = if (voiceActions) 4.dp else 0.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (msg.edited) {
-                        // DESIGN.md §3: "time inside the bubble, mono 10sp, 60% opacity" — the
-                        // same 60% applies to this suffix, now that both sit directly on the
-                        // bubble's own `bg` (never the screen default `t3`, which disappears on
-                        // a sent `t1` bubble — see this function's own [fg] doc).
-                        Text(stringResource(Res.string.edited_suffix), color = fg.copy(alpha = 0.6f), style = BrainType.mono.copy(fontSize = 10.sp))
+                        // Time and markers sit directly on the bubble's own `bg` in [meta] (never the screen
+                        // default `t3`, which disappears on a sent `t1` bubble — see this function's own [fg] doc).
+                        Text(stringResource(Res.string.edited_suffix), color = meta, style = BrainType.caption)
                     }
                     if (msg.fromPhone) {
                         // «from this phone»: this message exists only in the phone's own SMS provider.
-                        Text(stringResource(Res.string.sms_from_phone_marker), color = fg.copy(alpha = 0.6f), style = BrainType.mono.copy(fontSize = 10.sp))
+                        Text(stringResource(Res.string.sms_from_phone_marker), color = meta, style = BrainType.caption)
                     }
                     if (msg.mine && msg.readByOther) {
                         // SPEC §683: only from a real receipt of the other party, on the newest message it covers.
-                        Text(stringResource(Res.string.read_label), color = fg.copy(alpha = 0.6f), style = BrainType.mono.copy(fontSize = 10.sp))
+                        Text(stringResource(Res.string.read_label), color = meta, style = BrainType.caption)
                     }
                     if (groupPosition.last) Text(
                         bubbleTimeFormatter.format(Instant.ofEpochMilli(msg.timestampMillis).atZone(ZoneId.systemDefault())),
-                        color = fg.copy(alpha = 0.6f), style = BrainType.mono.copy(fontSize = 10.sp),
+                        color = meta, style = BrainType.caption,
                     )
                 }
                 }
@@ -492,7 +493,7 @@ private fun ReactionPillsRow(reactions: List<MessageReaction>, canReact: Boolean
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp),
             ) {
                 Text(reaction.key, style = BrainType.meta)
-                Text(reaction.count.toString(), style = BrainType.meta.copy(fontSize = 10.sp), color = fg)
+                Text(reaction.count.toString(), style = BrainType.caption, color = fg)
             }
         }
     }

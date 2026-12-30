@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.messaggi.ui.sms
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
 import android.Manifest
 import android.content.Intent
 import android.net.Uri
@@ -251,7 +253,7 @@ fun SmsRationaleScreen(onContinue: () -> Unit, onNotNow: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Icon(Icons.Rounded.Sms, null, tint = c.t1, modifier = Modifier.size(32.dp))
-        Text(stringResource(Res.string.sms_rationale_title), style = BrainType.screenTitle, color = c.t1)
+        Text(stringResource(Res.string.sms_rationale_title), style = BrainType.screenTitle, color = c.t1, modifier = Modifier.semantics { heading() })
         Text(stringResource(Res.string.sms_rationale_why), style = BrainType.body, color = c.t2)
         Text(stringResource(Res.string.sms_rationale_does), style = BrainType.body, color = c.t2)
         Text(stringResource(Res.string.sms_rationale_never), style = BrainType.body, color = c.t2)

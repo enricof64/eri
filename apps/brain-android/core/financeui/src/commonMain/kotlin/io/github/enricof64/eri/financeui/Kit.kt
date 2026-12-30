@@ -43,6 +43,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import io.github.enricof64.eri.ui.components.reducedMotion
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -101,10 +102,13 @@ internal fun <T> LoadBox(load: FinanceLoad<T>, onRetry: () -> Unit, modifier: Mo
 internal fun LoadingSkeleton(modifier: Modifier = Modifier, cards: Int = 2) {
     val c = BrainTheme.colors
     val loading = stringResource(Res.string.loading_desc)
-    val alpha by rememberInfiniteTransition(label = "skeleton").animateFloat(
+    // reduce-motion: a still skeleton, no endless pulse
+    val still = reducedMotion()
+    val pulse by rememberInfiniteTransition(label = "skeleton").animateFloat(
         initialValue = 0.55f, targetValue = 1f, label = "alpha",
         animationSpec = infiniteRepeatable(tween(durationMillis = 1400, easing = FastOutSlowInEasing), RepeatMode.Reverse),
     )
+    val alpha = if (still) 1f else pulse
     Column(modifier.fillMaxWidth().alpha(alpha).clearAndSetSemantics { contentDescription = loading; liveRegion = LiveRegionMode.Polite }, verticalArrangement = Arrangement.spacedBy(Space.cardGap)) {
         repeat(cards) {
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(Radii.card)).background(c.s1).padding(Space.lg), verticalArrangement = Arrangement.spacedBy(Space.sm)) {

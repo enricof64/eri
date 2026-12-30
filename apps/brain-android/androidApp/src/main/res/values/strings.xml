@@ -35,6 +35,7 @@
     <!-- Approval screen and outcome notifications -->
     <string name="approval_title">%1$s asks permission</string>
     <string name="approval_close">Close</string>
+    <string name="section_retry">Retry</string>
     <string name="approval_retry">Retry</string>
     <string name="approval_deny">Deny</string>
     <string name="approval_approve">Approve</string>

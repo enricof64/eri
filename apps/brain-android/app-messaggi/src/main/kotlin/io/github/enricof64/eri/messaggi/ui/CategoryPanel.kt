@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -30,6 +31,8 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,7 +45,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.Density
 import io.github.enricof64.eri.messaggi.R
 import androidx.compose.ui.res.stringResource
 import io.github.enricof64.eri.messaggi.domain.ChatCategory
@@ -51,6 +54,7 @@ import io.github.enricof64.eri.ui.components.BrainBadge
 import io.github.enricof64.eri.ui.components.BrainOutlineIconButton
 import io.github.enricof64.eri.ui.components.EriOrb
 import io.github.enricof64.eri.ui.components.OrbStyle
+import io.github.enricof64.eri.ui.components.navLabelFontScale
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 import io.github.enricof64.eri.ui.theme.Radii
@@ -205,22 +209,26 @@ private fun RailItem(label: String, icon: ImageVector, badgeColor: Color, select
     val c = BrainTheme.colors
     val shape = RoundedCornerShape(Radii.tile)
     Box(
-        Modifier.width(68.dp).height(62.dp).padding(vertical = 3.dp)
+        Modifier.width(68.dp).heightIn(min = 62.dp).padding(vertical = 3.dp)
             .clip(shape).background(if (selected) c.s2 else Color.Transparent)
             .clickable(role = Role.Tab, onClick = onClick)
             .semantics { this.selected = selected },
     ) {
         Column(
-            Modifier.fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally,
+            Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
             Box(Modifier.size(26.dp).clip(CircleShape).background(badgeColor), contentAlignment = Alignment.Center) {
                 Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
             }
-            Text(
-                label, style = BrainType.mono.copy(fontSize = 9.sp), color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = 2.dp).padding(top = 4.dp),
-            )
+            // 11 sp floor; the scale is capped like the nav bar's labels so a word in a 68 dp rail is not cut
+            val d = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(d.density, navLabelFontScale(d.fontScale))) {
+                Text(
+                    label, style = BrainType.navLabel, color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 2.dp).padding(top = 4.dp),
+                )
+            }
         }
         if (unread > 0) {
             BrainBadge(unread, modifier = Modifier.align(Alignment.TopEnd).padding(2.dp), height = 15.dp)

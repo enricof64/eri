@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.mailui
 
+import androidx.compose.ui.semantics.heading
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
@@ -70,6 +71,9 @@ import io.github.enricof64.eri.mail.ConversationItem
 import io.github.enricof64.eri.mail.FilterLabels
 import io.github.enricof64.eri.mail.MailSelection
 import io.github.enricof64.eri.mail.SwipeAction
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.selected
 import io.github.enricof64.eri.mail.InboxFilter
 import io.github.enricof64.eri.mail.InboxState
 import io.github.enricof64.eri.mail.MailController
@@ -108,7 +112,7 @@ internal fun InboxScreen(
     Column(Modifier.fillMaxSize()) {
         if (state.selecting) SelectionBar(state, c, extras) else Row(Modifier.fillMaxWidth().padding(start = Space.xs, end = Space.xs, top = Space.sm), verticalAlignment = Alignment.CenterVertically) {
             if (!wide) IconButton(onClick = onMenu) { Icon(Icons.Rounded.Menu, stringResource(Res.string.drawer_open), tint = colors.t1) }
-            Text(selectionTitle(state), style = BrainType.screenTitle, color = colors.t1, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = if (wide) Space.margin else 0.dp))
+            Text(selectionTitle(state), style = BrainType.screenTitle, color = colors.t1, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = if (wide) Space.margin else 0.dp).semantics { heading() })
             IconButton(onClick = onSearch) { Icon(Icons.Rounded.Search, stringResource(Res.string.action_search), tint = colors.t1) }
             IconButton(onClick = c::refresh) { Icon(Icons.Rounded.Refresh, stringResource(Res.string.action_refresh), tint = colors.t1) }
         }
@@ -129,14 +133,19 @@ internal fun InboxScreen(
                 items(state.items, key = { it.key }) { item ->
                     val writable = state.canWrite(item.mailbox.id)
                     val picked = item.key in state.selected
+                    fun swipeRun(a: SwipeAction) { if (a == SwipeAction.SNOOZE) snoozeFor = item else c.swipe(item, a) }
+                    // TalkBack equivalents of the swipe trays: the same actions, as named custom actions on the row
+                    val a11yActions = if (state.selecting) emptyList() else listOf(state.swipeRight, state.swipeLeft).distinct()
+                        .filter { it != SwipeAction.NONE && (writable || it == SwipeAction.SNOOZE) }
+                        .mapNotNull { a -> swipeLabel(a)?.let { label -> label to ({ swipeRun(a) }) } }
                     val row: @Composable () -> Unit = {
                         ConversationRow(item, env, showAccount = state.persons.size > 1 && state.selection !is MailSelection.Folder, writable = writable, onOpen = { if (state.selecting) c.toggleSelected(item) else c.open(item) },
-                            onStar = { c.act(item, if (item.starred) MailOp.UNSTAR else MailOp.STAR) }, selected = picked, selecting = state.selecting, onLong = { c.toggleSelected(item) },
+                            onStar = { c.act(item, if (item.starred) MailOp.UNSTAR else MailOp.STAR) }, selected = picked, selecting = state.selecting, onLong = { c.toggleSelected(item) }, rowActions = a11yActions,
                             showFilter = state.features.mailFilter, labelNames = MailLabels.on(item, MailLabels.userLabels(state.folders[item.mailbox.id].orEmpty())).map { it.name.ifBlank { it.id } })
                     }
                     if (state.selecting) row() else SwipeRow(
                         state.swipeRight, state.swipeLeft, item, writable,
-                        run = { a -> if (a == SwipeAction.SNOOZE) snoozeFor = item else c.swipe(item, a) }, content = row,
+                        run = ::swipeRun, content = row,
                     )
                 }
                 if (state.nextCursor != null) item {
@@ -239,20 +248,27 @@ private fun SwipeRow(right: SwipeAction, left: SwipeAction, item: ConversationIt
 internal fun ConversationRow(
     item: ConversationItem, env: MailAppEnv, showAccount: Boolean, writable: Boolean, onOpen: () -> Unit, onStar: (() -> Unit)?,
     selected: Boolean = false, selecting: Boolean = false, onLong: (() -> Unit)? = null, showFilter: Boolean = false, labelNames: List<String> = emptyList(),
+    rowActions: List<Pair<String, () -> Unit>> = emptyList(),
 ) {
     val colors = BrainTheme.colors
     val unknown = stringResource(Res.string.unknown_sender)
     val noSubject = stringResource(Res.string.no_subject)
     val unreadWord = stringResource(Res.string.filter_unread)
+    val selectLabel = stringResource(Res.string.select_row)
     val who = MailFormat.senders(item.participants, item.from.display.ifBlank { unknown })
     val weight = if (item.isUnread) FontWeight.SemiBold else FontWeight.Normal
     val time = whenText(item.date, env.nowMs(), env.utcOffsetMinutes())
     Row(
-        Modifier.fillMaxWidth().background(if (selected) colors.s3 else colors.bg).combinedClickable(onClick = onOpen, onLongClick = onLong).semantics { if (item.isUnread) stateDescription = unreadWord }.padding(horizontal = Space.margin, vertical = Space.sm),
+        Modifier.fillMaxWidth().background(if (selected) colors.s2 else colors.bg).combinedClickable(onClick = onOpen, onLongClick = onLong, onLongClickLabel = if (onLong != null) selectLabel else null)
+            .semantics {
+                if (item.isUnread) stateDescription = unreadWord
+                this.selected = selected
+                if (rowActions.isNotEmpty()) customActions = rowActions.map { (label, run) -> CustomAccessibilityAction(label) { run(); true } }
+            }.padding(horizontal = Space.margin, vertical = Space.sm),
         horizontalArrangement = Arrangement.spacedBy(Space.md), verticalAlignment = Alignment.Top,
     ) {
         Box(Modifier.size(40.dp).clip(CircleShape).background(if (selected || item.isUnread) colors.t1 else colors.s3), contentAlignment = Alignment.Center) {
-            if (selected) Icon(Icons.Rounded.Check, stringResource(Res.string.select_all), tint = colors.bg)
+            if (selected) Icon(Icons.Rounded.Check, null, tint = colors.bg)
             else Text(MailFormat.initial(item.from.display), style = BrainType.cardTitle, color = if (item.isUnread) colors.bg else colors.t1)
         }
         Column(Modifier.weight(1f)) {

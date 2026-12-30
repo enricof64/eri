@@ -23,6 +23,28 @@ data class BubbleTone(val bgLight: Long, val fgLight: Long, val bgDark: Long, va
     fun fg(dark: Boolean) = Color(if (dark) fgDark else fgLight)
 }
 
+/**
+ * The quietest solid colour between [bg] and [fg] that still reads at 4.5:1 on [bg] (WCAG AA, small text).
+ * Replaces `fg` at 60 % alpha, which measured 3.1 to 4.2:1 on some presets. Opaque ARGB in and out.
+ */
+fun metaColor(bg: Long, fg: Long): Long {
+    fun mix(w: Double): Long {
+        fun ch(shift: Int): Long {
+            val f = ((fg shr shift) and 0xFF).toDouble()
+            val b = ((bg shr shift) and 0xFF).toDouble()
+            return Math.round(f * w + b * (1 - w)).coerceIn(0, 255)
+        }
+        return 0xFF000000L or (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
+    }
+    var w = 0.7
+    while (w < 1.0) {
+        val m = mix(w)
+        if (contrastRatio(m, bg) >= 4.5) return m
+        w += 0.02
+    }
+    return fg or 0xFF000000L
+}
+
 data class ChatColorPreset(
     val id: String,
     val nameRes: StringResource,

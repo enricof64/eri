@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.mailui
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -41,7 +43,7 @@ internal fun SettingsScreen(env: MailAppEnv, session: MailSession, inbox: InboxS
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = Space.xl)) {
         Row(Modifier.fillMaxWidth().padding(start = Space.xs, top = Space.sm), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(Res.string.action_back), tint = colors.t1) }
-            Text(stringResource(Res.string.settings_title), style = BrainType.screenTitle, color = colors.t1)
+            Text(stringResource(Res.string.settings_title), style = BrainType.screenTitle, color = colors.t1, modifier = Modifier.semantics { heading() })
         }
         Column(Modifier.padding(horizontal = Space.margin)) {
             if (inbox.accounts.isNotEmpty()) {
@@ -80,7 +82,7 @@ internal fun SettingsScreen(env: MailAppEnv, session: MailSession, inbox: InboxS
 
 @Composable
 private fun Section(title: String) {
-    Text(title, style = BrainType.label, color = BrainTheme.colors.t2, modifier = Modifier.padding(top = Space.lg, bottom = Space.xs))
+    Text(title, style = BrainType.label, color = BrainTheme.colors.t2, modifier = Modifier.padding(top = Space.lg, bottom = Space.xs).semantics { heading() })
 }
 
 /** The lock toggle and the idle time. Only drawn while unlocked (the whole gate is), so a locked app cannot be switched off. */

@@ -254,6 +254,10 @@ object BrainType {
     val navLabel = TextStyle(fontFamily = GeistFamily, fontWeight = FontWeight.Medium, fontSize = 11.sp, lineHeight = 11.sp)
     /** Overline: Mono 500 11, tracking 0.08em, UPPERCASE (t3). */
     val overline = TextStyle(fontFamily = MonoFamily, fontWeight = FontWeight.Medium, fontSize = 11.sp, lineHeight = 13.sp, letterSpacing = 0.08.em)
+    /** Caption: Mono 500 11/14. The floor for small text (times, edited/read markers, rail labels): nothing goes below 11 sp. */
+    val caption = TextStyle(fontFamily = MonoFamily, fontWeight = FontWeight.Medium, fontSize = 11.sp, lineHeight = 14.sp)
+    /** Money in a row: body with tabular figures, so digits align down a column. */
+    val amount = TextStyle(fontFamily = GeistFamily, fontWeight = FontWeight.Normal, fontSize = 15.sp, lineHeight = 22.5.sp, fontFeatureSettings = "tnum")
     /** Times / values: Mono 500 12. */
     val mono = TextStyle(fontFamily = MonoFamily, fontWeight = FontWeight.Medium, fontSize = 12.sp, lineHeight = 15.sp)
 }

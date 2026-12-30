@@ -289,6 +289,7 @@ fun <T> LoadBox(state: Load<T>, onRetry: () -> Unit, refreshable: Boolean = fals
         is Load.Err -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             ErrorState(
                 state.title, state.message, onAction = onRetry, modifier = Modifier.widthIn(max = 480.dp),
+                actionLabel = stringResource(R.string.section_retry),
                 icon = if (state.auth) Icons.Rounded.Lock else Icons.Rounded.CloudOff,
             )
         }

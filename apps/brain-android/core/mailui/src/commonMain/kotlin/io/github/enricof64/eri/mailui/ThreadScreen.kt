@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.mailui
 
+import androidx.compose.ui.semantics.heading
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -189,7 +190,7 @@ internal fun ThreadScreen(
         }
         Row(Modifier.fillMaxWidth().padding(start = Space.margin, end = Space.xs), verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f).padding(vertical = Space.xs)) {
-                Text(MailText.clean(item.subject).ifBlank { noSubject }, style = BrainType.cardTitle, color = colors.t1, maxLines = 4, overflow = TextOverflow.Ellipsis)
+                Text(MailText.clean(item.subject).ifBlank { noSubject }, style = BrainType.cardTitle, color = colors.t1, maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
                 Row(Modifier.padding(top = Space.xs), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
                     if (item.inInbox) Text(stringResource(Res.string.folder_inbox), style = BrainType.label, color = colors.t2,
                         modifier = Modifier.background(colors.s2, androidx.compose.foundation.shape.RoundedCornerShape(8.dp)).padding(horizontal = Space.xs, vertical = 2.dp))

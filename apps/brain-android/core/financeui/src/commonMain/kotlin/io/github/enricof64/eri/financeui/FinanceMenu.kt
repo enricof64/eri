@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.clickable
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -64,11 +66,16 @@ internal fun FinanceProfileButton(account: FinanceAccount, demo: Boolean, openSe
     var confirmSignOut by remember { mutableStateOf(false) }
     val menuLabel = stringResource(Res.string.profile_menu)
     Box {
+        // drawn 40 dp, tapped at 48 dp or more, announced as a button
         Box(
-            Modifier.padding(Space.xs).size(40.dp).clip(CircleShape).background(BrainTheme.colors.t3.copy(alpha = 0.25f))
-                .clickable { open = true }.semantics { contentDescription = menuLabel },
+            Modifier.minimumInteractiveComponentSize().clip(CircleShape)
+                .clickable(onClickLabel = menuLabel, role = Role.Button) { open = true }.semantics { contentDescription = menuLabel },
             contentAlignment = Alignment.Center,
-        ) { Text(FinanceMenu.initials(account.name), style = BrainType.label, color = BrainTheme.colors.t1) }
+        ) {
+            Box(Modifier.size(40.dp).clip(CircleShape).background(BrainTheme.colors.t3.copy(alpha = 0.25f)), contentAlignment = Alignment.Center) {
+                Text(FinanceMenu.initials(account.name), style = BrainType.label, color = BrainTheme.colors.t1)
+            }
+        }
         DropdownMenu(open, { open = false }) {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                 Text(account.name, style = BrainType.body, color = BrainTheme.colors.t1, maxLines = 1, overflow = TextOverflow.Ellipsis)

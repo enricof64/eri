@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.mailui
 
+import androidx.compose.ui.semantics.heading
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -98,7 +99,7 @@ internal fun ComposeScreen(env: MailAppEnv, session: MailSession, s: ComposeStat
             IconButton(onClick = ::leave) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(Res.string.action_back), tint = colors.t1) }
             Text(
                 stringResource(when (s.mode) { ComposeMode.NEW -> Res.string.compose_title_new; ComposeMode.FORWARD -> Res.string.compose_title_forward; else -> Res.string.compose_title_reply }),
-                style = BrainType.screenTitle, color = colors.t1, modifier = Modifier.weight(1f),
+                style = BrainType.screenTitle, color = colors.t1, modifier = Modifier.weight(1f).semantics { heading() },
             )
             if (s.phase == ComposePhase.EDITING || s.phase == ComposePhase.SAVING || s.phase == ComposePhase.SENDING) {
                 TextButton(onClick = { commit(); cc.saveDraft() }, enabled = s.phase == ComposePhase.EDITING && s.dirty) { Text(stringResource(Res.string.compose_save_draft), color = colors.t2) }
@@ -267,7 +268,7 @@ private fun RecipientField(
             values.forEach { a ->
                 Row(Modifier.clip(RoundedCornerShape(16.dp)).background(colors.s3).padding(start = Space.md), verticalAlignment = Alignment.CenterVertically) {
                     Text(a, style = BrainType.bodySmall, color = colors.t1)
-                    IconButton(onClick = { onRemove(a) }, modifier = Modifier.size(40.dp)) { Icon(Icons.Rounded.Close, stringResource(Res.string.action_dismiss) + " " + a, tint = colors.t2, modifier = Modifier.size(16.dp)) }
+                    IconButton(onClick = { onRemove(a) }) { Icon(Icons.Rounded.Close, stringResource(Res.string.action_dismiss) + " " + a, tint = colors.t2, modifier = Modifier.size(16.dp)) }
                 }
             }
         }

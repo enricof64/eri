@@ -173,6 +173,7 @@
     <string name="done_not_spam">Non è spam</string>
     <string name="done_bulk">%1$d conversazioni aggiornate</string>
     <string name="select_count">%1$d selezionate</string>
+    <string name="select_row">Seleziona</string>
     <string name="select_all">Seleziona tutto</string>
     <string name="swipe_title">Azioni di scorrimento</string>
     <string name="swipe_right">Scorri a destra</string>
