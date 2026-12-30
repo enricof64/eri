@@ -85,7 +85,8 @@ Autonomous agent runs and the per-turn tool guards. The autonomy caps can only b
 | `PROJECT_FILES_SPACE` | `0` | `1` turns on the Projects space of ERI Files (SPEC 1012): one Files folder per project, the `files` entry of `knowledge_folders`, the tool `project_link_folder`. Needs `PROJECT_FILES_URL` (else the filing Files URL) and `PROJECT_FILES_TOKEN` (the Files owner credential; the assistant acts as the person with it, on a few routes only). Off, none of it is offered. |
 | `PROJECT_FILES_SPACE_EXCLUDE` | empty | Comma list of spaces (name, id or scope id, case-insensitive) the migration `python -m assist.projects_space` never reads or provisions. Also `--exclude-space`. The migration walks every space of the person by default (`--space ID` narrows it); run it with `--counts-only` to print counts and no names. |
 | `PROJECT_FILES_URL` | filing Files URL | Where the Files server is for the Projects space (internal address). |
-| `PROJECT_FILES_TOKEN` | empty | The owner credential of the Files server for the Projects space. A secret: never logged or returned. |
+| `PROJECT_FILES_TOKEN_FILE` | empty | Path of a file holding the Files credential for the Projects space (mount it read-only). Wins over `PROJECT_FILES_TOKEN`; an unreadable or empty file means no token. Use the narrow `projects-service` credential (`docs/dev/eri-files.md`), never the installation's owner credential. |
+| `PROJECT_FILES_TOKEN` | empty | The same credential as a plain variable (fallback when no `_FILE`). A secret: never logged or returned. |
 | `SERVER_FILES_READ_CHARS` | `24000` | Characters `server_files` returns per read (2000-60000). A file up to this size is read whole in one call; a longer one comes with an outline and the offset to continue. The tool exists only with `PROJECT_FOLDER_LOCAL_ROOTS` and for the people in `PROJECT_FOLDER_LOCAL_USERS`. |
 
 ## Camera

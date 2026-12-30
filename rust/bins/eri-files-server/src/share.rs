@@ -377,16 +377,25 @@ fn service_space(
     name: &str,
 ) -> Result<eri_files_core::SpaceInfo, ApiErr> {
     sharing_on(app)?;
-    if !pr.admin {
-        return Err(err(
+    let refuse = || {
+        err(
             StatusCode::FORBIDDEN,
             "forbidden",
             "service credential only",
-        ));
+        )
+    };
+    if !(pr.admin || pr.projects_service) {
+        return Err(refuse());
     }
-    app.store
+    let sp = app
+        .store
         .space(name)
-        .ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found", "no such space"))
+        .ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found", "no such space"))?;
+    // the narrow credential writes grants inside the Projects spaces only
+    if !pr.admin && sp.kind != eri_files_core::links::KIND {
+        return Err(refuse());
+    }
+    Ok(sp)
 }
 
 fn tag_of(v: Option<&str>) -> Result<String, ApiErr> {
