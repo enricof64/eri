@@ -18,4 +18,11 @@ class SegmentedScaleTest {
         assertTrue(segmentedScrolls(1f, 4))
         assertTrue(segmentedScrolls(1f, 6))
     }
+
+    @Test fun cuesShowOnlyTheEdgeThatHidesSomething() {
+        assertTrue(scrollCues(0, 100) == (false to true))
+        assertTrue(scrollCues(40, 100) == (true to true))
+        assertTrue(scrollCues(100, 100) == (true to false))
+        assertTrue(scrollCues(0, 0) == (false to false))
+    }
 }
