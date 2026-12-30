@@ -97,3 +97,10 @@ instead: `METHOD /route/{template} STATUS 12.3ms`: the route template (never a p
 command line says, and it needs no deployment change. A test starts a real uvicorn server and checks that a request with `?q=SECRET&amount=123` leaves neither in the output.
 
 Paths can still contain an opaque id (for example an account id in `/accounts/<id>/bank`); the routes themselves print counts and opaque ids only.
+
+## Linking one shared account (operator command)
+
+`python -m finance_agent.native.accounts_cli link-detect | link | link-revert` (SPEC 1010.2). A `strong` match needs the bank's identification hash, or a meaningful
+last four plus at least 6 identical movements (day, amount and description) on at least 2 days. `link` is a dry run that names both holders; `--apply` also needs
+`--confirm-primary ID --confirm-alias ID`. The `--revert-file` must be a NEW path in a folder only you can write (an existing file or a symlink is refused); it
+holds account fields only, no movements. `link-revert` refuses when either account was edited after the link (it lists the fields); `--force` overrides.

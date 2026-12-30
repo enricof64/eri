@@ -7,8 +7,8 @@
     python -m finance_agent.native.accounts_cli revert --person NAME --revert-file R.json [--apply]
     python -m finance_agent.native.accounts_cli asset|asset-revert --person NAME ...   (properties: see assets_cli.py)
     python -m finance_agent.native.accounts_cli link-detect --person NAME
-    python -m finance_agent.native.accounts_cli link --person NAME --primary ID --alias ID --revert-file R.json [--accept-possible] [--apply]
-    python -m finance_agent.native.accounts_cli link-revert --person NAME --revert-file R.json [--apply]
+    python -m finance_agent.native.accounts_cli link --person NAME --primary ID --alias ID --revert-file R.json [--accept-possible] [--confirm-primary ID --confirm-alias ID --apply]
+    python -m finance_agent.native.accounts_cli link-revert --person NAME --revert-file R.json [--apply] [--force]
     python -m finance_agent.native.accounts_cli terms  --person NAME --account LOAN_ID --plan-file T.json [--apply]
     python -m finance_agent.native.accounts_cli loan create --person NAME --name N --opening-balance AMOUNT [--currency EUR] [--dry-run]
 
@@ -28,7 +28,8 @@ same id as the app's `account_create` with kind loan; the opening balance is the
 `--dry-run`, is idempotent (the same name and currency again changes nothing), and writes one audit line (operation name and account id, no amount).
 `link-detect` lists the pairs of accounts that look like ONE shared account connected by two holders (counts and opaque ids only); `link` makes the pair one
 account in the native layer (SPEC 1010.2: the primary becomes joint with both holders, the other copy is archived), a dry run unless `--apply`, with a revert
-file written first; `link-revert` puts both accounts back. The raw ledger is never touched.
+file written first (new, mode 0600, never over an existing file); `--apply` also needs both ids typed back (`--confirm-primary`,
+`--confirm-alias`); `link-revert` puts both accounts back and refuses when either was edited since (`--force` overrides). The raw ledger is never touched.
 Output lists ids, kinds and the words typed here; never a balance or an
 identifier of a bank account.
 """
@@ -185,6 +186,9 @@ async def run(argv: Sequence[str], *, store, out: Callable[[str], None] = print,
     p.add_argument("--primary", default="")
     p.add_argument("--alias", default="")
     p.add_argument("--accept-possible", action="store_true")
+    p.add_argument("--confirm-primary", default="")
+    p.add_argument("--confirm-alias", default="")
+    p.add_argument("--force", action="store_true")
     p.add_argument("--allow-history-loss", action="store_true")
     p.add_argument("--opening-balance", default="")
     p.add_argument("--currency", default="EUR")
@@ -209,8 +213,9 @@ async def run(argv: Sequence[str], *, store, out: Callable[[str], None] = print,
             return 2
         if a.cmd == "link":
             return await AL.link(store, person, a.primary, a.alias, apply=a.apply, revert_file=a.revert_file, accept_possible=a.accept_possible,
-                                 allow_history_loss=a.allow_history_loss, ledger=ledger, out=out)
-        return await AL.revert(store, person, a.revert_file, apply=a.apply, out=out)
+                                 allow_history_loss=a.allow_history_loss, confirm_primary=a.confirm_primary,
+                                 confirm_alias=a.confirm_alias, ledger=ledger, out=out)
+        return await AL.revert(store, person, a.revert_file, apply=a.apply, force=a.force, out=out)
     if a.cmd == "loan":
         if a.sub != "create" or not a.name.strip() or a.opening_balance == "":
             out("refused: loan create needs --name and --opening-balance")
