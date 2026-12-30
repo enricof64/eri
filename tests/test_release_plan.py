@@ -201,6 +201,13 @@ def test_current_catalog_has_ten_apps_and_no_auto():
     assert names == ["brain", "chat", "note", "task", "phone", "messaggi", "files", "finance", "mail", "archive"]
 
 
+def test_archive_first_release_with_forced_version(repo):
+    cat = json.loads((REPO / ".github/android-apps.json").read_text())
+    p = rp.plan("android", cat, "archive", root=repo, tag_override="v0.1.0")
+    assert [(b["public"], b["module"], b["title"], b["tag"]) for b in p["build"]] == [
+        ("eri-archive", "app-archive", "ERI Archive", "archive-v0.1.0")]
+
+
 def test_finance_and_mail_first_release_with_forced_version(repo):
     cat = json.loads((REPO / ".github/android-apps.json").read_text())
     p = rp.plan("android", cat, "finance,mail", root=repo, tag_override="v0.1.0")

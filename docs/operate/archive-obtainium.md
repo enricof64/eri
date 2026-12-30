@@ -26,7 +26,7 @@ Releases start as **pre-releases** (channel `dev`). Obtainium skips pre-releases
    - **Version trim regex** (Extract version from the release): `\d+\.\d+\.\d+`
 3. Add it and install. Obtainium then offers every new `archive-v...` release as an update.
 
-Verify a download if you wish: `sha256sum -c SHA256SUMS` next to the APK.
+Verify a download if you wish: `sha256sum -c --ignore-missing SHA256SUMS` next to the APK.
 
 ## Permissions, and why
 
@@ -35,10 +35,11 @@ Verify a download if you wish: `sha256sum -c SHA256SUMS` next to the APK.
   and you choose. If you decline, the app still opens and lets you add folders one by one. It has no
   Google Play listing, so the store policy declaration does not apply.
 - **Network** (`INTERNET`, `ACCESS_NETWORK_STATE`). Only to talk to the ERI Files server you point it at.
+- **Background work** (`WAKE_LOCK`, `RECEIVE_BOOT_COMPLETED`, added by the Android WorkManager library). Used only so that a folder you paired can sync on its schedule; with no paired folder the job does nothing.
 - **No notification permission.** The app does not post notifications.
 
 ## What leaves the phone
 
-Nothing, until you **pair a folder** with an ERI Files server (home screen, folder sync). Browsing the
-phone is local. Sync runs only for the folder you paired, under your rules (Wi-Fi only, charging only),
+No automatic upload until you **pair a folder** with an ERI Files server (home screen, folder sync). Browsing
+the phone is local; signing in and browsing the ERI Files place do contact the server you chose. Sync runs only for the folder you paired, under your rules (Wi-Fi only, charging only),
 and stops when you remove it or sign out.

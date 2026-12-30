@@ -7,7 +7,7 @@
 
     <!-- All-files access (spec 1000.3, option A): the person grants it on a system page; without it the app still opens and says so.
          This app is distributed as a GitHub APK (Obtainium) and has no Google Play listing, so the Play policy declaration is not in play
-         (the use is a file manager's, which the policy names). Nothing reads storage with it yet: this skeleton only reports the state. -->
+         (the use is a file manager's, which the policy names). It lists and opens folders, and syncs the one folder the person paired with an ERI Files server. -->
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" tools:ignore="ScopedStorage" />
 
     <!-- "Use the ERI Brain profile": the same-key share the other apps use to get the ERI sign-in without pasting it again -->
