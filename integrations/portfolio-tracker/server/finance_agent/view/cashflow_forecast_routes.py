@@ -50,6 +50,7 @@ async def _income_model(request: Request, who: Caller, today, days: int, env, tr
 async def forecast_for(request: Request, who: Caller, s, days: int, env=None, transport=None) -> Dict[str, Any]:
     from datetime import timedelta
     from ..books import attribution
+    from . import recurring_shares
     from ..plan import cashflow_engine, cashflow_forecast_read as FR, cashflow_pairs, cashflow_spendable_read as CSR, loaders, read_afford
     from . import plan_env_routes as PE
     today, txs, pay, setting = await CF._reserve_facts(request, who)
@@ -72,7 +73,8 @@ async def forecast_for(request: Request, who: Caller, s, days: int, env=None, tr
                               occ_store=await runtime.store(request, "occ", registry.FACTORIES["occ"]), reserve_store=await runtime.store(request, "reserve", registry.FACTORIES["reserve"]),
                               goal_store=await runtime.store(request, "goalsrc", registry.FACTORIES["goalsrc"]), pairs=pairs, buffer_cents=buffer, auto=bool(s.transfers_auto),
                               holidays=flags.holidays(), stale_days=flags.stale_days(), split_personal=bool(s.split_personal), attr=await attribution.household_attr(request, who.user), env=env, transport=transport, income_model=income_model,
-                              sweep_months=flags.sweep_months() if flags.cashflow_part("SWEEP") else 0)
+                              sweep_months=flags.sweep_months() if flags.cashflow_part("SWEEP") else 0,
+                              shares=await recurring_shares.load(request, who.user, today))       # the quota of the recurring rows (SPEC 1010.1)
     try:
         res = await cashflow_engine.forecast(built["params"], env=env, transport=transport)
     except ValueError as e:

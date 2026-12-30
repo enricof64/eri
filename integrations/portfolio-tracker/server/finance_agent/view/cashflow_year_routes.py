@@ -55,6 +55,7 @@ async def _monthly_ref(request: Request, who: Caller, s) -> Optional[int]:
 
 async def year_for(request: Request, who: Caller, s, months: int, paths: int = PATHS, env=None, transport=None) -> Dict[str, Any]:
     from ..books import attribution
+    from . import recurring_shares
     from ..plan import cashflow_engine, cashflow_pairs, cashflow_spendable_read as CSR, cashflow_year as CY, loaders, read_afford
     from . import plan_env_routes as PE
     today, txs, pay, setting = await CF._reserve_facts(request, who)
@@ -78,7 +79,8 @@ async def year_for(request: Request, who: Caller, s, months: int, paths: int = P
                               monthly_ref_cents=await _monthly_ref(request, who, s), ratio_bp=setting.big_expense_ratio_bp, paths=paths, auto=bool(s.transfers_auto),
                               holidays=flags.holidays(), stale_days=flags.stale_days(), min_runway=setting.min_runway_periods, cap_bp=setting.irregular_cap_bp, env=env,
                               transport=transport, attr=await attribution.household_attr(request, who.user),
-                              sweep_months=flags.sweep_months() if flags.cashflow_part("SWEEP") else 0)
+                              sweep_months=flags.sweep_months() if flags.cashflow_part("SWEEP") else 0,
+                              shares=await recurring_shares.load(request, who.user, today))       # the quota of the recurring rows (SPEC 1010.1)
     try:
         res = await cashflow_engine.coverage(built["params"], env=env, transport=transport)
     except ValueError as e:

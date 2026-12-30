@@ -73,26 +73,64 @@ def _cut(cents: int, percent: Fraction) -> int:
     return int(num + Fraction(1, 2)) if num >= 0 else -int(-num + Fraction(1, 2))
 
 
+def decide(row: Mapping[str, Any], today: date, resolver: Any = None, loans: Sequence[LoanShare] = ()) -> Tuple[Fraction, str]:
+    """THE rule of 1010.1, in one place: the viewer's `(percent, source)` for one payment. An explicit loan share (the asset quotas and the
+    loan's allocations) wins over the joint-account split, which wins over 100%. Used by the Plan rows, the Budget card, the cash forecast
+    and the spendable month, so no screen can show a different quota for the same payment."""
+    loan = match_loan(row["amount"], row["cadence"], loans) if row.get("direction") == "out" else None
+    j = getattr(resolver, "joint", {}) if resolver is not None else {}
+    if loan is not None:
+        return Fraction(str(loan.percent)), "loan_asset"
+    if row.get("account_id") in j and j[row["account_id"]].n >= 2:
+        sh_pct, how = resolver.my_percent(row["account_id"], row.get("category") or "", today)
+        return sh_pct, "joint_" + how
+    return Fraction(100), "own"
+
+
+def part(cents: int, row: Mapping[str, Any], pct: Fraction, src: str, today: date, resolver: Any = None) -> int:
+    """The viewer's part of `cents` of that payment, to the cent: the attribution cut for a joint account (both holders' parts add up), the
+    percentage cut for a loan, everything for an own account."""
+    if src.startswith("joint_"):
+        return resolver.mine(row["account_id"], row.get("category") or "", today, cents)
+    if src == "own":
+        return cents
+    return _cut(cents, pct)
+
+
 def apply_shares(rows: Sequence[Dict[str, Any]], person: str, today: date, resolver: Any = None, loans: Sequence[LoanShare] = ()) -> List[Dict[str, Any]]:
     """The rows of `read_subs._apply_items` with the viewer's share. Rows are copied; the totals stay in `total_*`."""
     out = []
     for r in rows:
         total_a, total_y = to_cents(r["amount"]), to_cents(r["yearly"])
-        pct, src = Fraction(100), "own"
-        loan = match_loan(r["amount"], r["cadence"], loans) if r.get("direction") == "out" else None
-        j = getattr(resolver, "joint", {}) if resolver is not None else {}
-        if loan is not None:
-            pct, src = Fraction(str(loan.percent)), "loan_asset"
-        elif r.get("account_id") in j and j[r["account_id"]].n >= 2:
-            sh_pct, how = resolver.my_percent(r["account_id"], r.get("category") or "", today)
-            pct, src = sh_pct, "joint_" + how
-        if src.startswith("joint_"):         # the cut of the attribution module: both holders' parts add up to the payment
-            a = resolver.mine(r["account_id"], r.get("category") or "", today, total_a)
-            y = resolver.mine(r["account_id"], r.get("category") or "", today, total_y)
-        elif src == "own":
-            a, y = total_a, total_y
-        else:
-            a, y = _cut(total_a, pct), _cut(total_y, pct)
+        pct, src = decide(r, today, resolver, loans)
+        a, y = part(total_a, r, pct, src, today, resolver), part(total_y, r, pct, src, today, resolver)
         out.append({**r, "amount": a / 100.0, "yearly": y / 100.0, "total_amount": total_a / 100.0, "total_yearly": total_y / 100.0,
                     "share_percent": float(round(pct, 2)), "share_source": src})
+    return out
+
+
+def occurrence_part(expected_cents: int, cents: int, row: Mapping[str, Any], today: date, shares: Optional[Mapping[str, Any]]) -> int:
+    """The viewer's part of one amount (`cents`) of an outgoing occurrence whose expected amount is `expected_cents`: the SAME decision as the
+    recurring rows (`decide`, taken on the expected amount so its low and high follow the same quota). `shares` is `view.recurring_shares.load`."""
+    if not shares or row.get("direction") != "out":
+        return cents
+    resolver, loans = shares.get("resolver"), shares.get("loans", ())
+    pct, src = decide({**row, "amount": expected_cents / 100.0}, today, resolver, loans)
+    return part(cents, row, pct, src, today, resolver)
+
+
+def scale_debts(debts: Sequence[Any], loans: Sequence[LoanShare]) -> List[Any]:
+    """The loan debts of the cash plan at the person's share (SPEC 1010.1): a debt that is the record of one of the person's loans (`liability_id`)
+    with a LoanShare pays that percentage of its instalment and of its insurance. Any other debt, or a loan whose quota is not known, stays whole."""
+    import dataclasses
+    by = {l.loan_id: l for l in loans}
+    out = []
+    for d in debts:
+        l = by.get(getattr(d, "liability_id", "") or "")
+        if l is None:
+            out.append(d)
+            continue
+        pct = Fraction(str(l.percent))
+        out.append(dataclasses.replace(d, min_payment_cents=_cut(d.min_payment_cents, pct),
+                                       insurance=tuple((day, _cut(c, pct)) for day, c in d.insurance)))
     return out
