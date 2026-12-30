@@ -156,6 +156,11 @@ class IosLocalFileHost(
         return runCatching { IosFiles.append(to, bytes); PickedFile(clean, IosFiles.size(to), to) }.getOrNull()
     }
 
+    // "Scan a document": the system document camera, one PDF (spec 1017); null where there is no camera (simulator)
+    @Composable
+    override fun rememberDocumentScanner(onScanned: (PickedFile) -> Unit): (() -> Unit)? =
+        io.github.enricof64.eri.filesui.scan.rememberIosDocumentScanner(::stageBytes, onScanned)
+
     override val canPrint: Boolean get() = true
 
     @Composable

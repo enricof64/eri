@@ -130,6 +130,7 @@ fun MainViewController(): UIViewController {
         devDemo = dev?.fixture == true,
         devOpen = dev?.open,
         text = FilesAppTexts.forLanguage((NSLocale.preferredLanguages.firstOrNull() as? String) ?: "en"),
+        shares = if (dev == null) io.github.enricof64.eri.filesui.IosSharedFiles() else null,
     )
     return ComposeUIViewController { FilesIosApp(appEnv) }
 }

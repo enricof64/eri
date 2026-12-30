@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Spec 1017: the Share extension of ERI Files. It only copies what was shared into the App Group inbox (Inbox/files/); the app
+	     asks for the space and folder when it opens. Which app it serves is read by ShareViewController.swift from ERIShareApp. -->
+	<key>ERIShareApp</key>
+	<string>files</string>
+	<!-- files accepted, pictures kept as they are (no JPEG re-encode), up to 20 items of 500 MB -->
+	<key>ERIShareFiles</key>
+	<true/>
+	<key>ERIShareKeepOriginals</key>
+	<true/>
+	<key>ERIShareMaxFiles</key>
+	<integer>20</integer>
+	<key>ERIShareMaxFileMB</key>
+	<integer>500</integer>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>en</string>
+		<string>it</string>
+	</array>
+	<key>NSExtension</key>
+	<dict>
+		<key>NSExtensionPointIdentifier</key>
+		<string>com.apple.share-services</string>
+		<key>NSExtensionPrincipalClass</key>
+		<string>$(PRODUCT_MODULE_NAME).ShareViewController</string>
+		<key>NSExtensionAttributes</key>
+		<dict>
+			<key>NSExtensionActivationRule</key>
+			<dict>
+				<key>NSExtensionActivationSupportsWebURLWithMaxCount</key>
+				<integer>1</integer>
+				<key>NSExtensionActivationSupportsImageWithMaxCount</key>
+				<integer>20</integer>
+				<key>NSExtensionActivationSupportsMovieWithMaxCount</key>
+				<integer>20</integer>
+				<key>NSExtensionActivationSupportsFileWithMaxCount</key>
+				<integer>20</integer>
+			</dict>
+		</dict>
+	</dict>
+</dict>
+</plist>

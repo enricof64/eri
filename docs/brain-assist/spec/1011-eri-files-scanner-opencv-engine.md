@@ -39,3 +39,5 @@ CI: generated scenes only (no real photo in the repository). Private corpus: a r
 ### 1011.5 iOS
 
 The system document scanner (VisionKit) is the only iOS scanner; no OpenCV on iOS. See `docs/dev/eri-files-scanner.md` for what is in place.
+
+See spec 1017 for what was built on iOS (system scanner into one PDF, and the Share extension).

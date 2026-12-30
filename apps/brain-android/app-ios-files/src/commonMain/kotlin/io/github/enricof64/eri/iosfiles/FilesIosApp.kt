@@ -52,6 +52,8 @@ class FilesAppEnv(
     /** DEBUG SEAM: "space/Folder/file.pdf" opens that file, "space/Folder" that folder. */
     val devOpen: String? = null,
     val text: FilesAppTexts = FilesAppTexts.English,
+    /** Files other apps shared to ERI Files (the share extension's inbox); null = none (no App Group in this build). */
+    val shares: io.github.enricof64.eri.filesui.SharedFilesSource? = null,
 )
 
 /** The words of the shell around the shared screens (the screens themselves are Compose resources, en + it). */
@@ -86,7 +88,10 @@ fun FilesIosApp(env: FilesAppEnv) {
                 demo -> FilesRoot(remember { env.demoEnv { demo = false } }, env.devOpen)
                 active == null -> Pairing(env) { demo = true }
                 FilesEndpoint.resolve(active) == null -> Message(env.text.notConfigured, env.text.useDemo) { demo = true }
-                else -> FilesRoot(remember(active.id, active.serverUrl, active.filesUrl) { env.envFor(active)!! }, env.devOpen)
+                else -> {
+                    val filesEnv = remember(active.id, active.serverUrl, active.filesUrl) { env.envFor(active)!! }
+                    io.github.enricof64.eri.filesui.IncomingSharesGate(env.shares, filesEnv) { FilesRoot(filesEnv, env.devOpen) }
+                }
             }
         }
     }

@@ -74,9 +74,27 @@ object ScanPdf {
 
 /** File names for a scan: what the person typed made safe, always ending in .pdf. */
 object ScanNames {
+    /** The name offered before the person types one: "<prefix> yyyy-MM-dd HH-mm" (the same on every platform; the clock is the caller's). */
+    fun defaultName(prefix: String, year: Int, month: Int, day: Int, hour: Int, minute: Int): String {
+        fun two(n: Int) = n.toString().padStart(2, '0')
+        return "$prefix ${year.toString().padStart(4, '0')}-${two(month)}-${two(day)} ${two(hour)}-${two(minute)}"
+    }
+
     fun fileName(typed: String, fallback: String): String {
         val cleaned = typed.filter { it.code >= 32 && it !in "/\\:*?\"<>|" }.trim().trimEnd('.').let { if (it.endsWith(".pdf", ignoreCase = true)) it.dropLast(4).trim() else it }
         val base = cleaned.ifEmpty { fallback }.take(120)
         return "$base.pdf"
+    }
+}
+
+/** Page sizes of the exported PDF: the same rule on every platform. */
+object ScanSizing {
+    /** The size of a [w] x [h] picture brought to at most [maxSide] px on its long side (never enlarged, never below 1 px). */
+    fun fit(w: Int, h: Int, maxSide: Int): Pair<Int, Int> {
+        if (w <= 0 || h <= 0) return 1 to 1
+        val long = maxOf(w, h)
+        if (long <= maxSide) return w to h
+        val f = maxSide.toDouble() / long
+        return (w * f).roundToInt().coerceAtLeast(1) to (h * f).roundToInt().coerceAtLeast(1)
     }
 }

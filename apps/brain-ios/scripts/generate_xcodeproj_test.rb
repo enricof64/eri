@@ -91,18 +91,30 @@ class GenerateXcodeprojTest < Minitest::Test
     end
   end
 
-  # ERI Files has no push, widget or share extension: with a team and push on it still gets no aps-environment and no NSE
-  def test_files_app_has_no_push_widget_or_extensions
+  # ERI Files has no push or widget: with a team and push on it still gets no aps-environment and no NSE. With the App Group on it
+  # has ONE extension, the share extension (spec 1017), and the group entitlement on both.
+  def test_files_app_has_only_the_share_extension
     Dir.mktmpdir do |dir|
       generate(dir, group: '1', push: '1', apps: ['ERIFiles'])
       host = plist(dir, 'ERIFiles/ERIFiles.entitlements')
       refute_nil host
       refute host.key?('aps-environment')
-      refute host.key?('com.apple.security.application-groups')
+      assert_equal ['group.io.github.enricof64.eri'], host['com.apple.security.application-groups']
+      assert_equal ['group.io.github.enricof64.eri'], plist(dir, 'ShareExtension/ERIFilesShare.entitlements')['com.apple.security.application-groups']
       assert_nil plist(dir, 'NotificationService/ERIFilesNSE.entitlements')
       project = Xcodeproj::Project.open(File.join(dir, 'ERIFiles.xcodeproj'))
-      assert_equal ['ERIFiles'], project.targets.map(&:name)
+      assert_equal ['ERIFiles', 'ERIFilesShare'], project.targets.map(&:name)
       assert_equal 'io.github.enricof64.eri.files.ios', project.targets.first.build_configurations.first.build_settings['PRODUCT_BUNDLE_IDENTIFIER']
+      assert_equal 'io.github.enricof64.eri.files.ios.share', project.targets.last.build_configurations.first.build_settings['PRODUCT_BUNDLE_IDENTIFIER']
+    end
+  end
+
+  # the Files app without the App Group (the TestFlight line today): no extension, no group
+  def test_files_app_without_app_group_has_no_extension
+    Dir.mktmpdir do |dir|
+      generate(dir, group: '0', push: '0', apps: ['ERIFiles'])
+      project = Xcodeproj::Project.open(File.join(dir, 'ERIFiles.xcodeproj'))
+      assert_equal ['ERIFiles'], project.targets.map(&:name)
     end
   end
 
