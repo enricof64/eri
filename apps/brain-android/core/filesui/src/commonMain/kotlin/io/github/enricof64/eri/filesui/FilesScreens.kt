@@ -578,10 +578,11 @@ private fun EntryRow(env: FilesEnv, space: String, e: Entry, pinned: Boolean, on
 
 @Composable
 private fun SharedTab(env: FilesEnv, openSpace: (String) -> Unit, openInbox: () -> Unit, openDevices: () -> Unit, openFolder: (SharedFolder) -> Unit) {
-    val spaces by produceState<FilesLoad<List<Space>>?>(null, env) { value = env.repo.spaces() }
+    var reload by remember { mutableStateOf(0) }
+    val spaces by produceState<FilesLoad<List<Space>>?>(null, env, reload) { value = null; value = env.repo.spaces() }
     when (val s = spaces) {
         null -> LinearProgressIndicator(Modifier.fillMaxWidth())
-        is FilesLoad.Failed -> ErrorBox(s.error, null)
+        is FilesLoad.Failed -> ErrorBox(s.error) { reload++ }
         is FilesLoad.Ready -> {
             val shared = s.data.filter { it.spaceRole != SpaceRole.OWNER && !it.folderOnly }
             Column {

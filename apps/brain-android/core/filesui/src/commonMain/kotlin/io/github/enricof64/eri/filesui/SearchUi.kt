@@ -75,7 +75,8 @@ internal fun SearchTab(env: FilesEnv, openFolder: (Entry) -> Unit, open: (Previe
 
 @Composable
 private fun NamesPane(env: FilesEnv, q: String, index: LocalSearchIndex?, openFolder: (Entry) -> Unit, open: (PreviewRequest) -> Unit) {
-    val remote by produceState<FilesLoad<List<Entry>>?>(null, q, env) {
+    var attempt by remember { mutableStateOf(0) }
+    val remote by produceState<FilesLoad<List<Entry>>?>(null, q, env, attempt) {
         value = null
         if (q.isBlank()) return@produceState
         delay(300)
@@ -104,7 +105,7 @@ private fun NamesPane(env: FilesEnv, q: String, index: LocalSearchIndex?, openFo
             stringResource(if (state.online) Res.string.search_empty else Res.string.search_empty_offline),
             Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        is SearchState.Failed -> ErrorBox(state.error, null)
+        is SearchState.Failed -> ErrorBox(state.error) { attempt++ }
     }
 }
 
@@ -130,7 +131,8 @@ private fun ResultList(items: List<Entry>, openFolder: (Entry) -> Unit, open: (P
 @Composable
 private fun AskPane(env: FilesEnv, q: String, openFolder: (Entry) -> Unit, open: (PreviewRequest) -> Unit) {
     var submitted by rememberSaveable { mutableStateOf("") }
-    val state by produceState<AskState>(AskState.Idle, submitted, env) {
+    var attempt by remember { mutableStateOf(0) }
+    val state by produceState<AskState>(AskState.Idle, submitted, env, attempt) {
         if (submitted.isBlank()) { value = AskState.Idle; return@produceState }
         value = AskState.Working
         value = try { AskState.of(env.backend.ask(submitted)) } catch (e: CancellationException) { throw e } catch (e: FilesError) { AskState.of(e) }
@@ -142,7 +144,7 @@ private fun AskPane(env: FilesEnv, q: String, openFolder: (Entry) -> Unit, open:
             AskState.Working -> LinearProgressIndicator(Modifier.fillMaxWidth())
             AskState.NothingFound -> Text(stringResource(Res.string.ask_nothing), color = MaterialTheme.colorScheme.onSurfaceVariant)
             AskState.Offline -> Text(stringResource(Res.string.ask_offline), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            is AskState.Failed -> ErrorBox(s.error, null)
+            is AskState.Failed -> ErrorBox(s.error) { attempt++ }
             is AskState.Answer -> Column {
                 if (s.answer.text.isNotBlank()) Text(s.answer.text, style = MaterialTheme.typography.bodyLarge)
                 if (s.answer.sources.isNotEmpty()) {
