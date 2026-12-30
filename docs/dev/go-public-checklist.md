@@ -72,7 +72,12 @@ Export from the Apple Developer account and Keychain Access on the Mac, then
   | Note | `IOS_PROFILE_NOTE_IOS_BASE64` / `_SHARE_` / `_WIDGETS_` / `_NSE_BASE64` | `io.github.enricof64.eri.notes.ios` and `.share`, `.widgets`, `.nse` |
   | Task | `IOS_PROFILE_TASK_IOS_BASE64` / `_SHARE_` / `_WIDGETS_` / `_NSE_BASE64` | `io.github.enricof64.eri.tasks.ios` and `.share`, `.widgets`, `.nse` |
 
-  (14 profile secrets in all; the certificate, team id and App Store Connect key are shared by the four apps);
+  | Files | `IOS_PROFILE_FILES_IOS_BASE64` (host app only: no share, widgets or NSE targets) | `io.github.enricof64.eri.files.ios` |
+  | Finance | `IOS_PROFILE_FINANCE_IOS_BASE64` (host app only) | `io.github.enricof64.eri.finance.ios` |
+
+  (16 profile secrets in all; the certificate, team id and App Store Connect key are shared by the six apps. Files and Finance are built without push and
+  without the App Group (`testflight.sh` sets `ERI_PUSH=0 ERI_APP_GROUP=0`), so their profiles need no capability beyond the defaults. If a Files extension
+  target is added later, add its `IOS_PROFILE_FILES_<TARGET>_BASE64` here, in `ios-release-select.py` `TARGETS`, in `testflight.sh` `EXTRAS` and in the build workflow);
 - the 10-character team id: `APPLE_TEAM_ID`;
 - an App Store Connect API key (App Manager role): key id, issuer id and the
   `.p8` as base64: `IOS_ASC_KEY_ID`, `IOS_ASC_KEY_ISSUER`, `IOS_ASC_KEY_P8_BASE64`.

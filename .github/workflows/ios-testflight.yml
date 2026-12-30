@@ -1,8 +1,8 @@
 # ─────────────────────────────────────────────────────────────────────────────
-# ERI iOS apps (brain, chat, note, task): archive, sign, check and validate an App Store
+# ERI iOS apps (brain, chat, note, task, files, finance): archive, sign, check and validate an App Store
 # build of each selected app, and upload it to TestFlight ONLY on an explicit request.
 #
-#   - workflow_dispatch: `apps` (default `auto`; or `all`, or a comma list of brain,chat,note,task),
+#   - workflow_dispatch: `apps` (default `auto`; or `all`, or a comma list of brain,chat,note,task,files,finance),
 #       `version` (X.Y.Z, optional override) and `upload` (default false). Without upload the run
 #       stops after `validate`: nothing reaches App Store Connect. With upload=true a version is
 #       required (given, or the planner's) and the run must be on main or on an ios-<app>-v* tag.
@@ -34,8 +34,8 @@
 #   IOS_DIST_P12_BASE64, IOS_DIST_P12_PASSWORD        Apple Distribution certificate (shared)
 #   APPLE_TEAM_ID                                     10-character team id (shared)
 #   IOS_ASC_KEY_ID, IOS_ASC_KEY_ISSUER, IOS_ASC_KEY_P8_BASE64   App Store Connect API key (shared)
-#   IOS_PROFILE_<APP>_<TARGET>_BASE64                 App Store profiles: APP = CHAT NOTE TASK BRAIN,
-#                                                     TARGET = IOS SHARE WIDGETS NSE (brain: IOS, NSE only)
+#   IOS_PROFILE_<APP>_<TARGET>_BASE64                 App Store profiles: APP = CHAT NOTE TASK BRAIN FILES FINANCE,
+#                                                     TARGET = IOS SHARE WIDGETS NSE (brain: IOS, NSE only; files, finance: IOS only)
 # Build/Xcode notes: docs/dev/ios-build-ci.md.
 #
 # Approval and retries. GitHub sometimes never gives a macOS runner: the job is cancelled
@@ -60,7 +60,7 @@
 #   The run badge can stay red/cancelled although a later attempt passed (a failed or
 #   cancelled job stays in the run): read the summaries, the last attempt is the truth.
 #
-# Cost: macOS minutes bill ~10x. One app is roughly 20-40 macOS minutes; `all` is four
+# Cost: macOS minutes bill ~10x. One app is roughly 20-40 macOS minutes; `all` is six
 # builds in parallel; a job that never got a runner bills nothing.
 # ─────────────────────────────────────────────────────────────────────────────
 name: 🍎 iOS TestFlight
@@ -69,7 +69,7 @@ on:
   workflow_dispatch:
     inputs:
       apps:
-        description: "auto = only the apps changed since their last iOS release (planner); or all; or a comma list of brain,chat,note,task"
+        description: "auto = only the apps changed since their last iOS release (planner); or all; or a comma list of brain,chat,note,task,files,finance"
         required: false
         default: "auto"
         type: string

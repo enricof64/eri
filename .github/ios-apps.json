@@ -92,6 +92,26 @@
     ]
   },
   {
+    "app": "files",
+    "public": "files",
+    "tag_prefix": "files",
+    "name": "ERI Files",
+    "paths": [
+      "apps/brain-ios/ERIFiles",
+      "design/icons/options/png/B-orb-files-dark.png",
+      "apps/brain-android/app-ios-files",
+      "apps/brain-android/core/store",
+      "apps/brain-android/core/model",
+      "apps/brain-android/core/network",
+      "apps/brain-android/core/designsystem",
+      "apps/brain-android/core/onboarding",
+      "apps/brain-android/core/filesui",
+      "apps/brain-android/core/scanengine",
+      "apps/brain-android/core/devices",
+      "apps/brain-android/core/files"
+    ]
+  },
+  {
     "app": "finance",
     "public": "finance",
     "tag_prefix": "finance",
@@ -108,7 +128,6 @@
       "apps/brain-android/core/finance",
       "integrations/portfolio-tracker/contract/finance-read-v1",
       "apps/brain-android/core/financeui"
-    ],
-    "github_release": false
+    ]
   }
 ]
