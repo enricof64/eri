@@ -45,7 +45,7 @@ class IncomingSharesTest {
     @Test fun aLinkWithoutATitleIsNamedAfterItsHost() {
         assertEquals("example.org.url", SharedToFiles.linkName("https://www.example.org:8443/x", null))
         assertEquals("example.org.url", SharedToFiles.linkName("http://user@example.org/x", "  "))
-        assertEquals("Luna Nova.url", SharedToFiles.linkName("https://example.org", "Luna/Nova:"))
+        assertEquals("LunaNova.url", SharedToFiles.linkName("https://example.org", "Luna/Nova:"))
     }
 
     @Test fun onlyWebLinksAreKept() {
