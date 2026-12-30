@@ -80,7 +80,7 @@ link whose target folder got a new uid reads «unavailable» until it is added a
 
 | Route | Meaning |
 |---|---|
-| `POST /v1/files/service/projects/ensure` | owner credential only. `{scope, project_id, name}` creates (idempotently) the person's space and the project folder; `{space, id, created}`. Space name from the scope (`projects-<scope>`, characters outside `a-z0-9-_` become `-`); volume = the first configured one |
+| `POST /v1/files/service/projects/ensure` | owner credential or the narrow `projects-service` credential (1012.10). `{scope, project_id, name}` creates (idempotently) the person's space and the project folder; `{space, id, created}`. Space name from the scope (`projects-<scope>`, characters outside `a-z0-9-_` become `-`); volume = the first configured one |
 | `GET /v1/files/{space}/items/{uid}/links` | the links of a project folder, resolved for the caller |
 | `POST /v1/files/{space}/items/{uid}/links` | `{target_space, target, label?, allow_shared?}` |
 | `DELETE /v1/files/{space}/items/{uid}/links/{id}` | remove |
@@ -136,7 +136,18 @@ and who loses or keeps access (grants on the folder travel with it, §1001), and
   above them, its linked folders (a link icon and the label; an `unavailable` link is greyed with «Not available»). Tapping a link opens the
   real target folder (breadcrumb shows the target's own place; Back returns to the project). Long-press on a folder: «Add to favourites»,
   «Link into a project…». A «Favourites» row at the top of the chooser. Offline pins act on the target, not on the link.
-- **Web, iOS, Mac file provider:** not in this change (1012.9). Both ignore links and show the folder's real files only; nothing breaks, because
+- **Web** (`eri-brain-dashboard/js/files/links.js`, `links-model.js`, wired into Browse; added 2026-12-30): shown only when
+  `GET /v1/files/favourites` answers (the switch is on). The space chooser lists Projects spaces first. A **Favourites** bar sits above the
+  browser (chips are shortcuts; the star button adds or removes the open folder; a favourite that is `unavailable` is greyed and still
+  removable). Inside any folder of a Projects space a **Linked folders** strip shows the links above the files: a link opens the real target
+  in its own space with a **Back to project** button; an `unavailable` link is greyed with the plain reason (the same text for every cause,
+  as the server does); readers see links but no add or remove. **Link a folder** opens a picker over the other spaces (never a Projects
+  space, never a folder-only grant); a target in a space that is shared with the person asks for a confirmation first and then sends
+  `allow_shared`, a server `shared_target` answer asks the same question; `would_loop`, `already_inside`, `exists`, `too_many_links`,
+  `not_a_folder` are shown in plain words. A project shared with another person as one folder (no space root): Browse shows the shared
+  folders as the way in, with a note that only those folders were shared. Strings are in English and Italian (`tab.files.ln_*`, `fav_*`,
+  `projects_*`). Tests: `eri-brain-dashboard/tests/files-links.test.mjs`.
+- **iOS, Mac file provider:** not in this change (1012.9). They ignore links and show the folder's real files only; nothing breaks, because
   links are not tree entries.
 
 ### 1012.9 Tests and what is NOT done
@@ -148,5 +159,28 @@ non-folder refusals, shared target needs `allow_shared`, favourites private, `en
 migration dry-run and apply idempotency, exclusion list, the tool (two steps, as the person, refusals). Kotlin: parsing, ordering (links
 above files), `unavailable` rendering, controller.
 
-**Not done, said plainly:** cross-space folder move (needs a core operation); web and iOS screens; RAG retrieval over linked folders (stage 6 is
+**Not done, said plainly:** cross-space folder move (needs a core operation); iOS screens (the web screens exist since 2026-12-30); RAG retrieval over linked folders (stage 6 is
 off); a live check on a deployed server (everything above is fake-backed or local-process); an automatic space creation by a client.
+
+**Web, not done (2026-12-30):** the web does not draw Projects at the space root as one-folder-per-project cards (it lists the project folders
+like any folder); no «Move it into the project» flow (`move-preview` is not called); no link or favourite from a long-press or context menu
+on a row (the star acts on the open folder; the link picker is opened from the strip); the picker lists the first 5 pages of a folder and does
+not search; not checked against a deployed server or in a real browser (node tests with a fake page and fake `fetch` only).
+
+### 1012.10 The narrow service credential (`projects-service`)
+
+The assistant and the grants reconciler need a Files credential, and the installation's owner credential (`all`) is far too much for
+them. A device token whose **whole scope** is `projects-service` (one scope, not read-only; minted on the host only:
+`eri-files device-add --name projects-service --scope projects-service`, the token is printed once; the API refuses to mint that scope,
+even for the owner) is a different kind of principal: never `admin`, no readable or writable scope of its own.
+
+It **can**: `POST /v1/files/service/projects/ensure`; `GET /v1/files/spaces` (it sees only spaces of kind `projects`); inside a Projects
+space, `GET .../items/{uid}/members`, `GET .../service-members` and `PUT|DELETE .../items/{uid}/service-members/{member}` (the grants
+the reconciler writes); and, with `X-Eri-Act-As` (judged as that person, with exactly the scopes in the headers), `GET /v1/files/spaces`,
+`GET .../tree`, and `GET|POST .../items/{uid}/links`.
+
+It **cannot**: read an item or file content (also as a person), unlink, delete, write files, reach WebDAV, devices, invitations, share
+links, admin routes, or any space whose kind is not `projects` (those answer 403 or 404). A caller that can act as any person can still
+list folder names and add links as that person: that is why the credential is for the two internal services only, kept in a file with
+mode 0400 and mounted read-only. It lives 365 days; rotate by minting a new one, swapping the file, then revoking the old device.
+Revoke at once: `DELETE /v1/files/devices/{id}` with the owner credential, or remove the device row on the host.

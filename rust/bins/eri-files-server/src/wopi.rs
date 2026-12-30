@@ -1469,6 +1469,7 @@ mod tests {
                 admin: false,
                 filer: None,
                 devices_blocked: false,
+                projects_service: false,
             }),
             space: "personal-alice".into(),
             uid: [7; 16],

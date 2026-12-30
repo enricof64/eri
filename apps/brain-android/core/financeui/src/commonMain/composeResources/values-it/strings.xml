@@ -51,6 +51,7 @@
     <string name="state_error_body">Controlla la connessione al tuo server e riprova.</string>
     <string name="state_auth_body">Il server ha rifiutato l'accesso. Esci e collegati di nuovo.</string>
     <string name="state_decode_body">Il server ha risposto in un modo che questa versione dell'app non capisce. Aggiorna l'app.</string>
+    <string name="loading_desc">Caricamento in corso</string>
     <string name="state_retry">Riprova</string>
     <string name="offline_today">Offline: dati salvati di oggi</string>
     <plurals name="offline_days">

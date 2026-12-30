@@ -50,12 +50,14 @@ question and was not asked to change.
 
 Design, native layer only (the raw ledger and its tables are not read for writing and have no schema change here; no schema is added at all).
 
-**Evidence** (`native/account_link.py`), pure functions on the accounts of two DIFFERENT people: same institution (case/space-folded), same currency, kind bank or
-savings, both active, not already linked. `strong`: the bank's identification hash is the same on both (kept in `account_ref` at session adoption, when the bank
-sent one: read only), or the same last four characters AND at least 3 identical movements (same day and signed amount) making up at least 60% of the smaller
-side's movements inside the common window. `possible`: the same last four with too few movements to compare, or no last four and at least 5 identical
-movements making up at least 80%. Two different last fours, two different hashes, another currency or institution are never a candidate. The full account number
-is never stored (§904), so a hash or the last four are all there is; this is why a `possible` pair needs `--accept-possible` and a human look.
+**Evidence** (`native/account_link.py`), pure functions on the accounts of two DIFFERENT people (two accounts of the same person are refused): same institution
+(case/space-folded), same currency, same kind (bank or savings), both active, not already linked. `strong`: the bank's identification hash is the same on both
+(kept in `account_ref` at session adoption, when the bank sent one: read only), or a meaningful identical last four (at least 4 letters or digits, not a repeated
+or sequential placeholder such as 0000 or 1234) AND at least 6 identical movements (same day, signed amount AND description) on at least 2 distinct days,
+making up at least 60% of the smaller side's movements inside the common window. `possible`: the same meaningful last four with too little to compare, or no
+usable last four and at least 8 such movements making up at least 80%. Two different last fours, two different hashes, another currency, kind or institution are
+never a candidate. The full account number is never stored (§904), so a hash or the last four are all there is; this is why a `possible` pair needs
+`--accept-possible` and a human look. Equal amounts alone prove nothing: a couple at one bank can share a last four and a few equal payments. Every refusal says why.
 An account is offered in at most one pair, the strongest first. The primary is the copy with the longer history.
 
 **The link** is expressed with the fields every reader already honours, in one reversible plan: the primary becomes `cointestato` with the union of both holders;
@@ -65,8 +67,11 @@ sync only syncs active accounts: the transactions are deduplicated by reading ON
 (`scopes_extra`, `store.accounts(person)`). The alias keeps its rows and its connection. The default share between the two holders is the equal one of 1010.1.
 
 **Commands** (`python -m finance_agent.native.accounts_cli`): `link-detect --person P` (read only: counts, opaque ids, tier and evidence words, never a name, a
-number or an amount); `link --person P --primary ID --alias ID --revert-file R [--accept-possible] [--allow-history-loss] [--apply]` (dry run by default; the revert
-file, mode 0600, holds both accounts' previous `tipo`, `titolari`, `active` and is written BEFORE the first write; idempotent); `link-revert --person P --revert-file R [--apply]`.
+number or an amount); `link --person P --primary ID --alias ID --revert-file R [--accept-possible] [--allow-history-loss] [--apply]` (dry run by default, which names both holders; `--apply` also needs both ids typed back with
+`--confirm-primary` and `--confirm-alias`; the revert file holds both accounts' `tipo`, `titolari`, `active` and owner before AND after, no movement data, and is
+created new with O_CREAT|O_EXCL|O_NOFOLLOW, mode 0600, in a folder only its owner can write: an existing file or a symlink is refused, never overwritten; it is
+written BEFORE the first write; idempotent); `link-revert --person P --revert-file R [--apply] [--force]` refuses when an account no longer matches the state
+recorded after the link (edited since), listing the changed fields, unless `--force`; a file that is not private (0600, yours, regular) is not trusted.
 `link` refuses an alias that has movements older than the primary's first one (they would be hidden) unless `--allow-history-loss`.
 
 **Risks, said plainly.** (a) A bank re-link creates a NEW account id (new session): the old link no longer covers it and the pair must be linked again.

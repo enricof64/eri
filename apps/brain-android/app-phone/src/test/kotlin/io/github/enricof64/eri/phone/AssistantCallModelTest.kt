@@ -75,4 +75,9 @@ class AssistantCallLifecycleTest {
         assertEquals(true, rules.replaceOnStart(existingActive = true, sameKind = false, hasCallId = false)) // Telecom answer over an in-app call
         assertEquals(true, rules.replaceOnStart(existingActive = true, sameKind = true, hasCallId = true)) // the assistant's ring answered
     }
+    @Test fun aRingDuringAnyAssistantCallIsBusy() {
+        assertEquals(false, rules.busy(hasTelecomConnection = false, hasInAppCall = false))
+        assertEquals(true, rules.busy(hasTelecomConnection = true, hasInAppCall = false))
+        assertEquals(true, rules.busy(hasTelecomConnection = false, hasInAppCall = true))
+    }
 }

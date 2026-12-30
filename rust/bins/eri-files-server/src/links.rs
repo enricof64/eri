@@ -286,7 +286,7 @@ async fn fav_delete(State(app): A, axum::Extension(pr): Pr, Path(id): Path<i64>)
 /// the person's Projects space and the folder bound to the project. A client never creates a space.
 async fn ensure(State(app): A, axum::Extension(pr): Pr, Json(b): Json<Value>) -> R {
     on(&app)?;
-    if !pr.admin {
+    if !(pr.admin || pr.projects_service) {
         return Err(err(
             StatusCode::FORBIDDEN,
             "forbidden",
