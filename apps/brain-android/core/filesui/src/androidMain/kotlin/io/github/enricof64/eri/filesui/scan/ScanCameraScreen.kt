@@ -63,7 +63,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -78,7 +82,10 @@ import io.github.enricof64.eri.filesui.resources.docscan_close
 import io.github.enricof64.eri.filesui.resources.docscan_done
 import io.github.enricof64.eri.filesui.resources.docscan_from_gallery
 import io.github.enricof64.eri.filesui.resources.docscan_hint_find
+import io.github.enricof64.eri.filesui.resources.docscan_hint_corners
 import io.github.enricof64.eri.filesui.resources.docscan_hint_hold
+import io.github.enricof64.eri.filesui.resources.docscan_hint_light
+import io.github.enricof64.eri.filesui.resources.docscan_hint_steady
 import io.github.enricof64.eri.filesui.resources.docscan_hint_found
 import io.github.enricof64.eri.filesui.resources.docscan_pages_count
 import io.github.enricof64.eri.filesui.resources.docscan_shutter
@@ -139,6 +146,9 @@ internal fun ScanCameraScreen(
     var torch by rememberSaveable { mutableStateOf(false) }
     var hasTorch by remember { mutableStateOf(false) }
     var blurredNote by remember { mutableStateOf(false) }
+    var dark by remember { mutableStateOf(false) }
+    var hintShown by remember { mutableStateOf(ScanHint.FIND) }
+    val debouncer = remember { HintDebouncer() }
     var busy by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     var camera by remember { mutableStateOf<Camera?>(null) }
@@ -221,14 +231,19 @@ internal fun ScanCameraScreen(
                     if (now - lastFrameAt < ANALYSIS_INTERVAL_MS) return@setAnalyzer
                     lastFrameAt = now
                     val frame = img.toUprightBitmap()
-                    val found = try { ScanEngine.detectLive(frame) } finally { frame.recycle() }
+                    val found = try {
+                        dark = ScanGuidance.tooDark(ScanGuidance.meanLuma(frame.width, frame.height) { x, y -> frame.getPixel(x, y) }, dark)
+                        ScanEngine.detectLive(frame)
+                    } finally { frame.recycle() }
                     val prev = quad
+                    val shift = if (prev != null && found != null) prev.maxShift(found) else 0.0
                     val shown = when {
                         found != null -> { misses = 0; if (prev != null && prev.maxShift(found) < 0.15) prev.lerp(found, 0.5) else found }
                         misses++ < 3 -> prev
                         else -> null
                     }
                     quad = shown
+                    hintShown = debouncer.update(ScanGuidance.hint(dark, shown, shift, autoNow))
                     val upright = if (img.imageInfo.rotationDegrees % 180 == 0) img.width.toFloat() / img.height else img.height.toFloat() / img.width
                     aspect = upright
                     val t = SystemClock.elapsedRealtime()
@@ -282,9 +297,20 @@ internal fun ScanCameraScreen(
                     drawPath(path, accent, style = Stroke(width = 4.dp.toPx()))
                 }
             }
+            val hint = when (hintShown) {
+                ScanHint.MORE_LIGHT -> Res.string.docscan_hint_light
+                ScanHint.FIND -> Res.string.docscan_hint_find
+                ScanHint.SHOW_CORNERS -> Res.string.docscan_hint_corners
+                ScanHint.HOLD_STEADY -> Res.string.docscan_hint_steady
+                ScanHint.HOLD_STILL_AUTO -> Res.string.docscan_hint_hold
+                ScanHint.FOUND -> Res.string.docscan_hint_found
+            }
+            // A live region: a screen reader reads the line out each time it changes, so a person who cannot see the preview is guided too.
             Text(
-                stringResource(if (failed) Res.string.docscan_camera_error else if (blurredNote) Res.string.docscan_blurred else if (quad == null) Res.string.docscan_hint_find else if (auto) Res.string.docscan_hint_hold else Res.string.docscan_hint_found),
-                color = Color.White, modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp).background(Color(0x99000000), MaterialTheme.shapes.small).padding(horizontal = 12.dp, vertical = 6.dp),
+                stringResource(if (failed) Res.string.docscan_camera_error else if (blurredNote) Res.string.docscan_blurred else hint),
+                color = Color.White,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp).background(Color(0xCC000000), MaterialTheme.shapes.small).padding(horizontal = 12.dp, vertical = 6.dp)
+                    .semantics { liveRegion = LiveRegionMode.Polite },
             )
         }
         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
@@ -292,7 +318,7 @@ internal fun ScanCameraScreen(
             val label = stringResource(Res.string.docscan_shutter)
             Box(
                 Modifier.size(76.dp).clip(CircleShape).border(4.dp, Color.White, CircleShape).padding(7.dp).clip(CircleShape)
-                    .background(if (busy) Color.Gray else Color.White).semantics { contentDescription = label }
+                    .background(if (busy) Color.Gray else Color.White).semantics { contentDescription = label; role = Role.Button }
                     .clickable(enabled = !busy && !failed, onClickLabel = label) { shoot() },
             )
             Button(onDone, enabled = pageCount > 0) { Text(stringResource(Res.string.docscan_done)) }

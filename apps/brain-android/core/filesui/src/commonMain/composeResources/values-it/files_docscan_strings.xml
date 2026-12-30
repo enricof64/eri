@@ -50,4 +50,21 @@
     <string name="docscan_check_corners">Controlla gli angoli: i bordi non sono stati trovati con sicurezza.</string>
     <string name="docscan_torch">Luce</string>
     <string name="docscan_blurred">La foto potrebbe essere sfocata. Rifalla se il testo non è chiaro.</string>
+    <string name="docscan_hint_steady">Tieni fermo</string>
+    <string name="docscan_hint_light">Serve più luce</string>
+    <string name="docscan_hint_corners">Inquadra tutti e quattro gli angoli</string>
+    <string name="docscan_fine_show">Regolazione fine</string>
+    <string name="docscan_fine_hide">Nascondi la regolazione fine</string>
+    <string name="docscan_nudge_left">Sposta l'angolo a sinistra</string>
+    <string name="docscan_nudge_right">Sposta l'angolo a destra</string>
+    <string name="docscan_nudge_up">Sposta l'angolo in alto</string>
+    <string name="docscan_nudge_down">Sposta l'angolo in basso</string>
+    <string name="docscan_step_fine">Passo: 1 px</string>
+    <string name="docscan_step_coarse">Passo: 10 px</string>
+    <string name="docscan_corner_tl">Angolo in alto a sinistra</string>
+    <string name="docscan_corner_tr">Angolo in alto a destra</string>
+    <string name="docscan_corner_br">Angolo in basso a destra</string>
+    <string name="docscan_corner_bl">Angolo in basso a sinistra</string>
+    <string name="docscan_loupe">Ingrandimento dell'angolo che stai spostando</string>
+    <string name="docscan_crop_a11y">La foto con quattro angoli. Scegli un angolo con i pulsanti degli angoli, poi spostalo con le frecce.</string>
 </resources>

@@ -11,6 +11,9 @@ plugins {
 android {
     namespace = "io.github.enricof64.eri.core.scanengine"
     testOptions.unitTests.isReturnDefaultValues = true
+    // The instrumentation run of the private gold corpus (GoldCorpusEval, scripts/scan-eval/run-gold.sh): androidTest only, nothing ships.
+    // GoldCorpusEval is itself the instrumentation (a plain android.app.Instrumentation), so the test APK needs no androidx.test library.
+    defaultConfig.testInstrumentationRunner = "io.github.enricof64.eri.scanengine.GoldCorpusEval"
 }
 
 dependencies {

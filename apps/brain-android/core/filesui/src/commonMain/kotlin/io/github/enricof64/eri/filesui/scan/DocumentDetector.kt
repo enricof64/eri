@@ -52,37 +52,68 @@ object SobelDocumentDetector : DocumentDetector {
     const val WORK_SIDE = 320
     private const val MIN_AREA = 0.08
     private const val MAX_AREA = 0.995
+    private const val MIN_STEP = 48
+    private const val MERGE_DEG = 10.0
+    private const val SENSITIVE_MIN_STEP = 24
 
     override val name: String get() = "sobel"
 
     override fun detect(frame: PixelImage): Quad? = detect(frame.toGray())
 
+    /** One scored candidate: the quad, its area and how much of its outline edges back. [score] = area x support squared. */
+    internal class Candidate(val quad: Quad, val area: Double, val support: Double) { val score: Double get() = area * support * support }
+
     fun detect(src: GrayImage): Quad? {
         val g = src.shrunk(WORK_SIDE)
+        if (g.width < 24 || g.height < 24) return null
+        // First the normal pass. Only when it finds nothing is a second, more sensitive one tried (a sheet almost as light as the table
+        // has edges of a few grey levels that the normal threshold calls noise); the support test still has to pass, so a picture of
+        // pure noise stays empty.
+        return candidates(g, MIN_STEP, 5, 1, false).maxByOrNull { it.score }?.quad
+            ?: candidates(g, SENSITIVE_MIN_STEP, 3, 3, true).maxByOrNull { it.score }?.quad
+    }
+
+    /**
+     * Every quad found in [g] (already at most [WORK_SIDE]) that passes the shape and support tests, for edge threshold
+     * `max(minStep, medianFactor x median gradient)`. Edge pixels are joined into one group when closer than about 2 x [joinSteps] pixels;
+     * with [tightHull] the hull is taken over the real edge pixels only, not the grown ones (a wider join would otherwise inflate it).
+     */
+    internal fun candidates(g: GrayImage, minStep: Int, medianFactor: Int, joinSteps: Int, tightHull: Boolean): List<Candidate> {
         val w = g.width; val h = g.height
-        if (w < 24 || h < 24) return null
         val sm = boxBlur(boxBlur(g.data, w, h, 2), w, h, 1)
-        val mask = edgeMask(sm, w, h)
+        val mask = edgeMask(sm, w, h, minStep, medianFactor)
         val near = dilate(dilate(mask, w, h), w, h)           // for outline support: edges within 2 px
-        val joined = dilate(mask, w, h)                       // closes 1-px gaps before grouping
-        val comps = components(joined, w, h).sortedByDescending { it.count }.take(6)
-        var best: Quad? = null
-        var bestScore = 0.0
+        var joined = mask                                     // grown to close gaps before grouping
+        repeat(joinSteps) { joined = dilate(joined, w, h) }
+        val comps = components(joined, w, h, if (tightHull) mask else null).sortedByDescending { it.count }.take(6)
+        val out = ArrayList<Candidate>()
         for (c in comps) {
             if (c.count < max(30, (w + h) / 6)) continue
             val hull = Visvalingam.simplify(convexHull(c.extremes(w, h)), 40)
             if (hull.size < 4) continue
-            val q = largestQuad(hull) ?: continue
-            val norm = Quad(Pt((q[0].x + 0.5) / w, (q[0].y + 0.5) / h), Pt((q[1].x + 0.5) / w, (q[1].y + 0.5) / h),
-                Pt((q[2].x + 0.5) / w, (q[2].y + 0.5) / h), Pt((q[3].x + 0.5) / w, (q[3].y + 0.5) / h)).clamped()
-            val ar = norm.area()
-            if (ar < MIN_AREA || ar > MAX_AREA || !plausible(norm, w, h)) continue
-            val sup = support(norm, near, w, h)
-            if (sup == null) continue
-            val score = ar * sup * sup
-            if (score > bestScore) { bestScore = score; best = norm }
+            // Two readings of the same outline: the four hull vertices that enclose the most area (a clean sheet: the most accurate), and
+            // the four longest sides extended until they meet. The second is the answer only when the first does not hold up: a thumb
+            // over one corner chamfers the hull there, the vertex quad then has a side across the gap that no edge backs, and the
+            // extended sides put the hidden corner back where they cross.
+            val largest = largestQuad(hull)?.let { toQuad(it, w, h, strict = false) }?.let { score(it, near, w, h) }
+            val best = largest ?: sidesQuad(hull)?.let { toQuad(it, w, h, strict = true) }?.let { score(it, near, w, h) }
+            if (best != null) out.add(best)
         }
-        return best
+        return out
+    }
+
+    private fun toQuad(q: List<Pt>, w: Int, h: Int, strict: Boolean): Quad? {
+        // strict: a corner found far outside the picture means the lines met somewhere meaningless, not at a corner
+        if (strict && q.any { it.x < -0.03 * w || it.x > 1.03 * w || it.y < -0.03 * h || it.y > 1.03 * h }) return null
+        return Quad(Pt((q[0].x + 0.5) / w, (q[0].y + 0.5) / h), Pt((q[1].x + 0.5) / w, (q[1].y + 0.5) / h),
+            Pt((q[2].x + 0.5) / w, (q[2].y + 0.5) / h), Pt((q[3].x + 0.5) / w, (q[3].y + 0.5) / h)).clamped()
+    }
+
+    private fun score(norm: Quad, near: BooleanArray, w: Int, h: Int): Candidate? {
+        val ar = norm.area()
+        if (ar < MIN_AREA || ar > MAX_AREA || !plausible(norm, w, h)) return null
+        val sup = support(norm, near, w, h) ?: return null
+        return Candidate(norm, ar, sup)
     }
 
     // ---- steps (internal for tests) ----
@@ -110,7 +141,7 @@ object SobelDocumentDetector : DocumentDetector {
         return out
     }
 
-    internal fun edgeMask(p: IntArray, w: Int, h: Int): BooleanArray {
+    internal fun edgeMask(p: IntArray, w: Int, h: Int, minStep: Int = MIN_STEP, medianFactor: Int = 5): BooleanArray {
         val gx = IntArray(w * h); val gy = IntArray(w * h); val mag = IntArray(w * h)
         for (y in 1 until h - 1) for (x in 1 until w - 1) {
             val i = y * w + x
@@ -121,12 +152,12 @@ object SobelDocumentDetector : DocumentDetector {
             val sy = (g + 2 * hh + k) - (a + 2 * b + c)
             gx[i] = sx; gy[i] = sy; mag[i] = abs(sx) + abs(sy)
         }
-        // the threshold follows the picture's noise: 5x the median gradient, never below a 12-level step
+        // the threshold follows the picture's noise: [medianFactor] x the median gradient, never below [minStep] (a 12-level step for 48)
         val hist = IntArray(2100)
         for (m in mag) hist[min(m, 2099)]++
         var acc = 0; var median = 0
         for (v in hist.indices) { acc += hist[v]; if (acc * 2 >= mag.size) { median = v; break } }
-        val thr = max(48, 5 * median)
+        val thr = max(minStep, medianFactor * median)
         val out = BooleanArray(w * h)
         for (y in 1 until h - 1) for (x in 1 until w - 1) {
             val i = y * w + x
@@ -161,7 +192,8 @@ object SobelDocumentDetector : DocumentDetector {
         }
     }
 
-    internal fun components(m: BooleanArray, w: Int, h: Int): List<Component> {
+    /** Groups the set pixels of [m] (8-connected). With [keep], only pixels set in [keep] count towards a group's size and extremes (the rest only connect). */
+    internal fun components(m: BooleanArray, w: Int, h: Int, keep: BooleanArray? = null): List<Component> {
         val seen = BooleanArray(m.size)
         val stack = IntArray(m.size)
         val out = ArrayList<Component>()
@@ -174,11 +206,13 @@ object SobelDocumentDetector : DocumentDetector {
             while (sp > 0) {
                 val i = stack[--sp]
                 val x = i % w; val y = i / w
-                count++
-                if (x < minX[y]) minX[y] = x
-                if (x > maxX[y]) maxX[y] = x
-                if (y < minY[x]) minY[x] = y
-                if (y > maxY[x]) maxY[x] = y
+                if (keep == null || keep[i]) {
+                    count++
+                    if (x < minX[y]) minX[y] = x
+                    if (x > maxX[y]) maxX[y] = x
+                    if (y < minY[x]) minY[x] = y
+                    if (y > maxY[x]) maxY[x] = y
+                }
                 for (dy in -1..1) for (dx in -1..1) {
                     if (dx == 0 && dy == 0) continue
                     val nx = x + dx; val ny = y + dy
@@ -220,12 +254,58 @@ object SobelDocumentDetector : DocumentDetector {
             if (m1 + m2 > best) { best = m1 + m2; bi = i; bj = j1; bk = k; bl = l1 }
         }
         if (best <= 0) return null
-        var q = listOf(hull[bi], hull[bj], hull[bk], hull[bl])
+        return ordered(listOf(hull[bi], hull[bj], hull[bk], hull[bl]))
+    }
+
+    /** Clockwise on screen (y down), starting at the corner nearest the top-left. */
+    private fun ordered(corners: List<Pt>): List<Pt> {
+        var q = corners
         var s = 0.0
         for (i in 0 until 4) { val a = q[i]; val b = q[(i + 1) % 4]; s += a.x * b.y - b.x * a.y }
-        if (s < 0) q = q.reversed()                        // make it clockwise on screen (y down)
+        if (s < 0) q = q.reversed()
         val start = q.indices.minByOrNull { q[it].x + q[it].y } ?: 0
         return List(4) { q[(start + it) % 4] }
+    }
+
+    /**
+     * The four longest sides of the convex [hull] (neighbouring edges that run within [MERGE_DEG] degrees of each other count as one
+     * side), each as a straight line, and the points where neighbouring lines cross. Unlike [largestQuad] it can return a corner that
+     * is not on the hull: when a thumb covers one corner the hull is chamfered there, and the lines of the two sides still meet at
+     * the real corner. Null when fewer than four sides exist or two neighbouring sides are nearly parallel.
+     */
+    internal fun sidesQuad(hull: List<Pt>): List<Pt>? {
+        val n = hull.size
+        if (n < 4) return null
+        // winding-independent: walk the hull as given (it is convex and consistently wound)
+        class Side(var from: Pt, var to: Pt)
+        val sides = ArrayList<Side>()
+        for (i in 0 until n) sides.add(Side(hull[i], hull[(i + 1) % n]))
+        fun ang(s: Side) = kotlin.math.atan2(s.to.y - s.from.y, s.to.x - s.from.x)
+        fun diff(a: Double, b: Double): Double { var d = abs(a - b); if (d > kotlin.math.PI) d = 2 * kotlin.math.PI - d; return d * 180 / kotlin.math.PI }
+        var merged = true
+        while (merged && sides.size > 4) {
+            merged = false
+            for (i in sides.indices) {
+                val a = sides[i]; val b = sides[(i + 1) % sides.size]
+                if (diff(ang(a), ang(b)) < MERGE_DEG) {
+                    a.to = b.to; sides.remove(b); merged = true; break
+                }
+            }
+        }
+        if (sides.size < 4) return null
+        val longest = sides.withIndex().sortedByDescending { it.value.from.dist(it.value.to) }.take(4).sortedBy { it.index }.map { it.value }
+        val pts = ArrayList<Pt>(4)
+        for (i in 0 until 4) {
+            val a = longest[i]; val b = longest[(i + 1) % 4]
+            val d1x = a.to.x - a.from.x; val d1y = a.to.y - a.from.y
+            val d2x = b.to.x - b.from.x; val d2y = b.to.y - b.from.y
+            val den = d1x * d2y - d1y * d2x
+            if (abs(den) < 1e-6 * kotlin.math.hypot(d1x, d1y) * kotlin.math.hypot(d2x, d2y)) return null
+            val t = ((b.from.x - a.from.x) * d2y - (b.from.y - a.from.y) * d2x) / den
+            pts.add(Pt(a.from.x + t * d1x, a.from.y + t * d1y))
+        }
+        // pts[i] is where side i meets side i+1; the four corners in hull order
+        return ordered(pts)
     }
 
     private fun plausible(q: Quad, w: Int, h: Int): Boolean {
