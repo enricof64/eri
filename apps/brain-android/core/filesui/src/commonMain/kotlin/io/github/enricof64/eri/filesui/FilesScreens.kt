@@ -534,10 +534,10 @@ private fun EntryRow(env: FilesEnv, space: String, e: Entry, pinned: Boolean, on
             if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         if (!e.item.isDir) IconButton(onPin) {
-            Icon(if (pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin, stringResource(if (pinned) Res.string.unpin_named else Res.string.pin_named, e.item.name))
+            Icon(if (pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin, stringResource(if (pinned) Res.string.unpin else Res.string.pin))
         }
         Box {
-            IconButton({ menu = true }) { Icon(Icons.Default.MoreVert, stringResource(Res.string.more_actions_named, e.item.name)) }
+            IconButton({ menu = true }) { Icon(Icons.Default.MoreVert, stringResource(Res.string.more_actions)) }
             DropdownMenu(menu, { menu = false }) {
                 if (officeMode != null) DropdownMenuItem({ Text(stringResource(if (officeMode == io.github.enricof64.eri.files.EditMode.EDIT) Res.string.office_edit else Res.string.office_view)) }, { menu = false; onOffice(officeMode) })
                 if (onSystemShare != null) DropdownMenuItem({ Text(stringResource(Res.string.action_share_system)) }, { menu = false; onSystemShare() })
