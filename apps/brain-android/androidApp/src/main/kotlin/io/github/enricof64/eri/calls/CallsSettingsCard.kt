@@ -137,7 +137,7 @@ fun CallsSettingsCard(modifier: Modifier = Modifier) {
                 Column(Modifier.weight(1f)) {
                     Text("Chiamate", style = MaterialTheme.typography.titleSmall)
                     Text(
-                        "Chi ti chiama, dal Brain; e le telefonate registrate riassunte in Monica e nel diario.",
+                        "Chi ti chiama, dal Brain; e le telefonate registrate riassunte sul contatto e nel diario.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }

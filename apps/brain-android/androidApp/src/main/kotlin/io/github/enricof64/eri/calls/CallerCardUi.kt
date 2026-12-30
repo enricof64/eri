@@ -176,7 +176,7 @@ private fun UnknownDetails(s: CardState, onStartCreate: () -> Unit, onCancelCrea
         OutlinedTextField(last, { last = it.take(60) }, singleLine = true, label = { Text("Cognome") }, modifier = Modifier.fillMaxWidth())
         Row {
             TextButton(onClick = onCancelCreate) { Text("Annulla") }
-            TextButton(onClick = { onCreate(first, last) }, enabled = first.isNotBlank() && !s.busy) { Text(if (s.busy) "Creo…" else "Salva in Monica") }
+            TextButton(onClick = { onCreate(first, last) }, enabled = first.isNotBlank() && !s.busy) { Text(if (s.busy) "Creo…" else "Salva nei contatti") }
         }
     }
 }

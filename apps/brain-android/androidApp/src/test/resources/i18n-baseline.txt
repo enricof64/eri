@@ -123,7 +123,7 @@ io/github/enricof64/eri/assist/voice/offline/VoiceSelfTest.kt:«${warm.text}» �
 io/github/enricof64/eri/assist/voice/offline/WakeWordService.kt:Il microfono resta aperto sul telefono (niente va in rete). Consuma batteria.
 io/github/enricof64/eri/assist/voice/offline/WakeWordService.kt:Imposta ERI Brain come assistente digitale per aprire ERI con «${container.offlineVoice.wakeWordSpec().label}».
 io/github/enricof64/eri/assist/voice/offline/WakeWordService.kt:Mi hai chiamato?
-io/github/enricof64/eri/calls/CallUndoReceiver.kt:Annullato: tolto da Monica e dal diario.
+io/github/enricof64/eri/calls/CallUndoReceiver.kt:Annullato: tolto dal contatto e dal diario.
 io/github/enricof64/eri/calls/CallUndoReceiver.kt:Non sono riuscito ad annullare: ${e.message ?: 
 io/github/enricof64/eri/calls/CallUndoReceiver.kt:}. Riprova dalla sezione Chiamate.
 io/github/enricof64/eri/calls/CallerCard.kt:Cerco nel Brain…
@@ -149,7 +149,7 @@ io/github/enricof64/eri/calls/CallerCardUi.kt:L'ultima volta
 io/github/enricof64/eri/calls/CallerCardUi.kt:L'ultima volta: $it
 io/github/enricof64/eri/calls/CallerCardUi.kt:Nei documenti
 io/github/enricof64/eri/calls/CallerCardUi.kt:Non in rubrica
-io/github/enricof64/eri/calls/CallerCardUi.kt:Salva in Monica
+io/github/enricof64/eri/calls/CallerCardUi.kt:Salva nei contatti
 io/github/enricof64/eri/calls/CallerCardUi.kt:Senza rete: solo il nome dalla rubrica sincronizzata.
 io/github/enricof64/eri/calls/CallerCardUi.kt:Stesso numero
 io/github/enricof64/eri/calls/CallerCardUi.kt:Task aperti
@@ -159,7 +159,7 @@ io/github/enricof64/eri/calls/CallsSettingsCard.kt:(l'import delle registrazioni
 io/github/enricof64/eri/calls/CallsSettingsCard.kt:Apri ERI Phone
 io/github/enricof64/eri/calls/CallsSettingsCard.kt:Apri impostazioni
 io/github/enricof64/eri/calls/CallsSettingsCard.kt:Carica l'audio solo in Wi-Fi (con la VPN accesa conta la rete vera)
-io/github/enricof64/eri/calls/CallsSettingsCard.kt:Chi ti chiama, dal Brain; e le telefonate registrate riassunte in Monica e nel diario.
+io/github/enricof64/eri/calls/CallsSettingsCard.kt:Chi ti chiama, dal Brain; e le telefonate registrate riassunte sul contatto e nel diario.
 io/github/enricof64/eri/calls/CallsSettingsCard.kt:Contatto, note, task aperti sopra la chiamata
 io/github/enricof64/eri/calls/CallsSettingsCard.kt:Da ShizuCallRecorder: trascrizione e riassunto sul server
 io/github/enricof64/eri/calls/CallsSettingsCard.kt:Ho capito, scegli la cartella

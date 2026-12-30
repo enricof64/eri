@@ -63,4 +63,10 @@ object AssistantCallLifecycle {
      * call id) or a call whose session is gone replaces it, so a stuck state never blocks the next attempt.
      */
     fun replaceOnStart(existingActive: Boolean, sameKind: Boolean, hasCallId: Boolean): Boolean = !existingActive || !sameKind || hasCallId
+
+    /**
+     * Is the phone already in a call with the assistant? A Telecom connection OR an in-app call counts: a ring that comes in
+     * during either one is declined (the person is talking to the assistant already), instead of replacing the running call.
+     */
+    fun busy(hasTelecomConnection: Boolean, hasInAppCall: Boolean): Boolean = hasTelecomConnection || hasInAppCall
 }

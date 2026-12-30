@@ -276,8 +276,8 @@
     <string name="you">You</string>
 
     <!-- after-call note (SPEC after-call note): where it goes, the three ways to leave it, the chips -->
-    <string name="after_where_contact">Note on the call with %1$s · goes to the Brain and to the Monica contact</string>
-    <string name="after_where_brain">Note on the call with %1$s · goes to the Brain (and to a Monica contact if the number matches one)</string>
+    <string name="after_where_contact">Note on the call with %1$s · goes to the Brain and to the contact</string>
+    <string name="after_where_brain">Note on the call with %1$s · goes to the Brain (and to a contact if the number matches one)</string>
     <string name="after_where_checking">Note on the call with %1$s · checking where it goes…</string>
     <string name="after_mode_type">Type</string>
     <string name="after_mode_dictate">Dictate</string>

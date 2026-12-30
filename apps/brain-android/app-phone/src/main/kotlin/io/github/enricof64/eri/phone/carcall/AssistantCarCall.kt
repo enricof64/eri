@@ -84,6 +84,16 @@ object AssistantCarCall {
         c?.let { it.setDisconnected(DisconnectCause(cause)); it.destroy() }
     }
 
+    /**
+     * The call service went away without a hang-up (the system stopped it, or it crashed): the Telecom connection must not stay
+     * behind, or every later call and ring would be refused as "busy". Idempotent; the service is already gone, so it is not stopped again.
+     */
+    internal fun onServiceGone() {
+        val c = connection ?: return
+        connection = null
+        c.setDisconnected(DisconnectCause(DisconnectCause.ERROR)); c.destroy()
+    }
+
     /** Tells Telecom the assistant is calling (SPEC 1006); false when it cannot, and the ring then shows as a plain notification. */
     internal fun addIncoming(context: Context, callId: String): Boolean {
         if (!register(context)) return false
