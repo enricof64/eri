@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
@@ -160,21 +161,11 @@ internal fun ThreadScreen(
     val showOrb = aiOn && last != null
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
+        // Two rows on purpose: the buttons on top, the subject on its own full-width line below. With five icons beside it the subject was cut
+        // to a few letters at font scale 1.6 and 2.0; now it keeps the whole width and wraps (up to 4 lines) instead.
         Row(Modifier.fillMaxWidth().padding(start = Space.xs, end = Space.xs, top = Space.sm), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = c::close) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(Res.string.action_back), tint = colors.t1) }
-            Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(MailText.clean(item.subject).ifBlank { noSubject }, style = BrainType.cardTitle, color = colors.t1, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                    if (writable) IconButton(onClick = { c.act(item, if (item.starred) MailOp.UNSTAR else MailOp.STAR) }, modifier = Modifier.size(40.dp)) {
-                        Icon(if (item.starred) Icons.Rounded.Star else Icons.Rounded.StarBorder, stringResource(if (item.starred) Res.string.action_unstar else Res.string.action_star), tint = if (item.starred) colors.amber else colors.t2)
-                    }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
-                    if (item.inInbox) Text(stringResource(Res.string.folder_inbox), style = BrainType.label, color = colors.t2,
-                        modifier = Modifier.background(colors.s2, androidx.compose.foundation.shape.RoundedCornerShape(8.dp)).padding(horizontal = Space.xs, vertical = 2.dp))
-                    Text(item.mailbox.label.ifBlank { item.mailbox.address }, style = BrainType.meta, color = colors.t3, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
+            Spacer(Modifier.weight(1f))
             if (writable) {
                 IconButton(onClick = { c.act(item, MailOp.ARCHIVE); c.close() }) { Icon(Icons.Rounded.Archive, stringResource(Res.string.action_archive), tint = colors.t1) }
                 IconButton(onClick = { c.act(item, MailOp.TRASH); c.close() }) { Icon(Icons.Rounded.Delete, stringResource(Res.string.action_trash), tint = colors.t1) }
@@ -194,6 +185,19 @@ internal fun ThreadScreen(
                         })
                     }
                 }
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(start = Space.margin, end = Space.xs), verticalAlignment = Alignment.Top) {
+            Column(Modifier.weight(1f).padding(vertical = Space.xs)) {
+                Text(MailText.clean(item.subject).ifBlank { noSubject }, style = BrainType.cardTitle, color = colors.t1, maxLines = 4, overflow = TextOverflow.Ellipsis)
+                Row(Modifier.padding(top = Space.xs), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+                    if (item.inInbox) Text(stringResource(Res.string.folder_inbox), style = BrainType.label, color = colors.t2,
+                        modifier = Modifier.background(colors.s2, androidx.compose.foundation.shape.RoundedCornerShape(8.dp)).padding(horizontal = Space.xs, vertical = 2.dp))
+                    Text(item.mailbox.label.ifBlank { item.mailbox.address }, style = BrainType.meta, color = colors.t3, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                }
+            }
+            if (writable) IconButton(onClick = { c.act(item, if (item.starred) MailOp.UNSTAR else MailOp.STAR) }) {
+                Icon(if (item.starred) Icons.Rounded.Star else Icons.Rounded.StarBorder, stringResource(if (item.starred) Res.string.action_unstar else Res.string.action_star), tint = if (item.starred) colors.amber else colors.t2)
             }
         }
         // an agent's mailbox is read only by design: no banner on every message (the list says it once). Another read-only box offers the switch.

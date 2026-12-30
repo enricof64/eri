@@ -301,6 +301,15 @@ async fn authenticate(
         Ok(p) => p,
         Err(r) => return r,
     };
+    // the narrow Projects-space credential (acting as nobody) reaches its own few routes and nothing else, WebDAV included
+    if p.projects_service && !projects_service_route_ok(req.method(), req.uri().path()) {
+        eri_obs::tracing::debug!(event = "projects_service_refused");
+        return (
+            StatusCode::FORBIDDEN,
+            axum::Json(serde_json::json!({"error": {"code": "forbidden", "message": "this credential may not do that"}})),
+        )
+            .into_response();
+    }
     if let Some(f) = &p.filer
         && let Err(why) = delegated_route_ok(req.method(), req.uri().path(), f)
     {
@@ -349,12 +358,14 @@ fn act_as(p: &Principal, req: &Request) -> Result<Principal, Response> {
     let (Some(read), Some(write)) = (list("x-eri-act-read"), list("x-eri-act-write")) else {
         return refuse();
     };
-    if !p.admin
+    if !(p.admin || p.projects_service)
         || p.filer.is_some()
         || !eri_files_core::members::valid_member(&who)
         || !read.contains(&who)
         || !write.iter().all(|w| read.contains(w))
         || !act_as_route_ok(req.method(), req.uri().path())
+        // the narrow credential acts as a person on fewer routes still: no item, no content, no unlink
+        || (p.projects_service && !act_as_narrow_route_ok(req.method(), req.uri().path()))
     {
         return refuse();
     }
@@ -366,7 +377,37 @@ fn act_as(p: &Principal, req: &Request) -> Result<Principal, Response> {
         admin: false,
         filer: None,
         devices_blocked: true,
+        projects_service: false,
     })
+}
+
+/// The routes the narrow Projects-space credential may call as itself (no `X-Eri-Act-As`): the service route that creates a project
+/// folder, the list of spaces (it sees only the Projects spaces: `Principal::access`), and the grants of a project folder. Anything else is a 403.
+pub fn projects_service_route_ok(method: &axum::http::Method, path: &str) -> bool {
+    use axum::http::Method;
+    let seg: Vec<&str> = path.trim_matches('/').split('/').collect();
+    match seg.as_slice() {
+        ["v1", "files", "service", "projects", "ensure"] => method == Method::POST,
+        ["v1", "files", "spaces"] => method == Method::GET,
+        ["v1", "files", _, "service-members"] => method == Method::GET,
+        ["v1", "files", _, "items", _, "members"] => method == Method::GET,
+        ["v1", "files", _, "items", _, "service-members", _] => {
+            method == Method::PUT || method == Method::DELETE
+        }
+        _ => false,
+    }
+}
+
+/// What the narrow credential may do AS a person: list their spaces, list a folder, read and add the links of a project folder.
+/// Not an item, not file content, not removing a link.
+pub fn act_as_narrow_route_ok(method: &axum::http::Method, path: &str) -> bool {
+    use axum::http::Method;
+    let seg: Vec<&str> = path.trim_matches('/').split('/').collect();
+    match seg.as_slice() {
+        ["v1", "files", "spaces"] | ["v1", "files", _, "tree"] => method == Method::GET,
+        ["v1", "files", _, "items", _, "links"] => method == Method::GET || method == Method::POST,
+        _ => false,
+    }
 }
 
 /// The routes `act_as` serves: read a folder or an item, and the links routes of SPEC 1012.

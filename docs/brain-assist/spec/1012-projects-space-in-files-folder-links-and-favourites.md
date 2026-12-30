@@ -85,7 +85,7 @@ link whose target folder got a new uid reads «unavailable» until it is added a
 
 | Route | Meaning |
 |---|---|
-| `POST /v1/files/service/projects/ensure` | owner credential only. `{scope, project_id, name}` creates (idempotently) the person's space and the project folder; `{space, id, created}`. Space name from the scope (`projects-<scope>`, characters outside `a-z0-9-_` become `-`); volume = the first configured one |
+| `POST /v1/files/service/projects/ensure` | owner credential or the narrow `projects-service` credential (1012.10). `{scope, project_id, name}` creates (idempotently) the person's space and the project folder; `{space, id, created}`. Space name from the scope (`projects-<scope>`, characters outside `a-z0-9-_` become `-`); volume = the first configured one |
 | `GET /v1/files/{space}/items/{uid}/links` | the links of a project folder, resolved for the caller |
 | `POST /v1/files/{space}/items/{uid}/links` | `{target_space, target, label?, allow_shared?}` |
 | `DELETE /v1/files/{space}/items/{uid}/links/{id}` | remove |
@@ -155,3 +155,21 @@ above files), `unavailable` rendering, controller.
 
 **Not done, said plainly:** cross-space folder move (needs a core operation); web and iOS screens; RAG retrieval over linked folders (stage 6 is
 off); a live check on a deployed server (everything above is fake-backed or local-process); an automatic space creation by a client.
+
+### 1012.10 The narrow service credential (`projects-service`)
+
+The assistant and the grants reconciler need a Files credential, and the installation's owner credential (`all`) is far too much for
+them. A device token whose **whole scope** is `projects-service` (one scope, not read-only; minted on the host only:
+`eri-files device-add --name projects-service --scope projects-service`, the token is printed once; the API refuses to mint that scope,
+even for the owner) is a different kind of principal: never `admin`, no readable or writable scope of its own.
+
+It **can**: `POST /v1/files/service/projects/ensure`; `GET /v1/files/spaces` (it sees only spaces of kind `projects`); inside a Projects
+space, `GET .../items/{uid}/members`, `GET .../service-members` and `PUT|DELETE .../items/{uid}/service-members/{member}` (the grants
+the reconciler writes); and, with `X-Eri-Act-As` (judged as that person, with exactly the scopes in the headers), `GET /v1/files/spaces`,
+`GET .../tree`, and `GET|POST .../items/{uid}/links`.
+
+It **cannot**: read an item or file content (also as a person), unlink, delete, write files, reach WebDAV, devices, invitations, share
+links, admin routes, or any space whose kind is not `projects` (those answer 403 or 404). A caller that can act as any person can still
+list folder names and add links as that person: that is why the credential is for the two internal services only, kept in a file with
+mode 0400 and mounted read-only. It lives 365 days; rotate by minting a new one, swapping the file, then revoking the old device.
+Revoke at once: `DELETE /v1/files/devices/{id}` with the owner credential, or remove the device row on the host.

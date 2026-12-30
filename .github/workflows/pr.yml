@@ -105,7 +105,9 @@ jobs:
             # under apps/brain-android, the shared bits are the files below), so
             # `false` is only said when that step would pick no app. Saves a runner
             # slot (and its queue wait) for a job that used to end in ~10 s.
-            if ! grep -qE '^(apps/brain-android/|\.github/(workflows/(_android-app|android-[a-z-]*apk)\.yml$|android-apps\.json$|gradle/|actions/build-una-volta/|scripts/build-una-volta\.sh$))' <<<"$files"; then
+            # Keep in sync with android-apps.json (paths + inputs): a test enforces it
+            # (tests/test_ci_android_skip.py).
+            if ! grep -qE '^(apps/brain-android/|\.github/(workflows/(_android-app|android-[a-z-]*apk)\.yml$|android-apps\.json$|gradle/|actions/build-una-volta/|scripts/build-una-volta\.sh$)|shared/board-golden/|integrations/portfolio-tracker/contract/finance-read-v1/)' <<<"$files"; then
               android=false
             fi
           fi

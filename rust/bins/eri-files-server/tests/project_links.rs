@@ -894,3 +894,151 @@ fn move_preview_hides_counts_from_a_reader_and_one_answer_for_an_unreadable_dest
     assert_eq!(r["shares"], Value::Null);
     assert_eq!(r["linked_from"], Value::Null);
 }
+
+/// The narrow service credential of the Projects space (SPEC 1012.8): scope `projects-service`, minted on the host.
+#[test]
+fn the_projects_service_credential_reaches_the_projects_space_and_nothing_else() {
+    let s = start(true);
+    let svc = eri_files_server::auth::new_token().unwrap();
+    s.store
+        .add_device("projects-svc", "projects-service", &svc)
+        .unwrap();
+    // it does what the assistant needs: ensure (idempotent) ...
+    let e1 = ensure(&s, &svc, "alice", "pr_1", "Acme");
+    assert_eq!(e1.status, 200);
+    let proj = json_of(&e1)["id"].as_str().unwrap().to_owned();
+    assert_eq!(ensure(&s, &svc, "alice", "pr_1", "Acme").status, 200);
+    // ... and sees the Projects spaces only
+    let l = json_of(&call(&s, &svc, "GET", "/v1/files/spaces", b""));
+    let names: Vec<&str> = l["spaces"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|x| x["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, vec!["projects-alice"]);
+    // the grants of a project folder: only inside a Projects space
+    let grant = format!("/v1/files/projects-alice/items/{proj}/service-members/bob");
+    let put = call(
+        &s,
+        &svc,
+        "PUT",
+        &grant,
+        br#"{"role":"read","granted_by":"project:pr_1"}"#,
+    );
+    assert_eq!(put.status, 200);
+    assert_eq!(
+        call(
+            &s,
+            &svc,
+            "GET",
+            "/v1/files/projects-alice/service-members?granted_by=project:pr_1",
+            b""
+        )
+        .status,
+        200
+    );
+    assert_eq!(
+        call(
+            &s,
+            &svc,
+            "PUT",
+            "/v1/files/personal-alice/items/00000000-0000-0000-0000-000000000000/service-members/bob",
+            br#"{"role":"read","granted_by":"project:pr_1"}"#
+        )
+        .status,
+        403
+    );
+    // everything else is refused: other spaces, content, delete, devices, WebDAV, the admin routes
+    let tax = mk(&s, "personal-alice", "Taxes");
+    for (m, p) in [
+        ("GET", "/v1/files/personal-alice/tree".to_owned()),
+        (
+            "GET",
+            format!("/v1/files/personal-alice/items/{}", uid_str(&tax)),
+        ),
+        (
+            "GET",
+            format!("/v1/files/projects-alice/items/{proj}/content"),
+        ),
+        (
+            "GET",
+            format!("/v1/files/projects-alice/items/{proj}/links"),
+        ),
+        ("DELETE", format!("/v1/files/projects-alice/items/{proj}")),
+        ("GET", "/v1/files/devices".to_owned()),
+        ("POST", "/v1/files/devices".to_owned()),
+        ("GET", "/dav/projects-alice/".to_owned()),
+    ] {
+        assert_eq!(call(&s, &svc, m, &p, b"{}").status, 403, "{m} {p}");
+    }
+    // a person's credential and the narrow one are not the same thing: alice may not use the service route
+    assert_eq!(ensure(&s, &s.alice, "alice", "pr_2", "X").status, 403);
+    // acting as a person: the read and link routes only, with the person's own scopes
+    let act = |m: &str, p: &str, body: &[u8]| {
+        let auth = format!("Bearer {svc}");
+        let h = [
+            ("Authorization", auth.as_str()),
+            ("Content-Type", "application/json"),
+            ("X-Eri-Act-As", "alice"),
+            ("X-Eri-Act-Read", "alice"),
+            ("X-Eri-Act-Write", "alice"),
+        ];
+        httpc::request(
+            m,
+            &format!("{}{p}", s.base),
+            &h,
+            body,
+            Duration::from_secs(30),
+            1 << 24,
+        )
+        .unwrap()
+    };
+    assert_eq!(act("GET", "/v1/files/spaces", b"").status, 200);
+    assert_eq!(act("GET", "/v1/files/personal-alice/tree", b"").status, 200);
+    assert_eq!(
+        act(
+            "GET",
+            &format!("/v1/files/projects-alice/items/{proj}/links"),
+            b""
+        )
+        .status,
+        200
+    );
+    let body = json!({"target_space": "personal-alice", "target": uid_str(&tax)}).to_string();
+    assert_eq!(
+        act(
+            "POST",
+            &format!("/v1/files/projects-alice/items/{proj}/links"),
+            body.as_bytes()
+        )
+        .status,
+        201
+    );
+    // the owner credential could read an item and its content as a person; the narrow one cannot, and cannot unlink
+    for (m, p) in [
+        (
+            "GET",
+            format!("/v1/files/personal-alice/items/{}", uid_str(&tax)),
+        ),
+        (
+            "GET",
+            format!("/v1/files/personal-alice/items/{}/content", uid_str(&tax)),
+        ),
+        (
+            "DELETE",
+            format!("/v1/files/projects-alice/items/{proj}/links/1"),
+        ),
+    ] {
+        assert_eq!(act(m, &p, b"").status, 403, "{m} {p}");
+    }
+    // and it cannot be minted through the API, not even by the owner
+    let mint = call(
+        &s,
+        &s.owner,
+        "POST",
+        "/v1/files/devices",
+        br#"{"name":"x","scope":"projects-service"}"#,
+    );
+    assert_eq!(mint.status, 403);
+}
