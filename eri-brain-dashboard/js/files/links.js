@@ -43,15 +43,15 @@ export function mountLinks(host, ctx) {
   function drawFavs() {
     const here = ctx.cur();
     const mine = here.id ? L.favouriteFor(S.favs, ctx.space.name, here.id) : null;
-    const chips = S.favs.map(f => {
+    const chipsHtml = S.favs.map(f => {
       const name = f.label || f.target?.name || '';
-      const open = f.state === 'ok'
+      const openHtml = f.state === 'ok'
         ? `<button type="button" class="ef-fav-open" data-open="${escHtml(String(f.id))}" aria-label="${escHtml(t('tab.files.fav_open', { name }))}" title="${escHtml(L.placeOf(f.target))}">${escHtml(name)}</button>`
         : `<span class="ef-fav-open ef-gone" aria-disabled="true" title="${escHtml(t('tab.files.ln_unavailable_why'))}">${escHtml(t('tab.files.fav_unavailable', { name }))}</span>`;
-      return `<span class="ef-fav-chip">${open}<button type="button" class="ef-fav-x" data-del="${escHtml(String(f.id))}" aria-label="${escHtml(`${t('tab.files.fav_remove')}: ${name}`)}" title="${escHtml(t('tab.files.fav_remove'))}">×</button></span>`;
+      return `<span class="ef-fav-chip">${openHtml}<button type="button" class="ef-fav-x" data-del="${escHtml(String(f.id))}" aria-label="${escHtml(`${t('tab.files.fav_remove')}: ${name}`)}" title="${escHtml(t('tab.files.fav_remove'))}">×</button></span>`;
     }).join('');
     fav.innerHTML = `<span class="ef-fav-title">${escHtml(t('tab.files.fav_title'))}</span>
-      ${chips || `<span class="ef-meta">${escHtml(t('tab.files.fav_none'))}</span>`}
+      ${chipsHtml || `<span class="ef-meta">${escHtml(t('tab.files.fav_none'))}</span>`}
       <button type="button" class="ef-fav-toggle" data-star aria-pressed="${escHtml(String(!!mine))}">${escHtml(t(mine ? 'tab.files.fav_remove' : 'tab.files.fav_add'))}</button>`;
   }
   fav.addEventListener('click', async e => {
@@ -98,21 +98,21 @@ export function mountLinks(host, ctx) {
   function drawStrip() {
     const here = ctx.cur();
     const on = L.showsLinks(ctx.space, here.id);
-    const back = ctx.back ? `<button type="button" class="ef-back" data-back title="${escHtml(t('tab.files.ln_back_hint'))}">← ${escHtml(t('tab.files.ln_back'))}</button>
+    const backHtml = ctx.back ? `<button type="button" class="ef-back" data-back title="${escHtml(t('tab.files.ln_back_hint'))}">← ${escHtml(t('tab.files.ln_back'))}</button>
       <span class="ef-meta">${escHtml(t('tab.files.ln_via', { name: ctx.back.name }))}</span>` : '';
-    if (!on) { strip.innerHTML = back ? `<div class="ef-back-row">${back}</div>` : ''; return; }
-    const rows = S.links.map(l => {
+    if (!on) { strip.innerHTML = backHtml ? `<div class="ef-back-row">${backHtml}</div>` : ''; return; }
+    const rowsHtml = S.links.map(l => {
       const name = l.label || l.target?.name || '';
-      const rm = S.writable ? `<button type="button" data-rm="${escHtml(String(l.id))}" title="${escHtml(t('tab.files.ln_remove_hint'))}" aria-label="${escHtml(`${t('tab.files.ln_remove')}: ${name}`)}">${escHtml(t('tab.files.ln_remove'))}</button>` : '';
+      const rmHtml = S.writable ? `<button type="button" data-rm="${escHtml(String(l.id))}" title="${escHtml(t('tab.files.ln_remove_hint'))}" aria-label="${escHtml(`${t('tab.files.ln_remove')}: ${name}`)}">${escHtml(t('tab.files.ln_remove'))}</button>` : '';
       if (l.state === 'ok') {
-        return `<li class="ef-link"><button type="button" class="ef-link-open" data-go="${escHtml(String(l.id))}" aria-label="${escHtml(`${t('tab.files.ln_open')}: ${name}`)}"><span class="ef-ico" aria-hidden="true">↗</span><span class="ef-name">${escHtml(name)}</span><span class="ef-meta">${escHtml(L.placeOf(l.target))}</span></button>${rm}</li>`;
+        return `<li class="ef-link"><button type="button" class="ef-link-open" data-go="${escHtml(String(l.id))}" aria-label="${escHtml(`${t('tab.files.ln_open')}: ${name}`)}"><span class="ef-ico" aria-hidden="true">↗</span><span class="ef-name">${escHtml(name)}</span><span class="ef-meta">${escHtml(L.placeOf(l.target))}</span></button>${rmHtml}</li>`;
       }
-      return `<li class="ef-link ef-gone"><span class="ef-link-open" aria-disabled="true"><span class="ef-ico" aria-hidden="true">↗</span><span class="ef-name">${escHtml(name)}</span><span class="ef-chip">${escHtml(t('tab.files.ln_unavailable'))}</span><span class="ef-meta">${escHtml(t('tab.files.ln_unavailable_why'))}</span></span>${rm}</li>`;
+      return `<li class="ef-link ef-gone"><span class="ef-link-open" aria-disabled="true"><span class="ef-ico" aria-hidden="true">↗</span><span class="ef-name">${escHtml(name)}</span><span class="ef-chip">${escHtml(t('tab.files.ln_unavailable'))}</span><span class="ef-meta">${escHtml(t('tab.files.ln_unavailable_why'))}</span></span>${rmHtml}</li>`;
     }).join('');
-    const add = S.writable ? `<button type="button" data-add title="${escHtml(t('tab.files.ln_add_hint'))}">${escHtml(t('tab.files.ln_add'))}</button>` : '';
-    strip.innerHTML = `${back ? `<div class="ef-back-row">${back}</div>` : ''}
-      <div class="ef-links-head"><strong>${escHtml(t('tab.files.ln_title'))}</strong> ${add}</div>
-      ${rows ? `<ul class="ef-links-list">${rows}</ul>` : `<p class="ef-meta">${escHtml(t('tab.files.ln_none'))}</p>`}
+    const addHtml = S.writable ? `<button type="button" data-add title="${escHtml(t('tab.files.ln_add_hint'))}">${escHtml(t('tab.files.ln_add'))}</button>` : '';
+    strip.innerHTML = `${backHtml ? `<div class="ef-back-row">${backHtml}</div>` : ''}
+      <div class="ef-links-head"><strong>${escHtml(t('tab.files.ln_title'))}</strong> ${addHtml}</div>
+      ${rowsHtml ? `<ul class="ef-links-list">${rowsHtml}</ul>` : `<p class="ef-meta">${escHtml(t('tab.files.ln_none'))}</p>`}
       <p class="ef-meta">${escHtml(t('tab.files.ln_title_hint'))}</p>`;
   }
   strip.addEventListener('click', async e => {
@@ -158,22 +158,22 @@ export function mountLinks(host, ctx) {
         return;
       }
       const cur = P.stack[P.stack.length - 1];
-      const head = P.space ? `${escHtml(P.space.name)}${P.stack.map(s => ` / ${escHtml(s.name)}`).join('')}` : escHtml(t('tab.files.ln_pick_root'));
-      let list;
+      const headHtml = P.space ? `${escHtml(P.space.name)}${P.stack.map(s => ` / ${escHtml(s.name)}`).join('')}` : escHtml(t('tab.files.ln_pick_root'));
+      let listHtml;
       if (!P.space) {
-        list = choices.length ? choices.map((s, i) => `<li><button type="button" class="ef-pick-row" data-sp="${escHtml(String(i))}"><span class="ef-ico" aria-hidden="true">▸</span><span class="ef-name">${escHtml(s.name)}</span></button></li>`).join('')
+        listHtml = choices.length ? choices.map((s, i) => `<li><button type="button" class="ef-pick-row" data-sp="${escHtml(String(i))}"><span class="ef-ico" aria-hidden="true">▸</span><span class="ef-name">${escHtml(s.name)}</span></button></li>`).join('')
           : `<li class="ef-empty">${escHtml(t('tab.files.ln_pick_none'))}</li>`;
       } else {
-        list = P.items.length ? P.items.map((it, i) => `<li><button type="button" class="ef-pick-row" data-it="${escHtml(String(i))}" aria-label="${escHtml(`${t('tab.files.ln_pick_open')}: ${it.name}`)}"><span class="ef-ico" aria-hidden="true">▸</span><span class="ef-name">${escHtml(it.name)}</span></button></li>`).join('')
+        listHtml = P.items.length ? P.items.map((it, i) => `<li><button type="button" class="ef-pick-row" data-it="${escHtml(String(i))}" aria-label="${escHtml(`${t('tab.files.ln_pick_open')}: ${it.name}`)}"><span class="ef-ico" aria-hidden="true">▸</span><span class="ef-name">${escHtml(it.name)}</span></button></li>`).join('')
           : `<li class="ef-empty">${escHtml(P.busy ? t('tab.files.loading') : t('tab.files.ln_pick_empty'))}</li>`;
       }
       dlg.innerHTML = `<div class="ef-pv-head"><span class="ef-name">${escHtml(t('tab.files.ln_pick_title', { name: project.name }))}</span>
           <button type="button" data-cancel>${escHtml(t('tab.files.ln_pick_cancel'))}</button></div>
-        <div class="ef-pv-body"><p class="ef-meta">${escHtml(t('tab.files.ln_pick_space'))} ${head}</p>
+        <div class="ef-pv-body"><p class="ef-meta">${escHtml(t('tab.files.ln_pick_space'))} ${headHtml}</p>
           ${P.space ? `<div class="ef-acts"><button type="button" data-up>${escHtml(t('tab.files.ln_pick_up'))}</button>
             <label class="ef-meta">${escHtml(t('tab.files.ln_pick_label'))} <input type="text" data-label maxlength="${escHtml(String(L.MAX_LABEL))}" value="${escHtml(P.label || '')}"></label>
             ${cur ? `<button type="button" data-here>${escHtml(t('tab.files.ln_pick_here'))}</button>` : ''}</div>` : ''}
-          <ul class="ef-links-list">${list}</ul></div>`;
+          <ul class="ef-links-list">${listHtml}</ul></div>`;
       (dlg.querySelector('.ef-pick-row') || dlg.querySelector('[data-cancel]')).focus();
     };
 

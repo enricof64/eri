@@ -4,7 +4,8 @@
 The rules are `brain_core.scopes.project_reconcile`; this module only supplies the HTTP port and the membership hook.
 
 Flag `PROJECT_STORAGE_REFS` (off) and two settings: `PROJECT_STORAGE_FILES_URL` (the Files server's internal address) and
-`PROJECT_STORAGE_FILES_TOKEN` (the service credential of the installation; never logged, never put in an error). With any of them
+`PROJECT_STORAGE_FILES_TOKEN_FILE` or `PROJECT_STORAGE_FILES_TOKEN` (the service credential; never logged, never put in an error;
+the file wins, and an unreadable or empty file means no token). With any of them
 missing the hook does nothing at all. The hook NEVER raises into a membership route: the membership change is the authority and has
 already been committed; a failure here is logged by code and repaired by the next reconcile (the nightly pass calls `run_all`).
 """
@@ -22,15 +23,26 @@ log = logging.getLogger("eri-brain-api.project-storage")
 _TRUE = ("1", "true", "yes", "on")
 
 
+def _files_token(e: Mapping[str, str]) -> str:
+    path = str(e.get("PROJECT_STORAGE_FILES_TOKEN_FILE", "")).strip()
+    if path:
+        try:
+            with open(path, encoding="utf-8") as f:
+                return f.read().strip()
+        except OSError:
+            return ""
+    return str(e.get("PROJECT_STORAGE_FILES_TOKEN", "")).strip()
+
+
 def enabled(env: Optional[Mapping[str, str]] = None) -> bool:
     e = os.environ if env is None else env
     return (str(e.get("PROJECT_STORAGE_REFS", "")).strip().lower() in _TRUE
             and bool(str(e.get("PROJECT_STORAGE_FILES_URL", "")).strip())
-            and bool(str(e.get("PROJECT_STORAGE_FILES_TOKEN", "")).strip()))
+            and bool(_files_token(e)))
 
 
 class HttpGrantPort:
-    """The service routes of the Files server (SPEC 1001 F2) with the installation's owner credential."""
+    """The service routes of the Files server (SPEC 1001 F2) with the Projects-space service credential (scope `projects-service`)."""
 
     def __init__(self, base: str, token: str, transport: Optional[httpx.BaseTransport] = None, timeout: float = 5.0):
         self.base = base.rstrip("/")
@@ -128,7 +140,7 @@ def make_hook(get_store: Callable[[], Any], env: Optional[Mapping[str, str]] = N
             pids = [p for p in pids if _has_storage(store, p) or (sweep_spaces and project_id)]
             if not pids:
                 return []
-            port = port_factory() if port_factory else HttpGrantPort(e["PROJECT_STORAGE_FILES_URL"], e["PROJECT_STORAGE_FILES_TOKEN"])
+            port = port_factory() if port_factory else HttpGrantPort(e["PROJECT_STORAGE_FILES_URL"], _files_token(e))
             out = []
             for pid in pids:
                 rep = reconcile_project(store, space_id, pid, port, sweep_spaces=tuple(sweep_spaces))
@@ -159,7 +171,7 @@ def sync_counts(store: Any, space_id: str, project_id: str, actor: str, *, dry_r
                            "added": 0, "changed": 0, "removed": 0, "pending": 0, "conflicts": 0}
     if not out["enabled"] or not _has_storage(store, project_id):
         return out
-    port = port_factory() if port_factory else HttpGrantPort(e["PROJECT_STORAGE_FILES_URL"], e["PROJECT_STORAGE_FILES_TOKEN"])
+    port = port_factory() if port_factory else HttpGrantPort(e["PROJECT_STORAGE_FILES_URL"], _files_token(e))
     try:
         rep = reconcile_project(store, space_id, project_id, port, dry_run=dry_run)
     finally:

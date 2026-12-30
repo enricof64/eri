@@ -455,6 +455,14 @@ fn credential_scope(pr: &Principal, raw: &str, readonly: bool) -> Result<(String
         return Err(bad("one to eight scopes"));
     }
     let forbidden = |m: &'static str| err(StatusCode::FORBIDDEN, "forbidden", m);
+    if scopes
+        .iter()
+        .any(|x| x == crate::auth::PROJECTS_SERVICE_SCOPE)
+    {
+        return Err(forbidden(
+            "that scope is a service credential, minted on the host only",
+        ));
+    }
     if scopes.iter().any(|x| x == "all") && (!pr.admin || readonly) {
         return Err(forbidden(
             "the owner scope is for the owner, and never read-only",
