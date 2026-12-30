@@ -85,6 +85,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.enricof64.eri.files.BrowseController
 import io.github.enricof64.eri.files.FolderLinks
 import io.github.enricof64.eri.files.Entry
@@ -702,7 +703,7 @@ private fun PreviewPage(env: FilesEnv, space: String, entry: Entry, officeAction
             is PageState.Image -> Image(s.bitmap, item.name, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
             is PageState.Text -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
                 if (s.truncated) Text(stringResource(Res.string.preview_truncated), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (s.markdown) MarkdownText(s.text) else SelectionContainer { Text(s.text, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall) }
+                if (s.markdown) MarkdownText(s.text) else SelectionContainer { Text(s.text, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodyMedium.copy(fontSize = 16.sp, lineHeight = 24.sp)) }
             }
             is PageState.Office -> OfficeView(s.doc, officeAction)
             is PageState.Local -> env.local.View(s.kind, s.handle, item.name, Modifier.fillMaxSize())

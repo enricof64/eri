@@ -1309,7 +1309,7 @@ private fun SwipeActionButton(icon: ImageVector, label: String, width: Dp, onCli
     ) {
         Icon(icon, contentDescription = null, tint = c.t1, modifier = Modifier.size(20.dp))
         Text(
-            label, style = BrainType.meta.copy(fontSize = 10.sp), color = c.t2,
+            label, style = BrainType.meta, color = c.t2,
             maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
             modifier = Modifier.padding(top = 2.dp),
         )
