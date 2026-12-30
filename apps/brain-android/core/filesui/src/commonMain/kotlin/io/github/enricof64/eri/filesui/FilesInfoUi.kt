@@ -88,7 +88,7 @@ internal fun InfoSheet(env: FilesEnv, space: String, entry: Entry, role: SpaceRo
             Row2(stringResource(Res.string.info_space), space)
             Row2(stringResource(Res.string.info_type), stringResource(kindLabel(item)) + FileKinds.extension(item.name).let { if (it.isEmpty() || item.isDir) "" else " (.$it)" })
             if (!item.isDir) Row2(stringResource(Res.string.info_size), FilesFormat.size(item.size))
-            FilesFormat.date(item.mtime).takeIf { it.isNotEmpty() }?.let { Row2(stringResource(Res.string.info_modified), it) }
+            dateText(item.mtime).takeIf { it.isNotEmpty() }?.let { Row2(stringResource(Res.string.info_modified), it) }
             item.versions?.takeIf { it > 1 }?.let { Row2(stringResource(Res.string.info_versions), it.toString()) }
             item.lockedBy?.takeIf { it.owner.isNotEmpty() }?.let { Row2(stringResource(Res.string.info_locked), it.owner) }
             if (d == null) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))

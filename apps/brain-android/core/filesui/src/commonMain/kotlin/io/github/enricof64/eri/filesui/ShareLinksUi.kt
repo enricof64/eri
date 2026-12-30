@@ -211,7 +211,7 @@ private fun ShareReady(env: FilesEnv, share: CreatedShare, onClose: () -> Unit) 
             SelectionContainer { Text(pw, style = MaterialTheme.typography.titleMedium, fontFamily = FontFamily.Monospace) }
             CopyButton(stringResource(Res.string.link_copy_password), pw, secret = true) { copied = it }
         }
-        Text(stringResource(Res.string.link_valid_until, FilesFormat.date(share.expires)), style = MaterialTheme.typography.bodySmall)
+        Text(stringResource(Res.string.link_valid_until, dateText(share.expires)), style = MaterialTheme.typography.bodySmall)
         ScanLabel(share.unscanned, withExplanation = true)
         if (copied.isNotEmpty()) Text(copied, style = MaterialTheme.typography.labelMedium, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
         Button(onClose, Modifier.fillMaxWidth()) { Text(stringResource(Res.string.close)) }
@@ -355,7 +355,7 @@ private fun LinkRow(link: ShareLink, nowSec: Long, maxDays: Int, url: String?, o
     val copiedText = stringResource(Res.string.link_copied)
     val active = link.isActive && link.expires > nowSec
     val stateText = stringResource(when { active -> Res.string.link_state_active; link.state == ShareRules.STATE_REVOKED -> Res.string.link_state_revoked; else -> Res.string.link_state_expired })
-    val when_ = if (active) stringResource(Res.string.link_expires_in, days(link.daysLeft(nowSec)), FilesFormat.date(link.expires)) else stringResource(Res.string.link_ended_on, FilesFormat.date(link.expires))
+    val when_ = if (active) stringResource(Res.string.link_expires_in, days(link.daysLeft(nowSec)), dateText(link.expires)) else stringResource(Res.string.link_ended_on, dateText(link.expires))
     val actions = stringResource(Res.string.more_actions)
     ListItem(
         headlineContent = { Text(link.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
@@ -397,7 +397,7 @@ private fun ExtendDialog(link: ShareLink, nowSec: Long, maxDays: Int, onDismiss:
         title = { Text(stringResource(Res.string.link_extend_title, link.title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(Res.string.link_extend_to, daysText, FilesFormat.date(nowSec + d * ShareRules.DAY_SEC)), style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(Res.string.link_extend_to, daysText, dateText(nowSec + d * ShareRules.DAY_SEC)), style = MaterialTheme.typography.titleSmall)
                 if (min < maxDays) Slider(value, { value = it }, valueRange = min.toFloat()..maxDays.toFloat(), steps = (maxDays - min - 1).coerceAtLeast(0),
                     modifier = Modifier.semantics { contentDescription = label; stateDescription = daysText })
                 Text(stringResource(when (link.mine) { true -> Res.string.link_extend_note_untold; false -> Res.string.link_extend_note_told; null -> Res.string.link_extend_note }), style = MaterialTheme.typography.bodySmall)

@@ -102,7 +102,7 @@
     <string name="action_move">Move</string>
     <string name="move_title">Move %1$s to</string>
     <string name="move_here">Move here</string>
-    <string name="link_unavailable">Not available</string>
+    <string name="link_unavailable">Not available. You may no longer have access to that folder, or it was moved or deleted.</string>
     <string name="link_remove">Remove link</string>
     <string name="link_a_folder">Link a folder</string>
     <string name="link_picker_title">Link a folder into this project</string>
