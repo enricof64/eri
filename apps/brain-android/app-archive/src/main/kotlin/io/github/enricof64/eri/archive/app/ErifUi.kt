@@ -124,7 +124,12 @@ internal fun ErifScreen(app: ArchiveContainer, back: () -> Unit, account: () -> 
     val crumbs = state.crumbs
     val space = crumbs.lastOrNull()?.space
 
-    fun problemText(e: FilesError): String = ctx.getString(problemRes(ErifRules.problem(e)))
+    // read once here: a lookup through LocalContext inside a callback is what lint refuses
+    val problemTexts = ErifRules.Problem.entries.associateWith { stringResource(problemRes(it)) }
+    val textStopped = stringResource(R.string.erif_stopped)
+    val textSaved = stringResource(R.string.erif_saved)
+    val textOther = stringResource(R.string.erif_p_other)
+    fun problemText(e: FilesError): String = problemTexts.getValue(ErifRules.problem(e))
 
     suspend fun loadHome() {
         home = HomeLoad.Loading
@@ -168,7 +173,7 @@ internal fun ErifScreen(app: ArchiveContainer, back: () -> Unit, account: () -> 
                 val file = withContext(Dispatchers.IO) { fetchToCache(session.backend, sp, item, ctx.cacheDir) { p -> transfer = Transfer(item.name, false, p) } }
                 viewFile(ctx, file)
             } catch (e: CancellationException) {
-                notice = ctx.getString(R.string.erif_stopped)
+                notice = textStopped
             } catch (e: FilesError) {
                 notice = problemText(e)
             } finally {
@@ -189,13 +194,13 @@ internal fun ErifScreen(app: ArchiveContainer, back: () -> Unit, account: () -> 
                     out.use { ErifRules.download(session.backend, sp, item, it) { p -> transfer = Transfer(item.name, true, p) } }
                 }
                 done = true
-                notice = ctx.getString(R.string.erif_saved)
+                notice = textSaved
             } catch (e: CancellationException) {
-                notice = ctx.getString(R.string.erif_stopped)
+                notice = textStopped
             } catch (e: FilesError) {
                 notice = problemText(e)
             } catch (e: java.io.IOException) {
-                notice = ctx.getString(R.string.erif_p_other)
+                notice = textOther
             } finally {
                 transfer = null
                 // a half-written file is worse than none
