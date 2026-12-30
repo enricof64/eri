@@ -29,6 +29,7 @@ stack safely (reverse proxy, OIDC, backups) read [`../deploy/README.md`](../depl
 | [calendar-repoint.md](calendar-repoint.md) | Switch every consumer of the old calendar server to the native calendar: the list, the flags, the order, the rollback. |
 | [second-factor.md](second-factor.md) | Second factor: enrol with an authenticator app, the `off/admins/all` policy and its grace period, letting ERI see the provider's own factor, recovery and the host break-glass. |
 | [finance-container-hardening.md](finance-container-hardening.md) | Read-only root, tmpfs, dropped capabilities, memory and process limits for the finance-agent container. |
+| [archive-obtainium.md](archive-obtainium.md) | Installing ERI Archive (Android file manager) from its GitHub release with Obtainium: filters, permissions and what leaves the phone. |
 | [notes-on-files.md](notes-on-files.md) | Notes and wiki on ERI Files: preparing the spaces, the migration, the settings, a check. |
 | [eri-share.md](eri-share.md) | ERI Share in one page: the parts, the settings you decide, abuse and holds, checks, rollback. |
 | [office-editor.md](office-editor.md) | Editing office documents in ERI Files through a separate editor service (WOPI): the flow, the network layout, the settings, an example compose file, turning it on and off. |
