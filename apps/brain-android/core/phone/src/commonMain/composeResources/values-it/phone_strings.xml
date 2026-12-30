@@ -256,8 +256,8 @@
     <string name="you">Tu</string>
 
     <!-- nota dopo la chiamata (SPEC after-call note): dove va, i tre modi, le scelte rapide -->
-    <string name="after_where_contact">Nota sulla chiamata con %1$s · va nel Brain e nel contatto Monica</string>
-    <string name="after_where_brain">Nota sulla chiamata con %1$s · va nel Brain (e in un contatto Monica se il numero corrisponde)</string>
+    <string name="after_where_contact">Nota sulla chiamata con %1$s · va nel Brain e nel contatto</string>
+    <string name="after_where_brain">Nota sulla chiamata con %1$s · va nel Brain (e in un contatto se il numero corrisponde)</string>
     <string name="after_where_checking">Nota sulla chiamata con %1$s · controllo dove va…</string>
     <string name="after_mode_type">Scrivi</string>
     <string name="after_mode_dictate">Detta</string>

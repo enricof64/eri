@@ -39,7 +39,7 @@ installation source, Allow insecure HTTP requests, Expected signing certificate 
 | ERI Files | `^eri-files-` |
 | ERI Finance | `^eri-finance-` |
 | ERI Mail | `^eri-mail-` |
-| ERI Archive (no release yet; the filter is ready for when there is one) | `^eri-archive-` |
+| ERI Archive (pre-release first: see [Installing ERI Archive via Obtainium](../operate/archive-obtainium.md)) | `^eri-archive-` |
 
 Quick copy:
 

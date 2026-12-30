@@ -123,7 +123,7 @@
     <string name="eri_connected">Collegato: ERI può suggerire risposte, riassumere e cercare informazioni sopra le tue chat.</string>
     <string name="eri_disconnect">Scollega ERI</string>
     <string name="eri_not_connected">Non collegato. ERI Message funziona comunque; collegandolo sblocchi le funzioni di ERI.</string>
-    <string name="eri_onboarding_subtitle">ERI Message funziona anche senza. Collega un profilo per sbloccare quello che sa ERI — risposte, riassunti, Monica — sopra le tue chat.</string>
+    <string name="eri_onboarding_subtitle">ERI Message funziona anche senza. Collega un profilo per sbloccare quello che sa ERI — risposte, riassunti, contatti — sopra le tue chat.</string>
     <string name="eri_profile_title">ERI</string>
     <string name="expand_chat_cd">Schermo intero</string>
     <string name="fab_new_label">Nuovo</string>

@@ -8,6 +8,8 @@ import android.os.Handler
 import android.os.Looper
 import android.telecom.DisconnectCause
 import android.util.Log
+import io.github.enricof64.eri.phone.assistantcall.AssistantCallHost
+import io.github.enricof64.eri.phone.assistantcall.AssistantCallLifecycle
 import io.github.enricof64.eri.phone.data.PersistentAssistantSeen
 import io.github.enricof64.eri.phone.domain.AssistantFavourite
 import io.github.enricof64.eri.phone.phoneContainerOrNull
@@ -76,7 +78,7 @@ object AssistantIncoming {
         val container = app.phoneContainerOrNull
         val name = AssistantFavourite.displayName(container?.profiles?.assistantName(profileId))
         // a ring that cannot be seen or answered is a miss: tell the server, which leaves the person one text
-        val busy = AssistantCarCall.connection != null
+        val busy = AssistantCallLifecycle.busy(AssistantCarCall.connection != null, AssistantCallHost.current.value != null)
         val micOk = app.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         if (busy || !micOk || !AssistantRingNotifier.canNotify(app)) {
             Log.i(TAG, "cannot ring: busy=$busy mic=$micOk notifications=${AssistantRingNotifier.canNotify(app)}")

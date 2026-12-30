@@ -50,4 +50,21 @@
     <string name="docscan_check_corners">Check the corners: the edges were not found with confidence.</string>
     <string name="docscan_torch">Light</string>
     <string name="docscan_blurred">The photo may be blurred. Retake it if the text is not clear.</string>
+    <string name="docscan_hint_steady">Hold steady</string>
+    <string name="docscan_hint_light">More light</string>
+    <string name="docscan_hint_corners">Show all four corners</string>
+    <string name="docscan_fine_show">Fine adjust</string>
+    <string name="docscan_fine_hide">Hide fine adjust</string>
+    <string name="docscan_nudge_left">Move the corner left</string>
+    <string name="docscan_nudge_right">Move the corner right</string>
+    <string name="docscan_nudge_up">Move the corner up</string>
+    <string name="docscan_nudge_down">Move the corner down</string>
+    <string name="docscan_step_fine">Step: 1 px</string>
+    <string name="docscan_step_coarse">Step: 10 px</string>
+    <string name="docscan_corner_tl">Top left corner</string>
+    <string name="docscan_corner_tr">Top right corner</string>
+    <string name="docscan_corner_br">Bottom right corner</string>
+    <string name="docscan_corner_bl">Bottom left corner</string>
+    <string name="docscan_loupe">Magnified view of the corner being moved</string>
+    <string name="docscan_crop_a11y">The photo with four corners. Choose a corner with the corner buttons, then move it with the arrow buttons.</string>
 </resources>

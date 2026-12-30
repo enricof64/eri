@@ -14,9 +14,12 @@ import { mountTidy } from './filing.js';
 import { mountSharing } from './sharing.js';
 import { mountAdmin, probe as probeAdmin } from './admin.js';
 import { reprocessUrl } from './admin-model.js';
+import { probe as probeFolderLinks } from './links.js';
+import * as L from './links-model.js';
+import * as SM from './sharing-model.js';
 
 const main = document.getElementById('main');
-const S = { spaces: [], space: '', section: 'archive', q: '', items: [], busy: false, browse: null, server: null, links: null, org: null, tidy: null, sharing: null, start: null, admin: null, adminOn: false, hostro: false, shareOn: false, orgOn: false, editOffice: false };
+const S = { spaces: [], space: '', section: 'archive', q: '', items: [], busy: false, browse: null, server: null, links: null, org: null, tidy: null, sharing: null, start: null, admin: null, adminOn: false, hostro: false, shareOn: false, orgOn: false, editOffice: false, linksOn: false, back: null };
 const today = () => new Date().toISOString().slice(0, 10);
 
 async function call(path, opts = {}) {
@@ -39,20 +42,41 @@ function shell() {
     <p class="ef-note">${escHtml(t('tab.files.note'))}</p></div>`;
   const tabs = document.getElementById('ef-tabs');
   tabs.innerHTML = M.sectionsFor(S.hostro, S.shareOn, S.orgOn, S.orgOn, S.adminOn).map(id => `<button type="button" data-s="${escHtml(id)}" aria-pressed="${S.section === id}">${escHtml(t(`tab.files.${id}`))}</button>`).join('');
-  tabs.onclick = e => { const b = e.target.closest('button[data-s]'); if (b) { S.section = b.dataset.s; shell(); fillSpaces(); load(); } };
+  tabs.onclick = e => { const b = e.target.closest('button[data-s]'); if (b) { S.section = b.dataset.s; S.back = null; shell(); fillSpaces(); load(); } };
 }
 
 /** "Open" on a shared entry: its space, and its folder as the place to start from. */
-function openShared(space, start) {
+function openShared(space, start, from = null) {
+  S.back = from ? { space: S.space, folder: from } : null;   // a linked folder remembers the project it was opened from
   S.space = space; S.start = start; S.section = 'browse';
   shell(); fillSpaces(); load();
+}
+
+/** "Back to project": the project folder a linked folder was opened from. */
+function goBack() {
+  const b = S.back;
+  if (!b) return;
+  S.back = null;
+  S.space = b.space; S.start = b.folder; S.section = 'browse';
+  shell(); fillSpaces(); load();
+}
+
+/** A folder-only grant has no space root to list: show the folders that were shared, each one opens as its own start. */
+async function mountSharedRoots(body, sp) {
+  const r = await fetch(SM.SHARED_URL).then(x => (x.ok ? x.json() : null), () => null);
+  const roots = L.sharedFolders(SM.readShared(r), sp.name);
+  if (!roots.length) return false;
+  const h = L.isProjects(sp) ? `${t('tab.files.projects_shared')}: ${t('tab.files.projects_shared_note')}` : t('tab.files.sh_with_me');
+  body.innerHTML = `<div class="ef-links"><p class="ef-meta">${escHtml(h)}</p><ul class="ef-links-list">${roots.map((x, i) => `<li class="ef-link"><button type="button" class="ef-link-open" data-r="${escHtml(String(i))}"><span class="ef-ico" aria-hidden="true">▸</span><span class="ef-name">${escHtml(x.name)}</span></button></li>`).join('')}</ul></div>`;
+  body.onclick = e => { const b = e.target.closest('button[data-r]'); if (b) { const x = roots[+b.dataset.r]; openShared(sp.name, { id: x.item, name: x.name }); } };
+  return true;
 }
 
 function fillSpaces() {
   const sel = document.getElementById('ef-space');
   if (!sel) return;
-  sel.innerHTML = S.spaces.map(s => `<option value="${escHtml(s.name)}"${s.name === S.space ? ' selected' : ''}>${escHtml(s.name)}</option>`).join('');
-  sel.onchange = () => { S.space = sel.value; load(); };
+  sel.innerHTML = (S.linksOn ? L.orderSpaces(S.spaces) : S.spaces).map(s => `<option value="${escHtml(s.name)}"${s.name === S.space ? ' selected' : ''}>${escHtml(s.name)}</option>`).join('');
+  sel.onchange = () => { S.space = sel.value; S.back = null; load(); };
 }
 
 function bar() {
@@ -175,7 +199,9 @@ async function load() {
     // "Share with link" needs the server's switch and `manage` on the space (an editor would get 403, so it is not offered)
     const sp = S.spaces.find(x => x.name === S.space);
     const start = S.start; S.start = null;   // a shared place opens once; the next visit starts at the root
-    S.browse = mountBrowse(body, S.space, { start, canRestore: sp?.writable === true, people: sp?.manage === true, ownScope: sp?.scope || '', share: S.shareOn && sp?.manage === true, officeFor: (space, name) => M.editOffer(S.editOffice, S.spaces.find(x => x.name === space), name) });
+    if (!start && sp && L.folderOnly(sp) && await mountSharedRoots(body, sp)) return;
+    const links = S.linksOn && sp ? { space: sp, spaces: S.spaces, open: openShared, back: S.back, onBack: goBack } : null;
+    S.browse = mountBrowse(body, S.space, { start, links, canRestore: sp?.writable === true, people: sp?.manage === true, ownScope: sp?.scope || '', share: S.shareOn && sp?.manage === true, officeFor: (space, name) => M.editOffer(S.editOffice, S.spaces.find(x => x.name === space), name) });
     return;
   }
   body.innerHTML = `<div class="ef-empty">${escHtml(t('tab.files.loading'))}</div>`;
@@ -195,6 +221,7 @@ async function start() {
   applyStatic();
   // the Server section appears only where the owner's read-only helper answers (it says nothing without credentials)
   S.shareOn = await probeLinks();
+  S.linksOn = await probeFolderLinks();
   S.orgOn = await probeOrganisation();
   S.adminOn = await probeAdmin();
   S.hostro = await fetch(`${M.HOSTRO}/health`).then(r => r.ok && r.headers.get('content-type')?.includes('text/plain'), () => false);

@@ -30,6 +30,7 @@ internal fun NetWorthHistoryCard(session: FinanceSession) {
         Text(stringResource(Res.string.nwh_title), style = BrainType.cardTitle, color = c.t1)
         Segmented(HISTORY_PERIODS, today.period.takeIf { it in HISTORY_PERIODS } ?: "ALL", { it }, session.today::setPeriod, Modifier.fillMaxWidth().padding(vertical = Space.sm))
         val load = today.overview
+    val date = rememberFriendlyDate()
         if (load is FinanceLoad.Ready<Overview>) {
             val nw = load.data.netWorth
             val pts = nw.history
@@ -38,7 +39,7 @@ internal fun NetWorthHistoryCard(session: FinanceSession) {
                 val cur = nw.meta.currency
                 val first = pts.first()
                 val last = pts.last()
-                val summary = stringResource(Res.string.nwh_desc, FinanceFormat.money(first.net, cur, style), first.date, FinanceFormat.money(last.net, cur, style), last.date)
+                val summary = stringResource(Res.string.nwh_desc, FinanceFormat.money(first.net, cur, style), date(first.date), FinanceFormat.money(last.net, cur, style), date(last.date))
                 LineChart(pts.map { it.net }, summary, c.aqua)
                 nw.changeAbs?.let { Text(stringResource(Res.string.nwh_change, FinanceFormat.signed(it, cur, style, cents = false) + (nw.changeRatio?.let { r -> " (" + ChartMath.percent(r, style) + ")" } ?: "")), style = BrainType.meta, color = c.t3) }
             }

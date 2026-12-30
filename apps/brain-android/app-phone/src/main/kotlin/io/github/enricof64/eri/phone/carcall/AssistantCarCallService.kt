@@ -98,6 +98,7 @@ class AssistantCarCallService : Service() {
     override fun onDestroy() {
         endCall()
         if (current === this) current = null
+        AssistantCarCall.onServiceGone()
         super.onDestroy()
     }
 

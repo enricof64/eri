@@ -9,6 +9,12 @@ It is Android only and installed with Obtainium, like the other apps ([Obtainium
 
 - **Places**: *This phone*, each SD card or USB drive, *ERI Files* (once you are connected), and a file server or a folder you
   added. Open a place to browse it; sort by name or date; open, share, copy or move.
+- **ERI Files** (once you are connected): your spaces (mine, family, projects), your favourites and the folders others shared with
+  you. Open a folder to see its files. A bar shows where you are, and each part of it is a button that goes back there.
+  **Search by name** looks in the space you are in (or in all of them from the first screen). Tap a file to open it: it is
+  fetched to the app's cache, with a progress bar and a **Stop** button, and handed to another app. **Save to phone** puts a
+  copy where you choose. If there is no connection you see the last saved list and how old it is, never an empty page.
+  A file kept on the phone says so. You can only read here; changing files comes in a later version.
 - **Connect**: sign in with your ERI profile to browse, or paste an ERI Files token (it starts with `erif_`) and the server address; the token is what the background sync uses.
   Use https; plain http is accepted only on your own network or VPN.
 - **All files access**: to show every folder, Android asks you to allow access to all files on a system page. The app explains

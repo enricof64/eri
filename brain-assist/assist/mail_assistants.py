@@ -208,7 +208,9 @@ def trust_of(a: Assistant, headers: Dict[str, str], env_from: str, *, authserv: 
         return Trust(STRANGER, reason="not a listed address")
     if not authserv or not require_auth:                        # privileged levels need the pinned authserv-id AND the check on: never optional
         return Trust(STRANGER, reason="authentication is not enforced on this install")
-    why = mail_rules.auth_reason(headers, True, authserv)
+    if not mail_rules.mx_hosts():                              # the hop check cannot run: a configuration gap, not a verdict on the mail
+        return Trust(STRANGER, reason="authentication is not enforced on this install (MAIL_AUTOREPLY_MX_HOSTS unset)")
+    why = mail_rules.auth_reason(headers, True, authserv, strict_hop=True)
     if why:
         return Trust(STRANGER, reason=f"listed address, {why}")
     return Trust(level, person, tuple(scopes), assistant=a)

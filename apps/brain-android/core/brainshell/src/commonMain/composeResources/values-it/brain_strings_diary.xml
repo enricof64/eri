@@ -24,7 +24,7 @@
     <string name="cl_outgoing">Chiamata in uscita</string>
     <string name="cl_incoming">Chiamata in arrivo</string>
     <string name="cl_note">Nota sulla chiamata</string>
-    <string name="cl_where_monica">Monica</string>
+    <string name="cl_where_monica">contatto</string>
     <string name="cl_where_journal">diario</string>
     <string name="cl_and">e</string>
     <string name="cl_saved_in">Salvata in %1$s</string>
@@ -42,7 +42,7 @@
     <string name="cl_show">Mostra</string>
     <string name="cl_audio_deleted">L'audio è stato cancellato dal server dopo la trascrizione.</string>
     <string name="cl_delete_title">Eliminare la chiamata?</string>
-    <string name="cl_delete_text">Riassunto e trascrizione spariscono dallo storico. La nota in Monica resta, se non l'hai annullata.</string>
+    <string name="cl_delete_text">Riassunto e trascrizione spariscono dallo storico. La nota sul contatto resta, se non l'hai annullata.</string>
     <string name="cl_undone">Salvataggio annullato</string>
     <string name="cl_deleted">Chiamata eliminata</string>
     <string name="cl_task_created">Task creato</string>

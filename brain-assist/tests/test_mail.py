@@ -45,10 +45,13 @@ def _m(mid, frm, subject, body="Ciao", headers=None, flags=None, att=False, date
     name, addr = frm
     h = {"From": f"{name} <{addr}>", "Subject": subject, "Message-ID": f"<{mid}-{addr}>",
          "To": "owner@example.com", "Date": date,
-         "Authentication-Results": "mx.example.com; spf=pass smtp.mailfrom=" + addr.split("@")[1]
+         "Authentication-Results": "mx.example.net; spf=pass smtp.mailfrom=" + addr.split("@")[1]
                                    + "; dkim=pass header.d=" + addr.split("@")[1]}
     h.update(headers or {})
-    return {"id": str(mid), "flags": flags or [], "subject": subject,
+    # the raw message the loop exports for its trace (our MX's Received, then its stamp): without it no pass can be attributed to our server
+    raw = (f"Received: from relay.example (relay.example [192.0.2.10]) by mx.example.net with ESMTPS id q{mid}; Sat, 26 Dec 2026 10:00:00 +0000\n"
+           f"Authentication-Results: {h['Authentication-Results']}\nFrom: {h['From']}\n\n{body}\n")
+    return {"raw": raw, "id": str(mid), "flags": flags or [], "subject": subject,
             "from": {"name": name, "addr": addr}, "date": date, "has_attachment": att,
             "headers": h, "body": body}
 

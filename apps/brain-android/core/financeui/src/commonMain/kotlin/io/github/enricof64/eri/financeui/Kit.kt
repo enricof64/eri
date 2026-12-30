@@ -1,6 +1,18 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.financeui
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import io.github.enricof64.eri.ui.theme.Radii
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -27,7 +39,6 @@ import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -42,6 +53,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected as semanticsSelected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -72,13 +84,34 @@ internal fun rememberNumberStyle(): NumberStyle {
 @Composable
 internal fun <T> LoadBox(load: FinanceLoad<T>, onRetry: () -> Unit, modifier: Modifier = Modifier, content: @Composable (T) -> Unit) {
     when (load) {
-        is FinanceLoad.Loading -> Box(modifier.fillMaxWidth().padding(Space.xxl), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator(color = BrainTheme.colors.t2, strokeWidth = 2.dp, modifier = Modifier.size(24.dp))
-        }
+        is FinanceLoad.Loading -> LoadingSkeleton(modifier)
         is FinanceLoad.Unavailable -> StateCard(load.reason, onRetry, modifier)
         is FinanceLoad.Ready -> Column(modifier, verticalArrangement = Arrangement.spacedBy(Space.cardGap)) {
             load.offline?.let { OfflineBanner(it) }
             content(load.data)
+        }
+    }
+}
+
+/**
+ * What a screen shows while a read is on its way: the shape of the cards that will come, softly pulsing, instead of a spinner on an empty page.
+ * One text alternative ("Loading") for a screen reader, not one per bar.
+ */
+@Composable
+internal fun LoadingSkeleton(modifier: Modifier = Modifier, cards: Int = 2) {
+    val c = BrainTheme.colors
+    val loading = stringResource(Res.string.loading_desc)
+    val alpha by rememberInfiniteTransition(label = "skeleton").animateFloat(
+        initialValue = 0.55f, targetValue = 1f, label = "alpha",
+        animationSpec = infiniteRepeatable(tween(durationMillis = 1400, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+    )
+    Column(modifier.fillMaxWidth().alpha(alpha).clearAndSetSemantics { contentDescription = loading; liveRegion = LiveRegionMode.Polite }, verticalArrangement = Arrangement.spacedBy(Space.cardGap)) {
+        repeat(cards) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(Radii.card)).background(c.s1).padding(Space.lg), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+                Box(Modifier.fillMaxWidth(0.4f).height(14.dp).clip(RoundedCornerShape(4.dp)).background(c.s3))
+                Box(Modifier.fillMaxWidth(0.65f).height(28.dp).clip(RoundedCornerShape(6.dp)).background(c.s3))
+                Box(Modifier.fillMaxWidth(0.85f).height(12.dp).clip(RoundedCornerShape(4.dp)).background(c.s3))
+            }
         }
     }
 }
@@ -116,11 +149,12 @@ internal fun BasisLine(basis: TotalBasis, modifier: Modifier = Modifier) {
     val c = BrainTheme.colors
     var open by rememberSaveable { mutableStateOf(false) }
     val toggle = stringResource(Res.string.basis_toggle)
+    val date = rememberFriendlyDate()
     val summary = listOfNotNull(
         basis.source.takeIf { it.isNotBlank() }?.let { stringResource(Res.string.basis_from, it) },
-        basis.asOf?.takeIf { it.isNotBlank() }?.let { stringResource(Res.string.as_of, it) },
+        basis.asOf?.takeIf { it.isNotBlank() }?.let { stringResource(Res.string.as_of, date(it)) },
     ).joinToString(" · ")
-    Column(modifier.clickable(onClickLabel = toggle) { open = !open }.semantics { role = Role.Button }.padding(vertical = Space.xs)) {
+    Column(modifier.heightIn(min = 48.dp).clickable(onClickLabel = toggle) { open = !open }.semantics { role = Role.Button }.padding(vertical = Space.xs), verticalArrangement = Arrangement.Center) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Rounded.Info, null, tint = c.t3, modifier = Modifier.size(14.dp))
             Spacer(Modifier.width(Space.sm))
@@ -163,7 +197,7 @@ internal fun <T> Segmented(options: List<T>, selected: T, label: @Composable (T)
                 val on = o == selected
                 Box(
                     (if (scrolls) Modifier else Modifier.weight(1f)).heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp)).background(if (on) c.s1 else c.s2)
-                        .clickable { onSelect(o) }.semantics { role = Role.Tab }.padding(vertical = Space.sm, horizontal = Space.md),
+                        .clickable { onSelect(o) }.semantics { role = Role.Tab; semanticsSelected = on }.padding(vertical = Space.sm, horizontal = Space.md),
                     contentAlignment = Alignment.Center,
                 ) { Text(label(o), style = BrainType.label, color = if (on) c.t1 else c.t3, maxLines = 1, softWrap = false) }
             }

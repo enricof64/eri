@@ -91,6 +91,25 @@ STATE_DEFAULT = "/data/mail_autoreply_state.json"
 STATE_LEGACY = "/data/mail_jarvis_state.json"
 
 
+async def trace_if_needed(acc: himalaya.Account, env: himalaya.Envelope, msg: himalaya.Message, own: Tuple[str, ...], cfg: Dict[str, Any]) -> himalaya.Message:
+    """The raw message is exported only for a mail whose sender can still be answered (provenance matters). Our own addresses, automatic
+    mail, lists, bounces and senders on the deny list (or off the allow list) are dropped from the headers alone, so a flood of strangers
+    never costs an export. A message whose export is skipped or fails carries no trace headers: the provenance check rejects it."""
+    from . import mail_assistants as MA
+    h = msg.headers
+    sender = _reply_target(h, env)
+    asst = MA.for_account(acc.name)
+    listed = mail_intake.match_owner(h, env.from_addr) is not None or bool(
+        asst and (sender in asst.owner_addresses or any(sender in p.addresses for p in asst.partners)))
+    if listed:                                           # an owner or partner address always gets the real trace (their level depends on it)
+        return await himalaya.add_raw_trace(acc.name, env.id, msg)
+    if mail_rules.automated_reason(h, own):
+        return msg                                        # dropped from the headers alone: the read output is never trusted for a pass (its Received is empty)
+    if mail_rules.addr_matches(sender, cfg.get("deny")) or (cfg.get("allow") and not mail_rules.addr_matches(sender, cfg["allow"])):
+        return msg
+    return await himalaya.add_raw_trace(acc.name, env.id, msg)
+
+
 def _reply_target(h, env) -> str:
     """Whom an automatic reply goes to: ONLY the From address. A Reply-To is never followed: a hostile
     sender could name any third party there and make ERI write to it (backscatter; security audit
@@ -205,7 +224,8 @@ def _save(path: str, d: Dict[str, Any]) -> None:
     _prune(d)
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     tmp = f"{path}.{os.getpid()}.tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
+    with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
+        os.fchmod(f.fileno(), 0o600)                     # sender addresses and draft text live here: owner only
         json.dump(d, f, ensure_ascii=False, indent=1)
         f.flush()
         os.fsync(f.fileno())
@@ -221,19 +241,14 @@ def _key(h: Dict[str, str], env: himalaya.Envelope) -> str:
 
 
 def _thread(h: Dict[str, str], env: himalaya.Envelope) -> str:
-    """Thread key: the first entry of References (the root), then
-    In-Reply-To, then its own Message-ID (new thread); with none of them,
-    sender + subject without Re:."""
-    refs = re.findall(r"<[^>]+>", h.get("references") or "")
-    if refs:
-        return refs[0]
-    irt = re.findall(r"<[^>]+>", h.get("in-reply-to") or "")
-    if irt:
-        return irt[0]
-    if (h.get("message-id") or "").strip():
-        return h["message-id"].strip()[:300]          # is the root of a new thread
-    subj = re.sub(r"^(?:\s*(?:re|r|fwd?|tr|aw)\s*:\s*)+", "", env.subject or "", flags=re.I).strip().lower()
-    return f"{env.from_addr}|{subj}" if subj else env.from_addr
+    """Cooldown key of a conversation: the sender's mailbox (plus-tag and case folded) plus the subject without `Re:`/`Fwd:`. NOT the
+    References / In-Reply-To headers: the sender writes those, so a new Message-ID per mail would dodge the cooldown, and naming someone
+    else's thread root would set that thread's cooldown. With no subject the mail's own Message-ID starts a new key."""
+    sender = mail_rules.mailbox_key(h.get("from") or env.from_addr)
+    subj = re.sub(r"^(?:\s*(?:re|r|fwd?|tr|aw|wg|rv|sv|vs|enc)\s*:\s*)+", "", env.subject or "", flags=re.I).strip().lower()[:200]
+    if subj:
+        return f"{sender}|{subj}"
+    return f"{sender}|{(h.get('message-id') or '').strip()[:300]}"
 
 
 # ── the reply ───────────────────────────────────────────────────────────────
@@ -530,7 +545,7 @@ async def _run(cfg: Dict[str, Any], acc: himalaya.Account, dry: bool,
             continue
         try:
             try:
-                msg = await himalaya.read_message(acc.name, env.id, raw_trace=True)
+                msg = await himalaya.read_message(acc.name, env.id)
             except himalaya.MailError as e:
                 _skip(out, "illeggibile")
                 log.warning("mail-autoreply: messaggio %s illeggibile: %s", env.id, e)
@@ -553,9 +568,20 @@ async def _run(cfg: Dict[str, Any], acc: himalaya.Account, dry: bool,
                 mark("baseline")
                 _skip(out, "linea di base (primo giro)")
                 continue
+            msg = await trace_if_needed(acc, env, msg, own + cfg["never"], cfg)
+            h = msg.headers
+
+            def mark_seen(on: bool) -> None:                # the owner reply writes this BEFORE it sends (no double reply after a crash)
+                if on:
+                    mark("owner_reply")
+                    _save(cfg["state"], state)
+                else:
+                    seen.pop(key, None)
+                    seen.pop(quick, None)
             # the person writing to their own assistant (owner / partner, authenticated, no attachments) is a conversation; otherwise an
             # owner's forward goes to the document intake as before. Off unless MAIL_OWNER_REPLY_MODE is set (SPEC §941.5F).
-            st, why_i = await mail_owner_reply.handle(acc, env, msg, dry=dry, out=out, item=item, authserv=cfg["authserv"], never=cfg["never"])
+            st, why_i = await mail_owner_reply.handle(acc, env, msg, dry=dry, out=out, item=item, authserv=cfg["authserv"], never=cfg["never"],
+                                                     mark_seen=None if dry else mark_seen)
             if st is None:
                 st, why_i = await mail_intake.try_handle(acc, env, msg, dry=dry, out=out, item=item, authserv=cfg["authserv"])
             if st is not None:                      # an owner's mail: intake decides, the secretary reply never runs
@@ -594,7 +620,8 @@ async def _run(cfg: Dict[str, Any], acc: himalaya.Account, dry: bool,
                 _skip(out, item["reason"])
                 _discard(state, dry, item["reason"], env, now)
                 continue
-            recent = [t for t in senders.get(sender, []) if now - t < 86400]
+            skey = mail_rules.mailbox_key(sender)           # per-sender counters: plus-tags and case do not make a new sender
+            recent = [t for t in senders.get(skey, []) if now - t < 86400]
             if len(recent) >= cfg["per_sender_day"]:
                 mark("skip")
                 item["reason"] = "troppe risposte a questo mittente oggi"
@@ -667,7 +694,7 @@ async def _run(cfg: Dict[str, Any], acc: himalaya.Account, dry: bool,
             sent_this_run += 1
             mail_bot_cap.record("secretary", now)
             threads[th] = now
-            senders.setdefault(sender, []).append(now)
+            senders.setdefault(skey, []).append(now)
             _save(cfg["state"], state)          # after EVERY send: a crash does not cause a double reply
             res = await notify.notify(cfg["owner"], {"title": notify_title, "body": notify_body}, category="message",
                                      source="mail-autoreply")

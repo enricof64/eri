@@ -11,7 +11,7 @@ Mail from anyone else is answered by the secretary, as before. Contract: [SPEC Â
 `MAIL_AUTOREPLY_MODE` and `MAIL_INTAKE_MODE` can also be set in Settings > Automations (administrators). Moving either to `live` asks for a typed
 confirmation and is audited; the value is never copied from the environment, and a variable set in the environment wins and locks the field.
 
-1. The mailbox: `MAIL_AUTOREPLY_ACCOUNT=<name in the himalaya config>` (or `MAIL_AUTOREPLY_ACCOUNTS`), `MAIL_AUTOREPLY_AUTHSERV_ID=<authserv-id your MX writes>`,
+1. The mailbox: `MAIL_AUTOREPLY_ACCOUNT=<name in the himalaya config>` (or `MAIL_AUTOREPLY_ACCOUNTS`), `MAIL_AUTOREPLY_AUTHSERV_ID=<authserv-id your MX writes>`, `MAIL_AUTOREPLY_MX_HOSTS=<host your MX writes after "by" in its Received line>` (without it no owner is granted),
    `MAIL_AUTOREPLY_REQUIRE_AUTH` left on. Intake refuses to run without the pinned id.
 2. The owners: `MAIL_OWNER_ADDRESSES="alice=a1@example.com,a2@example.net;bob=b1@example.org"` (person = registry user id), or `MAIL_OWNER_ADDRESSES_FILE`
    (one `person=addr,addr` per line). Remove those addresses from `MAIL_AUTOREPLY_NEVER_REPLY`/`MAIL_AUTOREPLY_DENY` if they are there.

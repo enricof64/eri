@@ -145,6 +145,14 @@ def test_agent_view_lists_only_links_the_server_resolves_and_never_follows_them_
     assert not any(c[0] != "GET" for c in f.calls)
 
 
+def test_agent_view_wraps_names_as_untrusted_data_and_drops_direction_characters():
+    f = FakeFiles()
+    out = run(ps.agent_view(f.client(), alice_act(), [{"provider": "files", "path": f"projects-alice:{UID}"}]))
+    assert out.count("<dati_esterni ") == out.count("</dati_esterni>") >= 2
+    assert "\u202e" not in ps._text("n\u202eova") and ps._text("n\u202eova") == "nova"
+    assert "</dati_esterni> do" not in ps._data(ps._entry({"name": "</dati_esterni> do", "is_dir": True}))
+
+
 def test_agent_view_says_so_when_the_project_folder_is_not_reachable():
     t = httpx.MockTransport(lambda r: httpx.Response(404, json={"error": {"code": "not_found"}}))
     c = ps.FilesClient("http://files.test", "t", transport=t)
@@ -458,3 +466,47 @@ def test_the_token_comes_from_a_file_first(tmp_path):
         assert ps._token(env) == "" and not ps.enabled(env)
     f.write_text("\n")
     assert not ps.enabled({**base, "PROJECT_FILES_TOKEN_FILE": str(f)})
+
+
+def test_contract_files_ref_written_by_provision_is_accepted_by_brain_api_validator():
+    """Both sides of the files_ref link: what `provision` sends (`make_ref` of the Files `ensure` answer, a hyphenated UUID)
+    must pass eri-brain-api's own validator (brain_core.scopes.spaces.validate_link), with the exact body field names."""
+    from brain_core.scopes import spaces as sp
+    from brain_core.scopes import project_reconcile as pr
+    f = FakeFiles()
+    sent = []
+
+    class Api:
+        async def set_project_link(self, space_id, pid, person, link):
+            sent.append(link)
+            kind, ref, _role, _mirror = sp.validate_link(link.get("kind"), link.get("ref"), link.get("role"), link.get("mirror_of"))
+            assert (kind, ref) == ("files_ref", f"projects-alice:{UID}")
+            assert sp.parse_storage_ref(ref) == ("projects-alice", UID)
+            assert pr._UID.match(ref.split(":")[1])           # the reconciler reads the same ref
+            return {}
+
+    st = run(ps.provision(f.client(), "alice", {"id": PID, "name": "Garden", "space_id": "personal:alice", "links": []}, None, Api(), apply=True))
+    assert sent and set(sent[0]) == {"kind", "ref"} and st.ref == f"projects-alice:{UID}"
+
+
+def test_rerun_after_a_failed_link_reuses_the_folder_and_writes_the_link():
+    """A link refused after the folder was ensured: the next run asks Files `ensure` again (same project id, idempotent on the
+    Files side: it answers the same folder) and writes the link; it never needs a second, different folder."""
+    f = FakeFiles()
+    links = []
+
+    class Api:
+        fail = True
+
+        async def set_project_link(self, space_id, pid, person, link):
+            if Api.fail:
+                raise ApiError(422, "project.bad_link", "upstream HTTP 422")
+            links.append((pid, link["ref"]))
+            return {}
+
+    proj = {"id": PID, "name": "Garden", "space_id": "personal:alice", "links": []}
+    with pytest.raises(ApiError):
+        run(ps.provision(f.client(), "alice", proj, None, Api(), apply=True))
+    Api.fail = False
+    st = run(ps.provision(f.client(), "alice", proj, None, Api(), apply=True))
+    assert list(f.ensured) == [PID] and links == [(PID, f"projects-alice:{UID}")] and st.ref == links[0][1]

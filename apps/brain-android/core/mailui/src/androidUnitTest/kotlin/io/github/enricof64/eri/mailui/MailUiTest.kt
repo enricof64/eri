@@ -27,11 +27,15 @@ import io.ktor.client.engine.mock.respond
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import org.junit.After
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
+import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
@@ -41,7 +45,9 @@ import kotlin.test.assertTrue
 class MailUiTest {
     @get:Rule val rule = createComposeRule()
     private val now = 1_798_000_000_000L
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+
+    @After fun stopTheSessionWork() { scope.cancel() }
 
     private fun env(lock: AppLockController = AppLockController.off()) = MailAppEnv(
         BrainRepository(PersistentProfileStore(InMemoryKeyValueStorage(), InMemorySecretStorage()), brainHttpClient(MockEngine { respond("{}") })),
@@ -56,7 +62,12 @@ class MailUiTest {
 
     private var cur: MailSession? = null
     private fun dbg(): String = cur?.let { val st = it.controller.inbox.value; "items=${st.items.size} loading=${st.loading} refreshing=${st.refreshing} err=${st.error} off=${st.offline} acc=${st.accounts.size} inboxCalls=${(it.repo.backend as? io.github.enricof64.eri.mail.FakeMailBackend)?.inboxCalls} filter=${st.filter}" } ?: ""
-    private fun wait(what: String, cond: () -> Boolean) = try { rule.waitUntil(5_000, cond) } catch (e: androidx.compose.ui.test.ComposeTimeoutException) {
+    // The session's work runs on the main looper, the thread of the composition, so that no state is written from another thread in the middle of a
+    // composition (a race that crashed setContent with a NullPointerException inside Compose now and then). The looper is paused: its clock only
+    // moves when the test moves it, so the delays of the controller (read marks, undo windows) are driven here.
+    private fun await(cond: () -> Boolean) = rule.waitUntil(5_000) { ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS); cond() }
+
+    private fun wait(what: String, cond: () -> Boolean) = try { await(cond) } catch (e: androidx.compose.ui.test.ComposeTimeoutException) {
         throw AssertionError("waiting for $what; " + dbg() + " on screen: " + rule.onRoot().printToString(60).lines().filter { it.contains("Text =") || it.contains("Selected") }.joinToString("\n"), e)
     }
     private fun waitText(t: String) = wait("text $t") { rule.onAllNodesWithText(t, substring = true).fetchSemanticsNodes().isNotEmpty() }
@@ -77,7 +88,7 @@ class MailUiTest {
         rule.onNodeWithText("Dinner on Friday?").performClick()
         waitText("are we still on for Friday at eight")
         rule.onNodeWithContentDescription("Archive").assertIsDisplayed()
-        rule.waitUntil(5_000) { s.controller.inbox.value.items.none { it.cid == "c01" && it.isUnread } }
+        await { s.controller.inbox.value.items.none { it.cid == "c01" && it.isUnread } }
     }
 
     @Test fun archivingFromTheConversationLeavesTheListAndTheSnackbarUndoesIt() {
@@ -115,7 +126,7 @@ class MailUiTest {
         rule.onAllNodesWithText("Turn on")[0].performClick()
         waitText("Let ERI organise this mailbox")
         rule.onAllNodesWithText("Turn on").onLast().performClick()
-        rule.waitUntil(5_000) { backend.flagCalls.isNotEmpty() }
+        await { backend.flagCalls.isNotEmpty() }
         assertEquals(listOf(Triple("old", io.github.enricof64.eri.mail.MailboxFlag.WRITE, true)), backend.flagCalls)
     }
 
@@ -160,11 +171,11 @@ class MailUiTest {
         waitText("are we still on for Friday at eight")
         rule.onNodeWithText("Reply").performClick()
         waitText("Re: Dinner on Friday?")
-        rule.waitUntil(5_000) { s.compose.state.value?.body?.contains("> Hi Alice") == true }
+        await { s.compose.state.value?.body?.contains("> Hi Alice") == true }
         rule.onNodeWithText("Send").performClick()
         waitText("Message sent")
         rule.onNodeWithText("Undo").performClick()
-        rule.waitUntil(5_000) { s.compose.state.value != null }
+        await { s.compose.state.value != null }
     }
 
     @Test fun snoozingShowsTheBannerAndBringsItBack() {
@@ -195,7 +206,7 @@ class MailUiTest {
         rule.mainClock.advanceTimeBy(800)                                    // the drawer slides shut: its scrim would take the next tap
         waitText("Mail kept on this phone")
         rule.onNodeWithText("The last 12 months").performScrollTo().performClick()
-        rule.waitUntil(5_000) { s.controller.inbox.value.cacheSize == CacheSize.MONTHS_12 }
+        await { s.controller.inbox.value.cacheSize == CacheSize.MONTHS_12 }
         rule.onNodeWithText("Lock the app").assertExists()
         rule.onAllNodesWithText("Read only (turn on organising in ERI Brain)")[0].assertExists()
     }
@@ -245,7 +256,7 @@ class MailUiTest {
         rule.onNodeWithText("Dinner on Friday?").performClick()
         waitText("are we still on for Friday at eight")
         rule.onNodeWithContentDescription("Reply to this message").performClick()
-        rule.waitUntil(5_000) { s.compose.state.value != null }
+        await { s.compose.state.value != null }
     }
 
     @Test fun starringOneMessageGoesToTheServerAndChangesTheIcon() {
@@ -254,7 +265,7 @@ class MailUiTest {
         rule.onNodeWithText("Dinner on Friday?").performClick()
         waitText("are we still on for Friday at eight")
         rule.onNodeWithContentDescription("Star this message").performClick()
-        rule.waitUntil(5_000) { s.controller.thread.value?.messages?.any { "flagged" in it.flags } == true }
+        await { s.controller.thread.value?.messages?.any { "flagged" in it.flags } == true }
         rule.onNodeWithContentDescription("Remove the star from this message").assertIsDisplayed()
     }
 

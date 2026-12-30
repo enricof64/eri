@@ -32,7 +32,11 @@ import android.app.Application
 import android.content.ComponentName
 import androidx.activity.ComponentActivity
 import androidx.test.core.app.ApplicationProvider
+import org.junit.After
 import org.junit.Rule
+import org.robolectric.shadows.ShadowLooper
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.cancel
 import org.junit.rules.ExternalResource
 import org.junit.rules.RuleChain
 import org.robolectric.Shadows
@@ -68,7 +72,12 @@ class MailShotsTest(private val lang: String, private val dark: Boolean) {
         }
     }).around(rule)
     private val now = 1_798_000_000_000L
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    @After fun stopTheSessionWork() { scope.cancel() }
+
+    // The session works on the main looper (the thread of the composition, no state written from another thread mid-composition); the looper
+    // is paused, so the wait moves its clock.
+    private fun await(cond: () -> Boolean) = rule.waitUntil(5_000) { ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS); cond() }
 
     private fun dir(): String {
         val d = System.getenv("MAIL_SHOTS_DIR")
@@ -89,7 +98,7 @@ class MailShotsTest(private val lang: String, private val dark: Boolean) {
         val session = MailSession.demo(scope) { now }
         rule.mainClock.autoAdvance = true
         rule.setContent { androidx.compose.runtime.CompositionLocalProvider(io.github.enricof64.eri.ui.components.LocalOrbAnimationsEnabled provides false) { BrainTheme(if (dark) ThemeMode.DARK else ThemeMode.LIGHT) { MailRoot(env(), session, onLeave = {}, initialScreen = screen) } } }
-        rule.waitUntil(5_000) { session.controller.inbox.value.items.isNotEmpty() }
+        await { session.controller.inbox.value.items.isNotEmpty() }
         before()
         rule.waitForIdle()
         rule.onRoot().captureRoboImage("$out/mail/$state-${if (dark) "dark" else "light"}-$lang.png", roborazziOptions = RoborazziOptions(recordOptions = RoborazziOptions.RecordOptions(resizeScale = 0.5)))
@@ -99,7 +108,7 @@ class MailShotsTest(private val lang: String, private val dark: Boolean) {
 
     @Test fun conversation() = shoot("conversation") {
         rule.onAllNodesWithText("Bob Rossi, Alice", substring = true)[0].performClick()
-        rule.waitUntil(5_000) { rule.onAllNodesWithText("message 3 of 3", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        await { rule.onAllNodesWithText("message 3 of 3", substring = true).fetchSemanticsNodes().isNotEmpty() }
     }
 
     @Test fun settings() = shoot("settings", MailScreen.SETTINGS)

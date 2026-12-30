@@ -4,6 +4,7 @@ package io.github.enricof64.eri.filesui
 import io.github.enricof64.eri.filesui.scan.SobelDocumentDetector
 import io.github.enricof64.eri.filesui.scan.SceneGenerator
 import io.github.enricof64.eri.filesui.scan.cornerError
+import io.github.enricof64.eri.filesui.scan.cornerErrorAnyLabel
 import io.github.enricof64.eri.filesui.scan.toGray
 import java.io.File
 import kotlin.test.Test
@@ -29,7 +30,8 @@ class DocumentDetectorQualityTest {
                 val q = SobelDocumentDetector.detect(sc.image.toGray())
                 if (q != null) {
                     found++
-                    val e = cornerError(q, sc.truth, 640, 480)
+                    // a sheet turned 40 degrees or more has no clear top: any corner may come first. Below that a wrong label is a real error (the page would come out turned).
+                    val e = if (turn >= 40.0) cornerErrorAnyLabel(q, sc.truth, 640, 480) else cornerError(q, sc.truth, 640, 480)
                     sum += e; if (e > mx) mx = e
                     if (e < 0.025) ok++
                 }

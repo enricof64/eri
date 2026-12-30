@@ -32,4 +32,6 @@
     <string name="office_problem_name_exists">A file with this name already exists here.</string>
     <string name="office_problem_offline">No connection to your server.</string>
     <string name="office_problem_other">The editor could not be opened.</string>
+    <string name="office_preview_note">This is a text-only preview: layout, colours and images are not shown. Open the document to see it as it is.</string>
+    <string name="office_preview_empty">There is nothing to read in this preview. Open the document to see it as it is.</string>
 </resources>

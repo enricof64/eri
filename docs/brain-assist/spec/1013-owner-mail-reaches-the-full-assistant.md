@@ -24,7 +24,11 @@ An authenticated owner mail (the existing fail-closed provenance check, untouche
   drafts) always runs read-only so that no approval card is opened by a draft.
 - A mail is never an interactive channel: anything that is not a read (payments, deletions, mail to third parties, finance writes) becomes an
   approval card on the phone, exactly as on WhatsApp; a "yes" written back by e-mail approves nothing.
-- Only the person's own words above the quoted chain are the request; quoted text, forwards and attachments are untrusted data.
+- Only the person's own words above the quoted chain are the request; quoted text, forwards and attachments are untrusted data. The cut is the
+  earliest of: a `>` line, a forward banner, a reply header that may wrap over several lines («wrote:» in it/fr/de/es/nl/pt/en), a header block
+  (From plus another header line, in those languages), or an HTML quote container found before the markup is converted. When unsure, the doubtful
+  part is not the request. The injection filter runs on the person's part as well as on the rest; a flagged request gets a canned answer and no
+  model call.
 
 ### 1013.3 The reply
 
@@ -33,6 +37,20 @@ assistant, with the person's own words quoted under it. Never sent for automatic
 mailboxes or a reply of ourselves. Idempotent per message id (the run marks every mail once), per-sender hourly/daily caps, a global daily cap,
 one mail per sender per run. Kill switch: `MAIL_OWNER_REPLY_MODE=off|dry_run|live` (default `off`; `live` also needs `MAIL_AUTOREPLY_MODE=live`).
 `dry_run` files the reply in the assistant's Drafts folder and sends nothing.
+
+Sender state (counts, cooldowns) is keyed on the mailbox with the `+tag` dropped and case folded, never on a header the sender controls; the
+conversation cooldown is keyed on sender plus subject, not on `References`. The idempotency mark and the count are written before the send; a
+failure that happened before anything left takes them back, an uncertain outcome from the mail system keeps them (never two replies). State files
+are written with mode 0600.
+
+### 1013.3a Trust of the stamp (hardening, 2026-12-30)
+
+`Authentication-Results` is parsed by its RFC 8601 grammar (authserv-id, `method=result`, `ptype.property=value`), not by searching text; a pass
+counts only with a domain property aligned with the From domain. With the check on, `MAIL_AUTOREPLY_AUTHSERV_ID` is required: without it no
+pass is believed (fail closed). The owner and partner levels also need `MAIL_AUTOREPLY_MX_HOSTS` (the host our own MX writes after `by` in its
+`Received:` line): a stamp below a hop we do not control, or on mail that reached us without our stamp, never grants them (default: unset, so
+they are never granted until the operator names the MX). The raw message is exported only for a sender that may still be answered and whose
+message is not huge; if the export fails the read-output trace headers are dropped, never trusted.
 
 ### 1013.4 Third parties write to the same address
 

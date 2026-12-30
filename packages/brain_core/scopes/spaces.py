@@ -835,7 +835,8 @@ STORAGE_REF_KINDS: Tuple[str, ...] = ("files_ref", "notes_ref", "wiki_ref")
 #: At most one link of the kind per project (the project's notes live in ONE folder).
 STORAGE_REF_SINGLE: Tuple[str, ...] = ("notes_ref",)
 _STORAGE_SPACE_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
-_STORAGE_UID_RE = re.compile(r"^[0-9a-f]{8,64}$")
+# Files hands out item uids as hyphenated UUIDs (`uuid_str` in eri-files-server); bare lowercase hex is accepted too.
+_STORAGE_UID_RE = re.compile(r"^(?:[0-9a-f]{8,64}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$")
 
 
 def parse_storage_ref(ref: str) -> Tuple[str, Optional[str]]:

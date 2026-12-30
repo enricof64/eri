@@ -15,6 +15,7 @@ import * as P from './pdf.js';
 import { openCreate } from './share.js';
 import { openPeople } from './sharing.js';
 import { openVersions } from './versions.js';
+import { mountLinks } from './links.js';
 
 export function mountBrowse(host, space, opts = {}) {
   const B = {
@@ -35,6 +36,7 @@ export function mountBrowse(host, space, opts = {}) {
       ${opts.share ? `<button type="button" id="ef-share" title="${escHtml(t('tab.files.link_share_hint'))}">${escHtml(t('tab.files.link_share'))}</button>` : ''}
       ${opts.people ? `<button type="button" id="ef-people" title="${escHtml(t('tab.files.sh_people_hint'))}">${escHtml(t('tab.files.sh_people'))}</button>` : ''}
       <button type="button" id="ef-versions" title="${escHtml(t('tab.files.ver_hint'))}">${escHtml(t('tab.files.ver_button'))}</button></div>
+    ${opts.links ? '<div class="ef-fav" id="ef-fav" role="region" aria-label="' + escHtml(t('tab.files.fav_title')) + '"></div><div class="ef-links" id="ef-links" role="region" aria-label="' + escHtml(t('tab.files.ln_title')) + '"></div>' : ''}
     <nav class="ef-crumbs" id="ef-crumbs" aria-label="${escHtml(t('tab.files.path'))}"></nav>
     <div class="ef-scroll" id="ef-scroll" tabindex="0" role="listbox" aria-label="${escHtml(t('tab.files.browse'))}">
       <div class="ef-spacer" id="ef-spacer"></div></div>
@@ -117,6 +119,7 @@ export function mountBrowse(host, space, opts = {}) {
     scroll.scrollTop = 0;
     drawCrumbs();
     loadPage(true);
+    linksUi?.refresh();
   }
 
   // ---- preview ----
@@ -290,10 +293,13 @@ export function mountBrowse(host, space, opts = {}) {
   pv.addEventListener('click', e => { if (e.target.closest('[data-close]')) { closePreview(); scroll.focus(); } });
   pv.addEventListener('keydown', e => { if (e.key === 'Escape' || e.key === ' ' && e.target.tagName !== 'A') { e.preventDefault(); closePreview(); scroll.focus(); } });
 
+  // folder links and favourites (SPEC 1012): only where the server's switch is on (the page probed it)
+  const linksUi = opts.links ? mountLinks(host, { space: opts.links.space, spaces: opts.links.spaces, cur, open: opts.links.open, back: opts.links.back, onBack: opts.links.onBack }) : null;
   drawCrumbs();
   loadPage(true);
   return {
     destroy() {
+      linksUi?.destroy();
       B.dead = true; clearTimeout(timer);
       B.page.abort(); B.find?.abort(); closePreview(); thumbs.cancelAll(); pdfThumbs.cancelAll();
       for (const u of B.blobs.values()) URL.revokeObjectURL(u);
