@@ -57,6 +57,7 @@
     <string name="state_error_body">Check the connection to your server and try again.</string>
     <string name="state_auth_body">Your server refused the sign-in. Sign out and connect again.</string>
     <string name="state_decode_body">Your server answered in a way this version of the app does not understand. Update the app.</string>
+    <string name="loading_desc">Loading</string>
     <string name="state_retry">Try again</string>
     <string name="offline_today">Offline: saved data from today</string>
     <plurals name="offline_days">

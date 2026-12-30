@@ -115,6 +115,7 @@ private fun eventLabel(kind: String): String = stringResource(
 @Composable
 private fun SubscriptionsContent(s: Subscriptions, cur: String, style: NumberStyle) {
     val c = BrainTheme.colors
+    val date = rememberFriendlyDate()
     BrainCard {
         Text(stringResource(Res.string.pl_subs_title), style = BrainType.cardTitle, color = c.t1)
         Text(stringResource(Res.string.pl_subs_yearly, FinanceFormat.money(s.yearlyTotal, cur, style, cents = true)), style = BrainType.body, color = c.t1, modifier = Modifier.padding(top = Space.sm))
@@ -127,11 +128,11 @@ private fun SubscriptionsContent(s: Subscriptions, cur: String, style: NumberSty
         dated.forEachIndexed { i, it ->
             if (i > 0) HorizontalDivider(color = c.line)
             val amount = FinanceFormat.MINUS + FinanceFormat.money(it.amount, cur, style, cents = true)
-            Row(Modifier.fillMaxWidth().padding(vertical = Space.sm).describe(stringResource(Res.string.pl_subs_row_desc, it.name, amount, it.nextDue.orEmpty())), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(vertical = Space.sm).describe(stringResource(Res.string.pl_subs_row_desc, it.name, amount, date(it.nextDue))), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(it.name, style = BrainType.body, color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(it.nextDue.orEmpty(), style = BrainType.meta, color = c.t3)
-                    if (it.overdue && !it.expectedOn.isNullOrBlank()) Text(stringResource(Res.string.pl_subs_not_seen, it.expectedOn.orEmpty()), style = BrainType.meta, color = c.amber)
+                    Text(date(it.nextDue), style = BrainType.meta, color = c.t3)
+                    if (it.overdue && !it.expectedOn.isNullOrBlank()) Text(stringResource(Res.string.pl_subs_not_seen, date(it.expectedOn)), style = BrainType.meta, color = c.amber)
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     Text(amount, style = BrainType.body, color = c.t1, maxLines = 1)
@@ -146,7 +147,7 @@ private fun SubscriptionsContent(s: Subscriptions, cur: String, style: NumberSty
         stopped.forEach {
             Row(Modifier.fillMaxWidth().padding(top = Space.sm), verticalAlignment = Alignment.CenterVertically) {
                 Text(it.name, style = BrainType.body, color = c.t1, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(stringResource(Res.string.pl_subs_not_seen, it.expectedOn.orEmpty()), style = BrainType.meta, color = c.amber, maxLines = 1)
+                Text(stringResource(Res.string.pl_subs_not_seen, date(it.expectedOn)), style = BrainType.meta, color = c.amber, maxLines = 1)
             }
         }
     }
@@ -286,7 +287,7 @@ private fun AffordAnswer(a: Afford, cur: String, style: NumberStyle) {
                 style = BrainType.body, color = c.t1, modifier = Modifier.padding(top = Space.sm),
             )
         }
-        if (a.asOf.isNotBlank()) Text(stringResource(Res.string.pl_af_asof, a.asOf), style = BrainType.meta, color = c.t3)
+        if (a.asOf.isNotBlank()) Text(stringResource(Res.string.pl_af_asof, rememberFriendlyDate()(a.asOf)), style = BrainType.meta, color = c.t3)
         a.notices.forEach { Text(it, style = BrainType.meta, color = c.amber, modifier = Modifier.padding(top = Space.xs)) }
     }
     val steps = a.shownSteps()

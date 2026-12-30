@@ -316,6 +316,7 @@ private fun CategoryRow(row: CategorySpend, width: Float, cur: String, style: Nu
 @Composable
 private fun CategoryMovementsCard(category: String, drill: FinanceLoad<List<FinanceTransaction>>, cur: String, style: NumberStyle, onClose: () -> Unit) {
     val c = BrainTheme.colors
+    val date = rememberFriendlyDate()
     BrainCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(category, style = BrainType.cardTitle, color = c.t1, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -331,7 +332,7 @@ private fun CategoryMovementsCard(category: String, drill: FinanceLoad<List<Fina
                     Row(Modifier.fillMaxWidth().padding(vertical = Space.sm), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(t.merchant.ifBlank { t.description }, style = BrainType.body, color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(listOf(t.date, t.accountName).filter { it.isNotBlank() }.joinToString(" · "), style = BrainType.meta, color = c.t3, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(listOf(date(t.date), t.accountName).filter { it.isNotBlank() }.joinToString(" · "), style = BrainType.meta, color = c.t3, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         Text(FinanceFormat.signed(t.amount, cur, style), style = BrainType.body, color = c.t1, maxLines = 1)
                     }

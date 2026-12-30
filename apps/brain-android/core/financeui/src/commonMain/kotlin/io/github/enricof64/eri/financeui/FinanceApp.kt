@@ -257,9 +257,7 @@ private fun Shell(env: FinanceAppEnv, session: FinanceSession, account: FinanceA
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = Space.margin, vertical = Space.sm), verticalArrangement = Arrangement.spacedBy(Space.cardGap)) {
             when {
-                loaded is FinanceLoad.Loading && !session.demo -> Box(Modifier.fillMaxWidth().padding(Space.xxl), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = BrainTheme.colors.t2, strokeWidth = 2.dp)
-                }
+                loaded is FinanceLoad.Loading && !session.demo -> LoadingSkeleton()
                 loaded is FinanceLoad.Unavailable && !session.demo -> StateCard(loaded.reason, onRetry = { reload++ })
                 loaded is FinanceLoad.Ready && !session.demo && !loaded.data.isOn -> StateCard(loaded.data.offReason(), onRetry = { reload++ })
                 open != null -> DetailScreen(session, open)
