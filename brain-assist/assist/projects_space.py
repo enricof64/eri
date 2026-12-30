@@ -11,7 +11,7 @@ agent sees of them.
   By default EVERY space of the person is walked (their personal space and the work spaces they manage); every folder goes to
   `projects-<person>`. Members of a shared project get a folder grant (the reconciler), reported as `members to grant`.
 
-Off unless `PROJECT_FILES_SPACE=1` and a Files URL (`PROJECT_FILES_URL`, else the filing one) and token (`PROJECT_FILES_TOKEN`) are set.
+Off unless `PROJECT_FILES_SPACE=1` and a Files URL (`PROJECT_FILES_URL`, else the filing one) and token (`PROJECT_FILES_TOKEN_FILE`, else `PROJECT_FILES_TOKEN`) are set.
 Nothing here ever logs or returns the token.
 """
 from __future__ import annotations
@@ -55,7 +55,16 @@ def files_url(env: Optional[Dict[str, str]] = None) -> str:
 
 
 def _token(env: Optional[Dict[str, str]] = None) -> str:
+    """The Files credential: from the file named by `PROJECT_FILES_TOKEN_FILE` when set (a secret mounted read-only; an unreadable or empty
+    file means NO token, never a silent fallback to the variable), else `PROJECT_FILES_TOKEN`. Never logged or returned."""
     e = os.environ if env is None else env
+    path = (e.get("PROJECT_FILES_TOKEN_FILE") or "").strip()
+    if path:
+        try:
+            with open(path, encoding="utf-8") as f:
+                return f.read().strip()
+        except OSError:
+            return ""
     return (e.get("PROJECT_FILES_TOKEN") or "").strip()
 
 

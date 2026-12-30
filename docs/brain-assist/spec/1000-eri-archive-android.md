@@ -188,8 +188,9 @@ The complete design, with the realistic and the hard parts, is in `docs/dev/eri-
 |---|---|---|---|
 | **A0** | Skeleton: module `:app-archive`, launcher, first screen listing device storage roots, an ERI Files connection screen, CI matrix entry, release list entry, debug APK, unit tests. **No release, no all-files permission use yet** | S (~700 lines, mostly copied structure) | none |
 | **A1** | `:core:archive` + `ArchiveSource` contract; *This phone* place under A (all-files) and B (SAF); folder screen, sort, hidden files; explainer screen | M | A0 |
-| **A2** | ERI Files place: adapter over `FilesBackend`, browse, open, upload, download, transfers screen, «Send to ERI Archive» | M | A0 |
-| **A3** | File operations: copy, move, rename, delete (app trash), share, open with; select mode; clipboard across places (phone → ERI Files = upload, back = download) | M | A1, A2 |
+| **A2** | ERI Files place, **read side. Done 2026-12-30:** spaces (mine, family, projects), favourites and folders shared with the person; folders and files in the app's own list with breadcrumb, sort, hidden switch, search by name; open (download to the cache, then a viewer) and save to the phone with progress and Stop; saved-list age when offline; kept-on-phone label from the Files client's pins. It reuses `:core:files` (`BrowseController`, `FilesRepository`, session exchange, `NativeBackend`) unchanged, and does not need an `ArchiveSource` adapter: that contract stays synchronous and is used by the phone places | M | A0 |
+| **A2b** | ERI Files place, **write side** (moved out of A2 by the owner's brief: no writes in A2): upload, transfers screen, «Send to ERI Archive», pin and unpin with the bytes kept. Reuses `UploadManager` and its worker | M | A2 |
+| **A3** | File operations: copy, move, rename, delete (app trash), share, open with; select mode; clipboard across places (phone → ERI Files = upload, back = download) | M | A1, A2b |
 | **A4** | WebDAV connector + Add a place screen | M | A3 |
 | **A5** | SMB connector (library choice and license review first) | M | A4 |
 | **A6** | Sync folders v1: Android build of the engine (C ABI), pair-a-folder screen, manual and periodic pass, status screen. Needs the engine changes of the design page | L | engine PRs, A1, A2 |
@@ -226,6 +227,10 @@ Decided after the spike:
 ### 1000.11 Tests and what is verified
 
 Verified today: the Android facts of §1000.3 (marked), the module graph and CI wiring reading the repository. Not verified:
-nothing runs on a device. A0 adds JVM unit tests for the root listing and the connection state. Every later slice states its tests
+nothing runs on a device. A0 adds JVM unit tests for the root listing and the connection state. A2 adds JVM tests of the ERI Files place with `FakeBackend`
+(invented data): arrangement and sort, space groups, the few kinds of problem, saved-list age, offline fallback, a refusal not hidden by old
+data, search by name and its offline fallback, chunked download with progress, and a short read being an error. Not verified: the screens
+on a device or emulator (no Compose UI tests exist in `:app-archive`, so none were added), TalkBack and large-font behaviour by hand,
+the session exchange against a real server, and «Save to phone» through the system document picker. Every later slice states its tests
 in its PR: contract tests for `ArchiveSource` (run against a fake and a temporary directory), the sync engine's own simulation for the
 engine changes, and Robolectric screenshots only where `:app-files` already has them.
