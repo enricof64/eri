@@ -331,4 +331,8 @@
     <string name="remote_why_bad_answer">This does not look like a file server, or the answer was cut short.</string>
     <string name="remote_why_other">The server refused. Nothing was changed.</string>
     <string name="ops_delete_final">They are removed from the server for good. This app cannot put them back.</string>
+    <string name="add_smb">Windows or NAS share (SMB)</string>
+    <string name="add_smb_intro">A shared folder of a computer or NAS on your home network. The old SMB 1 is never used. The password stays encrypted on this phone.</string>
+    <string name="add_smb_host">Server name or address</string>
+    <string name="add_smb_share">Share name</string>
 </resources>

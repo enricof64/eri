@@ -55,7 +55,9 @@ class ArchiveContainer(private val context: Context) {
     /** The source of a saved place, or null when its kind has no connector in this build. */
     fun remoteSource(r: io.github.enricof64.eri.archive.remote.PlaceRecord): io.github.enricof64.eri.archive.remote.RemoteSource? = when (r.kind) {
         io.github.enricof64.eri.archive.remote.PlaceRecord.Kind.WEBDAV -> io.github.enricof64.eri.archive.remote.DavClient(davHttp, r.address, r.user) { places.password(r.id) }
-        io.github.enricof64.eri.archive.remote.PlaceRecord.Kind.SMB -> null
+        io.github.enricof64.eri.archive.remote.PlaceRecord.Kind.SMB -> io.github.enricof64.eri.archive.smb.SmbFeature.connector
+            ?.takeIf { io.github.enricof64.eri.archive.smb.SmbFeature.enabled }
+            ?.let { c -> io.github.enricof64.eri.archive.smb.SmbRemote(c(r.address, r.share, r.user, places.password(r.id))) }
     }
     val sync = io.github.enricof64.eri.archive.sync.SyncStore(io.github.enricof64.eri.archive.sync.AndroidSyncPrefs(context))
 

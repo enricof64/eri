@@ -38,9 +38,11 @@ import io.github.enricof64.eri.archive.remote.PlaceForm
 import io.github.enricof64.eri.archive.remote.PlaceProblem
 import io.github.enricof64.eri.archive.remote.PlaceRecord
 import io.github.enricof64.eri.archive.remote.RemoteFailure
+import io.github.enricof64.eri.archive.smb.SmbFeature
+import io.github.enricof64.eri.archive.smb.SmbRemote
 import kotlinx.coroutines.launch
 
-private enum class AddStep { CHOOSE, DAV }
+private enum class AddStep { CHOOSE, DAV, SMB }
 
 /**
  * «Add a place» (spec 1000.2, screen 8): big choices, then a short form. A file server is tried (a real answer to these credentials)
@@ -56,10 +58,12 @@ internal fun AddPlaceScreen(app: ArchiveContainer, back: () -> Unit, eriFiles: (
             Text(stringResource(R.string.add_intro), style = MaterialTheme.typography.bodyLarge)
             Button(eriFiles, Modifier.fillMaxWidth().heightIn(min = BigTarget)) { Text(stringResource(R.string.add_eri_files)) }
             Button({ step = AddStep.DAV }, Modifier.fillMaxWidth().heightIn(min = BigTarget)) { Text(stringResource(R.string.add_file_server)) }
+            if (SmbFeature.available) Button({ step = AddStep.SMB }, Modifier.fillMaxWidth().heightIn(min = BigTarget)) { Text(stringResource(R.string.add_smb)) }
             Text(stringResource(R.string.add_auto), style = MaterialTheme.typography.bodyMedium)
             OutlinedButton(back, Modifier.fillMaxWidth().heightIn(min = BigTarget)) { Text(stringResource(R.string.connect_back)) }
         }
         AddStep.DAV -> DavForm(app, back = { step = AddStep.CHOOSE }, added = added)
+        AddStep.SMB -> SmbForm(app, back = { step = AddStep.CHOOSE }, added = added)
     }
 }
 
@@ -103,6 +107,52 @@ private fun DavForm(app: ArchiveContainer, back: () -> Unit, added: (String) -> 
                 }
             },
             enabled = !busy && name.isNotBlank() && address.isNotBlank() && user.isNotBlank(),
+            modifier = Modifier.fillMaxWidth().heightIn(min = BigTarget),
+        ) { Text(stringResource(R.string.add_test_save)) }
+        OutlinedButton(back, Modifier.fillMaxWidth().heightIn(min = BigTarget)) { Text(stringResource(R.string.connect_back)) }
+    }
+}
+
+@Composable
+private fun SmbForm(app: ArchiveContainer, back: () -> Unit, added: (String) -> Unit) {
+    var name by rememberSaveable { mutableStateOf("") }
+    var host by rememberSaveable { mutableStateOf("") }
+    var share by rememberSaveable { mutableStateOf("") }
+    var user by rememberSaveable { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    val texts = PlaceProblem.entries.associateWith { stringResource(placeProblemRes(it)) }
+    val failTexts = RemoteFailure.Kind.entries.associateWith { stringResource(remoteFailureRes(it)) }
+    Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(stringResource(R.string.add_smb), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
+        Text(stringResource(R.string.add_smb_intro), style = MaterialTheme.typography.bodyMedium)
+        OutlinedTextField(name, { name = it; message = null }, singleLine = true, label = { Text(stringResource(R.string.add_name)) }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(host, { host = it; message = null }, singleLine = true, label = { Text(stringResource(R.string.add_smb_host)) }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(share, { share = it; message = null }, singleLine = true, label = { Text(stringResource(R.string.add_smb_share)) }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(user, { user = it; message = null }, singleLine = true, label = { Text(stringResource(R.string.add_user)) }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(password, { password = it; message = null }, singleLine = true, label = { Text(stringResource(R.string.add_password)) }, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        message?.let { Text(it, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.error) }
+        Button(
+            onClick = {
+                PlaceForm.checkSmb(name, host, share, user)?.let { message = texts.getValue(it); return@Button }
+                val rec = PlaceRecord("", PlaceRecord.Kind.SMB, name.trim(), host.trim(), user.trim(), share.trim())
+                scope.launch {
+                    busy = true
+                    try {
+                        val connect = SmbFeature.connector ?: throw RemoteFailure(RemoteFailure.Kind.OTHER)
+                        // a real answer to these credentials: list the root once before anything is saved
+                        val l = SmbRemote(connect(rec.address, rec.share, rec.user, password)).list("")
+                        if (l is Listing.Failed) throw RemoteFailure(SmbRemote.problemOf(l.problem))
+                        added(app.places.add(rec, password).id)
+                    } catch (f: RemoteFailure) {
+                        message = failTexts.getValue(f.kind)
+                    } finally { busy = false }
+                }
+            },
+            enabled = !busy && name.isNotBlank() && host.isNotBlank() && share.isNotBlank() && user.isNotBlank(),
             modifier = Modifier.fillMaxWidth().heightIn(min = BigTarget),
         ) { Text(stringResource(R.string.add_test_save)) }
         OutlinedButton(back, Modifier.fillMaxWidth().heightIn(min = BigTarget)) { Text(stringResource(R.string.connect_back)) }

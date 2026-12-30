@@ -325,4 +325,8 @@
     <string name="remote_why_bad_answer">Non sembra un server di file, oppure la risposta si è interrotta.</string>
     <string name="remote_why_other">Il server ha rifiutato. Non è stato cambiato nulla.</string>
     <string name="ops_delete_final">Vengono tolti dal server per sempre. Questa app non può rimetterli a posto.</string>
+    <string name="add_smb">Condivisione Windows o NAS (SMB)</string>
+    <string name="add_smb_intro">Una cartella condivisa di un computer o di un NAS della tua rete di casa. Il vecchio SMB 1 non si usa mai. La password resta cifrata su questo telefono.</string>
+    <string name="add_smb_host">Nome o indirizzo del server</string>
+    <string name="add_smb_share">Nome della condivisione</string>
 </resources>

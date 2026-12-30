@@ -64,3 +64,10 @@ Android lint's `NewApi` check and a run against a test server on the home networ
 - Kerberos, guest access and SMB over QUIC. The first connector uses a user name and a password (NTLMv2 inside the SMB3
   signed channel).
 - Discovery of servers on the network (mDNS and NetBIOS). The person types the address.
+
+## Update 2026-12-30 (slice A5)
+
+The part of A5 that needs no dependency is in: `SmbShareRw` (read, write, make folder, delete, rename, library-neutral), `SmbRemote` (the
+`RemoteSource` the screens use for every file server) and the SMB form of the Add a place screen, behind `SmbFeature.available` (the flag
+and a connector). The smbj adapter, the dependency and its checksums are still to come in their own PR, as decided above: the adapter is
+`SmbFeature.connector`, a function from host, share, user and password to an `SmbShareRw`.
