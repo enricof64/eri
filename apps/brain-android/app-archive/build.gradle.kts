@@ -63,6 +63,8 @@ android {
 dependencies {
     // the contract, the HTTP backend and the connection test of ERI Files; the shared sign-in; the theme
     implementation(project(":core:files"))
+    // incoming files (copy to private storage, the policy that refuses our own provider) and the kept copies of pinned files
+    implementation(project(":core:filesui"))
     implementation(project(":core:onboarding"))
     implementation(project(":core:designsystem"))
     implementation(project(":core:network"))

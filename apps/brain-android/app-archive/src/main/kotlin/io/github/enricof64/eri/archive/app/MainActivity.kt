@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.archive.app
 
+import android.content.Intent
 import android.os.Bundle
+import androidx.lifecycle.lifecycleScope
+import io.github.enricof64.eri.files.IncomingFile
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -57,25 +60,44 @@ import kotlinx.coroutines.launch
 
 /** ERI Archive, skeleton: the home screen (storage volumes, ERI Files) and the screen that connects to ERI Files. */
 class MainActivity : ComponentActivity() {
+    /** Files other apps sent here, copied to private storage and waiting for the person to choose a folder. */
+    private val incoming = mutableStateOf<List<IncomingFile>>(emptyList())
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // a rotation hands the same intent again: only a fresh launch takes the files
+        if (savedInstanceState == null) receive(intent)
         setContent {
             BrainAppTheme {
-                Surface(Modifier.fillMaxSize(), color = BrainTheme.colors.bg) { ArchiveApp(archiveContainer) }
+                Surface(Modifier.fillMaxSize(), color = BrainTheme.colors.bg) {
+                    ArchiveApp(archiveContainer, incoming.value, dropIncoming = { incoming.value = emptyList() })
+                }
             }
         }
     }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        receive(intent)
+    }
+
+    private fun receive(intent: Intent?) {
+        if (intent == null || (intent.action != Intent.ACTION_SEND && intent.action != Intent.ACTION_SEND_MULTIPLE)) return
+        lifecycleScope.launch { incoming.value = incoming.value + archiveContainer.incoming.receive(intent) }
+    }
 }
 
-private enum class Screen { HOME, CONNECT, EXPLAIN, FOLDER, SYNC_SETUP, NOTICES, DOWNLOADS, TRASH, ERIFILES }
+private enum class Screen { HOME, CONNECT, EXPLAIN, FOLDER, SYNC_SETUP, NOTICES, DOWNLOADS, TRASH, ERIFILES, TRANSFERS }
 
 /** Touch targets of the whole app: 56 dp at least (spec 1000.2). */
 internal val BigTarget = 56.dp
 
 @Composable
-private fun ArchiveApp(app: ArchiveContainer) {
+private fun ArchiveApp(app: ArchiveContainer, incoming: List<IncomingFile>, dropIncoming: () -> Unit) {
     var screen by rememberSaveable { mutableStateOf(Screen.HOME) }
+    // files sent from another app: the person chooses the folder in ERI Files
+    androidx.compose.runtime.LaunchedEffect(incoming.size) { if (incoming.isNotEmpty()) screen = Screen.ERIFILES }
     // the volume being browsed and the folder in it (a path relative to the volume), kept across rotation
     var rootId by rememberSaveable { mutableStateOf("") }
     var path by rememberSaveable { mutableStateOf("") }
@@ -86,7 +108,8 @@ private fun ArchiveApp(app: ArchiveContainer) {
             screen = if (app.roots.accessMode() == AccessMode.ALL_FILES) Screen.FOLDER else Screen.EXPLAIN
         })
         Screen.CONNECT -> Connect(app) { screen = Screen.HOME }
-        Screen.ERIFILES -> ErifScreen(app, back = { screen = Screen.HOME }, account = { screen = Screen.CONNECT })
+        Screen.ERIFILES -> ErifScreen(app, back = { screen = Screen.HOME }, account = { screen = Screen.CONNECT }, transfers = { screen = Screen.TRANSFERS }, incoming = incoming, dropIncoming = dropIncoming)
+        Screen.TRANSFERS -> TransfersScreen(app) { screen = Screen.ERIFILES }
         Screen.SYNC_SETUP -> SyncSetup(app) { screen = Screen.HOME }
         Screen.DOWNLOADS -> DownloadsScreen(app) { screen = Screen.HOME }
         Screen.TRASH -> TrashScreen(app.trash) { screen = Screen.HOME }

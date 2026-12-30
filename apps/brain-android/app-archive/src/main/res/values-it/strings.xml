@@ -178,4 +178,49 @@
         <item quantity="one">%d giorno</item>
         <item quantity="other">%d giorni</item>
     </plurals>
+
+    <!-- A2b: lato scrittura del posto ERI Files -->
+    <string name="upload_channel_name">Caricamenti</string>
+    <string name="upload_channel_desc">Avanzamento dei file in invio a ERI Files</string>
+    <string name="upload_notif_title">Invio a ERI Files</string>
+    <string name="upload_notif_text">Mancano %1$d file</string>
+    <string name="erif_upload">Carica file qui</string>
+    <string name="erif_queued">In coda. Partono in background, anche con l\'app chiusa.</string>
+    <string name="erif_name_taken">Qui c\'è già un file con questo nome, o è già in coda. Non è stato sostituito nulla.</string>
+    <string name="erif_keep">Tieni sul telefono</string>
+    <string name="erif_unkeep">Togli dal telefono</string>
+    <string name="erif_kept_now">Tenuto su questo telefono. Si apre anche senza connessione.</string>
+    <plurals name="erif_transfers_n">
+        <item quantity="one">Trasferimenti (%d)</item>
+        <item quantity="other">Trasferimenti (%d)</item>
+    </plurals>
+    <plurals name="erif_incoming">
+        <item quantity="one">%d file da un\'altra app in attesa</item>
+        <item quantity="other">%d file da un\'altra app in attesa</item>
+    </plurals>
+    <string name="erif_incoming_here">Andranno nella cartella in cui sei.</string>
+    <string name="erif_incoming_open">Apri la cartella giusta. Puoi scrivere solo nei tuoi spazi, non in una cartella che altri hanno condiviso con te.</string>
+    <string name="erif_incoming_put">Mettili qui</string>
+    <string name="erif_incoming_drop">Scartali</string>
+    <string name="transfers_title">Trasferimenti</string>
+    <string name="transfers_not_connected">Non sei collegato a ERI Files.</string>
+    <string name="transfers_empty">Non si sta inviando nulla. I file che carichi compaiono qui finché non sono arrivati.</string>
+    <string name="transfers_waiting">In attesa della rete</string>
+    <string name="transfers_running">In invio</string>
+    <string name="transfers_checking">Controllo con il server</string>
+    <string name="transfers_done">Fatto</string>
+    <string name="transfers_stopped">Fermato</string>
+    <string name="transfers_failed">Fermo, serve te</string>
+    <string name="transfers_why_conflict">Ora qui c\'è un altro file con questo nome. Togli questo, oppure rinominalo e invialo di nuovo.</string>
+    <string name="transfers_why_name">Il server non accetta questo nome.</string>
+    <string name="transfers_why_quota">Lo spazio è pieno. Libera un po\' di posto e riprova.</string>
+    <string name="transfers_why_too_large">Il server non accetta un file così grande.</string>
+    <string name="transfers_why_sign_in">L\'accesso è scaduto. Collegati di nuovo e riprova.</string>
+    <string name="transfers_why_denied">Non puoi scrivere in questa cartella.</string>
+    <string name="transfers_why_expired">Il server non sa più dire se ha ricevuto questo file. Guarda nella cartella prima di inviarlo di nuovo.</string>
+    <string name="transfers_why_gave_up">Ha fallito troppe volte. Riprova quando la connessione è buona.</string>
+    <string name="transfers_why_other">Qualcosa non ha funzionato. Riprova.</string>
+    <string name="transfers_retry">Riprova</string>
+    <string name="transfers_retry_all">Riprova tutto</string>
+    <string name="transfers_remove">Togli dall\'elenco</string>
 </resources>

@@ -184,4 +184,49 @@
         <item quantity="one">%d day</item>
         <item quantity="other">%d days</item>
     </plurals>
+
+    <!-- A2b: the write side of the ERI Files place -->
+    <string name="upload_channel_name">Uploads</string>
+    <string name="upload_channel_desc">Progress of files being sent to ERI Files</string>
+    <string name="upload_notif_title">Sending to ERI Files</string>
+    <string name="upload_notif_text">%1$d files left</string>
+    <string name="erif_upload">Upload files here</string>
+    <string name="erif_queued">Queued. They go up in the background, also with the app closed.</string>
+    <string name="erif_name_taken">A file with this name is already here, or in the queue. Nothing was replaced.</string>
+    <string name="erif_keep">Keep on phone</string>
+    <string name="erif_unkeep">Remove from phone</string>
+    <string name="erif_kept_now">Kept on this phone. It opens without a connection.</string>
+    <plurals name="erif_transfers_n">
+        <item quantity="one">Transfers (%d)</item>
+        <item quantity="other">Transfers (%d)</item>
+    </plurals>
+    <plurals name="erif_incoming">
+        <item quantity="one">%d file from another app is waiting</item>
+        <item quantity="other">%d files from another app are waiting</item>
+    </plurals>
+    <string name="erif_incoming_here">They will go into the folder you are in.</string>
+    <string name="erif_incoming_open">Open the folder where they belong. You can write only in your own spaces, not in a folder someone shared with you.</string>
+    <string name="erif_incoming_put">Put them here</string>
+    <string name="erif_incoming_drop">Forget them</string>
+    <string name="transfers_title">Transfers</string>
+    <string name="transfers_not_connected">Not connected to ERI Files.</string>
+    <string name="transfers_empty">Nothing is being sent. Files you upload show here until they are done.</string>
+    <string name="transfers_waiting">Waiting for the network</string>
+    <string name="transfers_running">Sending</string>
+    <string name="transfers_checking">Checking with the server</string>
+    <string name="transfers_done">Done</string>
+    <string name="transfers_stopped">Stopped</string>
+    <string name="transfers_failed">Stopped, it needs you</string>
+    <string name="transfers_why_conflict">Another file with this name is there now. Remove this one, or rename it and send it again.</string>
+    <string name="transfers_why_name">The name cannot be used on the server.</string>
+    <string name="transfers_why_quota">The space is full. Free some room, then try again.</string>
+    <string name="transfers_why_too_large">The server does not take a file this large.</string>
+    <string name="transfers_why_sign_in">The sign-in ended. Connect again, then try again.</string>
+    <string name="transfers_why_denied">You may not write in this folder.</string>
+    <string name="transfers_why_expired">The server can no longer say whether it received this file. Look in the folder before you send it again.</string>
+    <string name="transfers_why_gave_up">It failed too many times. Try again when the connection is good.</string>
+    <string name="transfers_why_other">Something went wrong. Try again.</string>
+    <string name="transfers_retry">Try again</string>
+    <string name="transfers_retry_all">Try everything again</string>
+    <string name="transfers_remove">Remove from the list</string>
 </resources>

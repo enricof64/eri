@@ -52,7 +52,11 @@ import io.github.enricof64.eri.files.BrowseNav
 import io.github.enricof64.eri.files.Entry
 import io.github.enricof64.eri.files.FavouriteFolder
 import io.github.enricof64.eri.files.FileItem
+import io.github.enricof64.eri.files.EnqueueResult
+import io.github.enricof64.eri.files.FilesAction
 import io.github.enricof64.eri.files.FilesError
+import io.github.enricof64.eri.files.IncomingFile
+import io.github.enricof64.eri.archive.upload.UploadWork
 import io.github.enricof64.eri.files.FilesLoad
 import io.github.enricof64.eri.files.FilesOffline
 import io.github.enricof64.eri.files.LinkTarget
@@ -86,12 +90,17 @@ private class Transfer(val name: String, val saving: Boolean, val progress: Floa
 
 /**
  * The ERI Files place (spec 1000, A2): spaces, folders and files with this app's own list, a breadcrumb, sort, search by name, open
- * (downloaded to the app's cache, then handed to a viewer) and save to the phone, with progress. Read only: writing comes with A3.
+ * (downloaded to the app's cache, then handed to a viewer), save to the phone and keep on the phone, with progress; and the write side of A2b:
+ * upload (the queue of `:core:files`, which goes on in the background), files sent from another app, and the transfer list.
  * Everything that talks to the server is the Files client of `:core:files`.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun ErifScreen(app: ArchiveContainer, back: () -> Unit, account: () -> Unit) {
+internal fun ErifScreen(
+    app: ArchiveContainer, back: () -> Unit, account: () -> Unit, transfers: () -> Unit,
+    /** Files sent from another app, copied to private storage and waiting for a folder; [dropIncoming] forgets them. */
+    incoming: List<IncomingFile> = emptyList(), dropIncoming: () -> Unit = {},
+) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val profiles by app.profiles.state.collectAsStateWithLifecycle()
@@ -123,12 +132,21 @@ internal fun ErifScreen(app: ArchiveContainer, back: () -> Unit, account: () -> 
     var pendingSave by remember { mutableStateOf<Pair<String, FileItem>?>(null) }
     val crumbs = state.crumbs
     val space = crumbs.lastOrNull()?.space
+    // what the person may do HERE: the capabilities of the server and the role in this space, one gate (nothing is shown that would fail)
+    val spaceList = (home as? HomeLoad.Ready)?.spaces.orEmpty().mapNotNull { it.space }
+    val role = ErifWrite.roleAt(crumbs.lastOrNull(), spaceList)
+    val mayUpload = crumbs.isNotEmpty() && ErifWrite.may(FilesAction.UPLOAD, session.backend.capabilities, role)
+    val openJobs by session.uploads.jobs.collectAsStateWithLifecycle()
+    val finishedUploads by session.uploads.finished.collectAsStateWithLifecycle()
 
     // read once here: a lookup through LocalContext inside a callback is what lint refuses
     val problemTexts = ErifRules.Problem.entries.associateWith { stringResource(problemRes(it)) }
     val textStopped = stringResource(R.string.erif_stopped)
     val textSaved = stringResource(R.string.erif_saved)
     val textOther = stringResource(R.string.erif_p_other)
+    val textQueued = stringResource(R.string.erif_queued)
+    val textNameTaken = stringResource(R.string.erif_name_taken)
+    val textKept = stringResource(R.string.erif_kept_now)
     fun problemText(e: FilesError): String = problemTexts.getValue(ErifRules.problem(e))
 
     suspend fun loadHome() {
@@ -151,6 +169,8 @@ internal fun ErifScreen(app: ArchiveContainer, back: () -> Unit, account: () -> 
         ready = true
     }
     LaunchedEffect(crumbs, ready) { if (ready) saved = BrowseNav.encode(profile.id, crumbs) }
+    // a file that has just been uploaded shows in the folder without a pull
+    LaunchedEffect(finishedUploads) { if (ready && finishedUploads > 0 && crumbs.isNotEmpty()) controller.refresh() }
 
     LaunchedEffect(query, searching, space) {
         if (!searching) return@LaunchedEffect
@@ -163,6 +183,57 @@ internal fun ErifScreen(app: ArchiveContainer, back: () -> Unit, account: () -> 
     }
 
     fun stopTransfer() { job?.cancel() }
+
+    val siblings = state.entries.map { it.item.name }
+    /** Puts files at the folder on screen in the upload queue (resumable, it goes on with the app closed). */
+    fun upload(files: List<IncomingFile>) {
+        val c = crumbs.lastOrNull() ?: return
+        notice = null
+        var taken = false
+        var n = 0
+        for (f in files) {
+            when (session.uploads.enqueue(c.space, c.path, f.name, f.size, f.ref, siblings)) {
+                is EnqueueResult.Queued -> n++
+                else -> taken = true
+            }
+        }
+        if (n > 0) UploadWork.kick(ctx, profile.id)
+        notice = if (taken) textNameTaken else textQueued
+    }
+
+    /** Files sent from another app: a name that is taken is not refused, it gets a number (`report (2).pdf`). */
+    fun putIncoming() {
+        val c = crumbs.lastOrNull() ?: return
+        val n = session.uploads.enqueueIncoming(c.space, c.path, incoming, siblings)
+        if (n > 0) UploadWork.kick(ctx, profile.id)
+        notice = textQueued
+        dropIncoming()
+    }
+
+    val pick = if (mayUpload) session.host.rememberFilePicker { picked ->
+        upload(picked.map { IncomingFile(it.name, it.size, it.ref) })
+    } else null
+
+    /** A file kept on the phone: the pin is the person's word, the copy is fetched now so it is there offline. Unpinning lets the cache clean it. */
+    fun toggleKeep(sp: String, e: Entry) {
+        controller.togglePin(e, sp)
+        if (e.item.id in controller.state.value.pinned) {
+            if (transfer != null) return
+            job = scope.launch {
+                transfer = Transfer(e.item.name, saving = true, progress = 0f)
+                try {
+                    withContext(Dispatchers.IO) { session.host.fetch(session.backend, sp, e.item) { p -> transfer = Transfer(e.item.name, true, p) } }
+                    notice = textKept
+                } catch (x: CancellationException) {
+                    notice = textStopped
+                } catch (x: FilesError) {
+                    notice = problemText(x)
+                } catch (x: java.io.IOException) {
+                    notice = textOther
+                } finally { transfer = null }
+            }
+        } else session.host.forget(sp, e.item.id)
+    }
 
     fun openFile(sp: String, item: FileItem) {
         if (transfer != null) return
@@ -252,8 +323,18 @@ internal fun ErifScreen(app: ArchiveContainer, back: () -> Unit, account: () -> 
                     Text(stringResource(if (hidden) R.string.hidden_hide else R.string.hidden_show))
                 }
             }
+            if (pick != null) Button(pick, Modifier.heightIn(min = BigTarget)) { Text(stringResource(R.string.erif_upload)) }
+            OutlinedButton(transfers, Modifier.heightIn(min = BigTarget)) {
+                val n = ErifWrite.open(openJobs)
+                Text(if (n > 0) pluralStringResource(R.plurals.erif_transfers_n, n, n) else stringResource(R.string.transfers_title))
+            }
             OutlinedButton(account, Modifier.heightIn(min = BigTarget)) { Text(stringResource(R.string.erif_account)) }
         }
+        if (incoming.isNotEmpty()) IncomingBar(
+            incoming, here = mayUpload,
+            put = ::putIncoming,
+            drop = { incoming.forEach { app.incoming.discard(it.ref) }; dropIncoming() },
+        )
         if (searching) {
             OutlinedTextField(
                 query, { query = it }, singleLine = true, label = { Text(stringResource(R.string.erif_search)) },
@@ -271,7 +352,7 @@ internal fun ErifScreen(app: ArchiveContainer, back: () -> Unit, account: () -> 
             } else openFile(e.item.space ?: space.orEmpty(), e.item)
         }
         when {
-            searching -> SearchList(search, state.pinned, open) { e -> askSave(e.item.space ?: space.orEmpty(), e.item) }
+            searching -> SearchList(search, state.pinned, open, { e -> askSave(e.item.space ?: space.orEmpty(), e.item) }) { e -> toggleKeep(e.item.space ?: space.orEmpty(), e) }
             crumbs.isEmpty() -> HomeList(
                 home,
                 openSpace = { sp -> scope.launch { controller.openSpace(sp) } },
@@ -279,7 +360,7 @@ internal fun ErifScreen(app: ArchiveContainer, back: () -> Unit, account: () -> 
                 openShared = { s -> scope.launch { controller.openShared(s) } },
                 retry = { scope.launch { loadHome() } },
             )
-            else -> FolderList(state, sort, hidden, open, { e -> askSave(space.orEmpty(), e.item) }, more = { scope.launch { controller.more() } }, retry = { scope.launch { controller.refresh() } })
+            else -> FolderList(state, sort, hidden, open, { e -> askSave(space.orEmpty(), e.item) }, { e -> toggleKeep(space.orEmpty(), e) }, more = { scope.launch { controller.more() } }, retry = { scope.launch { controller.refresh() } })
         }
     }
 }
@@ -416,7 +497,7 @@ private fun PlainRow(title: String, note: String?, enabled: Boolean = true, onCl
 
 @Composable
 private fun FolderList(
-    state: io.github.enricof64.eri.files.BrowseState, sort: SortBy, hidden: Boolean, open: (Entry) -> Unit, save: (Entry) -> Unit,
+    state: io.github.enricof64.eri.files.BrowseState, sort: SortBy, hidden: Boolean, open: (Entry) -> Unit, save: (Entry) -> Unit, keep: (Entry) -> Unit,
     more: () -> Unit, retry: () -> Unit,
 ) {
     val rows = remember(state.entries, sort, hidden) { ErifRules.arrange(state.entries, sort, hidden) }
@@ -426,7 +507,7 @@ private fun FolderList(
         state.loading && state.entries.isEmpty() -> Text(stringResource(R.string.erif_loading), style = MaterialTheme.typography.bodyLarge)
         rows.isEmpty() && state.next == null -> Text(stringResource(R.string.folder_empty), style = MaterialTheme.typography.bodyLarge)
         else -> LazyColumn(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            items(rows, key = { it.item.id }) { e -> EntryRow(e, kept = e.item.id in state.pinned, showPath = false, open, save) }
+            items(rows, key = { it.item.id }) { e -> EntryRow(e, kept = e.item.id in state.pinned, showPath = false, open, save, keep) }
             if (state.next != null) item(key = "more") {
                 OutlinedButton(more, Modifier.fillMaxWidth().heightIn(min = BigTarget), enabled = !state.loading) { Text(stringResource(if (state.loading) R.string.erif_loading else R.string.erif_more)) }
             }
@@ -436,12 +517,12 @@ private fun FolderList(
 }
 
 @Composable
-private fun SearchList(s: SearchState, pinned: Set<String>, open: (Entry) -> Unit, save: (Entry) -> Unit) {
+private fun SearchList(s: SearchState, pinned: Set<String>, open: (Entry) -> Unit, save: (Entry) -> Unit, keep: (Entry) -> Unit) {
     when (s) {
         is SearchState.Idle -> Text(stringResource(R.string.erif_search_idle), style = MaterialTheme.typography.bodyLarge)
         is SearchState.Searching -> {
             Text(stringResource(R.string.erif_search_searching), style = MaterialTheme.typography.bodyLarge)
-            ResultRows(s.local, pinned, open, save)
+            ResultRows(s.local, pinned, open, save, keep)
         }
         is SearchState.Empty -> Text(stringResource(if (s.online) R.string.erif_search_none else R.string.erif_search_none_offline), style = MaterialTheme.typography.bodyLarge)
         is SearchState.Failed -> Text(stringResource(problemRes(ErifRules.problem(s.error))), style = MaterialTheme.typography.bodyLarge)
@@ -451,20 +532,20 @@ private fun SearchList(s: SearchState, pinned: Set<String>, open: (Entry) -> Uni
                 SearchSource.SAVED_ANSWER -> s.offline?.let { OfflineNote(R.string.erif_search_saved, it) }
                 SearchSource.SERVER -> Unit
             }
-            ResultRows(s.items, pinned, open, save)
+            ResultRows(s.items, pinned, open, save, keep)
         }
     }
 }
 
 @Composable
-private fun ResultRows(items: List<Entry>, pinned: Set<String>, open: (Entry) -> Unit, save: (Entry) -> Unit) {
+private fun ResultRows(items: List<Entry>, pinned: Set<String>, open: (Entry) -> Unit, save: (Entry) -> Unit, keep: (Entry) -> Unit) {
     LazyColumn(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        items(items, key = { (it.item.space ?: "") + "/" + it.item.id }) { e -> EntryRow(e, kept = e.item.id in pinned, showPath = true, open, save) }
+        items(items, key = { (it.item.space ?: "") + "/" + it.item.id }) { e -> EntryRow(e, kept = e.item.id in pinned, showPath = true, open, save, keep) }
     }
 }
 
 @Composable
-private fun EntryRow(e: Entry, kept: Boolean, showPath: Boolean, open: (Entry) -> Unit, save: (Entry) -> Unit) {
+private fun EntryRow(e: Entry, kept: Boolean, showPath: Boolean, open: (Entry) -> Unit, save: (Entry) -> Unit, keep: (Entry) -> Unit) {
     val item = e.item
     val date = remember(item.mtime) { if (item.mtime > 0) DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(item.mtime * 1000)) else "" }
     val kind = stringResource(R.string.kind_folder)
@@ -478,6 +559,22 @@ private fun EntryRow(e: Entry, kept: Boolean, showPath: Boolean, open: (Entry) -
             if (showPath) Text(e.path, style = MaterialTheme.typography.bodySmall)
             if (kept) Text(stringResource(R.string.erif_kept), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
         }
-        if (!item.isDir) TextButton({ save(e) }, Modifier.heightIn(min = BigTarget)) { Text(stringResource(R.string.erif_save)) }
+        if (!item.isDir) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton({ save(e) }, Modifier.heightIn(min = BigTarget)) { Text(stringResource(R.string.erif_save)) }
+            TextButton({ keep(e) }, Modifier.heightIn(min = BigTarget)) { Text(stringResource(if (kept) R.string.erif_unkeep else R.string.erif_keep)) }
+        }
+    }
+}
+
+/** Files sent from another app wait here for the person to open the folder they belong in (nothing is given a default place). */
+@Composable
+private fun IncomingBar(files: List<IncomingFile>, here: Boolean, put: () -> Unit, drop: () -> Unit) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(pluralStringResource(R.plurals.erif_incoming, files.size, files.size), style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(if (here) R.string.erif_incoming_here else R.string.erif_incoming_open), style = MaterialTheme.typography.bodyMedium)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (here) Button(put, Modifier.heightIn(min = BigTarget)) { Text(stringResource(R.string.erif_incoming_put)) }
+            OutlinedButton(drop, Modifier.heightIn(min = BigTarget)) { Text(stringResource(R.string.erif_incoming_drop)) }
+        }
     }
 }

@@ -12,7 +12,13 @@ import io.github.enricof64.eri.files.FilesSchema
 import io.github.enricof64.eri.files.FilesSessionProvider
 import io.github.enricof64.eri.files.GatedBackend
 import io.github.enricof64.eri.files.NativeBackend
+import io.github.enricof64.eri.files.LocalFileIndex
 import io.github.enricof64.eri.files.PinStore
+import io.github.enricof64.eri.files.SqlUploadStore
+import io.github.enricof64.eri.files.UploadManager
+import io.github.enricof64.eri.filesui.AndroidIncomingFiles
+import io.github.enricof64.eri.filesui.AndroidLocalFileHost
+import io.github.enricof64.eri.archive.upload.UploadWork
 import io.github.enricof64.eri.files.SessionExchange
 import io.github.enricof64.eri.files.SqlFilesCache
 import io.github.enricof64.eri.files.SqlPinStore
@@ -51,7 +57,16 @@ class ArchiveContainer(private val context: Context) {
     private val db: SqlDb by lazy { openAndroidSqlDb(context, "eri-archive-files.db", FilesSchema) }
 
     /** What the ERI Files place needs for one profile: the client of `:core:files` (backend, last-answer cache, pins). ONE per profile and address. */
-    class ErifSession(val key: String, val owner: String, val backend: FilesBackend, val repo: FilesRepository, val pins: PinStore)
+    class ErifSession(
+        val key: String, val owner: String, val backend: FilesBackend, val repo: FilesRepository, val pins: PinStore,
+        /** The upload queue of the profile: ONE per profile (two drivers on one queue would append and commit twice). */
+        val uploads: UploadManager,
+        /** Copies kept on the phone: one per item and revision, the pinned ones survive the cleaning of the cache. */
+        val host: AndroidLocalFileHost,
+    )
+
+    /** Files sent from another app, and the ones picked here, are copied to private storage first: the sender's grant ends with the screen. */
+    val incoming = AndroidIncomingFiles(context)
 
     private val erifSessions = HashMap<String, ErifSession>()
     private val providers = HashMap<String, Pair<String, FilesSessionProvider>>()
@@ -74,7 +89,20 @@ class ArchiveContainer(private val context: Context) {
             NativeBackend(base, { providerFor(profile).tokenFor(profiles.token(profile.id).orEmpty()) }, http, onUnauthorized = { providerFor(profile).rejected() }),
         )
         val repo = FilesRepository(backend, profile.id, SqlFilesCache(db), now = { System.currentTimeMillis() })
-        ErifSession(key, profile.id, backend, repo, SqlPinStore(db, profile.id)).also { erifSessions[profile.id] = it }
+        val pins = SqlPinStore(db, profile.id)
+        val host = AndroidLocalFileHost(context, LocalFileIndex(db, profile.id, pins), { System.currentTimeMillis() })
+        val uploads = UploadManager(backend, SqlUploadStore(db, profile.id), host.uploadSource(), { System.currentTimeMillis() }).also { it.start() }
+        ErifSession(key, profile.id, backend, repo, pins, uploads, host).also { erifSessions[profile.id] = it }
+    }
+
+    /** The upload queue of a profile for the background worker; null when the profile is gone or has no files server. */
+    fun uploadsFor(owner: String): UploadManager? =
+        profiles.state.value.profiles.firstOrNull { it.id == owner }?.let { erifSession(it)?.uploads }
+
+    /** Deletes the copies of incoming files whose upload is over (the jobs of EVERY profile count: the copies share one folder). */
+    fun sweepIncoming() {
+        val active = profiles.state.value.profiles.flatMap { uploadsFor(it.id)?.jobs?.value.orEmpty() }.filter { it.active }.map { it.source }
+        incoming.sweep(active, System.currentTimeMillis())
     }
 
     val accounts = AccountManager(profiles, repository::verify, revokeToken = { server, token -> repository.authApi().logout(server, token) })
@@ -86,9 +114,22 @@ class ArchiveContainer(private val context: Context) {
     suspend fun signOut(id: String) {
         synchronized(erifSessions) { erifSessions.remove(id) }
         synchronized(providers) { providers.remove(id) }
-        withContext(Dispatchers.IO) { FilesOwnerData.wipe(db, id) }
+        UploadWork.cancel(context, id)
+        val wiped = withContext(Dispatchers.IO) { FilesOwnerData.wipe(db, id) }
+        withContext(Dispatchers.IO) {
+            // the copies kept on the phone and the incoming files that were waiting to be sent: they belong to the profile that is leaving
+            wiped.localCopies.forEach { java.io.File(context.cacheDir, "eri-files/$it").delete() }
+            wiped.uploadSources.forEach { incoming.discard(it) }
+        }
         accounts.logout(id) { p ->
-            withContext(Dispatchers.IO) { ArchiveSignOut(context.cacheDir, sync) { SyncWorker.cancel(context) }.wipe(p.id) }
+            withContext(Dispatchers.IO) {
+                ArchiveSignOut(context.cacheDir, sync) { SyncWorker.cancel(context) }.wipe(p.id)
+                if (profiles.state.value.profiles.isEmpty()) {
+                    // nobody is left: the partial downloads and every incoming copy go too
+                    java.io.File(context.cacheDir, "eri-files").deleteRecursively()
+                    incoming.deleteAll()
+                }
+            }
         }
     }
 }

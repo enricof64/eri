@@ -14,7 +14,13 @@ It is Android only and installed with Obtainium, like the other apps ([Obtainium
   **Search by name** looks in the space you are in (or in all of them from the first screen). Tap a file to open it: it is
   fetched to the app's cache, with a progress bar and a **Stop** button, and handed to another app. **Save to phone** puts a
   copy where you choose. If there is no connection you see the last saved list and how old it is, never an empty page.
-  A file kept on the phone says so. You can only read here; changing files comes in a later version.
+  A file kept on the phone says so.
+- **Upload to ERI Files**: in a folder of your own spaces, **Upload files here** picks files and sends them in the background (also with the
+  app closed). **Transfers** shows each one: waiting, sending, done, or stopped with the reason in a sentence and **Try again**. A name that
+  is taken is never replaced. You cannot write inside a folder someone else shared with you.
+- **Send to ERI Archive**: from any app, share files to ERI Archive. They are copied first, then you open the folder where they belong and tap
+  **Put them here**.
+- **Keep on phone** fetches a copy now so the file opens without a connection; **Remove from phone** lets the app clean it.
 - **Connect**: sign in with your ERI profile to browse, or paste an ERI Files token (it starts with `erif_`) and the server address; the token is what the background sync uses.
   Use https; plain http is accepted only on your own network or VPN.
 - **All files access**: to show every folder, Android asks you to allow access to all files on a system page. The app explains
