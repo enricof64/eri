@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pl_card_folder">Folder: %1$s</string>
+    <string name="pl_card_label">Shown as: %1$s</string>
+    <string name="pl_card_note">A link only points to the folder: nothing is moved or copied, and it gives nobody access to it.</string>
+    <string name="pl_card_project">Project: %1$s</string>
+    <string name="pl_card_shared">This folder is shared with you, not yours.</string>
+</resources>

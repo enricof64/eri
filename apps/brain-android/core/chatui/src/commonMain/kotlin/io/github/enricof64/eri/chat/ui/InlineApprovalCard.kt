@@ -91,7 +91,9 @@ fun InlineApprovalCard(
                 modifier = Modifier.padding(top = Space.xs))
             if (card.agent.isNotBlank()) Text(stringResource(Res.string.approval_card_agent, card.agent),
                 style = MaterialTheme.typography.bodySmall, color = BrainTheme.colors.t2)
-            val params = card.paramsText.ifBlank { null }
+            val projectLink = io.github.enricof64.eri.chatui.approval.ProjectLinkApproval.of(card)
+            projectLink?.let { io.github.enricof64.eri.chatui.approval.ProjectLinkSummary(it, Modifier.padding(top = Space.xs)) }
+            val params = card.paramsText.ifBlank { null }.takeIf { projectLink == null }
             params?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, color = BrainTheme.colors.t1,
                     modifier = Modifier.padding(top = Space.xs).horizontalScroll(rememberScrollState()))

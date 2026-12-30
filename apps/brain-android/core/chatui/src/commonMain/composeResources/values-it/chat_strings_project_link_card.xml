@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pl_card_folder">Cartella: %1$s</string>
+    <string name="pl_card_label">Mostrata come: %1$s</string>
+    <string name="pl_card_note">Un collegamento punta soltanto alla cartella: non si sposta e non si copia nulla, e non dà accesso a nessuno.</string>
+    <string name="pl_card_project">Progetto: %1$s</string>
+    <string name="pl_card_shared">Questa cartella è condivisa con te, non è tua.</string>
+</resources>

@@ -152,6 +152,15 @@ and who loses or keeps access (grants on the folder travel with it, §1001), and
   `not_a_folder` are shown in plain words. A project shared with another person as one folder (no space root): Browse shows the shared
   folders as the way in, with a note that only those folders were shared. Strings are in English and Italian (`tab.files.ln_*`, `fav_*`,
   `projects_*`). Tests: `eri-brain-dashboard/tests/files-links.test.mjs`.
+- **Chat approval card (2026-12-30).** With approvals on, `project_link_folder` no longer waits for a typed «yes»: its first call puts an **approval card**
+  in the conversation (kind `project_link_folder`, the same Approve / Deny after the phone unlock, nonce and expiry as every other write card; the
+  typed «yes» approves nothing) and changes nothing. The payload is frozen on the card (project, target folder uid, label, whether the folder is only
+  shared with the person). On approval the executor (`project_tools.execute_approved`) rebuilds the person's act-as and makes the same two calls as
+  before (the project's own folder, then the link), so the Files server still judges the request as that person at approval time: a permission that
+  went away while the card waited makes the card fail, never widen. The kind never joins a batch. With approvals off the two-step draft stays as it
+  was. The card shows project, folder, optional label and, for a folder shared with the person, that it is not theirs
+  (`chatui/approval/ProjectLinkApproval.kt`, shared Compose code, so Android and iOS draw it from the same model; strings `pl_card_*` en and it).
+  Tests: `brain-assist/tests/test_projects_space.py` (card, refusals, executor), `ProjectLinkApprovalTest`.
 - **iOS, Mac file provider:** not in this change (1012.9). They ignore links and show the folder's real files only; nothing breaks, because
   links are not tree entries.
 
