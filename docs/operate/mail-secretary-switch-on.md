@@ -19,6 +19,8 @@ is written). Back it up first, so the rollback is a restore.
 
 ## Checklist
 
+0. **Settings.** `MAIL_AUTOREPLY_AUTHSERV_ID` must be set (without it every stranger is dropped as unauthenticated); the owner and partner levels also need `MAIL_AUTOREPLY_MX_HOSTS`. See `mailbox-connect.md`.
+
 1. **Receiving-server header check.** Submit a message with a mailbox login that carries an extra `Authentication-Results` line naming your
    server's authserv-id. It must not arrive with that line; configure the server to strip such lines on every listener, then repeat.
    Also confirm that on mail from outside your server's own line sits above its `Received:` line. Metric: no delivered message carries a

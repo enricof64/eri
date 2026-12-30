@@ -484,7 +484,7 @@ async def _run_account(g, doc, acc, plist, dry, out, backend, source, scanner, s
             continue
         try:
             try:
-                msg = await himalaya.read_message(acc.name, env.id, raw_trace=True)
+                msg = await himalaya.read_message(acc.name, env.id)
             except himalaya.MailError:
                 out["skipped"]["unreadable"] = out["skipped"].get("unreadable", 0) + 1
                 continue
@@ -504,8 +504,19 @@ async def _run_account(g, doc, acc, plist, dry, out, backend, source, scanner, s
             if baseline:
                 mark("baseline")
                 continue
+            msg = await ma.trace_if_needed(acc, env, msg, own, {})
+            h = msg.headers
+
+            def mark_seen(on: bool) -> None:                # the owner reply writes this BEFORE it sends (no double reply after a crash)
+                if on:
+                    mark("owner_reply")
+                    _save(sp, state)
+                else:
+                    seen.pop(key, None)
+                    seen.pop(key_q, None)
             # the person writing to their own assistant (authenticated, no attachment) is a conversation; off unless MAIL_OWNER_REPLY_MODE
-            st, why_i = await mail_owner_reply.handle(acc, env, msg, dry=dry, out=out, item=item, authserv=g["authserv"], never=g["never"])
+            st, why_i = await mail_owner_reply.handle(acc, env, msg, dry=dry, out=out, item=item, authserv=g["authserv"], never=g["never"],
+                                                     mark_seen=None if dry else mark_seen)
             if st is None:
                 st, why_i = await mail_intake.try_handle(acc, env, msg, dry=dry, out=out, item=item, source=source, scanner=scanner,
                                                          authserv=g["authserv"])
@@ -538,7 +549,7 @@ async def _run_account(g, doc, acc, plist, dry, out, backend, source, scanner, s
                 why, trusted = check_lists(doc, profile, sender)
             th = pid + "|" + ma._thread(h, env)
             lim = profile["limits"]
-            recent = [t for t in senders.get(pid + "|" + sender, []) if now - t < 86400]
+            recent = [t for t in senders.get(pid + "|" + mail_rules.mailbox_key(sender), []) if now - t < 86400]
             if not why and now - threads.get(th, 0) < lim["cooldown_h"] * 3600:
                 why = "thread already answered recently"
             if not why and len(recent) >= lim["per_sender_day"]:
@@ -606,7 +617,7 @@ async def _run_account(g, doc, acc, plist, dry, out, backend, source, scanner, s
                     mail_bot_cap.record("profile", now)
                     state["sent"].setdefault(pid, []).append(now)
                     threads[th] = now
-                    senders.setdefault(pid + "|" + sender, []).append(now)
+                    senders.setdefault(pid + "|" + mail_rules.mailbox_key(sender), []).append(now)
                     mp.audit("mail-run", "reply.sent", profile=pid, kind=v["kind"], dom=env.from_addr.rpartition("@")[2])
                 except Exception as e:  # noqa: BLE001 - MailError, or a ValueError from a sender-written header: audit and go on
                     item["error"] = (str(e) if isinstance(e, himalaya.MailError) else type(e).__name__)[:120]

@@ -39,6 +39,8 @@ sys.path.insert(1, os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
 # The finance module mounts only behind FINANCE_VIEW_ENABLED or ERI_MODULES (assist/modules.py). The suite exercises the whole
 # HTTP surface (route snapshot, finance routers, tools), so it declares finance; tests of the table itself pass their own env.
 os.environ.setdefault("ERI_MODULES", "finance")
+os.environ.setdefault("MAIL_AUTOREPLY_MX_HOSTS", "mx.example.net")     # the owner level needs our MX named (default is fail closed); tests of that default clear it
+os.environ.setdefault("MAIL_AUTOREPLY_AUTHSERV_ID", "mx.example.net")  # without our authserv-id no pass is believed (fail closed); tests of that clear it
 os.environ.setdefault("GMAIL_UNITS_PER_MIN", "0")     # the Gmail unit budget is off in tests; its own tests build one
 
 # CI's Italian sanity step runs the whole process on `it`, import-time constants included
@@ -655,3 +657,22 @@ def tarot_bundle(monkeypatch):
         yield root
     finally:
         templates.TEMPLATES[:] = before
+
+
+# The mail loops read a message first and export its raw trace only for a sender that needs provenance (`himalaya.add_raw_trace`). Tests that
+# hand the loop a ready-made Message keep its trace headers as they are; the modules that exercise the real export keep the real function.
+_REAL_TRACE = {"test_mail_raw_trace", "test_mail", "test_mail_headers_end_to_end", "test_mail_trust_hardening"}
+
+
+@pytest.fixture(autouse=True)
+def _mail_trace_passthrough(request, monkeypatch):
+    if request.module.__name__.split(".")[-1] in _REAL_TRACE:
+        return
+    try:
+        from assist import himalaya
+    except Exception:  # noqa: BLE001 - the module under test may not need it
+        return
+
+    async def passthrough(acc, mid, m, *, folder="INBOX"):
+        return m
+    monkeypatch.setattr(himalaya, "add_raw_trace", passthrough)
