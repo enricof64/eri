@@ -25,12 +25,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 ANDROID = "apps/brain-android"
 CATALOG = ROOT / ".github/ios-apps.json"
-APPS = {"chat": "ERI Chat", "brain": "ERI Brain", "note": "ERI Note", "task": "ERI Task"}
-HOST = {"chat": "ERIChat", "brain": "ERIBrain", "note": "ERINote", "task": "ERITask"}
-# Apps that are built and affected-checked like the others but NOT released yet: the entry carries `"github_release": false`, which the shared
-# planner (release-plan.py `entries_for`) skips, so no tag, no TestFlight attempt and no store upload can come from it. Not in APPS on purpose:
-# ios-release-select.py, the tag regex and the release tests only know the released four. To release one, move it to APPS in its own PR.
-UNRELEASED = {"finance": ("ERI Finance", "ERIFinance")}
+APPS = {"chat": "ERI Chat", "brain": "ERI Brain", "note": "ERI Note", "task": "ERI Task", "files": "ERI Files", "finance": "ERI Finance"}
+HOST = {"chat": "ERIChat", "brain": "ERIBrain", "note": "ERINote", "task": "ERITask", "files": "ERIFiles", "finance": "ERIFinance"}
 GLOBAL = ["apps/brain-ios/Shared", "apps/brain-ios/ShareExtension", "apps/brain-ios/NotificationService", "apps/brain-ios/Widgets",
           "apps/brain-ios/scripts", "apps/brain-ios/generate-xcodeproj.rb", "apps/brain-ios/VERSION",
           f"{ANDROID}/build-logic", f"{ANDROID}/gradle", f"{ANDROID}/build.gradle.kts", f"{ANDROID}/settings.gradle.kts",
@@ -67,7 +63,10 @@ def build(root: Path = ROOT) -> list[dict]:
             extra[mod] += [p for p in paths if p not in extra[mod]]
     out = []
     for app, name in APPS.items():
-        paths = [f"apps/brain-ios/{HOST[app]}", f"design/icons/options/png/B-orb-{app}-dark.png"]
+        paths = [f"apps/brain-ios/{HOST[app]}"]
+        icon = f"design/icons/options/png/B-orb-{app}-dark.png"
+        if (root / icon).exists():  # the generator bakes it into the app when it exists (files has none yet)
+            paths.append(icon)
         if app == "chat":
             paths.append("apps/brain-ios/ERIChat.xcodeproj")
         mods = closure(root, app)
@@ -75,15 +74,6 @@ def build(root: Path = ROOT) -> list[dict]:
             paths.append(f"{ANDROID}/{m}" if not m.startswith(":") else mod_dir(m))
             paths += [p for p in extra.get(m, []) if p not in paths]
         out.append({"app": app, "public": app, "tag_prefix": app, "name": name, "paths": paths})
-    for app, (name, host) in UNRELEASED.items():
-        paths = [f"apps/brain-ios/{host}"]
-        icon = f"design/icons/options/png/B-orb-{app}-dark.png"
-        if (root / icon).exists():  # the generator bakes it into the app when it exists
-            paths.append(icon)
-        for m in closure(root, app):
-            paths.append(f"{ANDROID}/{m}" if not m.startswith(":") else mod_dir(m))
-            paths += [p for p in extra.get(m, []) if p not in paths]
-        out.append({"app": app, "public": app, "tag_prefix": app, "name": name, "paths": paths, "github_release": False})
     return out
 
 

@@ -177,3 +177,37 @@ def test_only_uploaded_apps_get_a_tag():
     jobs = [job("chat", "success", "success"), job("note", "success", "skipped"), job("task", "failure", "failure"),
             job("brain", "cancelled", None)]
     assert tr.uploaded_apps(jobs) == ["chat"]
+
+
+def test_files_and_finance_are_released_apps():
+    assert {"files", "finance"} <= set(ct.APPS) and {"files", "finance"} <= set(sel_mod.APPS)
+    assert all("github_release" not in e for e in json.loads((ROOT / ".github/ios-apps.json").read_text()))
+
+
+def test_profile_targets_match_testflight_script_and_build_workflow():
+    import re as _re
+    sh = (ROOT / "apps/brain-ios/scripts/testflight.sh").read_text()
+    wf = (ROOT / ".github/workflows/ios-testflight-build.yml").read_text()
+    for app, targets in sel_mod.TARGETS.items():
+        m = _re.search(rf'^\s*{app}\)\s.*?EXTRAS="([^"]*)"', sh, _re.M)
+        assert m, app
+        assert ["IOS"] + [x.upper() for x in m.group(1).split()] == targets, app
+        for name in sel_mod.secret_names(app):
+            assert f"{name}: ${{{{ secrets.{name} }}}}" in wf, name  # the build job passes every secret it may need
+        assert app in wf
+
+
+def test_files_and_finance_changes_build_only_their_app(repo):
+    for p in ("apps/brain-ios/ERIFiles/a.swift", "apps/brain-android/core/filesui/F.kt", "apps/brain-android/core/financeui/F.kt"):
+        (repo / p).parent.mkdir(parents=True, exist_ok=True)
+        (repo / p).write_text("x")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "files")
+    for a in ct.APPS:
+        git(repo, "tag", "-f", f"ios-{a}-v1.1.20")
+    commit(repo, "apps/brain-android/core/filesui/F.kt")
+    assert set(plan_of(repo)) == {"files"}
+    commit(repo, "apps/brain-android/core/financeui/F.kt")
+    assert set(plan_of(repo)) == {"files", "finance"}
+    assert plan_of(repo, apps="finance") == {"finance": "1.1.21"}
+    assert plan_of(repo, event="push", ref="ios-files-v1.2.0", apps="auto") == {"files": "1.2.0"}

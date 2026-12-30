@@ -32,9 +32,14 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-APPS = ["brain", "chat", "note", "task"]
+APPS = ["brain", "chat", "note", "task", "files", "finance"]
+# Signing targets per app = the profiles the build job needs (secret IOS_PROFILE_<APP>_<TARGET>_BASE64 in the `testflight-build`
+# environment). = EXTRAS of apps/brain-ios/scripts/testflight.sh plus IOS, the host (tests/test_ios_version.py compares). files and
+# finance have no extension targets (generate-xcodeproj.rb: push false, App Group off in testflight.sh).
+TARGETS = {"brain": ["IOS", "NSE"], "chat": ["IOS", "SHARE", "WIDGETS", "NSE"], "note": ["IOS", "SHARE", "WIDGETS", "NSE"],
+           "task": ["IOS", "SHARE", "WIDGETS", "NSE"], "files": ["IOS"], "finance": ["IOS"]}
 SEMVER = re.compile(r"\d+\.\d+\.\d+")
-TAG = re.compile(r"ios-(brain|chat|note|task)-v(\d+\.\d+\.\d+)")
+TAG = re.compile(r"ios-(" + "|".join(APPS) + r")-v(\d+\.\d+\.\d+)")
 TAG_SCHEME = "ios-{prefix}-v{version}"
 CATALOG = ".github/ios-apps.json"
 GLOBAL_PATHS = ["apps/brain-ios/Shared", "apps/brain-ios/ShareExtension", "apps/brain-ios/NotificationService", "apps/brain-ios/Widgets",
@@ -60,13 +65,17 @@ def android_version(all_tags: list[str], app: str) -> str | None:
     return best
 
 
+def secret_names(app: str) -> list[str]:
+    return [f"IOS_PROFILE_{app.upper()}_{t}_BASE64" for t in TARGETS[app]]
+
+
 def parse_apps(raw: str) -> str:
     raw = raw.replace(" ", "").lower() or "auto"
     if raw in ("auto", "all"):
         return raw
     bad = [a for a in raw.split(",") if a not in APPS]
     if bad:  # a typo must not silently build fewer apps
-        raise SystemExit(f"unknown app(s) {bad} (brain,chat,note,task, all or auto)")
+        raise SystemExit(f"unknown app(s) {bad} (" + ",".join(APPS) + ", all or auto)")
     return raw
 
 
@@ -94,7 +103,7 @@ def select(root: Path, event: str, ref_name: str, apps_in: str, version: str, su
     if event == "push":
         m = TAG.fullmatch(ref_name)
         if not m:
-            raise SystemExit(f"tag '{ref_name}' must be ios-<brain|chat|note|task>-vX.Y.Z")
+            raise SystemExit(f"tag '{ref_name}' must be ios-<" + "|".join(APPS) + ">-vX.Y.Z")
         app, ver = m.group(1), m.group(2)
         higher = [t for t in tags(root) if (x := TAG.fullmatch(t)) and x.group(1) == app and vt(x.group(2)) > vt(ver)]
         if higher:
@@ -137,6 +146,9 @@ def main() -> int:
         lines.append("- nothing to release: no iOS app changed since its last iOS release. No approval, no macOS job.")
     if table.exists():
         lines += ["", table.read_text()]
+    if matrix:
+        lines += ["", "Signing secrets the build job needs in the `testflight-build` environment (it fails in its first step, naming the missing ones):"]
+        lines += [f"- {c['app']}: " + ", ".join(secret_names(c["app"])) for c in chosen]
     print("\n".join(lines))
     if os.environ.get("GITHUB_OUTPUT"):
         with open(os.environ["GITHUB_OUTPUT"], "a") as f:
