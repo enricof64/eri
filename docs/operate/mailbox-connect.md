@@ -106,8 +106,11 @@ means dry run) never gives the model tools or Brain data. Beyond that, in code:
   (authserv-id, `method=result`, `ptype.property`); a `dkim=pass`/`spf=pass` with no `header.d` / `smtp.mailfrom` domain does not count, and text
   inside comments or property values is never a result. For the **owner and partner levels** set `MAIL_AUTOREPLY_MX_HOSTS` to the host name your
   MX writes after `by` in the `Received:` line it adds (comma separated for several): the topmost `Received:` must name it, so a stamp that sits
-  below a relay hop you do not control, or on mail that reached you with no stamp of yours, never grants those levels. Unset means they are never
-  granted. Per-sender caps count the mailbox with `+tag` and case dropped, the thread cooldown is keyed on sender plus subject (not on the
+  below a relay hop you do not control, or on mail that reached you with no stamp of yours, never grants those levels. The address the
+  `Received:` line says the message connected from must also lie outside your own networks (loopback, private, link-local, ULA, CGNAT): a host
+  on your network can write a stamp of its own. If your edge (a reverse proxy, a port forward) makes outside mail look private, list its address or
+  range in `MAIL_AUTOREPLY_TRUSTED_RELAYS`. Unset `MAIL_AUTOREPLY_MX_HOSTS` means they are never granted: owner mail and the document intake wait
+  (deferred, shown in the intake health) until it is set, so **set it on deploy**. Per-sender caps count the mailbox with `+tag` and case dropped, the thread cooldown is keyed on sender plus subject (not on the
   `References` header), and the state files are written with mode 0600.
 - Limits: `MAIL_AUTOREPLY_MAX_PER_HOUR` (10), `MAX_PER_DAY` (20), `SENDER_PER_DAY` (3), `MAX_PER_RUN` (5),
   one reply per thread per 24 h. The state file is shared by all of them and written atomically.

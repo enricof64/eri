@@ -384,3 +384,22 @@ def test_caps_count_per_sender_not_per_address(box, monkeypatch):
     box.add(2, frm="u1@sender.example", to="assistant@example.com", subject="other", **{"message_id": "<z@sender.example>"})
     r = go()
     assert r["replied"] == 1 and len(box.sent) == 1
+
+
+def test_plus_tags_and_case_do_not_make_a_new_sender_for_the_daily_cap(box, monkeypatch):
+    monkeypatch.setenv("MAIL_AUTOREPLY_SENDER_PER_DAY", "1")
+    box.baseline()
+    box.add(1, frm="nova+a@sender.example", subject="first")
+    box.add(2, frm="Nova+b@Sender.example", subject="second")
+    box.add(3, frm="NOVA@sender.example", subject="third")
+    r = go()
+    assert r["replied"] == 1 and len(box.sent) == 1
+
+
+def test_a_new_message_id_and_a_foreign_references_do_not_dodge_or_poison_the_cooldown(box):
+    box.baseline()
+    box.add(1, frm="nova@sender.example", subject="Hello", **{"references": "<victim-root@elsewhere.example>"})
+    box.add(2, frm="nova@sender.example", subject="Re: Hello", **{"references": "<another@elsewhere.example>"})
+    box.add(3, frm="eve@sender.example", subject="Hello", **{"references": "<victim-root@elsewhere.example>"})
+    r = go()
+    assert r["replied"] == 2 and len(box.sent) == 2                      # the second mail of the same sender and subject is on cooldown; Eve is not

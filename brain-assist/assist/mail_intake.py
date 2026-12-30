@@ -634,6 +634,9 @@ async def try_handle(acc: himalaya.Account, env: himalaya.Envelope, msg: himalay
     # the same fail-closed authentication as the autoreply; it can NEVER be switched off for intake
     if not authserv or os.environ.get("MAIL_AUTOREPLY_REQUIRE_AUTH", "1").strip().lower() in ("0", "false", "no", "off"):
         return "deferred", "intake needs MAIL_AUTOREPLY_AUTHSERV_ID and MAIL_AUTOREPLY_REQUIRE_AUTH on"
+    if not mail_rules.mx_hosts():                      # a gap in the setup, not a verdict on this mail: keep it for the run after the fix
+        report_config_error("MAIL_AUTOREPLY_MX_HOSTS is not set: no owner can be recognised")
+        return "deferred", "intake needs MAIL_AUTOREPLY_MX_HOSTS (the host our MX writes after \"by\" in its Received line)"
     why = mail_rules.automated_reason(h, own_without_owners() + tuple(a for a in (acc.email.lower(),) if a not in owner_addresses()[0])) or mail_rules.auth_reason(h, True, authserv, strict_hop=True)
     if why:
         return "discard", f"owner address, {why}"

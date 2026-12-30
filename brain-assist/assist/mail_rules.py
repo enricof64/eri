@@ -7,9 +7,11 @@ that must not be replied to?). The model cannot talk a regex into anything.
 """
 from __future__ import annotations
 
-import os
+import ipaddress
 import re
 from typing import Dict, Optional, Tuple
+
+from . import instance as _inst
 
 CATEGORIES = ("spam", "important", "personal", "newsletter", "notification", "work")
 LABELS = {"spam": "spam", "important": "importanti", "personal": "personali",
@@ -190,20 +192,60 @@ def ar_provenance_reason(headers: Dict[str, str]) -> Optional[str]:
 def mx_hosts() -> Tuple[str, ...]:
     """`MAIL_AUTOREPLY_MX_HOSTS`: the host name(s) our own receiving server writes after `by` in the `Received:` line it adds (comma separated).
     Empty by default, which means: the topmost hop is NOT known to be ours (see `hop_reason`)."""
-    return tuple(x for x in (h.strip().lower() for h in re.split(r"[,\s]+", os.environ.get("MAIL_AUTOREPLY_MX_HOSTS", ""))) if x)
+    return tuple(x for x in (h.strip().lower() for h in re.split(r"[,\s]+", _inst.getenv("MAIL_AUTOREPLY_MX_HOSTS", "") or "")) if x)
+
+
+# Where a message CONNECTED from, as our MX saw it, must be outside the install's own networks for the privileged levels: a LAN host or
+# a container that hands mail to the MX directly can write any stamp it likes below our `Received:`.
+_INTERNAL = tuple(ipaddress.ip_network(n) for n in (
+    "0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16", "172.16.0.0/12", "192.168.0.0/16",
+    "::/128", "::1/128", "fc00::/7", "fe80::/10"))
+
+
+def trusted_relays() -> Tuple[ipaddress._BaseNetwork, ...]:
+    """`MAIL_AUTOREPLY_TRUSTED_RELAYS`: addresses or CIDR ranges of OUR OWN edge (a reverse proxy or port forward that makes real internet mail
+    look like it came from a private address) that may stand as the connecting address of a privileged mail. Empty by default."""
+    out = []
+    for x in re.split(r"[,\s]+", _inst.getenv("MAIL_AUTOREPLY_TRUSTED_RELAYS", "") or ""):
+        try:
+            out.append(ipaddress.ip_network(x, strict=False)) if x else None
+        except ValueError:
+            continue
+    return tuple(out)
+
+
+def _connecting_ip(received_line: str) -> Optional[ipaddress._BaseAddress]:
+    """The address in brackets in the `from ... ( ... [ip])` part of OUR Received line (the last bracket of the first comment after `from`)."""
+    m = re.search(r"\bfrom\b[^()]*\(([^()]*)\)", received_line, re.I)
+    if not m:
+        return None
+    br = re.findall(r"\[([^\[\]]+)\]", m.group(1))
+    if not br:
+        return None
+    try:
+        return ipaddress.ip_address(re.sub(r"^ipv6:", "", br[-1].strip(), flags=re.I))
+    except ValueError:
+        return None
 
 
 def hop_reason(headers: Dict[str, str]) -> Optional[str]:
-    """Why the topmost `Received:` cannot be taken as written by OUR server, or None. Needed for the privileged levels (owner / partner):
-    a mail relayed through a hop we do not control, or one that reached us without our stamp, must never carry them. The line must name one
-    of `MAIL_AUTOREPLY_MX_HOSTS` after `by` (comments, which the sending side can fill, are ignored). Not configured = fail closed."""
+    """Why the topmost `Received:` cannot be taken as the entry of a message from OUTSIDE through OUR server, or None. Needed for the
+    privileged levels (owner / partner). The line must name one of `MAIL_AUTOREPLY_MX_HOSTS` after `by` (comments, which the sending side can
+    fill, are ignored), and the address it says the message connected from must parse and lie outside the install's own networks (loopback,
+    private, link-local, ULA, CGNAT) unless listed in `MAIL_AUTOREPLY_TRUSTED_RELAYS`. Not configured = fail closed."""
     hosts = mx_hosts()
     if not hosts:
         return "MAIL_AUTOREPLY_MX_HOSTS is not set: cannot tell that the topmost Received line was written by our own server"
-    rec = _strip_comments((headers.get("received") or "").split("\n", 1)[0])
+    line = (headers.get("received") or "").split("\n", 1)[0]
+    rec = _strip_comments(line)
     m = re.search(r"\bby\s+([A-Za-z0-9._-]+)", rec, re.I)
     if not m or m.group(1).strip(".").lower() not in hosts:
         return "the topmost Received line was not written by our own server (a hop we do not control, or no stamp of ours)"
+    ip = _connecting_ip(line)
+    if ip is None:
+        return "the topmost Received line does not say where the message connected from"
+    if any(ip in n for n in _INTERNAL) and not any(ip in n for n in trusted_relays()):
+        return "the message connected from one of our own networks (a host that can write a stamp of its own): MAIL_AUTOREPLY_TRUSTED_RELAYS names the edge, if any"
     return None
 
 

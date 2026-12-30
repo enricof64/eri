@@ -157,3 +157,56 @@ def test_the_secretary_state_file_is_private(tmp_path):
     p = str(tmp_path / "s.json")
     ma._save(p, {"seen": {}, "threads": {}, "senders": {}})
     assert stat.S_IMODE(os.stat(p).st_mode) == 0o600
+
+
+# ── the connecting address of our own Received line ──────────────────────────
+
+def rec_from(ip, host=SERV):
+    return f"from relay.example (relay.example [{ip}]) by {host} with ESMTP id q1; Sat, 26 Dec 2026 10:00:00 +0000"
+
+
+@pytest.mark.parametrize("ip", ["10.1.2.3", "172.20.0.5", "192.168.1.9", "127.0.0.1", "169.254.1.1", "100.64.3.4", "::1", "fd00::5", "fe80::1"])
+def test_mail_handed_in_from_our_own_networks_never_grants_a_privileged_level(monkeypatch, ip):
+    """Our MX wrote its `Received:` but no stamp of its own; a stamp with our id was written by the connecting host."""
+    monkeypatch.setenv("MAIL_AUTOREPLY_MX_HOSTS", SERV)
+    assert "own networks" in (mr.auth_reason(hs(received=rec_from(ip)), True, SERV, strict_hop=True) or "")
+    assert mr.auth_reason(hs(received=rec_from(ip)), True, SERV) is None            # the secretary level never looked at it
+
+
+def test_a_public_or_documentation_source_is_fine_and_an_unparsable_one_is_not(monkeypatch):
+    monkeypatch.setenv("MAIL_AUTOREPLY_MX_HOSTS", SERV)
+    for ip in ("192.0.2.10", "203.0.113.7", "2001:db8::1", "IPv6:2001:db8::2"):
+        assert mr.auth_reason(hs(received=rec_from(ip)), True, SERV, strict_hop=True) is None, ip
+    for bad in (f"from relay.example by {SERV} with ESMTP", rec_from("not-an-ip"), rec_from("")):
+        assert mr.auth_reason(hs(received=bad), True, SERV, strict_hop=True), bad
+
+
+def test_the_operator_can_name_the_edge_that_hides_the_real_source(monkeypatch):
+    monkeypatch.setenv("MAIL_AUTOREPLY_MX_HOSTS", SERV)
+    monkeypatch.setenv("MAIL_AUTOREPLY_TRUSTED_RELAYS", "172.20.0.0/24")
+    assert mr.auth_reason(hs(received=rec_from("172.20.0.5")), True, SERV, strict_hop=True) is None
+    assert mr.auth_reason(hs(received=rec_from("172.21.0.5")), True, SERV, strict_hop=True)
+
+
+def test_a_sender_written_name_in_the_helo_cannot_stand_for_the_connecting_address(monkeypatch):
+    monkeypatch.setenv("MAIL_AUTOREPLY_MX_HOSTS", SERV)
+    line = f"from [192.0.2.55] (relay.example [10.9.9.9]) by {SERV} with ESMTP id q1"       # the HELO claims a public literal, the real source is private
+    assert "own networks" in (mr.auth_reason(hs(received=line), True, SERV, strict_hop=True) or "")
+
+
+def test_unset_mx_hosts_is_a_configuration_gap_not_a_verdict(monkeypatch, tmp_path):
+    import json
+    from assist import mail_assistants as MA, mail_intake as mi
+    monkeypatch.delenv("MAIL_AUTOREPLY_MX_HOSTS", raising=False)
+    monkeypatch.setenv("MAIL_ASSISTANTS", json.dumps({"assistants": [{"person": "ana", "name": "Nova", "account": "assistant", "aliases": [],
+                                                                         "owner_addresses": ["nova@sender.example"]}]}))
+    t = MA.trust_of(MA.for_account("assistant"), hs(), "nova@sender.example", authserv=SERV)
+    assert t.level == MA.STRANGER and "not enforced" in t.reason
+    monkeypatch.setenv("MAIL_OWNER_ADDRESSES", "ana=nova@sender.example")
+    monkeypatch.setenv("MAIL_INTAKE_MODE", "dry_run")
+    monkeypatch.setenv("MAIL_INTAKE_STATE", str(tmp_path / "i.json"))
+    acc = himalaya.Account(name="eri", email="assistant@example.com")
+    env = himalaya.Envelope(id="1", subject="s", from_addr="nova@sender.example")
+    msg = himalaya.Message(headers=hs(), body="x", attachments=[])
+    st = asyncio.run(mi.try_handle(acc, env, msg, dry=True, out={}, item={}, authserv=SERV))
+    assert st[0] == "deferred" and "MAIL_AUTOREPLY_MX_HOSTS" in st[1]       # kept for the run after the fix, never dropped for good

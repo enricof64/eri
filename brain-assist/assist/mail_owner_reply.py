@@ -356,7 +356,7 @@ async def handle(acc: himalaya.Account, env: himalaya.Envelope, msg: himalaya.Me
         reply += {"it": "\n\n(Una parte del messaggio citato sembrava rivolta a me e l'ho ignorata.)", "fr": "\n\n(Une partie du message cité s'adressait à moi : je l'ai ignorée.)",
                   "en": "\n\n(A part of the quoted message looked aimed at me and I ignored it.)"}[lang]
     reply = sign(_plain(reply), MA.name_of(a)) + _quote(own, h)
-    counted = False
+    counted = rolled_back = False
     subj = mail_rules.strip_ctrl(env.subject, 200) or "(no subject)"
     subj = subj if re.match(r"^\s*(re|r)\s*:", subj, re.I) else f"Re: {subj}"
     item.update(reply_text=reply, reply_mode="owner")
@@ -385,7 +385,7 @@ async def handle(acc: himalaya.Account, env: himalaya.Envelope, msg: himalaya.Me
             except Exception as e:  # noqa: BLE001
                 if not isinstance(e, himalaya.MailError):
                     state["sent"][skey].remove(now)
-                    counted = False
+                    counted, rolled_back = False, True
                     _save(c["state"], state)
                     if mark_seen:
                         mark_seen(False)
@@ -395,7 +395,7 @@ async def handle(acc: himalaya.Account, env: himalaya.Envelope, msg: himalaya.Me
             mail_bot_cap.record("owner_reply", now)
     except Exception as e:  # noqa: BLE001 - an uncertain outcome is never retried: marked, audited by class
         item["error"] = (str(e) if isinstance(e, himalaya.MailError) else type(e).__name__)[:120]
-        return ("handled", "") if counted else ("deferred", "reply could not be built or sent")
+        return ("deferred", "reply rolled back before anything was sent") if rolled_back else ("handled", "")
     if not counted:                                        # a draft (dry_run mode): counted after the fact, as before; nothing was sent
         state.setdefault("sent", {}).setdefault(skey, []).append(now)
         _save(c["state"], state)
