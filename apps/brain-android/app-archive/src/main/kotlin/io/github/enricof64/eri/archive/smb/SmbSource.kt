@@ -10,6 +10,15 @@ import io.github.enricof64.eri.archive.app.Listing
 /** The flag that keeps SMB dark (docs/adr/0017-archive-smb-library.md). False in every build until slice A5 ships a screen for it. */
 object SmbFeature {
     @Volatile var enabled: Boolean = false
+
+    /**
+     * Opens a connected share for a saved place (host, share, user) with its password. Null until the smbj adapter ships (ADR 0017: its own
+     * PR, because a new dependency needs reviewed checksums). While it is null the screens do not offer SMB, whatever [enabled] says.
+     */
+    @Volatile var connector: ((host: String, share: String, user: String, password: String) -> SmbShareRw)? = null
+
+    /** SMB is offered only when the flag is on AND a connector exists. */
+    val available: Boolean get() = enabled && connector != null
 }
 
 /** The protocol dialects the app knows by name, oldest first. SMB1 is listed only so it can be refused by name. */
@@ -53,13 +62,26 @@ data class SmbEntryInfo(val name: String, val isFolder: Boolean, val size: Long,
 
 /** Why a call failed, in terms of the library-neutral contract. The adapter maps its own exceptions to these. */
 class SmbFailure(val kind: Kind, cause: Throwable? = null) : Exception(kind.name, cause) {
-    enum class Kind { NOT_FOUND, NOT_A_FOLDER, DENIED, UNREACHABLE }
+    enum class Kind { NOT_FOUND, NOT_A_FOLDER, DENIED, UNREACHABLE, EXISTS, NO_SPACE, LOCKED, AUTH, OTHER }
 }
 
 /** One connected share. The only thing `SmbSource` needs from a library; the smbj adapter (slice A5) implements it, tests use a fake. */
 interface SmbShare {
     /** The children of [path] (relative to the share, `/` separators, "" is the root). Throws [SmbFailure]. */
     fun list(path: String): List<SmbEntryInfo>
+}
+
+/**
+ * The write side of a connected share, still library-neutral (slice A5). Every call blocks: [SmbRemote] runs them off the main thread.
+ * [write] creates the file and fails with `EXISTS` when something stands there; [rename] never replaces. Failures are [SmbFailure].
+ */
+interface SmbShareRw : SmbShare {
+    /** Streams [path] into [out]; [onProgress] gets the bytes written so far. */
+    fun read(path: String, out: java.io.OutputStream, onProgress: (Long) -> Unit)
+    fun write(path: String, input: java.io.InputStream, onProgress: (Long) -> Unit)
+    fun mkdir(path: String)
+    fun delete(path: String)
+    fun rename(from: String, to: String)
 }
 
 /**
@@ -78,7 +100,8 @@ class SmbSource(private val share: SmbShare) : ArchiveSource {
                     SmbFailure.Kind.NOT_FOUND -> BrowseProblem.NOT_FOUND
                     SmbFailure.Kind.NOT_A_FOLDER -> BrowseProblem.NOT_A_FOLDER
                     SmbFailure.Kind.DENIED -> BrowseProblem.DENIED
-                    SmbFailure.Kind.UNREACHABLE -> BrowseProblem.UNREACHABLE
+                    SmbFailure.Kind.UNREACHABLE, SmbFailure.Kind.EXISTS, SmbFailure.Kind.NO_SPACE, SmbFailure.Kind.LOCKED, SmbFailure.Kind.OTHER -> BrowseProblem.UNREACHABLE
+                    SmbFailure.Kind.AUTH -> BrowseProblem.AUTH
                 },
             )
         }

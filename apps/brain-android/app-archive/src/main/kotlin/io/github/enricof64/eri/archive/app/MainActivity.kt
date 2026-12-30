@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.archive.app
 
+import android.content.Intent
 import android.os.Bundle
+import androidx.lifecycle.lifecycleScope
+import io.github.enricof64.eri.files.IncomingFile
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -36,6 +39,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -57,36 +62,61 @@ import kotlinx.coroutines.launch
 
 /** ERI Archive, skeleton: the home screen (storage volumes, ERI Files) and the screen that connects to ERI Files. */
 class MainActivity : ComponentActivity() {
+    /** Files other apps sent here, copied to private storage and waiting for the person to choose a folder. */
+    private val incoming = mutableStateOf<List<IncomingFile>>(emptyList())
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // a rotation hands the same intent again: only a fresh launch takes the files
+        if (savedInstanceState == null) receive(intent)
         setContent {
             BrainAppTheme {
-                Surface(Modifier.fillMaxSize(), color = BrainTheme.colors.bg) { ArchiveApp(archiveContainer) }
+                Surface(Modifier.fillMaxSize(), color = BrainTheme.colors.bg) {
+                    ArchiveApp(archiveContainer, incoming.value, dropIncoming = { incoming.value = emptyList() })
+                }
             }
         }
     }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        receive(intent)
+    }
+
+    private fun receive(intent: Intent?) {
+        if (intent == null || (intent.action != Intent.ACTION_SEND && intent.action != Intent.ACTION_SEND_MULTIPLE)) return
+        lifecycleScope.launch { incoming.value = incoming.value + archiveContainer.incoming.receive(intent) }
+    }
 }
 
-private enum class Screen { HOME, CONNECT, EXPLAIN, FOLDER, SYNC_SETUP, NOTICES, DOWNLOADS, TRASH, ERIFILES }
+private enum class Screen { HOME, CONNECT, EXPLAIN, FOLDER, SYNC_SETUP, NOTICES, DOWNLOADS, TRASH, ERIFILES, TRANSFERS, ADD_PLACE, REMOTE, CONFLICTS }
 
 /** Touch targets of the whole app: 56 dp at least (spec 1000.2). */
 internal val BigTarget = 56.dp
 
 @Composable
-private fun ArchiveApp(app: ArchiveContainer) {
+private fun ArchiveApp(app: ArchiveContainer, incoming: List<IncomingFile>, dropIncoming: () -> Unit) {
     var screen by rememberSaveable { mutableStateOf(Screen.HOME) }
+    // files sent from another app: the person chooses the folder in ERI Files
+    androidx.compose.runtime.LaunchedEffect(incoming.size) { if (incoming.isNotEmpty()) screen = Screen.ERIFILES }
     // the volume being browsed and the folder in it (a path relative to the volume), kept across rotation
     var rootId by rememberSaveable { mutableStateOf("") }
     var path by rememberSaveable { mutableStateOf("") }
+    // the file server being browsed
+    var placeId by rememberSaveable { mutableStateOf("") }
     when (screen) {
-        Screen.HOME -> Home(app, connect = { screen = Screen.CONNECT }, erifiles = { screen = Screen.ERIFILES }, syncSetup = { screen = Screen.SYNC_SETUP }, notices = { screen = Screen.NOTICES }, downloads = { screen = Screen.DOWNLOADS }, trash = { screen = Screen.TRASH }, open = { id ->
+        Screen.HOME -> Home(app, conflicts = { screen = Screen.CONFLICTS }, addPlace = { screen = Screen.ADD_PLACE }, openPlace = { id -> placeId = id; path = ""; screen = Screen.REMOTE }, connect = { screen = Screen.CONNECT }, erifiles = { screen = Screen.ERIFILES }, syncSetup = { screen = Screen.SYNC_SETUP }, notices = { screen = Screen.NOTICES }, downloads = { screen = Screen.DOWNLOADS }, trash = { screen = Screen.TRASH }, open = { id ->
             rootId = id
             path = ""
             screen = if (app.roots.accessMode() == AccessMode.ALL_FILES) Screen.FOLDER else Screen.EXPLAIN
         })
         Screen.CONNECT -> Connect(app) { screen = Screen.HOME }
-        Screen.ERIFILES -> ErifScreen(app, back = { screen = Screen.HOME }, account = { screen = Screen.CONNECT })
+        Screen.ERIFILES -> ErifScreen(app, back = { screen = Screen.HOME }, account = { screen = Screen.CONNECT }, transfers = { screen = Screen.TRANSFERS }, incoming = incoming, dropIncoming = dropIncoming)
+        Screen.TRANSFERS -> TransfersScreen(app) { screen = Screen.ERIFILES }
+        Screen.CONFLICTS -> ConflictsScreen(app) { screen = Screen.HOME }
+        Screen.ADD_PLACE -> AddPlaceScreen(app, back = { screen = Screen.HOME }, eriFiles = { screen = Screen.CONNECT }, added = { id -> placeId = id; path = ""; screen = Screen.REMOTE })
+        Screen.REMOTE -> RemoteScreen(app, placeId, path, go = { path = it }, back = { screen = Screen.HOME }, remove = { screen = Screen.HOME })
         Screen.SYNC_SETUP -> SyncSetup(app) { screen = Screen.HOME }
         Screen.DOWNLOADS -> DownloadsScreen(app) { screen = Screen.HOME }
         Screen.TRASH -> TrashScreen(app.trash) { screen = Screen.HOME }
@@ -97,13 +127,13 @@ private fun ArchiveApp(app: ArchiveContainer) {
 }
 
 @Composable
-private fun Home(app: ArchiveContainer, connect: () -> Unit, erifiles: () -> Unit, syncSetup: () -> Unit, notices: () -> Unit, downloads: () -> Unit, trash: () -> Unit, open: (String) -> Unit) {
+private fun Home(app: ArchiveContainer, conflicts: () -> Unit, addPlace: () -> Unit, openPlace: (String) -> Unit, connect: () -> Unit, erifiles: () -> Unit, syncSetup: () -> Unit, notices: () -> Unit, downloads: () -> Unit, trash: () -> Unit, open: (String) -> Unit) {
     val profiles by app.profiles.state.collectAsStateWithLifecycle()
     val roots = remember { app.roots.roots() }
     val access = remember { app.roots.accessMode() }
     Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(stringResource(R.string.home_title), style = MaterialTheme.typography.headlineMedium)
-        Text(stringResource(R.string.home_places), style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(R.string.home_title), style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() })
+        Text(stringResource(R.string.home_places), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
         roots.forEach { r ->
             PlaceCard(
                 title = when (r.kind) {
@@ -122,7 +152,11 @@ private fun Home(app: ArchiveContainer, connect: () -> Unit, erifiles: () -> Uni
             is FilesPlaceState.Connected -> stringResource(R.string.eri_files_connected, s.host)
         }
         PlaceCard(stringResource(R.string.eri_files_title), filesDetail, if (FilesPlace.state(profiles.active) is FilesPlaceState.Connected) erifiles else connect)
-        SyncCard(app, syncSetup, downloads)
+        // the file servers the person added, then the way to add another
+        val saved = remember(profiles) { app.places.list() }
+        saved.forEach { p -> PlaceCard(p.name, p.address.removePrefix("https://").removePrefix("http://").trimEnd('/'), { openPlace(p.id) }) }
+        PlaceCard(stringResource(R.string.add_title), stringResource(R.string.add_card), addPlace)
+        SyncCard(app, syncSetup, downloads, conflicts)
         PlaceCard(stringResource(R.string.notices_title), stringResource(R.string.notices_card), notices)
         PlaceCard(stringResource(R.string.trash_title), stringResource(R.string.trash_card), trash)
         Text(
@@ -134,7 +168,7 @@ private fun Home(app: ArchiveContainer, connect: () -> Unit, erifiles: () -> Uni
 
 @Composable
 private fun PlaceCard(title: String, detail: String, onClick: (() -> Unit)?) {
-    Card(Modifier.fillMaxWidth().heightIn(min = BigTarget).let { if (onClick != null) it.clickable(onClick = onClick) else it }) {
+    Card(Modifier.fillMaxWidth().heightIn(min = BigTarget).let { if (onClick != null) it.clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick) else it }) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium)
             Text(detail, style = MaterialTheme.typography.bodyMedium)

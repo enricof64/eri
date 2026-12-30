@@ -36,14 +36,23 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         // only a pasted device token lives long enough for a background pass: the shared sign-in's session is short and is not renewed here
         if (!token.startsWith("erif_")) return Result.success()
         val settings = store.settings()
-        when (SyncRules.mayRun(settings, unmetered(), connected(), charging(), batteryLow())) {
+        // the file-event request below runs again after every pass, whatever this one decides
+        val rearm = { if (inputData.getBoolean(WATCHING, false)) watch(applicationContext, settings, rearm = true) }
+        // a large new file on a metered network: only looked for when it can change the answer (Wi-Fi only is off, the network is metered)
+        val largePending = !settings.wifiOnly && settings.largeFilesOnWifi && !unmetered() && connected() &&
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                val since = (SyncRunner(NativeSync).status(folder).lastInStep ?: 0L) * 1000
+                SyncPaths.hasLargeSince(java.io.File(folder.dir), SyncRules.LARGE_BYTES, since)
+            }
+        when (SyncRules.mayRun(settings, unmetered(), connected(), charging(), batteryLow(), largePending)) {
             RunDecision.RUN -> Unit
-            else -> return Result.retry() // the constraints below keep this rare; the periodic request runs it again anyway
+            else -> { rearm(); return Result.retry() } // the constraints below keep this rare; the periodic request runs it again anyway
         }
         val adopt = store.adopt()
         // the pass is blocking C-level work: off the main thread
         val r = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { SyncRunner(NativeSync).run(folder, url, token, adopt) }
         if (r.state != SyncState.NO_ENGINE && r.errorCode == null) store.adoptDone()
+        rearm()
         return if (r.retry) Result.retry() else Result.success()
     }
 
@@ -62,6 +71,8 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
     companion object {
         const val PERIODIC = "archive-sync-periodic"
         const val NOW = "archive-sync-now"
+        const val WATCH = "archive-sync-watch"
+        private const val WATCHING = "watching"
 
         fun constraints(s: SyncSettings): Constraints = Constraints.Builder()
             .setRequiredNetworkType(if (s.wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED)
@@ -76,6 +87,29 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
                 .build()
             WorkManager.getInstance(context).enqueueUniquePeriodicWork(PERIODIC, ExistingPeriodicWorkPolicy.UPDATE, req)
+            // new rules mean new constraints: the file-event request is made again
+            WorkManager.getInstance(context).cancelUniqueWork(WATCH)
+            watch(context, s)
+        }
+
+        /**
+         * The file-event accelerator (slice A7): a pass soon after something new lands in Download, instead of waiting for the next period.
+         * WorkManager's content trigger on the media store waits for 2 minutes of quiet (a download in progress is not sent half-written) and
+         * never longer than 15 minutes, and obeys the same rules as every pass. The periodic request stays: it is the safety net.
+         * The request is armed again after each run ([rearm]).
+         */
+        fun watch(context: Context, s: SyncSettings, rearm: Boolean = false) {
+            val uri = android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI
+            val c = Constraints.Builder()
+                .setRequiredNetworkType(if (s.wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED)
+                .setRequiresCharging(s.chargingOnly)
+                .setRequiresBatteryNotLow(true)
+                .addContentUriTrigger(uri, true)
+                .setTriggerContentUpdateDelay(2, TimeUnit.MINUTES)
+                .setTriggerContentMaxDelay(15, TimeUnit.MINUTES)
+                .build()
+            val req = OneTimeWorkRequestBuilder<SyncWorker>().setConstraints(c).setInputData(androidx.work.workDataOf(WATCHING to true)).build()
+            WorkManager.getInstance(context).enqueueUniqueWork(WATCH, if (rearm) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.KEEP, req)
         }
 
         /** «Sync now»: one pass at once, still under the person's rules. */
@@ -87,6 +121,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         fun cancel(context: Context) {
             WorkManager.getInstance(context).cancelUniqueWork(PERIODIC)
             WorkManager.getInstance(context).cancelUniqueWork(NOW)
+            WorkManager.getInstance(context).cancelUniqueWork(WATCH)
         }
     }
 }

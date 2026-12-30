@@ -14,7 +14,22 @@ It is Android only and installed with Obtainium, like the other apps ([Obtainium
   **Search by name** looks in the space you are in (or in all of them from the first screen). Tap a file to open it: it is
   fetched to the app's cache, with a progress bar and a **Stop** button, and handed to another app. **Save to phone** puts a
   copy where you choose. If there is no connection you see the last saved list and how old it is, never an empty page.
-  A file kept on the phone says so. You can only read here; changing files comes in a later version.
+  A file kept on the phone says so.
+- **Upload to ERI Files**: in a folder of your own spaces, **Upload files here** picks files and sends them in the background (also with the
+  app closed). **Transfers** shows each one: waiting, sending, done, or stopped with the reason in a sentence and **Try again**. A name that
+  is taken is never replaced. You cannot write inside a folder someone else shared with you.
+- **Send to ERI Archive**: from any app, share files to ERI Archive. They are copied first, then you open the folder where they belong and tap
+  **Put them here**.
+- **Keep on phone** fetches a copy now so the file opens without a connection; **Remove from phone** lets the app clean it.
+- **Select, copy, move, share, delete**: **Select** lets you mark several files; the bar has *Copy, Move, Share, Delete, Rename*, and every row has a
+  **More** menu with the same. **Delete** names how many and the first three, and moves them to the app's trash for 30 days (on the phone) or to the
+  trash of ERI Files. **Copy** or **Move**, then open another folder, even in another place, and tap **Paste here**. Phone to ERI Files uploads; ERI Files
+  to the phone saves a copy. Between places a move is a copy: the originals stay. Folders of other apps (`Android/data`) say *Protected by Android* and
+  have no action. A name that is taken gets a number, nothing is ever replaced.
+- **File servers**: *Add a place* on the first screen, then *File server*: a name, the address, your user name and password (WebDAV). The app tries
+  them before it saves anything; the password stays encrypted on the phone. Plain http is accepted only on your own network. Then it works like the other
+  places: open, save to the phone, upload, paste from the phone, new folder, rename. **Delete on a file server is final**: there is no trash behind it, and
+  the app says so before. Nothing is ever replaced: a name that is taken gets a number. The app does not follow a redirect to another address.
 - **Connect**: sign in with your ERI profile to browse, or paste an ERI Files token (it starts with `erif_`) and the server address; the token is what the background sync uses.
   Use https; plain http is accepted only on your own network or VPN.
 - **All files access**: to show every folder, Android asks you to allow access to all files on a system page. The app explains
@@ -33,12 +48,19 @@ deletes the copy on the server. Each person has their own Downloads; a couple do
   and opened. A fetched copy is kept in the app's cache and is never sent back up.
 - **Show hidden files** is off: files whose name starts with a dot stay out of the list until you turn it on.
 - If the server does not answer, the list says so and shows only this phone.
-- It syncs on Wi-Fi by default and again by itself when the network is back. The state is one sentence: *In step*, *Waiting*,
+- It syncs on Wi-Fi by default and again by itself when the network is back, and soon after a new download lands (about two minutes
+  later). On the sync card you can turn **Only on Wi-Fi** and **Only while charging** on or off; with Wi-Fi only off, **Large files
+  only on Wi-Fi** keeps a big new download (50 MB or more) from using your mobile data. A low battery always waits.
+- **Conflicts**: if two devices change the same file, the server keeps its version and the other one is saved next to it with *conflict* in its
+  name. *See the conflicts* lists them: **Keep as a file** or move to the trash. Nothing is replaced.
+- **Programs and scripts**: a file that is a program, a script or an Android package is never opened from this app (so it can never be run or
+  installed by it); you can still move, share or send it.
+- The state is one sentence: *In step*, *Waiting*,
   *Offline, nothing is lost*, *Many files would be deleted: nothing was done, check them first*, *The phone is full*.
 - **Stop syncing this folder** never deletes files, on the phone or on the server.
 - For now the background sync needs an ERI Files token pasted on the connection screen: the shared sign-in is too short-lived.
 
-**Not there yet:** a local trash that keeps a deleted download for 30 days is planned and is not in the app today.
+Deleting a download on the phone moves it to the app's trash for 30 days (**Trash** on the first screen) and never touches the server copy.
 
 ### On the Mac
 

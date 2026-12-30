@@ -133,10 +133,19 @@ private suspend fun fetch(b: FilesBackend, space: String, r: DownloadRow, cache:
     target
 }
 
-internal fun viewFile(ctx: android.content.Context, f: File) {
+/**
+ * Hands [f] to a viewer, unless it is a program, a script or an Android package: the app never opens those (spec 1000.7), whatever the name says.
+ * It tells the person once, in a sentence. Returns whether a viewer was started.
+ */
+internal fun viewFile(ctx: android.content.Context, f: File): Boolean {
+    val head = runCatching { f.inputStream().use { ins -> val b = ByteArray(io.github.enricof64.eri.archive.ops.IncomingScan.HEAD); b.copyOf(maxOf(ins.read(b), 0)) } }.getOrDefault(ByteArray(0))
+    if (!io.github.enricof64.eri.archive.ops.IncomingScan.mayOpen(f.name, head)) {
+        android.widget.Toast.makeText(ctx, ctx.getString(R.string.scan_never_open), android.widget.Toast.LENGTH_LONG).show()
+        return false
+    }
     val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)
     val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(f.extension.lowercase()) ?: "*/*"
-    runCatching {
+    return runCatching {
         ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    }
+    }.isSuccess
 }

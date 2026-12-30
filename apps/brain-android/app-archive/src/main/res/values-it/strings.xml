@@ -178,4 +178,172 @@
         <item quantity="one">%d giorno</item>
         <item quantity="other">%d giorni</item>
     </plurals>
+
+    <!-- A2b: lato scrittura del posto ERI Files -->
+    <string name="upload_channel_name">Caricamenti</string>
+    <string name="upload_channel_desc">Avanzamento dei file in invio a ERI Files</string>
+    <string name="upload_notif_title">Invio a ERI Files</string>
+    <string name="upload_notif_text">Mancano %1$d file</string>
+    <string name="erif_upload">Carica file qui</string>
+    <string name="erif_queued">In coda. Partono in background, anche con l\'app chiusa.</string>
+    <string name="erif_name_taken">Qui c\'è già un file con questo nome, o è già in coda. Non è stato sostituito nulla.</string>
+    <string name="erif_keep">Tieni sul telefono</string>
+    <string name="erif_unkeep">Togli dal telefono</string>
+    <string name="erif_kept_now">Tenuto su questo telefono. Si apre anche senza connessione.</string>
+    <plurals name="erif_transfers_n">
+        <item quantity="one">Trasferimenti (%d)</item>
+        <item quantity="other">Trasferimenti (%d)</item>
+    </plurals>
+    <plurals name="erif_incoming">
+        <item quantity="one">%d file da un\'altra app in attesa</item>
+        <item quantity="other">%d file da un\'altra app in attesa</item>
+    </plurals>
+    <string name="erif_incoming_here">Andranno nella cartella in cui sei.</string>
+    <string name="erif_incoming_open">Apri la cartella giusta. Puoi scrivere solo nei tuoi spazi, non in una cartella che altri hanno condiviso con te.</string>
+    <string name="erif_incoming_put">Mettili qui</string>
+    <string name="erif_incoming_drop">Scartali</string>
+    <string name="transfers_title">Trasferimenti</string>
+    <string name="transfers_not_connected">Non sei collegato a ERI Files.</string>
+    <string name="transfers_empty">Non si sta inviando nulla. I file che carichi compaiono qui finché non sono arrivati.</string>
+    <string name="transfers_waiting">In attesa della rete</string>
+    <string name="transfers_running">In invio</string>
+    <string name="transfers_checking">Controllo con il server</string>
+    <string name="transfers_done">Fatto</string>
+    <string name="transfers_stopped">Fermato</string>
+    <string name="transfers_failed">Fermo, serve te</string>
+    <string name="transfers_why_conflict">Ora qui c\'è un altro file con questo nome. Togli questo, oppure rinominalo e invialo di nuovo.</string>
+    <string name="transfers_why_name">Il server non accetta questo nome.</string>
+    <string name="transfers_why_quota">Lo spazio è pieno. Libera un po\' di posto e riprova.</string>
+    <string name="transfers_why_too_large">Il server non accetta un file così grande.</string>
+    <string name="transfers_why_sign_in">L\'accesso è scaduto. Collegati di nuovo e riprova.</string>
+    <string name="transfers_why_denied">Non puoi scrivere in questa cartella.</string>
+    <string name="transfers_why_expired">Il server non sa più dire se ha ricevuto questo file. Guarda nella cartella prima di inviarlo di nuovo.</string>
+    <string name="transfers_why_gave_up">Ha fallito troppe volte. Riprova quando la connessione è buona.</string>
+    <string name="transfers_why_other">Qualcosa non ha funzionato. Riprova.</string>
+    <string name="transfers_retry">Riprova</string>
+    <string name="transfers_retry_all">Riprova tutto</string>
+    <string name="transfers_remove">Togli dall\'elenco</string>
+
+    <!-- A3: operazioni sui file -->
+    <string name="ops_select">Seleziona</string>
+    <string name="ops_select_done">Fine</string>
+    <string name="ops_select_all">Seleziona tutto</string>
+    <string name="ops_marked">[scelto]</string>
+    <string name="ops_not_marked">[ ]</string>
+    <string name="ops_copy">Copia</string>
+    <string name="ops_move">Sposta</string>
+    <string name="ops_share">Condividi</string>
+    <string name="ops_rename">Rinomina</string>
+    <string name="ops_delete">Elimina</string>
+    <string name="ops_more">Altro</string>
+    <string name="ops_open_with">Apri con...</string>
+    <string name="ops_new_folder">Nuova cartella</string>
+    <string name="ops_name">Nome</string>
+    <string name="ops_ok">OK</string>
+    <string name="ops_protected">Protetta da Android</string>
+    <plurals name="ops_selected">
+        <item quantity="one">%d scelto</item>
+        <item quantity="other">%d scelti</item>
+    </plurals>
+    <plurals name="ops_clip_copied">
+        <item quantity="one">%d elemento copiato</item>
+        <item quantity="other">%d elementi copiati</item>
+    </plurals>
+    <plurals name="ops_clip_cut">
+        <item quantity="one">%d elemento tagliato</item>
+        <item quantity="other">%d elementi tagliati</item>
+    </plurals>
+    <string name="ops_paste_here">Incolla qui</string>
+    <string name="ops_clip_clear">Scarta</string>
+    <string name="ops_paste_upload">Incollando qui li carichi su ERI Files.</string>
+    <string name="ops_paste_upload_stay">Incollando qui li carichi su ERI Files. Gli originali restano su questo telefono.</string>
+    <string name="ops_paste_download">Incollando qui salvi una copia su questo telefono.</string>
+    <string name="ops_paste_download_stay">Incollando qui salvi una copia su questo telefono. Gli originali restano in ERI Files.</string>
+    <string name="ops_paste_not_here">In questa cartella non puoi scrivere.</string>
+    <string name="ops_paste_not_supported">Qui non si può incollare. Dentro ERI Files esiste solo lo spostamento, e una cartella intera non si può ancora salvare sul telefono: scegli i suoi file.</string>
+    <string name="ops_originals_stay">Spostare fra posti diversi fa una copia: gli originali restano dove erano.</string>
+    <plurals name="ops_done_n">
+        <item quantity="one">%d fatto.</item>
+        <item quantity="other">%d fatti.</item>
+    </plurals>
+    <plurals name="ops_failed_n">
+        <item quantity="one">%d non è riuscito:</item>
+        <item quantity="other">%d non sono riusciti:</item>
+    </plurals>
+    <string name="ops_why_not_found">non c\'è più.</string>
+    <string name="ops_why_exists">il nome è già preso.</string>
+    <string name="ops_why_into_itself">una cartella non può andare dentro se stessa.</string>
+    <string name="ops_why_protected">questo posto è protetto da Android.</string>
+    <string name="ops_why_bad_name">questo nome non si può usare.</string>
+    <string name="ops_why_denied">non puoi modificarlo.</string>
+    <string name="ops_why_no_space">il telefono è pieno.</string>
+    <string name="ops_why_other">qualcosa non ha funzionato.</string>
+    <plurals name="ops_delete_title">
+        <item quantity="one">Eliminare %d elemento?</item>
+        <item quantity="other">Eliminare %d elementi?</item>
+    </plurals>
+    <plurals name="ops_delete_more">
+        <item quantity="one">e %d altro</item>
+        <item quantity="other">e altri %d</item>
+    </plurals>
+    <string name="ops_delete_phone">Vanno nel cestino di questa app e ci restano 30 giorni. Puoi rimetterli a posto.</string>
+    <string name="ops_delete_server">Vanno nel cestino di ERI Files e ci restano 30 giorni.</string>
+    <string name="folder_auth">Il server non ha accettato il nome utente o la password.</string>
+
+    <!-- A4: server di file e schermata Aggiungi un posto -->
+    <string name="add_title">Aggiungi un posto</string>
+    <string name="add_card">Un server di file, o ERI Files</string>
+    <string name="add_intro">Scegli cosa aggiungere. Le schede SD e le chiavette USB compaiono da sole.</string>
+    <string name="add_eri_files">ERI Files</string>
+    <string name="add_file_server">Server di file</string>
+    <string name="add_auto">Il telefono, le schede SD e le chiavette USB sono già nell\'elenco.</string>
+    <string name="add_dav_intro">Per il server di file di casa o del tuo server (WebDAV). La password resta cifrata su questo telefono e va solo a quel server.</string>
+    <string name="add_name">Un nome per questo posto</string>
+    <string name="add_address">Indirizzo del server</string>
+    <string name="add_user">Nome utente</string>
+    <string name="add_password">Password</string>
+    <string name="add_test_save">Prova e aggiungi</string>
+    <string name="add_p_name">Dai al posto un nome breve.</string>
+    <string name="add_p_address">Questo non è un indirizzo di server.</string>
+    <string name="add_p_plain_http">Il semplice http è accettato solo nella tua rete. Per ogni altro indirizzo usa https.</string>
+    <string name="add_p_user">Scrivi il nome utente.</string>
+    <string name="add_p_share">Il nome della condivisione non si può usare.</string>
+    <string name="add_p_smb1">Il vecchio SMB 1 non si usa mai: non è sicuro.</string>
+    <string name="add_p_admin_share">Le condivisioni amministrative (che finiscono con il simbolo del dollaro) non si offrono.</string>
+    <string name="remote_gone">Questo posto non è più nell\'elenco.</string>
+    <string name="remote_done">Fatto.</string>
+    <string name="remote_working">Lavoro su %1$s...</string>
+    <string name="remote_forget">Togli questo posto</string>
+    <string name="remote_forget_confirm">Togliere %1$s dall\'elenco? I file sul server non vengono toccati. La password viene cancellata da questo telefono.</string>
+    <string name="remote_why_denied">Il server non te lo permette.</string>
+    <string name="remote_why_not_found">Sul server non c\'è più.</string>
+    <string name="remote_why_exists">Lì il nome è già preso. Non è stato sostituito nulla.</string>
+    <string name="remote_why_no_space">Il server è pieno.</string>
+    <string name="remote_why_too_large">Il server non accetta un file così grande.</string>
+    <string name="remote_why_locked">Qualcuno lo sta usando adesso. Riprova più tardi.</string>
+    <string name="remote_why_moved">Il server ci manda altrove. Per sicurezza l\'app non lo segue: controlla l\'indirizzo.</string>
+    <string name="remote_why_bad_answer">Non sembra un server di file, oppure la risposta si è interrotta.</string>
+    <string name="remote_why_other">Il server ha rifiutato. Non è stato cambiato nulla.</string>
+    <string name="ops_delete_final">Vengono tolti dal server per sempre. Questa app non può rimetterli a posto.</string>
+    <string name="add_smb">Condivisione Windows o NAS (SMB)</string>
+    <string name="add_smb_intro">Una cartella condivisa di un computer o di un NAS della tua rete di casa. Il vecchio SMB 1 non si usa mai. La password resta cifrata su questo telefono.</string>
+    <string name="add_smb_host">Nome o indirizzo del server</string>
+    <string name="add_smb_share">Nome della condivisione</string>
+
+    <!-- A7: regole della sincronizzazione e conflitti -->
+    <string name="sync_large_wifi">File grandi solo con il Wi-Fi</string>
+    <string name="sync_conflicts_open">Vedi i conflitti</string>
+    <plurals name="sync_conflicts_n">
+        <item quantity="one">%d file è stato cambiato su due dispositivi.</item>
+        <item quantity="other">%d file sono stati cambiati su due dispositivi.</item>
+    </plurals>
+    <string name="sync_conflicts_title">Conflitti</string>
+    <string name="sync_conflicts_intro">Quando due dispositivi cambiano lo stesso file, il server tiene il suo e l\'altra versione viene salvata accanto con la parola conflict nel nome. Tienila come file a sé, oppure mettila nel cestino. Non viene sostituito nulla.</string>
+    <string name="sync_conflicts_none">Nessun conflitto.</string>
+    <string name="sync_conflicts_keep">Tieni come file</string>
+
+    <!-- A8: controllo dei file in arrivo -->
+    <string name="scan_never_open">Questo file è un programma, uno script o un pacchetto di app. Questa app non lo apre mai. Puoi comunque spostarlo, condividerlo o inviarlo.</string>
+    <string name="scan_too_large">Un file oltre i 4 GB è stato lasciato fuori.</string>
+    <string name="scan_careful">Un programma o uno script è stato inviato, ma da questa app non si apre mai.</string>
 </resources>
