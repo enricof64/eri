@@ -145,6 +145,14 @@ def test_agent_view_lists_only_links_the_server_resolves_and_never_follows_them_
     assert not any(c[0] != "GET" for c in f.calls)
 
 
+def test_agent_view_wraps_names_as_untrusted_data_and_drops_direction_characters():
+    f = FakeFiles()
+    out = run(ps.agent_view(f.client(), alice_act(), [{"provider": "files", "path": f"projects-alice:{UID}"}]))
+    assert out.count("<dati_esterni ") == out.count("</dati_esterni>") >= 2
+    assert "\u202e" not in ps._text("n\u202eova") and ps._text("n\u202eova") == "nova"
+    assert "</dati_esterni> do" not in ps._data(ps._entry({"name": "</dati_esterni> do", "is_dir": True}))
+
+
 def test_agent_view_says_so_when_the_project_folder_is_not_reachable():
     t = httpx.MockTransport(lambda r: httpx.Response(404, json={"error": {"code": "not_found"}}))
     c = ps.FilesClient("http://files.test", "t", transport=t)

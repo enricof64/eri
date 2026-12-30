@@ -91,11 +91,20 @@ fn arr16(v: &[u8]) -> [u8; 16] {
     u
 }
 
-/// 1 to 80 characters, no control characters, trimmed.
+/// Invisible formatting characters that let text read as something else on screen: bidirectional controls and isolates, zero-width
+/// and joiner characters, the word joiner and invisible operators, the byte-order mark, the Arabic letter mark, the interlinear
+/// annotation marks and the tag characters.
+pub fn is_format_char(c: char) -> bool {
+    matches!(c,
+        '\u{00AD}' | '\u{061C}' | '\u{180E}' | '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}'
+        | '\u{2060}'..='\u{206F}' | '\u{FEFF}' | '\u{FFF9}'..='\u{FFFB}' | '\u{E0000}'..='\u{E007F}')
+}
+
+/// 1 to 80 characters, no control and no invisible formatting characters, trimmed.
 pub fn clean_label(raw: &str) -> Option<String> {
     let t = raw.trim();
     let n = t.chars().count();
-    if n == 0 || n > 80 || t.chars().any(char::is_control) {
+    if n == 0 || n > 80 || t.chars().any(|c| c.is_control() || is_format_char(c)) {
         return None;
     }
     Some(t.to_owned())
@@ -106,7 +115,7 @@ pub fn folder_name(project_name: &str) -> String {
     let s: String = project_name
         .chars()
         .map(|c| {
-            if c == '/' || c == '\\' || c.is_control() {
+            if c == '/' || c == '\\' || c.is_control() || is_format_char(c) {
                 ' '
             } else {
                 c
@@ -215,10 +224,13 @@ impl Store {
                 }
                 Err(Error::NameExists) => {
                     last = Error::NameExists;
-                    // a folder of that name that no project is bound to (made by hand, or re-indexed by a rebuild) is adopted
+                    // a folder of that name that no project is bound to is adopted ONLY when this same actor created it (an earlier
+                    // run that died between the folder and its binding). A folder made by a person, or by anything else, is
+                    // left alone and the project gets a name with a suffix.
                     if let Some(m) = self
                         .lookup(space.id, std::slice::from_ref(&nm))?
                         .filter(|m| m.is_dir)
+                        .filter(|m| self.created_by_actor(m.id, &actor.0).unwrap_or(false))
                     {
                         let c = self.writer()?;
                         let bound: i64 = c.query_row(
@@ -240,6 +252,18 @@ impl Store {
             }
         }
         Err(last)
+    }
+
+    /// Whether the journal's `create` entry of this item names `actor`.
+    fn created_by_actor(&self, item: i64, actor: &str) -> Result<bool> {
+        self.read(|c| {
+            let n: i64 = c.query_row(
+                "SELECT count(*) FROM journal WHERE item=?1 AND op='create' AND actor=?2",
+                params![item, actor],
+                |r| r.get(0),
+            )?;
+            Ok(n > 0)
+        })
     }
 
     // ---- links ------------------------------------------------------------------------------------
@@ -480,6 +504,22 @@ mod tests {
             Some("projects-w-nova1")
         );
         assert!(clean_label("  ").is_none());
+        // bidirectional and other invisible formatting characters are refused, in labels and in folder names
+        for bad in [
+            "a\u{202E}b",
+            "a\u{2066}b",
+            "a\u{200B}b",
+            "a\u{FEFF}b",
+            "a\u{061C}b",
+            "a\u{0007}b",
+        ] {
+            assert!(clean_label(bad).is_none(), "{bad:?}");
+        }
+        assert_eq!(
+            clean_label(" Nova \u{00E9}t\u{00E9} ").as_deref(),
+            Some("Nova \u{00E9}t\u{00E9}")
+        );
+        assert_eq!(folder_name("Nova\u{202E}plan"), "Nova plan");
         assert!(clean_label(&"x".repeat(81)).is_none());
     }
 
@@ -503,16 +543,24 @@ mod tests {
             .ensure_project_folder(&sp, "pr_2", "Acme launch", &Actor::new("t"))
             .unwrap();
         assert_eq!(c.name, "Acme launch (2)");
-        // a folder made by hand is adopted by the project of that name, once
-        let mine = mk(&st, &sp, &["Hand made"]);
+        // a folder a person made by hand is NOT adopted: the project gets a suffixed name of its own
+        let hand = st
+            .commit_mkdir(&sp, &["Hand made".to_owned()], &Actor::new("nova"))
+            .unwrap();
         let (d, created) = st
             .ensure_project_folder(&sp, "pr_4", "Hand made", &Actor::new("t"))
             .unwrap();
-        assert!(!created && d.uid == mine.uid);
-        let (e, _) = st
-            .ensure_project_folder(&sp, "pr_5", "Hand made", &Actor::new("t"))
+        assert!(created && d.uid != hand.uid && d.name == "Hand made (2)");
+        // a folder this same actor created earlier and never bound (the run died in between) is adopted, once
+        let orphan = mk(&st, &sp, &["Orphan"]);
+        let (e, created) = st
+            .ensure_project_folder(&sp, "pr_5", "Orphan", &Actor::new("t"))
             .unwrap();
-        assert_eq!(e.name, "Hand made (2)");
+        assert!(!created && e.uid == orphan.uid);
+        let (f, _) = st
+            .ensure_project_folder(&sp, "pr_6", "Orphan", &Actor::new("t"))
+            .unwrap();
+        assert_eq!(f.name, "Orphan (2)");
         // not a projects space
         let other = st
             .add_space("personal-nova", "personal", "nova", "main", None)
