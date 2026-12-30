@@ -138,7 +138,7 @@
     <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="eri_not_connected">Not connected. ERI Message works anyway; connecting unlocks ERI-powered features.</string>
     <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
-    <string name="eri_onboarding_subtitle">ERI Message works without it. Connect a profile to unlock what ERI knows — draft replies, summaries, Monica — on top of your chats.</string>
+    <string name="eri_onboarding_subtitle">ERI Message works without it. Connect a profile to unlock what ERI knows — draft replies, summaries, contacts — on top of your chats.</string>
     <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="eri_profile_title">ERI</string>
     <string name="expand_chat_cd">Full screen</string>

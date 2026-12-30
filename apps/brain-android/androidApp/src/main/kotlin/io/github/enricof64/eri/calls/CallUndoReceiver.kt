@@ -32,7 +32,7 @@ class CallUndoReceiver : BroadcastReceiver() {
                 val api = (if (profileId != null) CallsCore.apiFor(ctx, profileId) else CallsCore.api(ctx))
                     ?: error("nessun profilo")
                 api.undoCall(id)
-                "Annullato: tolto da Monica e dal diario."
+                "Annullato: tolto dal contatto e dal diario."
             } catch (e: Exception) {
                 Log.w(CallsCore.TAG, "annulla fallito per $id: ${e.message}")
                 "Non sono riuscito ad annullare: ${e.message ?: "errore"}. Riprova dalla sezione Chiamate."
