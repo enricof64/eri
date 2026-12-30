@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.mailui
 
+import io.github.enricof64.eri.ui.components.BrainAction
+import io.github.enricof64.eri.ui.components.BrainEmptyState
+import io.github.enricof64.eri.ui.components.BrainLoading
+import io.github.enricof64.eri.ui.components.BrainLoadingKind
+import io.github.enricof64.eri.ui.components.brainAnimateItem
+import androidx.compose.material.icons.rounded.Inbox
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
@@ -118,13 +124,15 @@ internal fun InboxScreen(
         // pull down anywhere in the list to refresh; an empty list scrolls too, or the pull would never start
         PullToRefreshBox(isRefreshing = state.refreshing, onRefresh = c::refresh, modifier = Modifier.fillMaxSize()) {
         when {
-            state.loading && state.items.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = colors.t2, strokeWidth = 2.dp, modifier = Modifier.size(24.dp)) }
-            state.items.isEmpty() -> Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Space.xl, vertical = 96.dp), verticalArrangement = Arrangement.Top, horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(stringResource(if (state.filter.isFolder) Res.string.folder_empty else Res.string.inbox_empty_title), style = BrainType.cardTitle, color = colors.t1)
-                if (!state.filter.isFolder) Text(stringResource(Res.string.inbox_empty_body), style = BrainType.bodySmall, color = colors.t3, modifier = Modifier.padding(top = Space.xs))
-                // one clear next action in every empty state: try again after an error, otherwise look for new mail
-                TextButton(onClick = c::refresh, modifier = Modifier.padding(top = Space.sm).heightIn(min = 48.dp)) { Text(stringResource(if (state.error != null && !state.offline) Res.string.thread_retry else Res.string.action_refresh)) }
-            }
+            state.loading && state.items.isEmpty() -> BrainLoading(stringResource(Res.string.inbox_loading), Modifier.fillMaxSize(), BrainLoadingKind.List)
+            // one clear next action in every empty state: try again after an error, otherwise look for new mail
+            state.items.isEmpty() -> BrainEmptyState(
+                icon = Icons.Rounded.Inbox,
+                title = stringResource(if (state.filter.isFolder) Res.string.folder_empty else Res.string.inbox_empty_title),
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                body = if (state.filter.isFolder) null else stringResource(Res.string.inbox_empty_body),
+                secondary = BrainAction(stringResource(if (state.error != null && !state.offline) Res.string.thread_retry else Res.string.action_refresh), c::refresh),
+            )
             else -> LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 88.dp)) {
                 items(state.items, key = { it.key }) { item ->
                     val writable = state.canWrite(item.mailbox.id)
@@ -134,10 +142,12 @@ internal fun InboxScreen(
                             onStar = { c.act(item, if (item.starred) MailOp.UNSTAR else MailOp.STAR) }, selected = picked, selecting = state.selecting, onLong = { c.toggleSelected(item) },
                             showFilter = state.features.mailFilter, labelNames = MailLabels.on(item, MailLabels.userLabels(state.folders[item.mailbox.id].orEmpty())).map { it.name.ifBlank { it.id } })
                     }
-                    if (state.selecting) row() else SwipeRow(
-                        state.swipeRight, state.swipeLeft, item, writable,
-                        run = { a -> if (a == SwipeAction.SNOOZE) snoozeFor = item else c.swipe(item, a) }, content = row,
-                    )
+                    Box(brainAnimateItem()) {
+                        if (state.selecting) row() else SwipeRow(
+                            state.swipeRight, state.swipeLeft, item, writable,
+                            run = { a -> if (a == SwipeAction.SNOOZE) snoozeFor = item else c.swipe(item, a) }, content = row,
+                        )
+                    }
                 }
                 if (state.nextCursor != null) item {
                     TextButton(onClick = c::loadMore, modifier = Modifier.fillMaxWidth()) { Text(stringResource(Res.string.action_load_more), color = colors.t2) }

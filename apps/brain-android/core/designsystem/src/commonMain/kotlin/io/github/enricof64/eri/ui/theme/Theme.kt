@@ -256,6 +256,24 @@ object BrainType {
     val overline = TextStyle(fontFamily = MonoFamily, fontWeight = FontWeight.Medium, fontSize = 11.sp, lineHeight = 13.sp, letterSpacing = 0.08.em)
     /** Times / values: Mono 500 12. */
     val mono = TextStyle(fontFamily = MonoFamily, fontWeight = FontWeight.Medium, fontSize = 12.sp, lineHeight = 15.sp)
+
+    // ── Roles for lists, reading and money. Nothing in the scale goes below 11 sp ([caption] is the floor). ──
+    /** Long-form text (document preview, mail body, long bubbles): 400 16/24. */
+    val reading = TextStyle(fontFamily = GeistFamily, fontWeight = FontWeight.Normal, fontSize = 16.sp, lineHeight = 24.sp)
+    /** Title of a list row: 500 16/22. */
+    val listTitle = TextStyle(fontFamily = GeistFamily, fontWeight = FontWeight.Medium, fontSize = 16.sp, lineHeight = 22.sp)
+    /** The same title while the row is unread: 600 16/22. */
+    val listTitleUnread = listTitle.copy(fontWeight = FontWeight.SemiBold)
+    /** Snippet or subtitle of a list row: 400 13/18. */
+    val listMeta = TextStyle(fontFamily = GeistFamily, fontWeight = FontWeight.Normal, fontSize = 13.sp, lineHeight = 18.sp)
+    /** Time, edited, read markers, rail labels: Mono 500 11/14. The floor of the type scale. */
+    val caption = TextStyle(fontFamily = MonoFamily, fontWeight = FontWeight.Medium, fontSize = 11.sp, lineHeight = 14.sp)
+    /** Title of a pushed screen (thread, settings, detail): 600 20/26, −0.3. */
+    val topBarTitle = TextStyle(fontFamily = GeistFamily, fontWeight = FontWeight.SemiBold, fontSize = 20.sp, lineHeight = 26.sp, letterSpacing = (-0.3).sp)
+    /** Any amount of money inside a row: body with tabular figures. */
+    val amount = body.copy(fontFeatureSettings = "tnum")
+    /** The figure a screen is about (net worth, budget left): 600 34/36, tabular. */
+    val amountHero = bigNumber.copy(fontSize = 34.sp, lineHeight = 36.sp)
 }
 
 /** Material's scale mapped onto Geist (legacy screens keep their roles, new font). */
@@ -283,6 +301,17 @@ object Radii {
     val tile = 20.dp
     val iconTile = 12.dp
     val pill = 999.dp
+    /** File and image thumbnails. */
+    val thumb = 8.dp
+    /** Text fields and inputs. */
+    val field = 16.dp
+    /** Bottom sheets and large dialogs. */
+    val sheet = 28.dp
+    /** Chat bubbles; the corner that carries the tail uses [bubbleTail]. */
+    val bubble = 20.dp
+    val bubbleTail = 6.dp
+    /** Inline banners. */
+    val banner = 16.dp
 }
 
 val BrainShapes = Shapes(

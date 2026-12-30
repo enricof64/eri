@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.messaggi.ui
 
+import io.github.enricof64.eri.ui.components.brainAnimateItem
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -1072,7 +1073,7 @@ private fun LazyListScope.chatGroup(
             room = room, categories = categories, avatars = avatars,
             onOpen = onOpen, onTogglePin = onTogglePin, rowActions = rowActions,
             selected = room.roomId == selectedRoomId,
-            modifier = Modifier,
+            modifier = brainAnimateItem(),
         )
     }
 }

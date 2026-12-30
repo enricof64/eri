@@ -27,6 +27,8 @@ import platform.Foundation.NSProcessInfo
 import platform.Foundation.isLowPowerModeEnabled
 import platform.UIKit.UIAccessibilityIsReduceMotionEnabled
 import platform.UIKit.UIImpactFeedbackGenerator
+import platform.UIKit.UINotificationFeedbackGenerator
+import platform.UIKit.UINotificationFeedbackType
 import platform.UIKit.UIImpactFeedbackStyle
 
 actual fun reducedMotion(): Boolean = UIAccessibilityIsReduceMotionEnabled()
@@ -48,6 +50,20 @@ internal actual fun rememberHapticTick(): () -> Unit = remember {
 
 @Composable
 internal actual fun rememberLongPressTick(): () -> Unit = rememberHapticTick()
+
+@Composable
+internal actual fun rememberHapticPerformer(): (BrainHapticKind) -> Unit = remember {
+    val light = UIImpactFeedbackGenerator(UIImpactFeedbackStyle.UIImpactFeedbackStyleLight)
+    val notify = UINotificationFeedbackGenerator()
+    val perform: (BrainHapticKind) -> Unit = { kind ->
+        when (kind) {
+            BrainHapticKind.Tick, BrainHapticKind.LongPress -> light.impactOccurred()
+            BrainHapticKind.Confirm -> notify.notificationOccurred(UINotificationFeedbackType.UINotificationFeedbackTypeSuccess)
+            BrainHapticKind.Reject -> notify.notificationOccurred(UINotificationFeedbackType.UINotificationFeedbackTypeError)
+        }
+    }
+    perform
+}
 
 private fun rgba(rgb: Int, a: Float) = Color(withAlpha(rgb, a))
 

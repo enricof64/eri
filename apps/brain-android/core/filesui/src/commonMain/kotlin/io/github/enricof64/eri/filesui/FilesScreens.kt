@@ -29,6 +29,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DocumentScanner
@@ -112,6 +113,14 @@ import io.github.enricof64.eri.files.SharedFolder
 import io.github.enricof64.eri.files.SharedFolders
 import io.github.enricof64.eri.files.SpaceRole
 import io.github.enricof64.eri.filesui.resources.*
+import io.github.enricof64.eri.ui.components.BrainAction
+import io.github.enricof64.eri.ui.components.BrainBanner
+import io.github.enricof64.eri.ui.components.BrainEmptyState
+import io.github.enricof64.eri.ui.components.BrainErrorKind
+import io.github.enricof64.eri.ui.components.BrainErrorState
+import io.github.enricof64.eri.ui.components.BrainLoading
+import io.github.enricof64.eri.ui.components.BrainTone
+import io.github.enricof64.eri.ui.components.brainAnimateItem
 import io.github.enricof64.eri.ui.components.FileBrowserBackHandler
 import io.github.enricof64.eri.ui.components.MarkdownText
 import kotlinx.coroutines.Dispatchers
@@ -203,12 +212,11 @@ private suspend fun openDevPath(env: FilesEnv, ctl: BrowseController, path: Stri
 }
 
 @Composable
-internal fun Banner(text: String, action: Pair<String, () -> Unit>? = null, dismiss: Pair<String, () -> Unit>? = null) {
-    Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.secondaryContainer).padding(start = 16.dp, end = if (action != null) 8.dp else 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(text, Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
-        if (action != null) TextButton(action.second) { Text(action.first) }
-        if (dismiss != null) TextButton(dismiss.second) { Text(dismiss.first) }
-    }
+internal fun Banner(text: String, action: Pair<String, () -> Unit>? = null, dismiss: Pair<String, () -> Unit>? = null, tone: BrainTone = BrainTone.Info) {
+    BrainBanner(
+        tone, text, Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+        action = action?.let { BrainAction(it.first, it.second) }, dismiss = dismiss?.let { BrainAction(it.first, it.second) },
+    )
 }
 
 @Composable
@@ -225,10 +233,12 @@ internal fun offlineText(o: FilesOffline): String {
 
 @Composable
 internal fun ErrorBox(e: FilesError, onRetry: (() -> Unit)?) {
-    Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(stringResource(errorTextResource(e)), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
-        if (onRetry != null && e.retry != io.github.enricof64.eri.files.Retry.NEVER) OutlinedButton(onRetry) { Text(stringResource(Res.string.retry)) }
-    }
+    BrainErrorState(
+        kind = BrainErrorKind.Server,
+        title = stringResource(errorTextResource(e)),
+        retry = if (onRetry != null && e.retry != io.github.enricof64.eri.files.Retry.NEVER) BrainAction(stringResource(Res.string.retry), onRetry) else null,
+        details = e.code, detailsLabel = stringResource(Res.string.error_details),
+    )
 }
 
 // ---------------------------------------------------------------------------------------------- board 1: browse
@@ -376,15 +386,15 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Uni
                 { id -> scope.launch { uploads.cancel(id) } }, { id -> uploads.retry(id); env.kickUploads?.invoke() }, { id -> uploads.dismiss(id) },
             )
         }
-        state.offline?.let { Banner(offlineText(it)) }
+        state.offline?.let { Banner(offlineText(it), tone = BrainTone.Offline) }
         state.error?.let { ErrorBox(it) { scope.launch { ctl.refresh() } } }
-        if (state.loading && state.entries.isEmpty()) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (state.loading && state.entries.isEmpty()) BrainLoading(stringResource(Res.string.loading_desc), rows = 5)
         if (!state.loading && state.error == null && state.entries.isEmpty()) {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Icon(Icons.Default.FolderOpen, null, Modifier.size(40.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(stringResource(Res.string.folder_empty), style = MaterialTheme.typography.titleSmall)
-                if (may(FilesAction.UPLOAD)) Text(stringResource(Res.string.folder_empty_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
-            }
+            BrainEmptyState(
+                icon = Icons.Rounded.FolderOpen,
+                title = stringResource(Res.string.folder_empty),
+                body = if (may(FilesAction.UPLOAD)) stringResource(Res.string.folder_empty_hint) else null,
+            )
         }
         LazyColumn(Modifier.fillMaxSize(), listState, contentPadding = PaddingValues(bottom = 88.dp)) {
             // the links of a project folder, above its files: shortcuts to folders that live elsewhere (never part of the tree)
@@ -392,7 +402,7 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Uni
                 LinkRow(l, { scope.launch { ctl.openLink(l) } }, if (state.linksWritable && may(FilesAction.ADD_LINK)) ({ scope.launch { ctl.removeLink(l)?.let { notice = WriteNotice.Failed(it) } } }) else null)
             }
             items(state.entries, key = { it.item.id }) { e ->
-                EntryRow(env, crumb.space, e, pinned = e.item.id in state.pinned,
+                EntryRow(env, crumb.space, e, brainAnimateItem(), pinned = e.item.id in state.pinned,
                     onRename = if (may(FilesAction.RENAME)) ({ dialog = WriteDialog.Rename(e.item) }) else null,
                     onMove = if (may(FilesAction.MOVE)) ({ dialog = WriteDialog.Move(e.item, e.path) }) else null,
                     onShare = if (e.item.isDir && may(FilesAction.SHARE_FOLDER)) ({ dialog = WriteDialog.Share(e.item) }) else null,
@@ -519,7 +529,7 @@ private fun SpacesList(load: FilesLoad<List<Space>>?, retry: () -> Unit, openSer
                 TextButton(openServer, Modifier.padding(horizontal = 16.dp)) { Text(stringResource(Res.string.server_settings)) }
             }
             is FilesLoad.Ready -> Column {
-                load.offline?.let { Banner(offlineText(it)) }
+                load.offline?.let { Banner(offlineText(it), tone = BrainTone.Offline) }
                 if (load.data.none { !it.folderOnly }) {
                     // nothing to open here: say why, and where to go next
                     val onlyShared = load.data.isNotEmpty()
@@ -554,10 +564,10 @@ private fun roleText(r: SpaceRole) = stringResource(when (r) { SpaceRole.OWNER -
  * shortened in the middle so its end stays visible), size and date below. Every control is 48 dp or more.
  */
 @Composable
-private fun EntryRow(env: FilesEnv, space: String, e: Entry, pinned: Boolean, onRename: (() -> Unit)?, onMove: (() -> Unit)?, onShare: (() -> Unit)?, onShareLink: (() -> Unit)?, onFavourite: (() -> Unit)? = null, onTrash: (() -> Unit)?, onSystemShare: (() -> Unit)?, onInfo: () -> Unit, officeMode: io.github.enricof64.eri.files.EditMode?, onOffice: (io.github.enricof64.eri.files.EditMode) -> Unit, onClick: () -> Unit, onPin: () -> Unit) {
+private fun EntryRow(env: FilesEnv, space: String, e: Entry, modifier: Modifier, pinned: Boolean, onRename: (() -> Unit)?, onMove: (() -> Unit)?, onShare: (() -> Unit)?, onShareLink: (() -> Unit)?, onFavourite: (() -> Unit)? = null, onTrash: (() -> Unit)?, onSystemShare: (() -> Unit)?, onInfo: () -> Unit, officeMode: io.github.enricof64.eri.files.EditMode?, onOffice: (io.github.enricof64.eri.files.EditMode) -> Unit, onClick: () -> Unit, onPin: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     val sub = if (e.item.isDir) "" else fileSummary(e.item.size, e.item.mtime)
-    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(onClick = onClick).padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(onClick = onClick).padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         FileThumb(env, space, e.item)
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             Text(FilesFormat.shortName(e.item.name), style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
