@@ -263,7 +263,11 @@ fn a_link_grants_nothing_and_unavailable_looks_the_same_for_every_cause() {
         unavailable.get("created_by").is_none(),
         "who linked it is for people who may write the folder"
     );
-    assert_eq!(unavailable["label"], "Taxes 2025");
+    assert_eq!(
+        unavailable["label"], "Link",
+        "the label of a link nobody here can resolve is neutral"
+    );
+    assert!(!unavailable.to_string().contains("Taxes"));
     // ... and the link opened nothing: bob still cannot read the target
     assert_eq!(
         call(
@@ -752,6 +756,143 @@ fn the_owner_credential_can_act_as_a_person_on_a_few_routes_only() {
         .status,
         403
     );
+}
+
+/// Two people, a personal and a work space: what a project member who cannot read the target learns about it.
+#[test]
+fn an_unreadable_target_reveals_nothing_in_a_link_a_parent_or_an_error() {
+    let s = start(true);
+    s.store
+        .add_space("work-bob", "work", "bob", "main", None)
+        .unwrap();
+    let proj = json_of(&ensure(&s, &s.owner, "alice", "pr_1", "Acme"))["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let psp = s.store.space("projects-alice").unwrap();
+    let puid = eri_files_server::api::uid_of(&proj).unwrap();
+    // alice's own folder, with no label typed: the default label is the folder's name
+    let tgt = mk(&s, "personal-alice", "Orchard budget/Pears");
+    let r = add_link(
+        &s,
+        &s.alice,
+        "projects-alice",
+        &proj,
+        "personal-alice",
+        &tgt,
+        json!({}),
+    );
+    assert_eq!(r.status, 201);
+    let own = json_of(&links_of(&s, &s.alice, "projects-alice", &proj));
+    assert_eq!(own["links"][0]["label"], "Pears");
+    assert_eq!(own["links"][0]["target"]["parent_name"], "Orchard budget");
+    // bob is a reader of the project folder only
+    s.store
+        .set_folder_member(psp.id, "alice", &puid, "bob", Role::Read, "alice")
+        .unwrap();
+    let b = json_of(&links_of(&s, &s.bob, "projects-alice", &proj));
+    let l = &b["links"][0];
+    assert_eq!(l["state"], "unavailable");
+    assert_eq!(l["target"], Value::Null);
+    assert!(!b.to_string().contains("Pears") && !b.to_string().contains("Orchard"));
+    // identical to a link whose target never existed (same keys, same neutral label)
+    let mut keys: Vec<_> = l.as_object().unwrap().keys().cloned().collect();
+    keys.sort();
+    assert_eq!(keys, ["id", "label", "state", "target", "ts"]);
+    // a grant on the sub-folder only: the target resolves, the parent's name does not
+    let asp = s.store.space("personal-alice").unwrap();
+    s.store
+        .set_folder_member(asp.id, "alice", &tgt, "bob", Role::Read, "alice")
+        .unwrap();
+    let g = json_of(&links_of(&s, &s.bob, "projects-alice", &proj));
+    assert_eq!(g["links"][0]["state"], "ok");
+    assert_eq!(g["links"][0]["target"]["name"], "Pears");
+    assert_eq!(g["links"][0]["target"]["parent_name"], Value::Null);
+    // adding a link: a folder bob cannot read and a folder that does not exist get the same status and message
+    let bpsp = s.store.space("projects-alice").unwrap();
+    assert_eq!(bpsp.id, psp.id);
+    s.store
+        .set_folder_member(psp.id, "alice", &puid, "bob", Role::Write, "alice")
+        .unwrap();
+    let secret = mk(&s, "personal-alice", "Quiet");
+    let missing = [7_u8; 16];
+    let a = add_link(
+        &s,
+        &s.bob,
+        "projects-alice",
+        &proj,
+        "personal-alice",
+        &secret,
+        json!({}),
+    );
+    let m = add_link(
+        &s,
+        &s.bob,
+        "projects-alice",
+        &proj,
+        "personal-alice",
+        &missing,
+        json!({}),
+    );
+    let o = add_link(
+        &s,
+        &s.bob,
+        "projects-alice",
+        &proj,
+        "no-such-space",
+        &missing,
+        json!({}),
+    );
+    assert_eq!((a.status, m.status, o.status), (404, 404, 404));
+    assert_eq!(json_of(&a), json_of(&m));
+    assert_eq!(json_of(&a), json_of(&o));
+    // a work-space folder linked by its owner into a shared personal project is also hidden from the other member
+    let work = mk(&s, "work-bob", "Quarterly pears");
+    let w = add_link(
+        &s,
+        &s.bob,
+        "projects-alice",
+        &proj,
+        "work-bob",
+        &work,
+        json!({}),
+    );
+    assert_eq!(w.status, 201, "{}", String::from_utf8_lossy(&w.body));
+    let seen = json_of(&links_of(&s, &s.alice, "projects-alice", &proj)).to_string();
+    assert!(!seen.contains("Quarterly"), "{seen}");
+}
+
+#[test]
+fn move_preview_hides_counts_from_a_reader_and_one_answer_for_an_unreadable_destination() {
+    let s = start(true);
+    let a = mk(&s, "personal-alice", "A");
+    let dst = mk(&s, "personal-alice", "Dst");
+    let asp = s.store.space("personal-alice").unwrap();
+    s.store
+        .set_folder_member(asp.id, "alice", &a, "bob", Role::Read, "alice")
+        .unwrap();
+    let url = |from: &[u8; 16], to: &[u8; 16]| {
+        format!(
+            "/v1/files/personal-alice/items/{}/move-preview?to={}",
+            uid_str(from),
+            uid_str(to)
+        )
+    };
+    // the writer sees the counts, the reader does not
+    let w = json_of(&call(&s, &s.alice, "GET", &url(&a, &dst), b""));
+    assert_eq!(w["shares"], 1);
+    let r = call(&s, &s.bob, "GET", &url(&a, &dst), b"");
+    // bob cannot write the destination: unreadable, so the answer is the one of a missing destination
+    let missing = call(&s, &s.bob, "GET", &url(&a, &[9_u8; 16]), b"");
+    assert_eq!((r.status, json_of(&r)), (missing.status, json_of(&missing)));
+    assert_eq!(r.status, 404);
+    // a destination bob may read and write, but a source he only reads: no counts
+    s.store
+        .set_folder_member(asp.id, "alice", &dst, "bob", Role::Write, "alice")
+        .unwrap();
+    let r = json_of(&call(&s, &s.bob, "GET", &url(&a, &dst), b""));
+    assert_eq!(r["shares"], Value::Null);
+    assert_eq!(r["linked_from"], Value::Null);
 }
 
 /// The narrow service credential of the Projects space (SPEC 1012.8): scope `projects-service`, minted on the host.

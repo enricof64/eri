@@ -11,7 +11,7 @@
 use crate::App;
 use crate::api::{ApiErr, err, from_core, uid_of, uuid_str};
 use crate::auth::Principal;
-use crate::scope::scope_for;
+use crate::scope::{Scope, scope_for};
 use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
@@ -95,6 +95,22 @@ fn link_err(e: LinkError, store: &Store) -> ApiErr {
     err(s, e.code(), m)
 }
 
+/// The one answer for a folder that is missing, trashed or not readable by the caller: it never says which.
+fn gone() -> ApiErr {
+    err(StatusCode::NOT_FOUND, "not_found", "no such folder")
+}
+
+/// `item_ok`, with its "not visible" answer made identical to a missing folder (a forbidden write stays a 403: the caller may read it).
+fn visible(sc: &Scope, st: &Store, m: &Meta, write: bool) -> Result<(), ApiErr> {
+    match sc.item_ok(st, m, write) {
+        Err(e) if e.0 == StatusCode::NOT_FOUND => Err(gone()),
+        r => r,
+    }
+}
+
+/// The neutral label of a link whose target the viewer cannot read.
+const NEUTRAL_LABEL: &str = "Link";
+
 /// What the CALLER may know of a target: its place when they may read it, `None` for every other reason.
 fn resolve(app: &App, pr: &Principal, space: i64, uid: &[u8; 16]) -> Option<Value> {
     let st = &app.store;
@@ -109,19 +125,31 @@ fn resolve(app: &App, pr: &Principal, space: i64, uid: &[u8; 16]) -> Option<Valu
     if !read {
         return None;
     }
-    let parent = st.get(m.parent).ok().flatten().map(|p| {
-        if p.parent == 0 {
-            sp.name.clone()
-        } else {
-            p.name
-        }
-    });
+    // the parent's name only to someone who may read the parent itself (a grant on a sub-folder does not reach upwards)
+    let parent = st
+        .get(m.parent)
+        .ok()
+        .flatten()
+        .filter(|p| sc.rights(st, p.id).is_ok_and(|(r, _)| r))
+        .map(|p| {
+            if p.parent == 0 {
+                sp.name.clone()
+            } else {
+                p.name
+            }
+        });
     Some(json!({"space": sp.name, "id": uuid_str(&m.uid), "name": m.name, "parent_name": parent}))
 }
 
 fn link_json(app: &App, pr: &Principal, l: &Link, show_who: bool) -> Value {
     let t = resolve(app, pr, l.target_space, &l.target_uid);
-    let mut v = json!({"id": l.id, "label": l.label, "ts": l.ts,
+    // the stored label may be the target's own name (the default): it is shown only to someone who can read the target now
+    let label = if t.is_some() {
+        l.label.as_str()
+    } else {
+        NEUTRAL_LABEL
+    };
+    let mut v = json!({"id": l.id, "label": label, "ts": l.ts,
         "state": if t.is_some() { "ok" } else { "unavailable" }, "target": t});
     if show_who {
         v["created_by"] = json!(l.created_by);
@@ -130,6 +158,7 @@ fn link_json(app: &App, pr: &Principal, l: &Link, show_who: bool) -> Value {
 }
 
 fn fav_json(app: &App, pr: &Principal, f: &Favourite) -> Value {
+    // private to its owner: the owner's own label stays, only the place (parent) is gated by `resolve`
     let t = resolve(app, pr, f.target_space, &f.target_uid);
     json!({"id": f.id, "label": f.label, "ts": f.ts, "state": if t.is_some() { "ok" } else { "unavailable" }, "target": t})
 }
@@ -153,7 +182,7 @@ async fn links_list(
     let v = blk(move || {
         let sc = scope_for(&app, &pr, &space)?;
         let m = folder(&app.store, sc.sp.id, &uid)?;
-        sc.item_ok(&app.store, &m, false)?;
+        visible(&sc, &app.store, &m, false)?;
         let (_, w) = sc.rights(&app.store, m.id)?;
         let rows = app
             .store
@@ -177,11 +206,12 @@ async fn link_add(
         let st = &app.store;
         let sc = scope_for(&app, &pr, &space)?;
         let m = folder(st, sc.sp.id, &uid)?;
-        sc.item_ok(st, &m, true)?; // write on the project folder
+        visible(&sc, st, &m, true)?; // write on the project folder
         let tname = b["target_space"].as_str().unwrap_or_default();
-        let tsc = scope_for(&app, &pr, tname)?;
+        // a missing space, a missing folder and an unreadable one all answer alike: a link to what you cannot see is a probe
+        let tsc = scope_for(&app, &pr, tname).map_err(|_| gone())?;
         let tm = folder(st, tsc.sp.id, b["target"].as_str().unwrap_or_default())?;
-        tsc.item_ok(st, &tm, false)?; // read on the target: a link to what you cannot see is a probe
+        visible(&tsc, st, &tm, false)?; // read on the target
         let own = pr.access(st, &tsc.sp).manage;
         if !own && b["allow_shared"].as_bool() != Some(true) {
             return Err(err(
@@ -190,6 +220,8 @@ async fn link_add(
                 "that folder is shared with you, not yours: confirm to link it",
             ));
         }
+        // the label the creator typed; without one, the target's name AT THIS MOMENT (the creator can read it). Either way it is
+        // only ever shown to a viewer who can read the target when they ask (see `link_json`).
         let label = b["label"]
             .as_str()
             .map_or_else(|| tm.name.clone(), str::to_owned);
@@ -213,7 +245,7 @@ async fn link_delete(
     let gone = blk(move || {
         let sc = scope_for(&app, &pr, &space)?;
         let m = folder(&app.store, sc.sp.id, &uid)?;
-        sc.item_ok(&app.store, &m, true)?;
+        visible(&sc, &app.store, &m, true)?;
         app.store
             .remove_link(sc.sp.id, &m.uid, id)
             .map_err(|e| from_core(e, &app.store))
@@ -250,7 +282,7 @@ async fn fav_put(State(app): A, axum::Extension(pr): Pr, Json(b): Json<Value>) -
         let st = &app.store;
         let sc = scope_for(&app, &pr, b["space"].as_str().unwrap_or_default())?;
         let m = folder(st, sc.sp.id, b["id"].as_str().unwrap_or_default())?;
-        sc.item_ok(st, &m, false)?;
+        visible(&sc, st, &m, false)?;
         let label = b["label"]
             .as_str()
             .map_or_else(|| m.name.clone(), str::to_owned);
@@ -350,7 +382,8 @@ async fn move_preview(
         let st = &app.store;
         let sc = scope_for(&app, &pr, &space)?;
         let m = folder(st, sc.sp.id, &uid)?;
-        sc.item_ok(st, &m, false)?;
+        visible(&sc, st, &m, false)?;
+        let (_, can_write) = sc.rights(st, m.id)?;
         let to = q.get("to").map(String::as_str).unwrap_or_default();
         let dest = uid_of(to)
             .and_then(|u| st.get_uid(&u).ok().flatten())
@@ -378,15 +411,33 @@ async fn move_preview(
                 ));
             }
         };
-        dsc.container_ok(st, &dest)?;
+        // an unreadable destination answers like a missing one
+        match dsc.container_ok(st, &dest) {
+            Err(e) if e.0 == StatusCode::NOT_FOUND => {
+                return Err(err(
+                    StatusCode::NOT_FOUND,
+                    "not_found",
+                    "no such destination",
+                ));
+            }
+            r => r?,
+        }
         let (files, folders, bytes, truncated) = st
             .subtree_counts(m.id, 20_000)
             .map_err(|e| from_core(e, st))?;
-        let shares = st
-            .folder_members_on(sc.sp.id, &m.uid)
-            .map(|v| v.len())
-            .unwrap_or(0);
-        let linked = st.links_to(sc.sp.id, &m.uid).unwrap_or(0);
+        // who else holds a share or a link on the folder is for someone who may write it, not for a plain reader
+        let (shares, linked) = if can_write {
+            (
+                json!(
+                    st.folder_members_on(sc.sp.id, &m.uid)
+                        .map(|v| v.len())
+                        .unwrap_or(0)
+                ),
+                json!(st.links_to(sc.sp.id, &m.uid).unwrap_or(0)),
+            )
+        } else {
+            (Value::Null, Value::Null)
+        };
         let reason = if dest.space != m.space {
             Some("other_space")
         } else if dest.id == m.id

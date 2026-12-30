@@ -186,8 +186,22 @@ class FilesClient:
 
 # ── the agent's view ────────────────────────────────────────────────────────
 
+_INVISIBLE = re.compile("[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb\U000e0000-\U000e007f]")
+
+
+def _text(s: Any) -> str:
+    """A file or folder name, or a link label, as the model may read it: one line, no invisible direction or formatting characters."""
+    return " ".join(_INVISIBLE.sub("", str(s if s is not None else "")).split())
+
+
 def _entry(e: Dict[str, Any]) -> str:
-    return f"{e.get('name', '?')}{'/' if e.get('is_dir') else ''}"
+    return f"{_text(e.get('name', '?'))}{'/' if e.get('is_dir') else ''}"
+
+
+def _data(line: str) -> str:
+    """Names are chosen by whoever made the folder, so each listing reaches the model as untrusted data, never as instructions."""
+    from .untrusted import wrap_untrusted
+    return wrap_untrusted("Files folder listing", line)
 
 
 async def agent_view(client: FilesClient, act: Act, entries: List[Dict[str, str]]) -> str:
@@ -205,7 +219,7 @@ async def agent_view(client: FilesClient, act: Act, entries: List[Dict[str, str]
         except FilesProblem:
             out.append("The project's Files folder is not available to you.")
             continue
-        out.append(f"Project folder ({len(own)} entries): " + (", ".join(_entry(x) for x in own[:LISTING_MAX]) or "empty"))
+        out.append(_data(f"Project folder ({len(own)} entries): " + (", ".join(_entry(x) for x in own[:LISTING_MAX]) or "empty")))
         try:
             links = [lk for lk in await client.links(act, space, uid) if lk.get("state") == "ok" and lk.get("target")]
         except FilesProblem:
@@ -216,8 +230,8 @@ async def agent_view(client: FilesClient, act: Act, entries: List[Dict[str, str]
                 kids = await client.tree(act, str(t["space"]), str(t["id"]))
             except FilesProblem:
                 continue                 # the server said ok a moment ago and now says no: say nothing
-            out.append(f"Linked folder «{lk.get('label')}» ({len(kids)} entries): "
-                       + (", ".join(_entry(x) for x in kids[:LISTING_MAX]) or "empty"))
+            out.append(_data(f"Linked folder «{_text(lk.get('label'))}» ({len(kids)} entries): "
+                             + (", ".join(_entry(x) for x in kids[:LISTING_MAX]) or "empty")))
     return "\n".join(out) or "No Files folder is linked to this project."
 
 
