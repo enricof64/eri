@@ -39,6 +39,15 @@ internal object ScanBitmaps {
         return Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, Matrix().apply { postRotate(deg.toFloat()) }, true).also { if (it !== bmp) bmp.recycle() }
     }
 
+    /** Size in pixels of the upright photo after [quarterTurns] clockwise turns (the full-size photo, read from its header only); null if unreadable. */
+    fun photoSize(path: String, quarterTurns: Int): androidx.compose.ui.unit.IntSize? {
+        val b = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(path, b)
+        if (b.outWidth <= 0 || b.outHeight <= 0) return null
+        val deg = (exifDegrees(path) + 90 * (((quarterTurns % 4) + 4) % 4)) % 360
+        return if (deg == 90 || deg == 270) androidx.compose.ui.unit.IntSize(b.outHeight, b.outWidth) else androidx.compose.ui.unit.IntSize(b.outWidth, b.outHeight)
+    }
+
     fun toPixels(b: Bitmap): PixelImage {
         val px = IntArray(b.width * b.height)
         b.getPixels(px, 0, b.width, 0, 0, b.width, b.height)
@@ -85,11 +94,23 @@ internal object ScanBitmaps {
         if (level !== flat) flat.recycle()
         val img = toPixels(level)
         level.recycle()
+        val out = ScanLook.apply(img, filter)
+        return toBitmap(out)
+    }
+}
+
+/**
+ * The looks of the "Look" tab on a straightened, levelled page, without any `Bitmap`: what [ScanBitmaps.renderPixels] applies after the
+ * deskew. Kept apart so the evaluation of the looks (`AutoFilterEvalTest`) scores exactly what the app produces.
+ * "Document" levels the light per colour channel (white balance and shadows) and sharpens the text a little; "Auto" picks between that
+ * and black and white from how much of the page is ink; the others are the plain-Kotlin looks of [ScanFilters].
+ */
+internal object ScanLook {
+    fun apply(img: PixelImage, filter: ScanFilter): PixelImage {
         val effective = if (filter != ScanFilter.AUTO) filter
             else if (FilterPixels.pickAuto(img.argb) == AutoPick.BLACK_WHITE) ScanFilter.BLACK_WHITE else ScanFilter.ENHANCED
-        val out = if (effective == ScanFilter.ENHANCED) PixelImage(img.width, img.height, FilterPixels.applyDocument(img.argb, img.width, img.height))
+        return if (effective == ScanFilter.ENHANCED) PixelImage(img.width, img.height, FilterPixels.applyDocument(img.argb, img.width, img.height))
             else ScanFilters.apply(img, effective)
-        return toBitmap(out)
     }
 }
 
