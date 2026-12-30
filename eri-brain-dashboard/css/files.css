@@ -104,3 +104,21 @@
 .ef-fld input[type="number"], .ef-fld select { width: 100%; box-sizing: border-box; min-height: 40px; }
 .ef-btnlike { display: inline-block; padding: 6px 12px; border: 1px solid var(--line2); border-radius: var(--r-pill); color: var(--t1); text-decoration: none; }
 .ef-btnlike:hover, .ef-btnlike:focus-visible { background: var(--s2); }
+
+/* Projects space (SPEC 1012): favourites bar, linked folders above the files, the "Link a folder" picker. Tokens only. */
+.ef-fav, .ef-links { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.ef-links { display: grid; gap: 6px; border: 1px solid var(--line); border-radius: var(--r-card); background: var(--s1); padding: 8px 12px; }
+.ef-links[hidden] { display: none; }
+.ef-fav-title { font-weight: 600; color: var(--t2); }
+.ef-fav-chip { display: inline-flex; align-items: center; border: 1px solid var(--line2); border-radius: var(--r-pill); background: var(--s1); }
+.ef-fav-open, .ef-fav-x { background: none; border: 0; color: var(--t1); cursor: pointer; padding: 4px 10px; border-radius: var(--r-pill); }
+.ef-fav-x { color: var(--t3); padding: 4px 8px; }
+.ef-fav-toggle[aria-pressed="true"] { background: var(--s2); font-weight: 600; }
+.ef-links-head, .ef-back-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ef-links-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.ef-link { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ef-link-open { flex: 1 1 240px; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; text-align: left; padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--r-card); background: var(--s1); color: var(--t1); cursor: pointer; font: inherit; }
+.ef-link-open:focus-visible, .ef-fav-open:focus-visible, .ef-pick-row:focus-visible { outline: 2px solid var(--line2); outline-offset: 2px; }
+.ef-gone .ef-link-open, .ef-gone { color: var(--t3); opacity: .75; cursor: default; border-style: dashed; }
+.ef-pick-row { width: 100%; display: flex; align-items: center; gap: 10px; text-align: left; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--r-card); background: var(--s1); color: var(--t1); cursor: pointer; font: inherit; }
+.ef-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; }

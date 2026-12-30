@@ -36,13 +36,12 @@ internal object ChartMath {
         return values.map { ((it - lo) / (hi - lo)).toFloat() }
     }
 
-    /** `2026-12` → `Dec 26` with the localised [names] (12 short month names); an unparsable value is returned as it came. */
+    /** `2026-12` → `Dec 2026` with the localised [names] (12 short month names); an unparsable value is returned as it came. */
     fun monthLabel(month: String, names: List<String>): String {
         if (month.length < 7 || month[4] != '-' || names.size != 12) return month
-        val y = month.substring(2, 4)
         val m = month.substring(5, 7).toIntOrNull() ?: return month
         if (m !in 1..12) return month
-        return names[m - 1] + " " + y
+        return names[m - 1] + " " + month.substring(0, 4)
     }
 
     /** A ratio as a percentage with at most one decimal (`0.052` → `5.2%`, `0.32` → `32%`), decimal separator of the language. */

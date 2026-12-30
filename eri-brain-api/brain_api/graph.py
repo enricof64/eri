@@ -777,7 +777,8 @@ def _build_graph(user_id: str) -> dict:
                 execute_values(sc,
                     "INSERT INTO graph_node_seen(name,user_id,last_seen) VALUES %s "
                     "ON CONFLICT(name) DO UPDATE SET last_seen=now()",
-                    [(nm, nodes[nm].get("user_id", DEFAULT_USER)) for nm in names])
+                    [(nm, nodes[nm].get("user_id", DEFAULT_USER)) for nm in names],
+                    template="(%s,%s,now())")
                 sc.execute("SELECT name, first_seen, last_seen FROM graph_node_seen "
                            "WHERE name = ANY(%s)", (names,))
                 for nm, fs, ls in sc.fetchall():

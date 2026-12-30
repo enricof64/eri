@@ -103,6 +103,7 @@ private fun SplitContent(s: HouseholdSplit, style: NumberStyle) {
             ShareBar(widths[i], c.aqua, Modifier.padding(top = Space.xs))
         }
     }
+    val date = rememberFriendlyDate()
     if (s.expenses.isNotEmpty()) BrainCard {
         Text(stringResource(Res.string.split_open_title), style = BrainType.cardTitle, color = c.t1)
         s.expenses.sortedByDescending { it.day }.forEachIndexed { i, e ->
@@ -110,7 +111,7 @@ private fun SplitContent(s: HouseholdSplit, style: NumberStyle) {
             Row(Modifier.fillMaxWidth().padding(vertical = Space.sm), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(listOf(e.bucket, e.note).filter { it.isNotBlank() }.joinToString(" · "), style = BrainType.body, color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(e.day + " · " + e.paidBy, style = BrainType.meta, color = c.t3)
+                    Text(date(e.day) + " · " + e.paidBy, style = BrainType.meta, color = c.t3)
                 }
                 Text(FinanceFormat.money(e.amount, cur, style, cents = true), style = BrainType.body, color = c.t1, maxLines = 1)
             }
