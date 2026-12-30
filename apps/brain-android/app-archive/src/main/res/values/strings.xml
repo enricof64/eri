@@ -229,4 +229,69 @@
     <string name="transfers_retry">Try again</string>
     <string name="transfers_retry_all">Try everything again</string>
     <string name="transfers_remove">Remove from the list</string>
+
+    <!-- A3: file operations -->
+    <string name="ops_select">Select</string>
+    <string name="ops_select_done">Done</string>
+    <string name="ops_select_all">Select all</string>
+    <string name="ops_marked">[selected]</string>
+    <string name="ops_not_marked">[ ]</string>
+    <string name="ops_copy">Copy</string>
+    <string name="ops_move">Move</string>
+    <string name="ops_share">Share</string>
+    <string name="ops_rename">Rename</string>
+    <string name="ops_delete">Delete</string>
+    <string name="ops_more">More</string>
+    <string name="ops_open_with">Open with...</string>
+    <string name="ops_new_folder">New folder</string>
+    <string name="ops_name">Name</string>
+    <string name="ops_ok">OK</string>
+    <string name="ops_protected">Protected by Android</string>
+    <plurals name="ops_selected">
+        <item quantity="one">%d selected</item>
+        <item quantity="other">%d selected</item>
+    </plurals>
+    <plurals name="ops_clip_copied">
+        <item quantity="one">%d item copied</item>
+        <item quantity="other">%d items copied</item>
+    </plurals>
+    <plurals name="ops_clip_cut">
+        <item quantity="one">%d item cut</item>
+        <item quantity="other">%d items cut</item>
+    </plurals>
+    <string name="ops_paste_here">Paste here</string>
+    <string name="ops_clip_clear">Forget</string>
+    <string name="ops_paste_upload">Pasting here uploads them to ERI Files.</string>
+    <string name="ops_paste_upload_stay">Pasting here uploads them to ERI Files. The originals stay on this phone.</string>
+    <string name="ops_paste_download">Pasting here saves a copy on this phone.</string>
+    <string name="ops_paste_download_stay">Pasting here saves a copy on this phone. The originals stay in ERI Files.</string>
+    <string name="ops_paste_not_here">You cannot write in this folder.</string>
+    <string name="ops_paste_not_supported">This cannot be pasted here. Inside ERI Files only moving exists, and a whole folder cannot be saved to the phone yet: pick its files.</string>
+    <string name="ops_originals_stay">Moving between places makes a copy: the originals stay where they were.</string>
+    <plurals name="ops_done_n">
+        <item quantity="one">%d done.</item>
+        <item quantity="other">%d done.</item>
+    </plurals>
+    <plurals name="ops_failed_n">
+        <item quantity="one">%d did not work:</item>
+        <item quantity="other">%d did not work:</item>
+    </plurals>
+    <string name="ops_why_not_found">it is not there any more.</string>
+    <string name="ops_why_exists">the name is already taken.</string>
+    <string name="ops_why_into_itself">a folder cannot go into itself.</string>
+    <string name="ops_why_protected">this place is protected by Android.</string>
+    <string name="ops_why_bad_name">this name cannot be used.</string>
+    <string name="ops_why_denied">you may not change this.</string>
+    <string name="ops_why_no_space">the phone is full.</string>
+    <string name="ops_why_other">something went wrong.</string>
+    <plurals name="ops_delete_title">
+        <item quantity="one">Delete %d item?</item>
+        <item quantity="other">Delete %d items?</item>
+    </plurals>
+    <plurals name="ops_delete_more">
+        <item quantity="one">and %d more</item>
+        <item quantity="other">and %d more</item>
+    </plurals>
+    <string name="ops_delete_phone">They go to the trash of this app and stay there 30 days. You can put them back.</string>
+    <string name="ops_delete_server">They go to the trash of ERI Files and stay there 30 days.</string>
 </resources>

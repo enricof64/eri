@@ -223,4 +223,69 @@
     <string name="transfers_retry">Riprova</string>
     <string name="transfers_retry_all">Riprova tutto</string>
     <string name="transfers_remove">Togli dall\'elenco</string>
+
+    <!-- A3: operazioni sui file -->
+    <string name="ops_select">Seleziona</string>
+    <string name="ops_select_done">Fine</string>
+    <string name="ops_select_all">Seleziona tutto</string>
+    <string name="ops_marked">[scelto]</string>
+    <string name="ops_not_marked">[ ]</string>
+    <string name="ops_copy">Copia</string>
+    <string name="ops_move">Sposta</string>
+    <string name="ops_share">Condividi</string>
+    <string name="ops_rename">Rinomina</string>
+    <string name="ops_delete">Elimina</string>
+    <string name="ops_more">Altro</string>
+    <string name="ops_open_with">Apri con...</string>
+    <string name="ops_new_folder">Nuova cartella</string>
+    <string name="ops_name">Nome</string>
+    <string name="ops_ok">OK</string>
+    <string name="ops_protected">Protetta da Android</string>
+    <plurals name="ops_selected">
+        <item quantity="one">%d scelto</item>
+        <item quantity="other">%d scelti</item>
+    </plurals>
+    <plurals name="ops_clip_copied">
+        <item quantity="one">%d elemento copiato</item>
+        <item quantity="other">%d elementi copiati</item>
+    </plurals>
+    <plurals name="ops_clip_cut">
+        <item quantity="one">%d elemento tagliato</item>
+        <item quantity="other">%d elementi tagliati</item>
+    </plurals>
+    <string name="ops_paste_here">Incolla qui</string>
+    <string name="ops_clip_clear">Scarta</string>
+    <string name="ops_paste_upload">Incollando qui li carichi su ERI Files.</string>
+    <string name="ops_paste_upload_stay">Incollando qui li carichi su ERI Files. Gli originali restano su questo telefono.</string>
+    <string name="ops_paste_download">Incollando qui salvi una copia su questo telefono.</string>
+    <string name="ops_paste_download_stay">Incollando qui salvi una copia su questo telefono. Gli originali restano in ERI Files.</string>
+    <string name="ops_paste_not_here">In questa cartella non puoi scrivere.</string>
+    <string name="ops_paste_not_supported">Qui non si può incollare. Dentro ERI Files esiste solo lo spostamento, e una cartella intera non si può ancora salvare sul telefono: scegli i suoi file.</string>
+    <string name="ops_originals_stay">Spostare fra posti diversi fa una copia: gli originali restano dove erano.</string>
+    <plurals name="ops_done_n">
+        <item quantity="one">%d fatto.</item>
+        <item quantity="other">%d fatti.</item>
+    </plurals>
+    <plurals name="ops_failed_n">
+        <item quantity="one">%d non è riuscito:</item>
+        <item quantity="other">%d non sono riusciti:</item>
+    </plurals>
+    <string name="ops_why_not_found">non c\'è più.</string>
+    <string name="ops_why_exists">il nome è già preso.</string>
+    <string name="ops_why_into_itself">una cartella non può andare dentro se stessa.</string>
+    <string name="ops_why_protected">questo posto è protetto da Android.</string>
+    <string name="ops_why_bad_name">questo nome non si può usare.</string>
+    <string name="ops_why_denied">non puoi modificarlo.</string>
+    <string name="ops_why_no_space">il telefono è pieno.</string>
+    <string name="ops_why_other">qualcosa non ha funzionato.</string>
+    <plurals name="ops_delete_title">
+        <item quantity="one">Eliminare %d elemento?</item>
+        <item quantity="other">Eliminare %d elementi?</item>
+    </plurals>
+    <plurals name="ops_delete_more">
+        <item quantity="one">e %d altro</item>
+        <item quantity="other">e altri %d</item>
+    </plurals>
+    <string name="ops_delete_phone">Vanno nel cestino di questa app e ci restano 30 giorni. Puoi rimetterli a posto.</string>
+    <string name="ops_delete_server">Vanno nel cestino di ERI Files e ci restano 30 giorni.</string>
 </resources>

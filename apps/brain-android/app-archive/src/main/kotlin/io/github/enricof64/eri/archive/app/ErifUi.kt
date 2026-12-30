@@ -52,7 +52,18 @@ import io.github.enricof64.eri.files.BrowseNav
 import io.github.enricof64.eri.files.Entry
 import io.github.enricof64.eri.files.FavouriteFolder
 import io.github.enricof64.eri.files.FileItem
+import io.github.enricof64.eri.archive.ops.Clip
+import io.github.enricof64.eri.archive.ops.ClipMode
+import io.github.enricof64.eri.archive.ops.ClipSource
+import io.github.enricof64.eri.archive.ops.LocalOps
+import io.github.enricof64.eri.archive.ops.Paste
+import io.github.enricof64.eri.archive.ops.PasteKind
+import io.github.enricof64.eri.archive.ops.PastePlan
+import io.github.enricof64.eri.archive.ops.PasteTarget
 import io.github.enricof64.eri.files.EnqueueResult
+import io.github.enricof64.eri.files.OpIds
+import io.github.enricof64.eri.files.WriteController
+import io.github.enricof64.eri.files.WriteResult
 import io.github.enricof64.eri.files.FilesAction
 import io.github.enricof64.eri.files.FilesError
 import io.github.enricof64.eri.files.IncomingFile
@@ -147,6 +158,18 @@ internal fun ErifScreen(
     val textQueued = stringResource(R.string.erif_queued)
     val textNameTaken = stringResource(R.string.erif_name_taken)
     val textKept = stringResource(R.string.erif_kept_now)
+    val clip by app.clipboard.collectAsStateWithLifecycle()
+    var selecting by remember { mutableStateOf(false) }
+    var picked by remember { mutableStateOf(setOf<String>()) }
+    var summary by remember { mutableStateOf<OpSummary?>(null) }
+    var deleting by remember { mutableStateOf<List<Entry>?>(null) }
+    var renaming by remember { mutableStateOf<Entry?>(null) }
+    var newFolder by remember { mutableStateOf(false) }
+    val caps = session.backend.capabilities
+    val mayMove = crumbs.isNotEmpty() && ErifWrite.may(FilesAction.MOVE, caps, role)
+    val mayRename = crumbs.isNotEmpty() && ErifWrite.may(FilesAction.RENAME, caps, role)
+    val mayDelete = crumbs.isNotEmpty() && ErifWrite.may(FilesAction.TRASH_ITEM, caps, role)
+    val mayMkdir = crumbs.isNotEmpty() && ErifWrite.may(FilesAction.CREATE_FOLDER, caps, role)
     fun problemText(e: FilesError): String = problemTexts.getValue(ErifRules.problem(e))
 
     suspend fun loadHome() {
@@ -183,6 +206,14 @@ internal fun ErifScreen(
     }
 
     fun stopTransfer() { job?.cancel() }
+
+    fun leaveSelect() { selecting = false; picked = emptySet() }
+    fun writer(sp: String) = WriteController(session.backend, sp, { OpIds.newId() }, { System.currentTimeMillis() / 1000 })
+    fun writeSummary(r: List<WriteResult>) {
+        val bad = r.count { it !is WriteResult.Done }
+        summary = OpSummary(r.size - bad, bad, if (bad > 0) LocalOps.Why.DENIED else null)
+        scope.launch { controller.refresh() }
+    }
 
     val siblings = state.entries.map { it.item.name }
     /** Puts files at the folder on screen in the upload queue (resumable, it goes on with the app closed). */
@@ -287,8 +318,32 @@ internal fun ErifScreen(
     }
     fun askSave(sp: String, item: FileItem) { pendingSave = sp to item; createDoc.launch(item.name) }
 
+    val chosen = state.entries.filter { it.item.id in picked }
+    fun clipOf(mode: ClipMode) {
+        val sp = space ?: return
+        app.clipboard.value = Clip(mode, ClipSource.Erif(profile.id, sp, chosen))
+        leaveSelect(); summary = null
+    }
+    val here = crumbs.lastOrNull()
+    val pasteTarget = here?.let { PasteTarget.Erif(profile.id, it.space, role, caps, inSharedFolder = it.shared != null) }
+    val plan = clip?.let { c -> pasteTarget?.let { Paste.plan(c, it) } }
+    fun pasteHere() {
+        val c = clip ?: return
+        val h = here ?: return
+        val p = plan ?: return
+        scope.launch {
+            summary = null
+            when (val src = c.source) {
+                is ClipSource.Phone -> if (p.kind == PasteKind.UPLOAD) summary = PasteRunner.upload(ctx, app, session, src, h.space, h.path, siblings, p.originalsStay)
+                is ClipSource.Erif -> if (p.kind == PasteKind.ERIF_MOVE) { summary = PasteRunner.erifMove(session, src, h.path, siblings); app.clipboard.value = null }
+            }
+            controller.refresh()
+        }
+    }
+
     BackHandler {
         when {
+            selecting -> leaveSelect()
             transfer != null -> stopTransfer()
             searching -> { searching = false; query = "" }
             crumbs.size > 1 -> scope.launch { controller.back() }
@@ -323,6 +378,8 @@ internal fun ErifScreen(
                     Text(stringResource(if (hidden) R.string.hidden_hide else R.string.hidden_show))
                 }
             }
+            if (crumbs.isNotEmpty() && !selecting) OutlinedButton({ selecting = true; picked = emptySet() }, Modifier.heightIn(min = BigTarget)) { Text(stringResource(R.string.ops_select)) }
+            if (mayMkdir && !selecting) OutlinedButton({ newFolder = true }, Modifier.heightIn(min = BigTarget)) { Text(stringResource(R.string.ops_new_folder)) }
             if (pick != null) Button(pick, Modifier.heightIn(min = BigTarget)) { Text(stringResource(R.string.erif_upload)) }
             OutlinedButton(transfers, Modifier.heightIn(min = BigTarget)) {
                 val n = ErifWrite.open(openJobs)
@@ -342,11 +399,25 @@ internal fun ErifScreen(
             )
         }
         notice?.let { Text(it, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.primary) }
+        summary?.let { Text(summaryText(it), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.primary) }
+        if (crumbs.isNotEmpty()) clip?.let { c -> PasteBar(c.count, c.mode == ClipMode.MOVE, plan ?: PastePlan(PasteKind.NOT_SUPPORTED), ::pasteHere) { app.clipboard.value = null } }
+        if (selecting) SelectBar(
+            picked.size,
+            onCopy = { clipOf(ClipMode.COPY) },
+            onMove = if (mayMove) ({ clipOf(ClipMode.MOVE) }) else null,
+            onShare = null,
+            onDelete = if (mayDelete) ({ deleting = chosen }) else null,
+            onRename = if (mayRename && picked.size == 1) ({ renaming = chosen.firstOrNull() }) else null,
+            onAll = { picked = ErifRules.arrange(state.entries, sort, hidden).map { it.item.id }.toSet() },
+            onCancel = ::leaveSelect,
+        )
         transfer?.let { TransferCard(it, ::stopTransfer) }
         val offline = if (searching) null else if (crumbs.isEmpty()) (home as? HomeLoad.Ready)?.offline else state.offline
         offline?.let { OfflineNote(R.string.erif_offline, it) }
         val open: (Entry) -> Unit = { e ->
-            if (e.item.isDir) {
+            if (selecting && !searching) {
+                picked = if (e.item.id in picked) picked - e.item.id else picked + e.item.id
+            } else if (e.item.isDir) {
                 if (searching) { searching = false; query = ""; scope.launch { controller.openTarget(LinkTarget(e.item.space ?: space.orEmpty(), e.item.id, e.item.name)) } }
                 else scope.launch { controller.open(e) }
             } else openFile(e.item.space ?: space.orEmpty(), e.item)
@@ -360,9 +431,28 @@ internal fun ErifScreen(
                 openShared = { s -> scope.launch { controller.openShared(s) } },
                 retry = { scope.launch { loadHome() } },
             )
-            else -> FolderList(state, sort, hidden, open, { e -> askSave(space.orEmpty(), e.item) }, { e -> toggleKeep(space.orEmpty(), e) }, more = { scope.launch { controller.more() } }, retry = { scope.launch { controller.refresh() } })
+            else -> FolderList(state, sort, hidden, if (selecting) picked else null, open, { e -> askSave(space.orEmpty(), e.item) }, { e -> toggleKeep(space.orEmpty(), e) }, more = { scope.launch { controller.more() } }, retry = { scope.launch { controller.refresh() } })
         }
     }
+    deleting?.let { es ->
+        DeleteDialog(es.map { it.item.name }, server = true, ok = {
+            deleting = null
+            val sp = space ?: return@DeleteDialog
+            scope.launch { val w = writer(sp); writeSummary(es.map { w.delete(it.item, it.path) }); leaveSelect() }
+        }, cancel = { deleting = null })
+    }
+    renaming?.let { e ->
+        NameDialog(R.string.ops_rename, e.item.name, ok = { n ->
+            renaming = null
+            val c = crumbs.lastOrNull() ?: return@NameDialog
+            scope.launch { writeSummary(listOf(writer(c.space).rename(e.item, c.path, n, siblings))); leaveSelect() }
+        }, cancel = { renaming = null })
+    }
+    if (newFolder) NameDialog(R.string.ops_new_folder, "", ok = { n ->
+        newFolder = false
+        val c = crumbs.lastOrNull() ?: return@NameDialog
+        scope.launch { writeSummary(listOf(writer(c.space).mkdir(c.path, n, siblings))) }
+    }, cancel = { newFolder = false })
 }
 
 private fun problemRes(p: ErifRules.Problem): Int = when (p) {
@@ -497,7 +587,7 @@ private fun PlainRow(title: String, note: String?, enabled: Boolean = true, onCl
 
 @Composable
 private fun FolderList(
-    state: io.github.enricof64.eri.files.BrowseState, sort: SortBy, hidden: Boolean, open: (Entry) -> Unit, save: (Entry) -> Unit, keep: (Entry) -> Unit,
+    state: io.github.enricof64.eri.files.BrowseState, sort: SortBy, hidden: Boolean, picked: Set<String>?, open: (Entry) -> Unit, save: (Entry) -> Unit, keep: (Entry) -> Unit,
     more: () -> Unit, retry: () -> Unit,
 ) {
     val rows = remember(state.entries, sort, hidden) { ErifRules.arrange(state.entries, sort, hidden) }
@@ -507,7 +597,7 @@ private fun FolderList(
         state.loading && state.entries.isEmpty() -> Text(stringResource(R.string.erif_loading), style = MaterialTheme.typography.bodyLarge)
         rows.isEmpty() && state.next == null -> Text(stringResource(R.string.folder_empty), style = MaterialTheme.typography.bodyLarge)
         else -> LazyColumn(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            items(rows, key = { it.item.id }) { e -> EntryRow(e, kept = e.item.id in state.pinned, showPath = false, open, save, keep) }
+            items(rows, key = { it.item.id }) { e -> EntryRow(e, kept = e.item.id in state.pinned, showPath = false, open, save, keep, mark = picked?.let { e.item.id in it }) }
             if (state.next != null) item(key = "more") {
                 OutlinedButton(more, Modifier.fillMaxWidth().heightIn(min = BigTarget), enabled = !state.loading) { Text(stringResource(if (state.loading) R.string.erif_loading else R.string.erif_more)) }
             }
@@ -545,7 +635,7 @@ private fun ResultRows(items: List<Entry>, pinned: Set<String>, open: (Entry) ->
 }
 
 @Composable
-private fun EntryRow(e: Entry, kept: Boolean, showPath: Boolean, open: (Entry) -> Unit, save: (Entry) -> Unit, keep: (Entry) -> Unit) {
+private fun EntryRow(e: Entry, kept: Boolean, showPath: Boolean, open: (Entry) -> Unit, save: (Entry) -> Unit, keep: (Entry) -> Unit, mark: Boolean? = null) {
     val item = e.item
     val date = remember(item.mtime) { if (item.mtime > 0) DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(item.mtime * 1000)) else "" }
     val kind = stringResource(R.string.kind_folder)
@@ -554,12 +644,14 @@ private fun EntryRow(e: Entry, kept: Boolean, showPath: Boolean, open: (Entry) -
             Modifier.fillMaxWidth().heightIn(min = BigTarget).clickable { open(e) }.padding(vertical = 8.dp),
             verticalArrangement = Arrangement.Center,
         ) {
-            Text((if (item.isDir) "$kind: " else "") + item.name, style = MaterialTheme.typography.titleMedium)
+            // the selection is a word, not only a colour or a tick
+            val sel = if (mark == null) "" else stringResource(if (mark) R.string.ops_marked else R.string.ops_not_marked) + " "
+            Text(sel + (if (item.isDir) "$kind: " else "") + item.name, style = MaterialTheme.typography.titleMedium)
             if (!item.isDir) Text(listOf(StorageRules.size(item.size), date).filter { it.isNotEmpty() }.joinToString(" - "), style = MaterialTheme.typography.bodyMedium)
             if (showPath) Text(e.path, style = MaterialTheme.typography.bodySmall)
             if (kept) Text(stringResource(R.string.erif_kept), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
         }
-        if (!item.isDir) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (!item.isDir && mark == null) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TextButton({ save(e) }, Modifier.heightIn(min = BigTarget)) { Text(stringResource(R.string.erif_save)) }
             TextButton({ keep(e) }, Modifier.heightIn(min = BigTarget)) { Text(stringResource(if (kept) R.string.erif_unkeep else R.string.erif_keep)) }
         }

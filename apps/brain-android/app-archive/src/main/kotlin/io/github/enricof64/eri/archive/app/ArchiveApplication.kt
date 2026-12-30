@@ -45,6 +45,8 @@ class ArchiveContainer(private val context: Context) {
     val roots = AndroidStorageRoots(context)
     /** The app's trash for local files (30 days), in private storage and outside every synced folder. */
     val trash = io.github.enricof64.eri.archive.trash.AppTrash(java.io.File(context.filesDir, "trash"))
+    /** What was copied or cut, across places (phone to ERI Files is an upload, back is a download). In memory: it never outlives the app. */
+    val clipboard = kotlinx.coroutines.flow.MutableStateFlow<io.github.enricof64.eri.archive.ops.Clip?>(null)
     val sync = io.github.enricof64.eri.archive.sync.SyncStore(io.github.enricof64.eri.archive.sync.AndroidSyncPrefs(context))
 
     /** "Paste a token": a Files-only profile whose server IS the Files host and whose token is the `erif_` device token (checked by the screen first). */

@@ -21,6 +21,11 @@ It is Android only and installed with Obtainium, like the other apps ([Obtainium
 - **Send to ERI Archive**: from any app, share files to ERI Archive. They are copied first, then you open the folder where they belong and tap
   **Put them here**.
 - **Keep on phone** fetches a copy now so the file opens without a connection; **Remove from phone** lets the app clean it.
+- **Select, copy, move, share, delete**: **Select** lets you mark several files; the bar has *Copy, Move, Share, Delete, Rename*, and every row has a
+  **More** menu with the same. **Delete** names how many and the first three, and moves them to the app's trash for 30 days (on the phone) or to the
+  trash of ERI Files. **Copy** or **Move**, then open another folder, even in another place, and tap **Paste here**. Phone to ERI Files uploads; ERI Files
+  to the phone saves a copy. Between places a move is a copy: the originals stay. Folders of other apps (`Android/data`) say *Protected by Android* and
+  have no action. A name that is taken gets a number, nothing is ever replaced.
 - **Connect**: sign in with your ERI profile to browse, or paste an ERI Files token (it starts with `erif_`) and the server address; the token is what the background sync uses.
   Use https; plain http is accepted only on your own network or VPN.
 - **All files access**: to show every folder, Android asks you to allow access to all files on a system page. The app explains
@@ -44,7 +49,7 @@ deletes the copy on the server. Each person has their own Downloads; a couple do
 - **Stop syncing this folder** never deletes files, on the phone or on the server.
 - For now the background sync needs an ERI Files token pasted on the connection screen: the shared sign-in is too short-lived.
 
-**Not there yet:** a local trash that keeps a deleted download for 30 days is planned and is not in the app today.
+Deleting a download on the phone moves it to the app's trash for 30 days (**Trash** on the first screen) and never touches the server copy.
 
 ### On the Mac
 
