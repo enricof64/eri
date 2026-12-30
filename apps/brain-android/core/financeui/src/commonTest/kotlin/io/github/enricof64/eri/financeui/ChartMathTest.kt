@@ -32,7 +32,7 @@ class ChartMathTest {
     }
 
     @Test fun monthLabelsAndPercents() {
-        assertEquals("Dec 26", ChartMath.monthLabel("2026-12", months))
+        assertEquals("Dec 2026", ChartMath.monthLabel("2026-12", months))
         assertEquals("garbage", ChartMath.monthLabel("garbage", months))
         assertEquals("32%", ChartMath.percent(0.32, en))
         assertEquals("5.2%", ChartMath.percent(0.052, en))

@@ -111,10 +111,11 @@ private fun BankDetail(b: BankAccount, style: NumberStyle, filter: BankFilter, o
         BrainCard { Text(stringResource(Res.string.detail_empty), style = BrainType.body, color = c.t2) }
         return
     }
+    val date = rememberFriendlyDate()
     b.days.forEach { day ->
         BrainCard {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(day.date, style = BrainType.overline, color = c.t3, modifier = Modifier.weight(1f))
+                Text(date(day.date), style = BrainType.label, color = c.t2, modifier = Modifier.weight(1f))
                 Text(FinanceFormat.signed(day.total, cur, style), style = BrainType.meta, color = c.t3)
             }
             day.items.forEachIndexed { i, t ->
@@ -199,7 +200,7 @@ private fun TransactionDialog(t: FinanceTransaction, currency: String, style: Nu
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Space.sm)) {
                 Text(FinanceFormat.signed(t.amount, currency, style), style = BrainType.bigNumber, color = if (t.amount > 0) c.aqua else c.t1)
-                DetailLine(stringResource(Res.string.tx_date), t.date)
+                DetailLine(stringResource(Res.string.tx_date), rememberFriendlyDate()(t.date))
                 DetailLine(stringResource(Res.string.tx_type), typeLabel(t.type))
                 DetailLine(stringResource(Res.string.tx_category), t.category.ifBlank { stringResource(Res.string.tx_uncategorised) })
                 if (t.accountName.isNotBlank()) DetailLine(stringResource(Res.string.tx_account), t.accountName)

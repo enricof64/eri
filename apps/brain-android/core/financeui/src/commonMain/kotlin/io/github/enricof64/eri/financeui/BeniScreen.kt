@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -20,6 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.style.TextOverflow
 import io.github.enricof64.eri.finance.AssetValuation
 import io.github.enricof64.eri.finance.AssetValuations
@@ -129,17 +131,18 @@ private fun AssetsCard(a: Assets, style: NumberStyle, onOpen: (String) -> Unit) 
 @Composable
 private fun AssetRow(x: BeniAsset, style: NumberStyle, onOpen: (String) -> Unit) {
     val c = BrainTheme.colors
-    Column(Modifier.fillMaxWidth().clickable(role = Role.Button) { onOpen(x.id) }.padding(vertical = Space.sm)) {
+    val date = rememberFriendlyDate()
+    Column(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button) { onOpen(x.id) }.padding(vertical = Space.sm), verticalArrangement = Arrangement.Center) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(x.name, style = BrainType.body, color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(x.name, style = BrainType.body, color = c.t1, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(categoryLabel(x.category), style = BrainType.meta, color = c.t3)
             }
             // no valuation is "no valuation yet", never 0
             Text(x.value?.let { FinanceFormat.money(it, x.currency, style) } ?: stringResource(Res.string.beni_no_value), style = BrainType.body, color = c.t1, maxLines = 1)
         }
         val kind = when (x.valueKind) { "estimate" -> stringResource(Res.string.beni_estimate); "declared" -> stringResource(Res.string.beni_declared); else -> null }
-        val line = listOfNotNull(kind, x.valueAsOf?.let { stringResource(Res.string.as_of, it) }, x.mySharePercent?.takeIf { it < 100.0 }?.let { stringResource(Res.string.beni_share, ChartMath.percent(it / 100.0, style)) }).joinToString(" · ")
+        val line = listOfNotNull(kind, x.valueAsOf?.let { stringResource(Res.string.as_of, date(it)) }, x.mySharePercent?.takeIf { it < 100.0 }?.let { stringResource(Res.string.beni_share, ChartMath.percent(it / 100.0, style)) }).joinToString(" · ")
         if (line.isNotEmpty()) Text(line, style = BrainType.meta, color = c.t3)
         if (x.stale && x.staleDays != null) Text(stringResource(Res.string.beni_stale, x.staleDays.toString()), style = BrainType.meta, color = c.amber)
         if (x.debt != null && x.equity != null) Text(stringResource(Res.string.beni_debt_equity, FinanceFormat.money(x.debt!!, x.currency, style), FinanceFormat.money(x.equity!!, x.currency, style)), style = BrainType.meta, color = c.t2)
@@ -149,13 +152,14 @@ private fun AssetRow(x: BeniAsset, style: NumberStyle, onOpen: (String) -> Unit)
 @Composable
 private fun LiabilitiesCard(l: Liabilities, style: NumberStyle, onOpen: (String) -> Unit) {
     val c = BrainTheme.colors
+    val date = rememberFriendlyDate()
     BrainCard {
         Text(stringResource(Res.string.beni_liabilities), style = BrainType.cardTitle, color = c.t1)
         l.liabilities.forEach {
-            Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { onOpen(it.id) }.padding(top = Space.sm), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button) { onOpen(it.id) }.padding(top = Space.sm), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(it.name, style = BrainType.body, color = c.t1)
-                    it.nextDue?.let { d -> Text(stringResource(Res.string.beni_next_due, d), style = BrainType.meta, color = c.t3) }
+                    it.nextDue?.let { d -> Text(stringResource(Res.string.beni_next_due, date(d)), style = BrainType.meta, color = c.t3) }
                 }
                 Text(it.principalResidual?.let { v -> FinanceFormat.money(v, it.currency, style) } ?: stringResource(Res.string.not_available), style = BrainType.body, color = c.t1, maxLines = 1)
             }
@@ -189,6 +193,7 @@ private fun methodLabel(method: String): String = stringResource(
 
 @Composable
 private fun AssetDetailCard(x: BeniAsset, debts: List<BeniLiability>, style: NumberStyle, onOpenDebt: (String) -> Unit) {
+    val date = rememberFriendlyDate()
     val c = BrainTheme.colors
     BrainCard {
         Text(x.name, style = BrainType.cardTitle, color = c.t1)
@@ -196,7 +201,7 @@ private fun AssetDetailCard(x: BeniAsset, debts: List<BeniLiability>, style: Num
         Text(stringResource(Res.string.beni_my_value), style = BrainType.overline, color = c.t3, modifier = Modifier.padding(top = Space.sm))
         Text(x.value?.let { FinanceFormat.money(it, x.currency, style) } ?: stringResource(Res.string.beni_no_value), style = BrainType.bigNumber, color = c.t1)
         val kind = when (x.valueKind) { "estimate" -> stringResource(Res.string.beni_estimate); "declared" -> stringResource(Res.string.beni_declared); else -> null }
-        val line = listOfNotNull(kind, x.valueAsOf?.let { stringResource(Res.string.as_of, it) }).joinToString(" · ")
+        val line = listOfNotNull(kind, x.valueAsOf?.let { stringResource(Res.string.as_of, date(it)) }).joinToString(" · ")
         if (line.isNotEmpty()) Text(line, style = BrainType.meta, color = c.t3)
         if (x.stale && x.staleDays != null) Text(stringResource(Res.string.beni_stale, x.staleDays.toString()), style = BrainType.meta, color = c.amber)
         x.valueTotal?.takeIf { it != x.value }?.let { Fact(stringResource(Res.string.beni_value_total), FinanceFormat.money(it, x.currency, style)) }
@@ -204,7 +209,7 @@ private fun AssetDetailCard(x: BeniAsset, debts: List<BeniLiability>, style: Num
         x.owners.takeIf { it.size > 1 }?.forEach { Fact(it.person, ChartMath.percent(it.sharePercent / 100.0, style)) }
         x.reviewIntervalDays?.let { Fact(stringResource(Res.string.beni_review_every), pluralStringResource(Res.plurals.beni_days, it, it)) }
         x.pendingEstimate?.let { p ->
-            Text(stringResource(Res.string.beni_pending_estimate, FinanceFormat.money(p.amount, p.currency, style), p.date), style = BrainType.meta, color = c.amber, modifier = Modifier.padding(top = Space.sm))
+            Text(stringResource(Res.string.beni_pending_estimate, FinanceFormat.money(p.amount, p.currency, style), date(p.date)), style = BrainType.meta, color = c.amber, modifier = Modifier.padding(top = Space.sm))
         }
 
         val linked = BeniView.liabilitiesOf(x, debts)
@@ -214,13 +219,13 @@ private fun AssetDetailCard(x: BeniAsset, debts: List<BeniLiability>, style: Num
             x.equity?.let { Fact(stringResource(Res.string.beni_equity), FinanceFormat.money(it, x.currency, style)) }
             x.ltv?.let { Fact(stringResource(Res.string.beni_ltv), ChartMath.percent(it / 100.0, style)) }
             linked.forEach { d ->
-                Text(d.name + "  ›", style = BrainType.body, color = c.t1, modifier = Modifier.fillMaxWidth().clickable(role = Role.Button) { onOpenDebt(d.id) }.padding(top = Space.sm))
+                Text(d.name + "  ›", style = BrainType.body, color = c.t1, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button) { onOpenDebt(d.id) }.padding(top = Space.sm))
             }
         }
         x.purchase?.takeIf { it.price != null || it.date != null || it.fees != null || it.downPayment != null }?.let { p ->
             Section(stringResource(Res.string.beni_purchase_section))
             p.price?.let { Fact(stringResource(Res.string.beni_purchase_price), FinanceFormat.money(it, x.currency, style)) }
-            p.date?.let { Fact(stringResource(Res.string.beni_purchase_date), it) }
+            p.date?.let { Fact(stringResource(Res.string.beni_purchase_date), date(it)) }
             p.fees?.let { Fact(stringResource(Res.string.beni_purchase_fees), FinanceFormat.money(it, x.currency, style)) }
             p.downPayment?.let { Fact(stringResource(Res.string.beni_purchase_down), FinanceFormat.money(it, x.currency, style)) }
         }
@@ -273,10 +278,11 @@ private fun ValuationsCard(load: FinanceLoad<AssetValuations>, onRetry: () -> Un
 @Composable
 private fun ValuationRow(v: AssetValuation, style: NumberStyle) {
     val c = BrainTheme.colors
+    val date = rememberFriendlyDate()
     Column(Modifier.fillMaxWidth().padding(vertical = Space.sm)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(v.date, style = BrainType.body, color = c.t1)
+                Text(date(v.date), style = BrainType.body, color = c.t1)
                 Text(listOf(sourceLabel(v.source), if (v.kind == "estimate") stringResource(Res.string.beni_estimate) else stringResource(Res.string.beni_declared)).joinToString(" · "), style = BrainType.meta, color = c.t3)
             }
             Text(FinanceFormat.money(v.amount, v.currency, style), style = BrainType.body, color = if (BeniView.isPending(v)) c.t3 else c.t1, maxLines = 1)
@@ -289,12 +295,13 @@ private fun ValuationRow(v: AssetValuation, style: NumberStyle) {
 
 @Composable
 private fun LiabilityDetailCard(d: BeniLiability, assets: List<BeniAsset>, style: NumberStyle, onOpenAsset: (String) -> Unit) {
+    val date = rememberFriendlyDate()
     val c = BrainTheme.colors
     BrainCard {
         Text(d.name, style = BrainType.cardTitle, color = c.t1)
         Text(stringResource(Res.string.beni_owed), style = BrainType.overline, color = c.t3, modifier = Modifier.padding(top = Space.sm))
         Text(d.principalResidual?.let { FinanceFormat.money(it, d.currency, style) } ?: stringResource(Res.string.not_available), style = BrainType.bigNumber, color = c.t1)
-        d.residualAsOf?.let { Text(stringResource(Res.string.as_of, it), style = BrainType.meta, color = c.t3) }
+        d.residualAsOf?.let { Text(stringResource(Res.string.as_of, date(it)), style = BrainType.meta, color = c.t3) }
         if (d.stale && d.staleDays != null) Text(stringResource(Res.string.beni_stale, d.staleDays.toString()), style = BrainType.meta, color = c.amber)
         d.principalInitial?.let { Fact(stringResource(Res.string.beni_loan_initial), FinanceFormat.money(it, d.currency, style)) }
         d.rateAnnual?.let { r ->
@@ -305,12 +312,12 @@ private fun LiabilityDetailCard(d: BeniLiability, assets: List<BeniAsset>, style
             val every = when (d.instalmentEvery) { "quarter" -> Res.string.beni_every_quarter; "year" -> Res.string.beni_every_year; else -> Res.string.beni_every_month }
             Fact(stringResource(Res.string.beni_loan_instalment), FinanceFormat.money(i, d.currency, style) + " " + stringResource(every))
         }
-        d.nextDue?.let { Fact(stringResource(Res.string.beni_loan_next), it) }
-        d.maturityDate?.let { Fact(stringResource(Res.string.beni_loan_maturity), it) }
+        d.nextDue?.let { Fact(stringResource(Res.string.beni_loan_next), date(it)) }
+        d.maturityDate?.let { Fact(stringResource(Res.string.beni_loan_maturity), date(it)) }
         val linked = BeniView.assetsOf(d, assets)
         if (linked.isNotEmpty()) {
             Section(stringResource(Res.string.beni_loan_for))
-            linked.forEach { a -> Text(a.name + "  ›", style = BrainType.body, color = c.t1, modifier = Modifier.fillMaxWidth().clickable(role = Role.Button) { onOpenAsset(a.id) }.padding(top = Space.sm)) }
+            linked.forEach { a -> Text(a.name + "  ›", style = BrainType.body, color = c.t1, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button) { onOpenAsset(a.id) }.padding(top = Space.sm)) }
         }
     }
 }
@@ -330,6 +337,7 @@ private fun EntitiesCard(e: Entities, style: NumberStyle) {
 
 @Composable
 private fun EntityBlock(x: BeniEntity, style: NumberStyle) {
+    val date = rememberFriendlyDate()
     val c = BrainTheme.colors
     Column(Modifier.fillMaxWidth().padding(vertical = Space.sm)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -342,7 +350,7 @@ private fun EntityBlock(x: BeniEntity, style: NumberStyle) {
             x.equity?.let { Text(FinanceFormat.money(it, x.currency, style), style = BrainType.body, color = c.t1, maxLines = 1) }
         }
         if (x.accepted) {
-            x.equityAsOf?.let { Text(stringResource(Res.string.beni_entity_equity_as_of, it), style = BrainType.meta, color = c.t3) }
+            x.equityAsOf?.let { Text(stringResource(Res.string.beni_entity_equity_as_of, date(it)), style = BrainType.meta, color = c.t3) }
             x.holders.forEach { Fact(if (it.thirdParty) stringResource(Res.string.beni_holder_other) else it.holderLabel, ChartMath.percent(it.percent / 100.0, style)) }
             x.unlistedPercent?.takeIf { it > 0.0 }?.let { Fact(stringResource(Res.string.beni_holder_unlisted), ChartMath.percent(it / 100.0, style)) }
         }

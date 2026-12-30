@@ -156,6 +156,7 @@ private fun ActionCard(action: ConnectionAction, controller: ConnectionsControll
 @Composable
 private fun ConnectionCard(c: BankConnection, staleDays: Int, writes: Boolean, busy: Boolean, controller: ConnectionsController, askRemove: () -> Unit) {
     val col = BrainTheme.colors
+    val date = rememberFriendlyDate()
     BrainCard {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(c.bank.ifBlank { c.institutionId }, style = BrainType.cardTitle, color = col.t1, modifier = Modifier.weight(1f))
@@ -164,9 +165,9 @@ private fun ConnectionCard(c: BankConnection, staleDays: Int, writes: Boolean, b
         val k = c.consent
         val kind = ConnText.consentKind(k.state)
         val consent = when (kind) {
-            "expired" -> stringResource(Res.string.conn_consent_expired, ConnText.day(k.expiresAt))
-            "expiring" -> stringResource(Res.string.conn_consent_expiring, ConnText.day(k.expiresAt), (k.daysLeft ?: 0).coerceAtLeast(0))
-            "ok" -> stringResource(Res.string.conn_consent_ok, ConnText.day(k.expiresAt), (k.daysLeft ?: 0).coerceAtLeast(0))
+            "expired" -> stringResource(Res.string.conn_consent_expired, date(k.expiresAt).ifBlank { "-" })
+            "expiring" -> stringResource(Res.string.conn_consent_expiring, date(k.expiresAt).ifBlank { "-" }, (k.daysLeft ?: 0).coerceAtLeast(0))
+            "ok" -> stringResource(Res.string.conn_consent_ok, date(k.expiresAt).ifBlank { "-" }, (k.daysLeft ?: 0).coerceAtLeast(0))
             else -> stringResource(Res.string.conn_consent_unknown)
         }
         Text(consent, style = BrainType.bodySmall, color = if (kind == "expired" || kind == "expiring") col.amber else col.t2, modifier = Modifier.padding(top = Space.xs))
@@ -214,9 +215,10 @@ private fun ConnectionCard(c: BankConnection, staleDays: Int, writes: Boolean, b
 @Composable
 private fun AccountLine(a: ConnectionAccount) {
     val col = BrainTheme.colors
+    val date = rememberFriendlyDate()
     Column(Modifier.padding(top = Space.sm)) {
         Text(a.name + if (a.mask.isNotBlank()) "  ${a.mask}" else "", style = BrainType.body, color = col.t1)
-        val last = if (a.lastDataAt.isNullOrBlank()) stringResource(Res.string.conn_acct_none) else stringResource(Res.string.conn_acct_last, ConnText.day(a.lastDataAt))
+        val last = if (a.lastDataAt.isNullOrBlank()) stringResource(Res.string.conn_acct_none) else stringResource(Res.string.conn_acct_last, date(a.lastDataAt))
         val behind = if (a.stale && (a.daysBehind ?: 0) > 0) " · " + stringResource(Res.string.conn_acct_behind, a.daysBehind ?: 0) else ""
         val calls = a.budget?.let { " · " + stringResource(Res.string.conn_acct_calls, it.usedToday, it.allowedToday) } ?: ""
         Text(last + behind + calls, style = BrainType.meta, color = if (a.stale) col.amber else col.t3)

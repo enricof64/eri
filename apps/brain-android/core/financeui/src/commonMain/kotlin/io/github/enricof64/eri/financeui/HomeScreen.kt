@@ -123,6 +123,7 @@ private fun AccountRow(a: AccountSummary, style: NumberStyle, onOpen: (AccountSu
     // only investment and bank accounts have a detail (the controller refuses the others)
     val opens = a.kind == "investment" || a.kind == "bank"
     val open = stringResource(Res.string.account_open, a.name)
+    val date = rememberFriendlyDate()
     val mod = Modifier.fillMaxWidth().let {
         if (opens) it.clickable(onClickLabel = open) { onOpen(a) }.semantics { role = Role.Button } else it
     }.padding(vertical = Space.md)
@@ -130,9 +131,9 @@ private fun AccountRow(a: AccountSummary, style: NumberStyle, onOpen: (AccountSu
         Initials(a.institution ?: a.name)
         Spacer(Modifier.width(Space.md))
         Column(Modifier.weight(1f)) {
-            Text(a.name, style = BrainType.body, color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            val sub = (listOf(kindLabel(a.kind)) + a.tags.mapNotNull { tagLabel(it) } + listOfNotNull(a.asOf?.let { stringResource(Res.string.as_of, it) })).joinToString(" · ")
-            if (sub.isNotEmpty()) Text(sub, style = BrainType.meta, color = c.t3, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(a.name, style = BrainType.body, color = c.t1, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            val sub = (listOf(kindLabel(a.kind)) + a.tags.mapNotNull { tagLabel(it) } + listOfNotNull(a.asOf?.let { stringResource(Res.string.as_of, date(it)) })).joinToString(" · ")
+            if (sub.isNotEmpty()) Text(sub, style = BrainType.meta, color = c.t3, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         Text(FinanceFormat.money(a.value, a.currency, style), style = BrainType.body, color = c.t1, maxLines = 1)
     }
