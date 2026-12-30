@@ -132,4 +132,56 @@
         <item quantity="one">%d day left</item>
         <item quantity="other">%d days left</item>
     </plurals>
+
+    <!-- ERI Files place (spec 1000, A2): short plain words, no codes. -->
+    <string name="erif_connect">Connect</string>
+    <string name="erif_account">Account</string>
+    <string name="erif_loading">Loading...</string>
+    <string name="erif_spaces_mine">My spaces</string>
+    <string name="erif_spaces_family">Family</string>
+    <string name="erif_spaces_projects">Projects</string>
+    <string name="erif_favourites">Favourites</string>
+    <string name="erif_shared">Shared with me</string>
+    <string name="erif_not_available">Not available</string>
+    <string name="erif_read_only">Read only</string>
+    <string name="erif_no_spaces">There are no spaces to show.</string>
+    <string name="erif_path">Path</string>
+    <string name="erif_search">Search by name</string>
+    <string name="erif_search_close">Close search</string>
+    <string name="erif_search_idle">Type a name.</string>
+    <string name="erif_search_searching">Searching...</string>
+    <string name="erif_search_none">Nothing found.</string>
+    <string name="erif_search_none_offline">Nothing found on this phone. No connection, so the server was not asked.</string>
+    <string name="erif_search_from_phone">No connection. Only what this phone already knows.</string>
+    <string name="erif_search_saved">Last saved answer, %1$s old.</string>
+    <string name="erif_offline">No connection. This is the last saved list, %1$s old.</string>
+    <string name="erif_save">Save to phone</string>
+    <string name="erif_saving">Saving %1$s...</string>
+    <string name="erif_opening">Opening %1$s...</string>
+    <string name="erif_stop">Stop</string>
+    <string name="erif_saved">Saved to the phone.</string>
+    <string name="erif_stopped">Stopped.</string>
+    <string name="erif_kept">Kept on this phone</string>
+    <string name="erif_more">Show more</string>
+    <string name="erif_retry">Try again</string>
+    <string name="erif_percent">%1$d percent</string>
+    <string name="erif_p_sign_in">Please sign in again.</string>
+    <string name="erif_p_denied">You are not allowed to see this.</string>
+    <string name="erif_p_not_found">This is not there any more.</string>
+    <string name="erif_p_no_connection">No connection to the server.</string>
+    <string name="erif_p_busy">The server is busy. Try again soon.</string>
+    <string name="erif_p_too_large">This file is too big.</string>
+    <string name="erif_p_other">Something went wrong.</string>
+    <plurals name="erif_age_minutes">
+        <item quantity="one">%d minute</item>
+        <item quantity="other">%d minutes</item>
+    </plurals>
+    <plurals name="erif_age_hours">
+        <item quantity="one">%d hour</item>
+        <item quantity="other">%d hours</item>
+    </plurals>
+    <plurals name="erif_age_days">
+        <item quantity="one">%d day</item>
+        <item quantity="other">%d days</item>
+    </plurals>
 </resources>
