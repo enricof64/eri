@@ -19,16 +19,23 @@ final class ShareViewController: SLComposeServiceViewController {
     // Same defaults as the server (FILE_MAX_COUNT / FILE_MAX_BYTES) and `AttachmentRules` in
     // apps/brain-android/core/chatui (Attachments.kt). An extension cannot read the server's own limits, so a raised limit
     // still has to be raised here; the app checks again against the server's real ones.
-    private static let maxFiles = 5
-    private static let maxFileBytes: Int64 = 50 * 1024 * 1024
+    // ERI Files (spec 1017) sets four optional keys in its Info.plist (ERIShareFiles, ERIShareKeepOriginals, ERIShareMaxFiles,
+    // ERIShareMaxFileMB); without them these are the chat values, so the other three extensions behave exactly as before.
+    private static func plistInt(_ key: String, _ fallback: Int) -> Int { (Bundle.main.object(forInfoDictionaryKey: key) as? NSNumber)?.intValue ?? fallback }
+    private static let maxFiles = plistInt("ERIShareMaxFiles", 5)
+    private static let maxFileBytes: Int64 = Int64(plistInt("ERIShareMaxFileMB", 50)) * 1024 * 1024
     private static let maxImageSide = 2048
 
     private var app: String { (Bundle.main.object(forInfoDictionaryKey: "ERIShareApp") as? String) ?? "chat" }
+    /// Chat takes files; so does Files (spec 1017). Note and Task take text and links only.
+    private var wantsFiles: Bool { (Bundle.main.object(forInfoDictionaryKey: "ERIShareFiles") as? Bool) ?? (app == "chat") }
+    /// Files keeps pictures as they are (original format and size); chat re-encodes them to a 2048 px JPEG for the server.
+    private var keepOriginals: Bool { (Bundle.main.object(forInfoDictionaryKey: "ERIShareKeepOriginals") as? Bool) ?? false }
     private var appName: String { (Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String) ?? "ERI" }
 
     override func presentationAnimationDidFinish() {
         title = appName
-        placeholder = NSLocalizedString(app == "chat" ? "share.placeholder.chat" : "share.placeholder.other", comment: "")
+        placeholder = NSLocalizedString(app == "chat" ? "share.placeholder.chat" : (app == "files" ? "share.placeholder.files" : "share.placeholder.other"), comment: "")
     }
 
     override func isContentValid() -> Bool { true }
@@ -59,7 +66,7 @@ final class ShareViewController: SLComposeServiceViewController {
             if subject == nil, let t = item.attributedTitle?.string.trimmingCharacters(in: .whitespacesAndNewlines), !t.isEmpty { subject = t }
             for provider in item.attachments ?? [] {
                 group.enter()
-                load(provider, into: folder, wantsFiles: app == "chat") { result in
+                load(provider, into: folder, wantsFiles: wantsFiles) { result in
                     lock.lock()
                     switch result {
                     case .text(let s): texts.append(s)
@@ -161,7 +168,7 @@ final class ShareViewController: SLComposeServiceViewController {
             let stored = "\(UUID().uuidString.prefix(8))-\(name)"
             var dest = folder.appendingPathComponent(stored)
             do {
-                if isImage, let jpeg = Self.jpeg(of: url) {
+                if isImage, !self.keepOriginals, let jpeg = Self.jpeg(of: url) {
                     // the server takes JPEG at most 2048 px (HEIC is not accepted): the same recipe as the in-app photo picker
                     name = (name as NSString).deletingPathExtension + ".jpg"
                     dest = folder.appendingPathComponent("\(UUID().uuidString.prefix(8))-\(name)")

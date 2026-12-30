@@ -77,9 +77,6 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.stringResource
 import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 private enum class Stage { CLOSED, CAMERA, EDITOR }
 
@@ -195,7 +192,7 @@ internal fun rememberDocumentScanFlow(destinationLabel: String? = null, onScanne
                 dismissButton = { TextButton({ confirmDiscard = false }) { Text(stringResource(Res.string.docscan_keep)) } },
             )
             if (naming) NameDialog(
-                defaultName = remember { "$prefix ${SimpleDateFormat("yyyy-MM-dd HH-mm", Locale.ROOT).format(Date())}" },
+                defaultName = remember { java.util.Calendar.getInstance().let { c -> ScanNames.defaultName(prefix, c.get(java.util.Calendar.YEAR), c.get(java.util.Calendar.MONTH) + 1, c.get(java.util.Calendar.DAY_OF_MONTH), c.get(java.util.Calendar.HOUR_OF_DAY), c.get(java.util.Calendar.MINUTE)) } },
                 destinationLabel = destinationLabel,
                 saving = saving,
                 onCancel = { if (!saving) naming = false },

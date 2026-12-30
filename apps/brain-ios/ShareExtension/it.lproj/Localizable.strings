@@ -1,5 +1,6 @@
 "share.placeholder.chat" = "Aggiungi un messaggio per ERI (facoltativo)";
 "share.placeholder.other" = "Aggiungi qualche parola (facoltativo)";
+"share.placeholder.files" = "Poi apri ERI Files per scegliere dove metterlo";
 "share.unavailable" = "La condivisione verso ERI non è disponibile in questa versione dell'app.";
 "share.failed" = "Non sono riuscito a salvare quello che hai condiviso. Riprova.";
 "share.empty" = "Non c'è niente da condividere.";

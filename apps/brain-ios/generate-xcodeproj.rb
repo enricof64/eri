@@ -56,10 +56,11 @@ APPS = [
     # the chat tab is ERI Chat's screen (SPEC 456): the phone tools read the location when asked (weather here, places nearby)
     location: 'ERI Brain reads your location only when you ask something that needs it (for example the weather here or places nearby), and only while the app is open.',
     strings: %w[InfoPlist.strings] },
-  # ERI Files: no push (the files server sends none), no widget, no share extension (needs the App Group, i.e. a signed build: not yet).
+  # ERI Files: no push (the files server sends none), no widget. The share extension (spec 1017) needs the App Group, i.e. a signed build
+  # with the capability: scripts/testflight.sh still sets ERI_APP_GROUP=0 for it until the owner registers the group on the two App IDs.
   # `push: false` keeps the aps-environment entitlement and the Notification Service Extension out even when ERI_APPLE_TEAM is set.
   { name: 'ERIFiles', display: 'ERI Files', bundle: 'io.github.enricof64.eri.files.ios', module: 'app-ios-files',
-    framework: 'ERIFilesShared', mic: nil, camera: 'ERI Files scans the QR code of an invitation to pair with your server.', ldflags: ' -lsqlite3', extra: [],
+    framework: 'ERIFilesShared', mic: nil, camera: 'ERI Files uses the camera to scan paper documents into a PDF and to scan the QR code of an invitation to pair with your server.', ldflags: ' -lsqlite3', extra: [],
     push: false, strings: %w[InfoPlist.strings] },
   # ERI Finance (docs/dev/eri-finance-app.md): no microphone, no push (balances never go through a notification or an APNs
   # payload; `push: false` leaves aps-environment and the Notification Service Extension out), no share extension, no widget.
@@ -80,7 +81,7 @@ TEAM = ENV['ERI_APPLE_TEAM'].to_s.strip
 APP_GROUP_ON = ENV['ERI_APP_GROUP'] != '0'
 APP_GROUP = 'group.io.github.enricof64.eri'
 # apps that get a share extension (ShareExtension/ShareViewController.swift, one source for all three) -> the kind it serves
-SHARE_KINDS = { 'ERIChat' => 'chat', 'ERINote' => 'note', 'ERITask' => 'task' }.freeze
+SHARE_KINDS = { 'ERIChat' => 'chat', 'ERINote' => 'note', 'ERITask' => 'task', 'ERIFiles' => 'files' }.freeze
 
 # What the apps and the extensions are entitled to. Add capabilities here (one key each): the entitlements files are written from it.
 # The App Group only for the apps that have extensions to share with (Brain has none: one capability less to register in the portal).

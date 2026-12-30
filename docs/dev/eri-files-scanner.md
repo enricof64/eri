@@ -259,9 +259,17 @@ Never copy the folder, a result file or a screenshot of a photo into the reposit
 
 ## iOS
 
-The ERI Files iOS app has no scanner screen today. The plan is the system document scanner (`VNDocumentCameraViewController`), whose pages
-(already cropped and corrected by the system) become `ScanPage` images with the full-frame quad and go through the same `ScanPdf` and upload path.
-This needs a Mac to build and try; none was reachable when this change was made, so see "Not done / not verified".
+The ERI Files iOS app scans with the system document camera (`VNDocumentCameraViewController`, spec 1017): the system finds and straightens
+the sheet and offers retake, crop, rotate and filters for every page, so there is no editor of our own. The pages are scaled to the
+size preset's long side, encoded as JPEG and written as ONE PDF with the same `ScanPdf` writer, `ScanQuality` presets and `ScanNames` rule
+as Android (the default name "Scan yyyy-MM-dd HH-mm" is `ScanNames.defaultName`, shared). The PDF is staged like a picked file and goes
+through the unchanged "Scan document" entry of the add menu, which asks for the space and folder and queues the upload. No scanner action is
+shown where the device has no document camera (the simulator). Code: `IosDocumentScan.kt` (iosMain), `ScanNameDialog.kt` (commonMain).
+
+Share to ERI Files: a Share extension (`ERIFilesShare`, `apps/brain-ios/ShareExtension/Info-files.plist`) takes files, pictures, movies and
+one web link, and copies them to the App Group inbox (`Inbox/files/<id>/`, spec 470). When the app comes to the front it moves them to
+`Application Support/ERIFiles/shared-in/` and shows the same "Send to ERI Files" screen as the Android share sheet. A shared link is saved as an
+internet shortcut (`<title or host>.url`). Pure rules (safe names, link detection, bounds): `SharedToFiles` in `IncomingShares.kt`, tested.
 
 ## Not done / not verified
 
@@ -271,8 +279,14 @@ This needs a Mac to build and try; none was reachable when this change was made,
 - The OpenCV engine, the camera changes (RGBA analysis, lens choice, AF/AE hold, tap to focus, torch, blur retakes) and the new filters were
   compiled and unit-tested only where they are pure; nothing ran on a phone. The numbers of the fork (IoU, latency) were measured by its own
   harness on its own corpus and are not repeated here.
-- iOS: no VisionKit entry point was written. It would be Kotlin in `iosMain` over `platform.VisionKit` or Swift in `ERIFiles`; neither can be linked, run or tried without a Mac (unreachable), and a blind Swift/cinterop file risks breaking the iOS build checks, so it is specified here and in §1011.5 only.
+- iOS (spec 1017): the Kotlin is compiled for iOS on Linux (klib) and its pure parts are unit-tested; NOT verified without a Mac: the
+  VisionKit camera at runtime (permission prompt, page quality, memory with many pages), the link step, the Share extension's Swift (never compiled
+  here), the App Group, and the extension's behaviour on a device. The Ruby project-generator test was updated but not run (no Ruby on the server).
+- Owner steps for the Share extension: register the App Group `group.io.github.enricof64.eri` on the App IDs `io.github.enricof64.eri.files.ios`
+  and `io.github.enricof64.eri.files.ios.share` (create the second one), then remove `ERI_APP_GROUP=0` from the `files)` line of
+  `apps/brain-ios/scripts/testflight.sh`. Until then the TestFlight build of ERI Files has no extension (as before).
+- A share that was shown and closed without choosing a folder leaves its copy in `shared-in/` until it is a week old.
 - No OCR or text layer in the PDF (the server pipeline reads the file after upload).
-- No curl or glare correction, iOS has no scanner screen yet.
+- No curl or glare correction on Android.
 - The loupe, the fine-adjust panel and the capture guidance (below) are compiled, linted and tested only where pure; their feel and the TalkBack reading order were not tried on a phone.
 - French strings: the module only has English and Italian so far; both are provided.

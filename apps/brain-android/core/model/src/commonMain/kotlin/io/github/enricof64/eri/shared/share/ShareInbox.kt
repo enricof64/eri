@@ -14,7 +14,7 @@ import kotlinx.serialization.json.Json
 @Serializable
 data class ShareManifest(
     val v: Int = 1,
-    /** `chat`, `note` or `task`: the folder it was written for. */
+    /** `chat`, `note`, `task` or `files`: the folder it was written for. */
     val app: String = "",
     /** Epoch seconds, when the person tapped Post. */
     val createdAt: Long = 0,
@@ -44,6 +44,8 @@ object ShareInbox {
     const val APP_CHAT = "chat"
     const val APP_NOTE = "note"
     const val APP_TASK = "task"
+    /** ERI Files: files, pictures and links to send to a space (spec 1016). */
+    const val APP_FILES = "files"
     const val MANIFEST = "manifest.json"
 
     /** A share nobody opened the app for in this long is forgotten (the app is not running, nothing else would delete it). */
