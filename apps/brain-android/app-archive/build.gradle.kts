@@ -2,7 +2,7 @@
 // :app-archive — "ERI Archive": the Android file manager with ERI Files built in (docs/brain-assist/spec/1000-eri-archive-android.md).
 // A skeleton for now: the first screen lists the device's storage volumes and the state of all-files access, and one screen connects
 // to an ERI Files server with the shared sign-in (:core:onboarding) or a pasted token (:core:files). The device browser, the ERI Files
-// place and the sync folders come with the slices A1 to A8 of the spec. NOT released: `github_release: false` in .github/android-apps.json.
+// place and the sync folders come with the slices A1 to A8 of the spec. Released like the other apps (dev pre-release first, `archive-vX.Y.Z`, APK `eri-archive-<versionName>.apk`: .github/android-apps.json, docs/operate/archive-obtainium.md).
 //
 // SDK levels, versioning, signing and R8: `brain.android.application` (build-logic/), the same as the other apps.
 plugins {

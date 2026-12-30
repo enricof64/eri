@@ -19,18 +19,18 @@
 # ONE GitHub Release PER APP (Obtainium compares the release's version string with the
 # installed versionName, and one release can carry only one version string: a shared
 # release made every app look outdated after a partial release). For each built app:
-#   tag      <app>-v<version>       e.g. chat-v1.1.21 (brain, chat, note, task, phone, messaggi, files, finance, mail)
+#   tag      <app>-v<version>       e.g. chat-v1.1.21 (brain, chat, note, task, phone, messaggi, files, finance, mail, archive)
 #   title    <ERI name> <version>   e.g. "ERI Chat 1.1.21"
 #   assets   eri-<app>-<versionName>.apk (stable name, one regex per app in Obtainium)
 #            mapping-eri-<app>-<versionName>.txt (R8 mapping, for retrace)
 #            SHA256SUMS (of those two files)
 # Modules: brain=:androidApp, chat=:app-chat, note=:app-notes, task=:app-tasks,
 # phone=:app-phone (ERI Phone), messaggi=:app-messaggi (ERI Message), files=:app-files (ERI Files),
-# finance=:app-finance (ERI Finance), mail=:app-mail (ERI Mail).
+# finance=:app-finance (ERI Finance), mail=:app-mail (ERI Mail), archive=:app-archive (ERI Archive).
 # ERI Mail (:app-mail, prefix `mail`) is in the catalog with release:true (see .github/android-apps.json for the current flags): it is built and tested on
 # pull requests and planned here; `mail-v0.1.0` is a pre-release.
-# ERI Archive (:app-archive, prefix `archive`, tag `archive-vX.Y.Z`, APK `eri-archive-<ver>.apk`, Obtainium regex `eri-archive-([0-9.]+)`) is in the catalog with release:false and
-# github_release:false (spec 1000, skeleton): built and tested on pull requests, NOT in this plan (not even by `apps=auto` or `all`); `apps=archive` is refused until the owner flips `github_release`.
+# ERI Archive (:app-archive, prefix `archive`, tag `archive-vX.Y.Z`, APK `eri-archive-<ver>.apk`, Obtainium regex `eri-archive-([0-9.]+)`) is in the catalog with release:true
+# (spec 1000): planned like the others; its first release is `archive-v0.1.0` (dispatch with `apps=archive` and `tag=v0.1.0`), a pre-release on the dev channel.
 # The plain `vX.Y.Z` tag is never created by this workflow.
 #
 # Version: versionCode = BRAIN_VERSION_OFFSET + `git rev-list --count HEAD` (global, as the
@@ -51,7 +51,7 @@
 # every APK must carry exactly that certificate.
 #
 # Input `apps`: `auto` (default, the plan above), `all`, or a comma list from
-# brain,chat,note,task,phone,messaggi,files,finance,mail. Only the apps to release are built; the others get
+# brain,chat,note,task,phone,messaggi,files,finance,mail,archive. Only the apps to release are built; the others get
 # NO release this time, so their latest release (and the installed version) stays as it is.
 # Obtainium needs, per app: APK filter `^eri-<app>-`, "Fallback to older releases" ON and
 # the version trim regex `\d+\.\d+\.\d+` (docs/dev/android.md, "Obtainium"). Logic and
@@ -73,7 +73,7 @@ on:
   workflow_dispatch:
     inputs:
       apps:
-        description: "auto = only the apps updated since their last release tag; all; or a comma list of brain,chat,note,task,phone,messaggi,files,finance,mail."
+        description: "auto = only the apps updated since their last release tag; all; or a comma list of brain,chat,note,task,phone,messaggi,files,finance,mail,archive."
         required: false
         default: auto
         type: string
