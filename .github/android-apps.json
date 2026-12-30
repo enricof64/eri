@@ -511,7 +511,6 @@
       ":core:model:lintDebug",
       ":core:network:lintDebug"
     ],
-    "release": false,
-    "github_release": false
+    "release": true
   }
 ]
