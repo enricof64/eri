@@ -359,7 +359,7 @@ fun ChatListScreen(
             BrainSearchField(
                 value = query, onValueChange = { query = it },
                 placeholder = stringResource(Res.string.search_placeholder),
-                height = if (isFoldWidth) 42.dp else 46.dp,
+                height = 48.dp,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
             )
             // Request A: the Archivio destination is a flat, filterable-by-search list — no
