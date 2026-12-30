@@ -224,6 +224,31 @@ and the checkout fail: in both cases rebase and push. The path-scoped workflows
 outside "Checks result" (`install-smoke`, `mail-jmap-real`, `ios-compile-linux`, `privacy`,
 `migrations`) are not retriggered by a retarget; a push does it.
 
+## When Android runs on a PR (skip rules)
+
+`pr.yml` job `Mode` decides before anything is queued:
+
+| PR touches | `Build images` / `Tests` | `Android` |
+| --- | --- | --- |
+| documentation only (`*.md`, `docs/`, LICENSE, templates) | skipped | skipped |
+| Python / Rust / Go / other, nothing below | by their own path filters | **skipped** |
+| `apps/brain-android/**`, `.github/android-apps.json`, `.github/gradle/**`, `.github/actions/build-una-volta/**`, `.github/scripts/build-una-volta.sh`, `.github/workflows/_android-app.yml` and `android-*apk.yml`, `shared/board-golden/**`, `integrations/portfolio-tracker/contract/finance-read-v1/**` | by path | runs (and `_android-app.yml` then picks only the touched apps) |
+
+The last two paths are inputs that the Android core modules read (see `inputs` in
+`android-apps.json`); `tests/test_ci_android_skip.py` fails if the filter in `pr.yml`
+stops covering a path of the catalog, so the skip can never hide a build.
+
+A skipped job is not a failed one: `Checks result` accepts `success` and `skipped`
+for Tests, Images and Android, and is red only for `failure`/`cancelled` of a job
+that was supposed to run. Main (`publish.yml`, `android-apk.yml`) is unaffected: it
+keeps its own filters and the "already verified on the PR" shortcut.
+
+Reading a red run: the summary of `Checks result` starts with **First real failure**
+(earliest failed job, its step, the error line and whether it looks like
+infrastructure). Jobs listed as "cancelled by fail-fast" stopped on purpose and are
+not broken. Concurrency groups are per workflow and per PR, so a run is only ever
+cancelled by a newer push to the same PR, never by another workflow.
+
 ## Gradle cache
 
 Already in place: `org.gradle.caching=true` in `apps/brain-android/gradle.properties`
