@@ -51,7 +51,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.selected as semanticsSelected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -189,7 +189,7 @@ internal fun <T> Segmented(options: List<T>, selected: T, label: @Composable (T)
             val on = o == selected
             Box(
                 (if (scrolls) Modifier else Modifier.weight(1f)).heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp)).background(if (on) c.s1 else c.s2)
-                    .clickable { onSelect(o) }.semantics { role = Role.Tab; selected = on }.padding(vertical = Space.sm, horizontal = Space.md),
+                    .clickable { onSelect(o) }.semantics { role = Role.Tab; semanticsSelected = on }.padding(vertical = Space.sm, horizontal = Space.md),
                 contentAlignment = Alignment.Center,
             ) { Text(label(o), style = BrainType.label, color = if (on) c.t1 else c.t3, maxLines = 1, softWrap = false) }
         }
