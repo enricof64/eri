@@ -441,3 +441,20 @@ def test_the_tool_refuses_unknown_folders_other_peoples_turns_and_when_off(tool_
     monkeypatch.delenv("PROJECT_FILES_SPACE")
     assert "not turned on" in call(ctx(), project="Garden", space="personal-alice", folder="Taxes")
     assert not f.added
+
+
+def test_the_token_comes_from_a_file_first(tmp_path):
+    f = tmp_path / "tok"
+    f.write_text("  file-token-invented \n")
+    base = {"PROJECT_FILES_SPACE": "1", "PROJECT_FILES_URL": "http://f"}
+    # the file wins over the variable
+    env = {**base, "PROJECT_FILES_TOKEN_FILE": str(f), "PROJECT_FILES_TOKEN": "var-token-invented"}
+    assert ps._token(env) == "file-token-invented" and ps.enabled(env)
+    # the variable still works alone
+    assert ps._token({**base, "PROJECT_FILES_TOKEN": "var-token-invented"}) == "var-token-invented"
+    # an unreadable or empty file means no token (never a silent fallback to the variable) and the feature stays off
+    for bad in (str(tmp_path / "missing"), str(tmp_path)):
+        env = {**base, "PROJECT_FILES_TOKEN_FILE": bad, "PROJECT_FILES_TOKEN": "var-token-invented"}
+        assert ps._token(env) == "" and not ps.enabled(env)
+    f.write_text("\n")
+    assert not ps.enabled({**base, "PROJECT_FILES_TOKEN_FILE": str(f)})

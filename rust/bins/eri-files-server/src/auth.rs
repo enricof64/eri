@@ -16,6 +16,9 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 pub const TOKEN_PREFIX: &str = "erif_";
+/// The scope of the NARROW service credential of the Projects space (SPEC 1012.10): a device token whose whole scope is this word.
+/// It is never the owner credential: see `Principal::projects_service`. Minted only on the host (`device-add`), never through the API.
+pub const PROJECTS_SERVICE_SCOPE: &str = "projects-service";
 const MAX_TOKEN_LEN: usize = 512;
 const GRANT_TTL: Duration = Duration::from_secs(60);
 const DENY_TTL: Duration = Duration::from_secs(10);
@@ -37,6 +40,10 @@ pub struct Principal {
     /// May NOT mint a long-lived device credential (`devices_new`): a short-lived session without the `devices` step-up claim, a device
     /// token, a long-lived ERI token. Only a person (an interactive login) or a step-up session may.
     pub devices_blocked: bool,
+    /// The narrow service credential of the Projects space (scope `projects-service`, SPEC 1012.10). It reaches only the routes of
+    /// `lib::projects_service_route_ok` (ensure, the grants of a project folder, the list of spaces) and, with `X-Eri-Act-As`, a few
+    /// read and link routes as a person; inside the Projects spaces only. Nothing else: no other space, no file content, no admin route.
+    pub projects_service: bool,
 }
 
 /// What a delegated filing session may do (its signed claims `agt`, `sp`, `ops`). Checked on every request by `lib::authenticate`
@@ -81,6 +88,15 @@ impl Principal {
     }
 
     fn access_raw(&self, store: &Store, sp: &eri_files_core::SpaceInfo) -> Access {
+        if self.projects_service {
+            // the Projects spaces and no other (the route allow-list narrows what it may do inside them)
+            let ok = sp.kind == eri_files_core::links::KIND;
+            return Access {
+                read: ok,
+                write: ok,
+                manage: ok,
+            };
+        }
         let (own_r, own_w) = (self.can_read(&sp.scope), self.can_write(&sp.scope));
         if self.admin || (own_r && own_w) {
             return Access {
@@ -373,6 +389,7 @@ impl Auth {
                     admin: false,
                     filer: None,
                     devices_blocked: false,
+                    projects_service: false,
                 })
             }
             Cred::Token(t) => {
@@ -419,6 +436,7 @@ impl Auth {
                     writable: c.wr,
                     admin: false,
                     devices_blocked,
+                    projects_service: false,
                     filer: c.delegation.map(|d| Filer {
                         person,
                         spaces: d.spaces,
@@ -462,6 +480,20 @@ impl Auth {
                 // a read-only device (an invitation of that kind) has no writable scope and is never the owner credential:
                 // every write path asks `can_write` / `access`, so this one line is the whole enforcement
                 let admin = !readonly && scopes.iter().any(|s| s == "all");
+                // the narrow service credential: the ONLY scope of the device is the reserved word, and it is never read-only
+                let service = !readonly && scopes.len() == 1 && scopes[0] == PROJECTS_SERVICE_SCOPE;
+                if service {
+                    return Principal {
+                        name,
+                        subject: PROJECTS_SERVICE_SCOPE.to_owned(),
+                        readable: Vec::new(),
+                        writable: Vec::new(),
+                        admin: false,
+                        filer: None,
+                        devices_blocked: true,
+                        projects_service: true,
+                    };
+                }
                 Principal {
                     subject: scopes.first().cloned().unwrap_or_else(|| name.clone()),
                     name,
@@ -471,6 +503,7 @@ impl Auth {
                     filer: None,
                     // a device credential never mints another one: that needs a person (an interactive login or a step-up session)
                     devices_blocked: true,
+                    projects_service: false,
                 }
             })
     }
@@ -635,6 +668,7 @@ pub fn verdict_to_principal(v: &serde_json::Value) -> Option<Principal> {
         filer: None,
         // a long-lived ERI token never mints a device credential either (a stolen token must not outlive its revocation)
         devices_blocked: true,
+        projects_service: false,
     })
 }
 
@@ -690,6 +724,7 @@ mod tests {
             admin: false,
             filer: None,
             devices_blocked: false,
+            projects_service: false,
         };
         for k in ["aa", "bb"] {
             a.grants
@@ -736,6 +771,7 @@ mod tests {
             admin: false,
             filer: None,
             devices_blocked: false,
+            projects_service: false,
         };
         let ro = Principal {
             name: "t".into(),
@@ -745,6 +781,7 @@ mod tests {
             admin: false,
             filer: None,
             devices_blocked: false,
+            projects_service: false,
         };
         let other = Principal {
             name: "t".into(),
@@ -754,6 +791,7 @@ mod tests {
             admin: false,
             filer: None,
             devices_blocked: false,
+            projects_service: false,
         };
         assert_eq!(
             rw.access(&a.store, &sp),
@@ -787,6 +825,7 @@ mod tests {
             admin: false,
             filer: None,
             devices_blocked: false,
+            projects_service: false,
         };
         assert!(owner.access(&a.store, &sp).manage);
         let _ = std::fs::remove_dir_all(d);
