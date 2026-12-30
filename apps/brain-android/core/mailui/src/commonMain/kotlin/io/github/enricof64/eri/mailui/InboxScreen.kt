@@ -55,6 +55,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -116,7 +119,8 @@ internal fun InboxScreen(
             state.items.isEmpty() -> Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Space.xl, vertical = 96.dp), verticalArrangement = Arrangement.Top, horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(stringResource(if (state.filter.isFolder) Res.string.folder_empty else Res.string.inbox_empty_title), style = BrainType.cardTitle, color = colors.t1)
                 if (!state.filter.isFolder) Text(stringResource(Res.string.inbox_empty_body), style = BrainType.bodySmall, color = colors.t3, modifier = Modifier.padding(top = Space.xs))
-                if (state.error != null && !state.offline) TextButton(onClick = c::refresh) { Text(stringResource(Res.string.thread_retry)) }
+                // one clear next action in every empty state: try again after an error, otherwise look for new mail
+                TextButton(onClick = c::refresh, modifier = Modifier.padding(top = Space.sm).heightIn(min = 48.dp)) { Text(stringResource(if (state.error != null && !state.offline) Res.string.thread_retry else Res.string.action_refresh)) }
             }
             else -> LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 88.dp)) {
                 items(state.items, key = { it.key }) { item ->
@@ -212,7 +216,7 @@ private fun SwipeRow(right: SwipeAction, left: SwipeAction, item: ConversationIt
                     SwipeAction.ARCHIVE -> Icons.Rounded.Archive; SwipeAction.TRASH -> Icons.Rounded.Delete; SwipeAction.READ -> if (item.isUnread) Icons.Rounded.MarkEmailRead else Icons.Rounded.MarkEmailUnread
                     SwipeAction.STAR -> Icons.Rounded.Star; SwipeAction.SNOOZE -> Icons.Rounded.Snooze; SwipeAction.NONE -> null
                 }
-                if (icon != null) Icon(icon, null, tint = colors.t1)
+                if (icon != null) Icon(icon, swipeLabel(a), tint = colors.t1)
             }
         },
         content = { Box(Modifier.background(colors.bg)) { content() } },
@@ -229,11 +233,12 @@ internal fun ConversationRow(
     val colors = BrainTheme.colors
     val unknown = stringResource(Res.string.unknown_sender)
     val noSubject = stringResource(Res.string.no_subject)
+    val unreadWord = stringResource(Res.string.filter_unread)
     val who = MailFormat.senders(item.participants, item.from.display.ifBlank { unknown })
     val weight = if (item.isUnread) FontWeight.SemiBold else FontWeight.Normal
     val time = whenText(item.date, env.nowMs(), env.utcOffsetMinutes())
     Row(
-        Modifier.fillMaxWidth().background(if (selected) colors.s3 else colors.bg).combinedClickable(onClick = onOpen, onLongClick = onLong).padding(horizontal = Space.margin, vertical = Space.sm),
+        Modifier.fillMaxWidth().background(if (selected) colors.s3 else colors.bg).combinedClickable(onClick = onOpen, onLongClick = onLong).semantics { if (item.isUnread) stateDescription = unreadWord }.padding(horizontal = Space.margin, vertical = Space.sm),
         horizontalArrangement = Arrangement.spacedBy(Space.md), verticalAlignment = Alignment.Top,
     ) {
         Box(Modifier.size(40.dp).clip(CircleShape).background(if (selected || item.isUnread) colors.t1 else colors.s3), contentAlignment = Alignment.Center) {
@@ -243,7 +248,7 @@ internal fun ConversationRow(
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(who + if (item.count > 1) "  ${item.count}" else "", style = BrainType.cardTitle.copy(fontWeight = weight), color = colors.t1, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                if (item.hasAtt) Icon(Icons.Rounded.AttachFile, stringResource(Res.string.attachment_label), tint = colors.t3, modifier = Modifier.size(14.dp))
+                if (item.hasAtt) Icon(Icons.Rounded.AttachFile, stringResource(Res.string.attachment_label), tint = colors.t3, modifier = Modifier.size(18.dp))
                 Text(time, style = BrainType.meta, color = colors.t3, modifier = Modifier.padding(start = Space.xs))
             }
             Text(MailText.clean(item.subject).ifBlank { noSubject }, style = BrainType.bodySmall.copy(fontWeight = weight), color = colors.t1, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -252,7 +257,7 @@ internal fun ConversationRow(
             LabelChips(labelNames)
             if (showAccount) Text(item.mailbox.label.ifBlank { item.mailbox.address }, style = BrainType.meta, color = colors.t3, maxLines = 1)
         }
-        if (onStar != null && writable && !selecting) IconButton(onClick = onStar, modifier = Modifier.size(40.dp)) {
+        if (onStar != null && writable && !selecting) IconButton(onClick = onStar, modifier = Modifier.size(48.dp)) {
             Icon(if (item.starred) Icons.Rounded.Star else Icons.Rounded.StarBorder, stringResource(if (item.starred) Res.string.action_unstar else Res.string.action_star), tint = if (item.starred) colors.amber else colors.t3)
         } else if (item.starred) Icon(Icons.Rounded.Star, null, tint = colors.amber, modifier = Modifier.size(20.dp))
     }
@@ -299,4 +304,11 @@ private fun SnoozedDialog(c: MailController, env: MailAppEnv, onClose: () -> Uni
         },
         confirmButton = { TextButton(onClick = onClose) { Text(stringResource(Res.string.action_dismiss)) } },
     )
+}
+
+@Composable
+private fun swipeLabel(a: SwipeAction): String? = when (a) {
+    SwipeAction.ARCHIVE -> stringResource(Res.string.action_archive); SwipeAction.TRASH -> stringResource(Res.string.action_trash)
+    SwipeAction.READ -> stringResource(Res.string.action_mark_read); SwipeAction.STAR -> stringResource(Res.string.action_star)
+    SwipeAction.SNOOZE -> stringResource(Res.string.action_snooze); SwipeAction.NONE -> null
 }
