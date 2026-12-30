@@ -407,7 +407,9 @@ def test_storage_refs_are_off_by_default_and_validated_when_on(monkeypatch):
     for body in ({"kind": "files_ref", "ref": "acme"}, {"kind": "notes_ref", "ref": f"notes:{uid}"},
                  {"kind": "wiki_ref", "ref": f"wiki:{uid}"}, {"kind": "wiki_ref", "ref": "wiki"}):
         assert c.post(url, headers=hx.H("alice"), json=body).status_code == 201
-    for bad in ("Notes", "notes:", "notes:/Projects/kitchen", "notes:XYZ", "a/b", "notes:" + "f" * 65):
+    dashed = "0190aaaa-bbbb-7ccc-8ddd-eeeeeeeeeeee"                  # the shape Files returns for an item uid
+    assert c.post(url, headers=hx.H("alice"), json={"kind": "files_ref", "ref": f"projects-alice:{dashed}"}).status_code == 201
+    for bad in ("Notes", "notes:", "notes:/Projects/kitchen", "notes:0190aaaa-bbbb-7ccc-8ddd", "notes:" + dashed.upper(), "notes:XYZ", "a/b", "notes:" + "f" * 65):
         r = c.post(url, headers=hx.H("alice"), json={"kind": "notes_ref", "ref": bad})
         assert r.status_code == 422 and r.headers["X-Error-Code"] == "project.bad_link", bad
     # one notes folder per project; several wikis are fine
