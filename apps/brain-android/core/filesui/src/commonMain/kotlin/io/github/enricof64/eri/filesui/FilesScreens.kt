@@ -51,6 +51,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -407,12 +408,13 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Uni
     if (canAdd) Box(Modifier.align(Alignment.BottomEnd).padding(16.dp)) {
         FloatingActionButton({ addMenu = true }) { Icon(Icons.Default.Add, stringResource(Res.string.action_add)) }
         DropdownMenu(addMenu, { addMenu = false }) {
-            if (may(FilesAction.CREATE_FOLDER)) DropdownMenuItem({ Text(stringResource(Res.string.action_new_folder)) }, { addMenu = false; dialog = WriteDialog.NewFolder }, leadingIcon = { Icon(Icons.Default.CreateNewFolder, null) })
-            if (crumb.id != null && crumb.space in ctl.linkSpaces && may(FilesAction.ADD_LINK)) DropdownMenuItem({ Text(stringResource(Res.string.link_a_folder)) }, { addMenu = false; dialog = WriteDialog.LinkFolder }, leadingIcon = { Icon(Icons.Default.Link, null) })
-            if (pick != null && env.local.canStageText) DropdownMenuItem({ Text(stringResource(Res.string.action_new_text_file)) }, { addMenu = false; dialog = WriteDialog.NewTextFile }, leadingIcon = { Icon(Icons.Default.NoteAdd, null) })
             if (pick != null) DropdownMenuItem({ Text(stringResource(Res.string.action_upload)) }, { addMenu = false; pick() }, leadingIcon = { Icon(Icons.Default.UploadFile, null) })
             if (scan != null) DropdownMenuItem({ Text(stringResource(Res.string.action_scan_document)) }, { addMenu = false; scan() }, leadingIcon = { Icon(Icons.Default.DocumentScanner, null) })
             if (netScan != null) DropdownMenuItem({ Text(stringResource(Res.string.netscan_title)) }, { addMenu = false; netScan() }, leadingIcon = { Icon(Icons.Default.Scanner, null) })
+            if ((pick != null || scan != null || netScan != null) && (may(FilesAction.CREATE_FOLDER) || officeNew)) HorizontalDivider()
+            if (may(FilesAction.CREATE_FOLDER)) DropdownMenuItem({ Text(stringResource(Res.string.action_new_folder)) }, { addMenu = false; dialog = WriteDialog.NewFolder }, leadingIcon = { Icon(Icons.Default.CreateNewFolder, null) })
+            if (pick != null && env.local.canStageText) DropdownMenuItem({ Text(stringResource(Res.string.action_new_text_file)) }, { addMenu = false; dialog = WriteDialog.NewTextFile }, leadingIcon = { Icon(Icons.Default.NoteAdd, null) })
+            if (crumb.id != null && crumb.space in ctl.linkSpaces && may(FilesAction.ADD_LINK)) DropdownMenuItem({ Text(stringResource(Res.string.link_a_folder)) }, { addMenu = false; dialog = WriteDialog.LinkFolder }, leadingIcon = { Icon(Icons.Default.Link, null) })
             if (officeNew) for (k in io.github.enricof64.eri.files.OfficeEditing.NewKind.entries) DropdownMenuItem({ Text(stringResource(officeKindName(k))) }, { addMenu = false; newOffice = k }, leadingIcon = { Icon(Icons.Default.Description, null) })
         }
     }
@@ -524,18 +526,18 @@ private fun roleText(r: SpaceRole) = stringResource(when (r) { SpaceRole.OWNER -
 @Composable
 private fun EntryRow(env: FilesEnv, space: String, e: Entry, pinned: Boolean, onRename: (() -> Unit)?, onMove: (() -> Unit)?, onShare: (() -> Unit)?, onShareLink: (() -> Unit)?, onFavourite: (() -> Unit)? = null, onTrash: (() -> Unit)?, onSystemShare: (() -> Unit)?, onInfo: () -> Unit, officeMode: io.github.enricof64.eri.files.EditMode?, onOffice: (io.github.enricof64.eri.files.EditMode) -> Unit, onClick: () -> Unit, onPin: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
-    val sub = if (e.item.isDir) "" else FilesFormat.size(e.item.size) + (FilesFormat.date(e.item.mtime).let { if (it.isEmpty()) "" else " \u00b7 $it" })
+    val sub = if (e.item.isDir) "" else fileSummary(e.item.size, e.item.mtime)
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(onClick = onClick).padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         FileThumb(env, space, e.item)
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             Text(FilesFormat.shortName(e.item.name), style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         if (!e.item.isDir) IconButton(onPin) {
-            Icon(if (pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin, stringResource(if (pinned) Res.string.unpin else Res.string.pin))
+            Icon(if (pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin, stringResource(if (pinned) Res.string.unpin_named else Res.string.pin_named, e.item.name))
         }
         Box {
-            IconButton({ menu = true }) { Icon(Icons.Default.MoreVert, stringResource(Res.string.more_actions)) }
+            IconButton({ menu = true }) { Icon(Icons.Default.MoreVert, stringResource(Res.string.more_actions_named, e.item.name)) }
             DropdownMenu(menu, { menu = false }) {
                 if (officeMode != null) DropdownMenuItem({ Text(stringResource(if (officeMode == io.github.enricof64.eri.files.EditMode.EDIT) Res.string.office_edit else Res.string.office_view)) }, { menu = false; onOffice(officeMode) })
                 if (onSystemShare != null) DropdownMenuItem({ Text(stringResource(Res.string.action_share_system)) }, { menu = false; onSystemShare() })
@@ -629,7 +631,9 @@ private fun PreviewScreen(env: FilesEnv, req: PreviewRequest, close: () -> Unit)
                 }) { Icon(if (pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin, stringResource(if (pinned) Res.string.unpin else Res.string.pin)) }
             }
             HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 0, key = { req.files[it].item.id }) { page ->
-                PreviewPage(env, req.space, req.files[page])
+                val pageEntry = req.files[page]
+                val pageMode = officeOffer(env, req.space, pageEntry.item, roleInSpace(env, req.space), office)
+                PreviewPage(env, req.space, pageEntry, if (pageMode == null) null else OfficeAction(pageMode) { close(); office?.open?.invoke(OfficeRequest(req.space, pageEntry.item, pageMode)) })
             }
         }
     }
@@ -637,7 +641,7 @@ private fun PreviewScreen(env: FilesEnv, req: PreviewRequest, close: () -> Unit)
 }
 
 @Composable
-private fun PreviewPage(env: FilesEnv, space: String, entry: Entry) {
+private fun PreviewPage(env: FilesEnv, space: String, entry: Entry, officeAction: OfficeAction?) {
     val item = entry.item
     var attempt by remember { mutableStateOf(0) }
     var progress by remember { mutableStateOf<Float?>(null) }
@@ -667,9 +671,9 @@ private fun PreviewPage(env: FilesEnv, space: String, entry: Entry) {
                 if (s.truncated) Text(stringResource(Res.string.preview_truncated), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (s.markdown) MarkdownText(s.text) else SelectionContainer { Text(s.text, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall) }
             }
-            is PageState.Office -> OfficeView(s.doc)
+            is PageState.Office -> OfficeView(s.doc, officeAction)
             is PageState.Local -> env.local.View(s.kind, s.handle, item.name, Modifier.fillMaxSize())
-            is PageState.Details -> DetailsCard(env, space, entry, s.handle)
+            is PageState.Details -> DetailsCard(env, space, entry, s.handle, if (s.kind == PreviewKind.OFFICE) officeAction else null)
             is PageState.Failed -> ErrorBox(s.error) { attempt++ }
         }
     }
@@ -684,18 +688,23 @@ private suspend fun localOrDetails(env: FilesEnv, space: String, item: FileItem,
 }
 
 @Composable
-private fun DetailsCard(env: FilesEnv, space: String, entry: Entry, handle: String?) {
+private fun DetailsCard(env: FilesEnv, space: String, entry: Entry, handle: String?, officeAction: OfficeAction? = null) {
     val item = entry.item
     var h by remember(item.id, item.etag) { mutableStateOf(handle) }
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Icon(Icons.Default.Description, null, Modifier.size(96.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(item.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 16.dp))
-        Text(stringResource(Res.string.preview_cannot), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
-        Text(stringResource(Res.string.preview_unknown_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (officeAction != null) {
+            // an office file with nothing readable in it: the editor is the way to see it, so it is the one big button
+            OfficeNote(officeAction, empty = true)
+        } else {
+            Text(stringResource(Res.string.preview_cannot), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
+            Text(stringResource(Res.string.preview_unknown_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         Column(Modifier.padding(top = 24.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Detail(stringResource(Res.string.details_size), FilesFormat.size(item.size))
-            FilesFormat.date(item.mtime).takeIf { it.isNotEmpty() }?.let { Detail(stringResource(Res.string.details_modified), it) }
+            dateText(item.mtime).takeIf { it.isNotEmpty() }?.let { Detail(stringResource(Res.string.details_modified), it) }
             Detail(stringResource(Res.string.details_path), entry.path)
         }
         // Secondary actions: need the original on disk. Offered only when the platform can hold local files.
@@ -721,8 +730,10 @@ private fun Detail(k: String, v: String) {
 }
 
 @Composable
-private fun OfficeView(doc: OfficeDoc) {
+private fun OfficeView(doc: OfficeDoc, action: OfficeAction?) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // first thing on the page: what this is (text only) and the one thing to do next (open it in the editor)
+        if (action != null) item { OfficeNote(action, empty = false) }
         if (doc.truncated) item { Text(stringResource(Res.string.preview_truncated), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         items(doc.blocks.size) { i ->
             when (val b = doc.blocks[i]) {
@@ -737,5 +748,21 @@ private fun OfficeView(doc: OfficeDoc) {
                 }
             }
         }
+    }
+}
+
+/** What the editor button of an office preview does, and whether it edits or only views. */
+internal class OfficeAction(val mode: io.github.enricof64.eri.files.EditMode, val run: () -> Unit)
+
+/**
+ * The note on top of an office preview: the preview shows the text only (no layout, colours or images) and the editor shows the real
+ * document, so "Edit" (or "View" for a reader) is the one filled button of the page.
+ */
+@Composable
+internal fun OfficeNote(action: OfficeAction, empty: Boolean) {
+    val edit = action.mode == io.github.enricof64.eri.files.EditMode.EDIT
+    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(stringResource(if (empty) Res.string.office_preview_empty else Res.string.office_preview_note), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+        Button(action.run, Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(stringResource(if (edit) Res.string.office_edit else Res.string.office_view)) }
     }
 }

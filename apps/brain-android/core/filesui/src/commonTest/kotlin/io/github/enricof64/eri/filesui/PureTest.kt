@@ -42,3 +42,20 @@ class PureTest {
         assertTrue(OfficeBlocks.parse("""{"blocks":"x"}""").blocks.isEmpty())
     }
 }
+
+class HumanDateTest {
+    private val en = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+    private val it = listOf("gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic")
+
+    @Test fun readableInBothLanguagesNeverIso() {
+        assertEquals("21 Dec 2026", FilesFormat.label(1_797_854_400, en))
+        assertEquals("21 dic 2026", FilesFormat.label(1_797_854_400, it))
+        assertEquals("29 Feb 2024", FilesFormat.label(1_709_164_800, en))
+        assertEquals("", FilesFormat.label(0, en))
+    }
+
+    @Test fun rowSummaryIsOneCompactLine() {
+        assertEquals("1.5 KB · 21 Dec 2026", FilesFormat.rowSummary(1536, 1_797_854_400, en))
+        assertEquals("1.5 KB", FilesFormat.rowSummary(1536, 0, en))
+    }
+}

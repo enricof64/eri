@@ -102,7 +102,7 @@
     <string name="action_move">Sposta</string>
     <string name="move_title">Sposta %1$s in</string>
     <string name="move_here">Sposta qui</string>
-    <string name="link_unavailable">Non disponibile</string>
+    <string name="link_unavailable">Non disponibile. Forse non hai più accesso a quella cartella, oppure è stata spostata o eliminata.</string>
     <string name="link_remove">Rimuovi il collegamento</string>
     <string name="link_a_folder">Collega una cartella</string>
     <string name="link_picker_title">Collega una cartella a questo progetto</string>
@@ -275,4 +275,7 @@
     <string name="server_need_token">Incolla il token per provare questo indirizzo.</string>
     <string name="about_privacy_policy">Informativa sulla privacy</string>
     <string name="about_support">Assistenza</string>
+    <string name="pin_named">Tieni %1$s su questo telefono</string>
+    <string name="unpin_named">Rimuovi %1$s da questo telefono</string>
+    <string name="more_actions_named">Altre azioni per %1$s</string>
 </resources>
