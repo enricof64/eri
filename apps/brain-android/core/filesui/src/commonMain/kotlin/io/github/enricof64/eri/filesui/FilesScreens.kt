@@ -47,6 +47,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -337,6 +338,9 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Uni
     var newOffice by remember { mutableStateOf<io.github.enricof64.eri.files.OfficeEditing.NewKind?>(null) }
     office?.closed?.value?.let { n -> LaunchedEffect(n) { if (n > 0) ctl.refresh() } }
     val canAdd = may(FilesAction.CREATE_FOLDER) || pick != null || scan != null || officeNew
+    // the demo has no upload queue: the entries are still listed so the menu looks like the real one, and say why they do nothing
+    val demoOnly = env.demo && pick == null
+    var demoNote by remember { mutableStateOf(false) }
     // saved with the screen (a rotation)
     val listState = rememberLazyListState()
     Box(Modifier.fillMaxSize()) {
@@ -411,11 +415,14 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Uni
             if (crumb.id != null && crumb.space in ctl.linkSpaces && may(FilesAction.ADD_LINK)) DropdownMenuItem({ Text(stringResource(Res.string.link_a_folder)) }, { addMenu = false; dialog = WriteDialog.LinkFolder }, leadingIcon = { Icon(Icons.Default.Link, null) })
             if (pick != null && env.local.canStageText) DropdownMenuItem({ Text(stringResource(Res.string.action_new_text_file)) }, { addMenu = false; dialog = WriteDialog.NewTextFile }, leadingIcon = { Icon(Icons.Default.NoteAdd, null) })
             if (pick != null) DropdownMenuItem({ Text(stringResource(Res.string.action_upload)) }, { addMenu = false; pick() }, leadingIcon = { Icon(Icons.Default.UploadFile, null) })
+            if (demoOnly) DropdownMenuItem({ Text(stringResource(Res.string.action_upload)) }, { addMenu = false; demoNote = true }, leadingIcon = { Icon(Icons.Default.UploadFile, null) })
+            if (demoOnly && scan == null) DropdownMenuItem({ Text(stringResource(Res.string.action_scan_document)) }, { addMenu = false; demoNote = true }, leadingIcon = { Icon(Icons.Default.DocumentScanner, null) })
             if (scan != null) DropdownMenuItem({ Text(stringResource(Res.string.action_scan_document)) }, { addMenu = false; scan() }, leadingIcon = { Icon(Icons.Default.DocumentScanner, null) })
             if (netScan != null) DropdownMenuItem({ Text(stringResource(Res.string.netscan_title)) }, { addMenu = false; netScan() }, leadingIcon = { Icon(Icons.Default.Scanner, null) })
             if (officeNew) for (k in io.github.enricof64.eri.files.OfficeEditing.NewKind.entries) DropdownMenuItem({ Text(stringResource(officeKindName(k))) }, { addMenu = false; newOffice = k }, leadingIcon = { Icon(Icons.Default.Description, null) })
         }
     }
+    if (demoNote) AlertDialog({ demoNote = false }, text = { Text(stringResource(Res.string.share_in_demo)) }, confirmButton = { TextButton({ demoNote = false }) { Text(stringResource(Res.string.dialog_ok)) } })
     if (sharing || shareFailed) Box(Modifier.align(Alignment.BottomCenter)) {
         if (sharing) Banner(stringResource(Res.string.share_preparing))
         else Banner(stringResource(Res.string.share_failed), stringResource(Res.string.dialog_ok) to { shareFailed = false })

@@ -195,7 +195,7 @@ class FilesContainer(private val context: Context) {
 
     /** Invented files for a first look: nothing is stored or sent. Everything is switched on so every screen can be tried. */
     fun demoEnv(onExit: () -> Unit): FilesEnv = build(
-        GatedBackend(FakeBackend(capabilities = Capabilities(NativeBackend.WRITE_PATH.supported + Capability.TRASH_PURGE + Capability.SHARE_FOLDER + Capability.INVITATIONS + Capability.EXTERNAL_LINKS), folderOnlyDemo = true)),
+        GatedBackend(FakeBackend(capabilities = Capabilities(NativeBackend.WRITE_PATH.supported + Capability.TRASH_PURGE + Capability.SHARE_FOLDER + Capability.INVITATIONS + Capability.EXTERNAL_LINKS), folderOnlyDemo = true, clockSec = { System.currentTimeMillis() / 1000 })),
         "demo", demo = true, uploads = null, kick = null, address = null, shareBase = "https://share.example", onExitDemo = onExit,
     )
 

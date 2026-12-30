@@ -586,8 +586,8 @@ class FakeBackend(
     private val received = ArrayList<Invitation>()
     private val sent = ArrayList<Invitation>()
     private val deviceRows = ArrayList<DeviceInfo>(listOf(
-        DeviceInfo(1, "Pixel phone", "alice", "alice", false, 1_799_000_000L, 1_800_000_000L),
-        DeviceInfo(2, "Old tablet", "alice", "alice", true, 1_790_000_000L, null),
+        DeviceInfo(1, "Pixel phone", "alice", "alice", false, clockSec() - 1_000_000L, clockSec()),
+        DeviceInfo(2, "Old tablet", "alice", "alice", true, clockSec() - 10_000_000L, null),
     ))
     private var offerCounter = 100L
 
