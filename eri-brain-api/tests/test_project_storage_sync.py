@@ -161,3 +161,14 @@ def test_sync_counts_estimate_then_apply_then_are_idempotent(world):
     assert again["added"] == again["changed"] == again["removed"] == 0
     off = pss.sync_counts(store, sid, pid, "alice", dry_run=False, env={}, port_factory=mk)
     assert off["enabled"] is False and off["added"] == 0
+
+
+def test_the_files_token_may_come_from_a_file(tmp_path):
+    f = tmp_path / "tok"
+    f.write_text("file-token-invented\n")
+    base = {"PROJECT_STORAGE_REFS": "1", "PROJECT_STORAGE_FILES_URL": "http://files.test"}
+    assert pss.enabled({**base, "PROJECT_STORAGE_FILES_TOKEN_FILE": str(f)})
+    assert pss._files_token({**base, "PROJECT_STORAGE_FILES_TOKEN_FILE": str(f), "PROJECT_STORAGE_FILES_TOKEN": "v"}) == "file-token-invented"
+    # an unreadable file is no token, and does not fall back to the variable
+    gone = {**base, "PROJECT_STORAGE_FILES_TOKEN_FILE": str(tmp_path / "missing"), "PROJECT_STORAGE_FILES_TOKEN": "v"}
+    assert pss._files_token(gone) == "" and not pss.enabled(gone)
