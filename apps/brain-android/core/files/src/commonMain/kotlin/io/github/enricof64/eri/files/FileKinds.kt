@@ -89,6 +89,22 @@ sealed interface PreviewContent {
     data object Unknown : PreviewContent
 }
 
+/** The page-for-page office preview (spec 1015): when to ask for it, and what counts as an answer. */
+object OfficePdf {
+    /** A PDF starts with `%PDF-`; anything else (an error page) is not drawn. */
+    fun looksLikePdf(b: ByteArray): Boolean =
+        b.size >= 5 && b[0] == '%'.code.toByte() && b[1] == 'P'.code.toByte() && b[2] == 'D'.code.toByte() && b[3] == 'F'.code.toByte() && b[4] == '-'.code.toByte()
+
+    /**
+     * The PDF of [item] when it is an office file and the server offers previews; null otherwise, and for every failure of the editor.
+     * Only a broken connection or a sign-in problem propagates (as [FilesError]): the text preview would fail the same way.
+     */
+    suspend fun load(backend: FilesBackend, space: String, item: FileItem): ByteArray? {
+        if (FileKinds.of(item.name) != PreviewKind.OFFICE || Capability.PREVIEW !in backend.capabilities) return null
+        return try { backend.officePdf(space, item.id)?.takeIf { looksLikePdf(it) } } catch (e: FilesError.Unsupported) { null } catch (e: FilesError.ClientRender) { null }
+    }
+}
+
 object PreviewLoader {
     /**
      * Picks the cheapest honest way to show [item]: the server's preview where it renders the kind, the original otherwise.

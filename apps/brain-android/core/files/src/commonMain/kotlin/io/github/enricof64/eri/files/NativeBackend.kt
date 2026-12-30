@@ -126,6 +126,14 @@ class NativeBackend(
         return Preview(kind, truncated, runCatching { r.bodyAsBytes() }.getOrElse { throw network(it) })
     }
 
+    /** `?format=pdf` (spec 1015): any answer but a PDF (415 off or not office, 413 big, 502/503 editor trouble) is null; a dropped connection is still an error. */
+    override suspend fun officePdf(space: String, id: String): ByteArray? {
+        val r = call { get("$base/${seg(space)}/items/${seg(id)}/preview") { parameter("format", "pdf") } }
+        if (!r.status.isSuccess() || r.headers["X-Preview-Kind"] != "office-pdf") return null
+        val b = runCatching { r.bodyAsBytes() }.getOrElse { throw network(it) }
+        return if (OfficePdf.looksLikePdf(b)) b else null
+    }
+
     // ---- search ----
     override suspend fun searchNames(query: String, space: String?, limit: Int): List<FileItem> =
         decode(get("$base/search") {

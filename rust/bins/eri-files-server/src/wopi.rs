@@ -125,6 +125,24 @@ pub struct WopiConfig {
     pub max_bytes: u64,
     pub deny_nobrain: bool,
     pub discovery_ttl: u64,
+    /// `ERI_FILES_OFFICE_PREVIEW` (default on): the page-for-page PDF preview of office files made by the editor (spec 1015).
+    pub preview: bool,
+    /// `ERI_FILES_OFFICE_PREVIEW_MAX_MB` (default 25): larger files keep the text preview.
+    pub preview_max_bytes: u64,
+    /// `ERI_FILES_OFFICE_PREVIEW_TIMEOUT_SECS` (default 30).
+    pub preview_timeout: Duration,
+    /// `ERI_FILES_OFFICE_PREVIEW_JWT_SECRET`: only for an editor that runs with JWT on.
+    pub preview_jwt_secret: Option<Secret>,
+}
+
+/// A setting that must never reach a log: its `Debug` is blank.
+#[derive(Clone)]
+pub struct Secret(pub String);
+
+impl std::fmt::Debug for Secret {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Secret(..)")
+    }
 }
 
 fn base_url(k: &str, v: String, https_ok: bool) -> Result<String, String> {
@@ -194,6 +212,21 @@ impl WopiConfig {
             max_bytes: num("ERI_FILES_WOPI_MAX_MB", 256)?.clamp(1, 4096) * 1024 * 1024,
             deny_nobrain: flag(src, "ERI_FILES_WOPI_DENY_NOBRAIN"),
             discovery_ttl: num("ERI_FILES_WOPI_DISCOVERY_TTL_SECS", 3600)?.clamp(60, 86_400),
+            preview: !matches!(
+                get_or(src, "ERI_FILES_OFFICE_PREVIEW", "1")
+                    .to_ascii_lowercase()
+                    .as_str(),
+                "0" | "false" | "no" | "off"
+            ),
+            preview_max_bytes: num("ERI_FILES_OFFICE_PREVIEW_MAX_MB", 25)?.clamp(1, 512)
+                * 1024
+                * 1024,
+            preview_timeout: Duration::from_secs(
+                num("ERI_FILES_OFFICE_PREVIEW_TIMEOUT_SECS", 30)?.clamp(5, 120),
+            ),
+            preview_jwt_secret: cfg_get(src, "ERI_FILES_OFFICE_PREVIEW_JWT_SECRET")
+                .filter(|v| !v.trim().is_empty())
+                .map(Secret),
         }))
     }
 }
@@ -606,6 +639,8 @@ pub struct Wopi {
     pub cfg: Arc<WopiConfig>,
     pub tokens: Tokens,
     pub locks: Locks,
+    /// Office PDF previews: files that failed lately and the conversion slots (`preview/office_pdf.rs`).
+    pub pdf: crate::preview::office_pdf::State,
     disc: Arc<Mutex<DiscState>>,
 }
 
@@ -616,6 +651,7 @@ impl Wopi {
             cfg: Arc::new(cfg),
             tokens: Tokens::new(),
             locks: Locks::new(secs),
+            pdf: crate::preview::office_pdf::State::new(),
             disc: Arc::new(Mutex::new(DiscState {
                 disc: None,
                 last_try: None,
@@ -726,6 +762,7 @@ pub fn routes() -> axum::Router<Arc<App>> {
         .route("/v1/files/{space}/office/new", post(office_new))
         .route("/wopi/files/{id}", get(check_file_info).post(wopi_lock_ops))
         .route("/wopi/files/{id}/contents", get(get_file).post(put_file))
+        .route("/wopi/files/{id}/preview-source", get(preview_source))
 }
 
 fn not_found() -> ApiErr {
@@ -1046,7 +1083,12 @@ fn h<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
 
 /// Everything every WOPI call must pass before a handler looks at the file: the feature flag (404), the peer, the throttle, the token,
 /// the proof, and the binding of the token to the file in the URL.
-async fn gate(app: &Arc<App>, req: &Call, id: &str) -> Result<(Session, [u8; 16]), Response> {
+async fn gate(
+    app: &Arc<App>,
+    req: &Call,
+    id: &str,
+    proof: bool,
+) -> Result<(Session, [u8; 16]), Response> {
     let w = app.wopi.as_ref().ok_or_else(|| plain(not_found()))?;
     let peer = req.peer;
     if !w.cfg.allowed_peers.is_empty() {
@@ -1076,7 +1118,7 @@ async fn gate(app: &Arc<App>, req: &Call, id: &str) -> Result<(Session, [u8; 16]
     let Some(uid) = uid else {
         return Err(deny(app));
     };
-    if w.cfg.require_proof {
+    if proof && w.cfg.require_proof {
         let ticks = h(&req.headers, "x-wopi-timestamp").and_then(|t| t.trim().parse::<u64>().ok());
         let proof = h(&req.headers, "x-wopi-proof");
         let old = h(&req.headers, "x-wopi-proofold");
@@ -1141,7 +1183,7 @@ async fn load(app: &Arc<App>, s: &Session, write: bool) -> Result<Loaded, Respon
 
 async fn check_file_info(State(app): A, Path(id): Path<String>, req: Request) -> Response {
     let req = Call::of(&req);
-    let (s, _) = match gate(&app, &req, &id).await {
+    let (s, _) = match gate(&app, &req, &id, true).await {
         Ok(v) => v,
         Err(r) => return r,
     };
@@ -1197,7 +1239,7 @@ async fn check_file_info(State(app): A, Path(id): Path<String>, req: Request) ->
 
 async fn get_file(State(app): A, Path(id): Path<String>, req: Request) -> Response {
     let req = Call::of(&req);
-    let (s, _) = match gate(&app, &req, &id).await {
+    let (s, _) = match gate(&app, &req, &id, true).await {
         Ok(v) => v,
         Err(r) => return r,
     };
@@ -1224,6 +1266,37 @@ async fn get_file(State(app): A, Path(id): Path<String>, req: Request) -> Respon
     }
 }
 
+/// The file for the editor's CONVERTER (office PDF preview): the editor fetches it by URL and signs nothing, so the proof is not asked;
+/// the peer list, the throttle and the short-lived read-only token bound to person, space and file still are. Read only, no lock.
+async fn preview_source(State(app): A, Path(id): Path<String>, req: Request) -> Response {
+    let req = Call::of(&req);
+    let (s, _) = match gate(&app, &req, &id, false).await {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    if s.write || !app.wopi.as_ref().is_some_and(|w| w.cfg.preview) {
+        return plain(not_found());
+    }
+    let l = match load(&app, &s, false).await {
+        Ok(l) => l,
+        Err(r) => return r,
+    };
+    let etag = l.m.etag();
+    match serve_file(
+        l.sc.sp.root.clone(),
+        l.path,
+        l.m.size,
+        &etag,
+        &req.headers,
+        &l.m.name,
+    )
+    .await
+    {
+        Ok(r) => r,
+        Err(e) => plain(e),
+    }
+}
+
 fn conflict(current: &str, reason: &str, body: Option<Value>) -> Response {
     let mut r = match body {
         Some(b) => (StatusCode::CONFLICT, Json(b)).into_response(),
@@ -1236,7 +1309,7 @@ fn conflict(current: &str, reason: &str, body: Option<Value>) -> Response {
 
 async fn wopi_lock_ops(State(app): A, Path(id): Path<String>, req: Request) -> Response {
     let req = Call::of(&req);
-    let (s, uid) = match gate(&app, &req, &id).await {
+    let (s, uid) = match gate(&app, &req, &id, true).await {
         Ok(v) => v,
         Err(r) => return r,
     };
@@ -1293,7 +1366,7 @@ async fn wopi_lock_ops(State(app): A, Path(id): Path<String>, req: Request) -> R
 async fn put_file(State(app): A, Path(id): Path<String>, req: Request) -> Response {
     let call = Call::of(&req);
     let body = req.into_body();
-    let (s, uid) = match gate(&app, &call, &id).await {
+    let (s, uid) = match gate(&app, &call, &id, true).await {
         Ok(v) => v,
         Err(r) => return r,
     };

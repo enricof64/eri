@@ -66,6 +66,12 @@ interface FilesBackend {
     suspend fun thumbnail(space: String, id: String, size: Int): ByteArray
     suspend fun preview(space: String, id: String): Preview
 
+    /**
+     * The page-for-page PDF of an office file, made by the server's document editor (spec 1015), or null when there is none: the editor
+     * is off or slow, the file too big, the answer not a PDF. Null always means "use [preview]'s text". A backend without the route keeps the default.
+     */
+    suspend fun officePdf(space: String, id: String): ByteArray? = null
+
     // ---- search (NAME_SEARCH) ----
     /** Filename search across [space] or, when null, every space the caller reads. */
     suspend fun searchNames(query: String, space: String? = null, limit: Int = 50): List<FileItem>
@@ -197,6 +203,7 @@ class GatedBackend(private val inner: FilesBackend) : FilesBackend {
     override suspend fun readContent(space: String, id: String, offset: Long, length: Long?): ByteArray { need(Capability.READ); return inner.readContent(space, id, offset, length) }
     override suspend fun thumbnail(space: String, id: String, size: Int): ByteArray { need(Capability.THUMBNAILS); return inner.thumbnail(space, id, size) }
     override suspend fun preview(space: String, id: String): Preview { need(Capability.PREVIEW); return inner.preview(space, id) }
+    override suspend fun officePdf(space: String, id: String): ByteArray? { need(Capability.PREVIEW); return inner.officePdf(space, id) }
     override suspend fun searchNames(query: String, space: String?, limit: Int): List<FileItem> {
         need(Capability.NAME_SEARCH); return inner.searchNames(query, space, limit.coerceIn(1, inner.capabilities.limits.maxSearchResults))
     }

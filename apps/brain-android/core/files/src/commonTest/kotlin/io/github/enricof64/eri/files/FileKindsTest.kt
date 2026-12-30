@@ -47,4 +47,40 @@ class FileKindsTest {
         assertEquals(PreviewContent.Unknown, PreviewLoader.load(fake, "alice", FileItem(id = "y", name = "blob.bin")))
         assertEquals(PreviewContent.LocalFile(PreviewKind.VIDEO), PreviewLoader.load(fake, "alice", FileItem(id = "z", name = "a.mp4")))
     }
+
+    /** A backend whose editor answer is chosen by the test: bytes, null, or an error. */
+    private class PdfBackend(val inner: FakeBackend, val answer: () -> ByteArray?) : FilesBackend by inner {
+        var asked = 0
+        override suspend fun officePdf(space: String, id: String): ByteArray? { asked++; return answer() }
+    }
+
+    private val pdfBytes = "%PDF-1.4 x".encodeToByteArray()
+
+    @Test fun anOfficeFileGetsItsPdfAndOnlyAnOfficeFile() = runTest {
+        val b = PdfBackend(FakeBackend()) { pdfBytes }
+        assertTrue(OfficePdf.load(b, "alice", FileItem(id = "a", name = "Plan.docx"))!!.contentEquals(pdfBytes))
+        assertEquals(1, b.asked)
+        // a PDF, a text file or an unknown file never asks the editor
+        assertEquals(null, OfficePdf.load(b, "alice", FileItem(id = "b", name = "Tax.pdf")))
+        assertEquals(null, OfficePdf.load(b, "alice", FileItem(id = "c", name = "a.txt")))
+        assertEquals(1, b.asked)
+    }
+
+    @Test fun noPdfMeansTheTextPreviewAsBefore() = runTest {
+        val item = FileItem(id = "a", name = "Plan.xlsx")
+        // the editor is off or failed: null; an error page that is not a PDF is also null
+        assertEquals(null, OfficePdf.load(PdfBackend(FakeBackend()) { null }, "alice", item))
+        assertEquals(null, OfficePdf.load(PdfBackend(FakeBackend()) { "<html>".encodeToByteArray() }, "alice", item))
+        assertEquals(null, OfficePdf.load(PdfBackend(FakeBackend()) { throw FilesError.Unsupported("no") }, "alice", item))
+        // a server without previews is not asked at all
+        val none = PdfBackend(FakeBackend(Capabilities.NATIVE.copy(supported = Capabilities.NATIVE.supported - Capability.PREVIEW))) { pdfBytes }
+        assertEquals(null, OfficePdf.load(none, "alice", item))
+        assertEquals(0, none.asked)
+    }
+
+    @Test fun pdfMagicIsChecked() {
+        assertTrue(OfficePdf.looksLikePdf(pdfBytes))
+        assertTrue(!OfficePdf.looksLikePdf("%PD".encodeToByteArray()))
+        assertTrue(!OfficePdf.looksLikePdf(ByteArray(0)))
+    }
 }

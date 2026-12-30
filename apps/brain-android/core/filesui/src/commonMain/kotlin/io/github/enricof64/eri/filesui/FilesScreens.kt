@@ -102,6 +102,7 @@ import io.github.enricof64.eri.files.WriteResult
 import io.github.enricof64.eri.files.FilesError
 import io.github.enricof64.eri.files.FilesLoad
 import io.github.enricof64.eri.files.FilesOffline
+import io.github.enricof64.eri.files.OfficePdf
 import io.github.enricof64.eri.files.PreviewContent
 import io.github.enricof64.eri.files.PreviewKind
 import io.github.enricof64.eri.files.PreviewLoader
@@ -652,10 +653,13 @@ private fun PreviewPage(env: FilesEnv, space: String, entry: Entry, officeAction
     val item = entry.item
     var attempt by remember { mutableStateOf(0) }
     var progress by remember { mutableStateOf<Float?>(null) }
+    // an office file first asks the server for the page-for-page PDF (spec 1015); the wait says so
+    val preparing = FileKinds.of(item.name) == PreviewKind.OFFICE && env.local.canShow(PreviewKind.PDF) && env.local.canStagePreviewPdf
     val state by produceState<PageState>(PageState.Loading(null), item.id, item.etag, attempt) {
         value = PageState.Loading(null)
         value = try {
-            when (val c = PreviewLoader.load(env.backend, space, item)) {
+            val officePdf = if (preparing) officePdfPage(env, space, item) else null
+            if (officePdf != null) officePdf else when (val c = PreviewLoader.load(env.backend, space, item)) {
                 is PreviewContent.ServerImage -> runCatching { PageState.Image(c.jpeg.decodeToImageBitmap()) }.getOrElse { localOrDetails(env, space, item, PreviewKind.IMAGE) { progress = it } }
                 is PreviewContent.Text -> PageState.Text(c.text, c.markdown, c.truncated)
                 is PreviewContent.Office -> OfficeBlocks.parse(c.json).let { if (it.blocks.isEmpty()) PageState.Details(PreviewKind.OFFICE, null) else PageState.Office(it) }
@@ -671,7 +675,7 @@ private fun PreviewPage(env: FilesEnv, space: String, entry: Entry, officeAction
             is PageState.Loading -> Column(Modifier.align(Alignment.Center).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 val p = progress
                 if (p != null) { LinearProgressIndicator(progress = { p }, Modifier.fillMaxWidth()); Text(stringResource(Res.string.preview_download, (p * 100).toInt())) }
-                else { LinearProgressIndicator(Modifier.fillMaxWidth()); Text(stringResource(Res.string.preview_loading)) }
+                else { LinearProgressIndicator(Modifier.fillMaxWidth()); Text(stringResource(if (preparing) Res.string.office_preview_preparing else Res.string.preview_loading)) }
             }
             is PageState.Image -> Image(s.bitmap, item.name, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
             is PageState.Text -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
@@ -684,6 +688,17 @@ private fun PreviewPage(env: FilesEnv, space: String, entry: Entry, officeAction
             is PageState.Failed -> ErrorBox(s.error) { attempt++ }
         }
     }
+}
+
+/**
+ * The server's PDF of an office file, kept as a local file and drawn by the PDF viewer; null (the text preview then follows) when the server
+ * has none, the platform cannot keep it, or the viewer cannot open it.
+ */
+private suspend fun officePdfPage(env: FilesEnv, space: String, item: FileItem): PageState? {
+    val pdf = OfficePdf.load(env.backend, space, item) ?: return null
+    val handle = withContext(Dispatchers.Default) { env.local.stagePreviewPdf(space, item, pdf) } ?: return null
+    if (!withContext(Dispatchers.Default) { env.local.canRender(PreviewKind.PDF, handle) }) return null
+    return PageState.Local(PreviewKind.PDF, handle)
 }
 
 /** The original on disk when the platform can draw this kind; otherwise the details card. A real failure (network) propagates. */

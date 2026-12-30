@@ -248,7 +248,24 @@ class AndroidLocalFileHost(
         // the scanner (live camera, edge detection, per-page editing, one PDF): see scan/ScanFlow.kt and docs/dev/eri-files-scanner.md
         io.github.enricof64.eri.filesui.scan.rememberDocumentScanFlow(onScanned = onScanned)
 
+    override val canStagePreviewPdf: Boolean get() = true
+
+    override fun stagePreviewPdf(space: String, item: FileItem, pdf: ByteArray): String? = runCatching {
+        val base = safeName(space, item).substringBeforeLast('.', safeName(space, item))
+        val prefix = "${space}_${item.id}_".map { if (it.isLetterOrDigit() || it == '-') it else '_' }.joinToString("")
+        // one copy per item: the previews of older revisions go
+        dir.listFiles()?.filter { it.name.startsWith(prefix) && it.name.endsWith(".preview.pdf") && it.name != "$base.preview.pdf" }?.forEach { it.delete() }
+        val out = File(dir, "$base.preview.pdf")
+        val part = File(dir, "$base.preview.pdf.part")
+        part.writeBytes(pdf)
+        out.delete()
+        check(part.renameTo(out)) { "cannot keep the preview" }
+        out.absolutePath
+    }.getOrNull()
+
     override fun forget(space: String, itemId: String) {
+        val prefix = "${space}_${itemId}_".map { if (it.isLetterOrDigit() || it == '-') it else '_' }.joinToString("")
+        dir.listFiles()?.filter { it.name.startsWith(prefix) && it.name.endsWith(".preview.pdf") }?.forEach { it.delete() }
         index.forget(space, itemId).forEach { File(dir, it).delete() }
     }
 

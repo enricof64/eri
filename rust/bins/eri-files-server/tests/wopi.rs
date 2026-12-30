@@ -902,3 +902,170 @@ fn new_blank_documents_are_created_where_the_person_may_write() {
     );
     assert_eq!(r.status, 404);
 }
+
+// ---- the page-for-page PDF preview of office files (spec 1015) ------------------------------------
+
+/// A stub CONVERTER: `POST /converter` fetches the `url` it is given (as the real editor would), counts the conversion and answers
+/// with the address of a fake PDF on itself; `GET /cache/out.pdf` serves it. `bad_pdf` answers HTML where a PDF belongs.
+struct FakeConverter {
+    port: u16,
+    conversions: Arc<std::sync::atomic::AtomicUsize>,
+    fetch_status: Arc<std::sync::atomic::AtomicUsize>,
+}
+
+fn fake_converter(bad_pdf: bool) -> FakeConverter {
+    use std::sync::atomic::Ordering;
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = l.local_addr().unwrap().port();
+    let conversions = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let fetch_status = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let (c2, f2) = (conversions.clone(), fetch_status.clone());
+    std::thread::spawn(move || {
+        for s in l.incoming() {
+            let Ok(mut s) = s else { continue };
+            let (c2, f2) = (c2.clone(), f2.clone());
+            std::thread::spawn(move || {
+                // the client may send the head and the body in separate writes: read until the body is whole
+                let mut got = Vec::new();
+                let mut buf = vec![0_u8; 16384];
+                loop {
+                    let n = s.read(&mut buf).unwrap_or(0);
+                    got.extend_from_slice(&buf[..n]);
+                    let text = String::from_utf8_lossy(&got).to_string();
+                    let want = text
+                        .to_ascii_lowercase()
+                        .split("content-length:")
+                        .nth(1)
+                        .and_then(|r| r.split("\r\n").next()?.trim().parse::<usize>().ok())
+                        .unwrap_or(0);
+                    let have = text.split("\r\n\r\n").nth(1).map_or(0, str::len);
+                    if n == 0 || (text.contains("\r\n\r\n") && have >= want) {
+                        break;
+                    }
+                }
+                let head = String::from_utf8_lossy(&got).to_string();
+                let (code, ctype, body): (u16, &str, Vec<u8>) = if head
+                    .starts_with("POST /converter ")
+                {
+                    let body = head.split("\r\n\r\n").nth(1).unwrap_or("");
+                    let v: Value = serde_json::from_str(body).unwrap_or_default();
+                    let url = v["url"].as_str().unwrap_or("").to_owned();
+                    let got =
+                        httpc::request("GET", &url, &[], b"", Duration::from_secs(10), 1 << 24)
+                            .map(|r| usize::from(r.status))
+                            .unwrap_or(0);
+                    f2.store(got, Ordering::SeqCst);
+                    c2.fetch_add(1, Ordering::SeqCst);
+                    let reply = json!({"endConvert": true, "percent": 100,
+                        "fileUrl": format!("https://office.example.org:{port}/cache/out.pdf?md5=x")});
+                    (200, "application/json", reply.to_string().into_bytes())
+                } else if head.starts_with("GET /cache/out.pdf") {
+                    let b = if bad_pdf {
+                        b"<html>no</html>".to_vec()
+                    } else {
+                        b"%PDF-1.4\nfake".to_vec()
+                    };
+                    (200, "application/pdf", b)
+                } else {
+                    (404, "text/plain", Vec::new())
+                };
+                let head = format!(
+                    "HTTP/1.1 {code} X\r\nContent-Type: {ctype}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    body.len()
+                );
+                let _ = s.write_all(head.as_bytes());
+                let _ = s.write_all(&body);
+            });
+        }
+    });
+    FakeConverter {
+        port,
+        conversions,
+        fetch_status,
+    }
+}
+
+fn pdf_of(s: &Srv, tok: &str, id: &str, extra: &[(&str, &str)]) -> httpc::Resp {
+    call_h(
+        s,
+        tok,
+        "GET",
+        &format!("{SP}/items/{id}/preview?format=pdf"),
+        b"",
+        extra,
+    )
+}
+
+#[test]
+fn an_office_file_is_converted_once_cached_and_read_checked() {
+    use std::sync::atomic::Ordering;
+    let conv = fake_converter(false);
+    let s = start(&[("ERI_FILES_WOPI_REQUIRE_PROOF", "1")], Some(conv.port));
+    let id = put_file(&s, "Plan.docx", &docx());
+    let r = pdf_of(&s, &s.alice, &id, &[]);
+    assert_eq!(r.status, 200);
+    assert!(r.body.starts_with(b"%PDF-"));
+    assert_eq!(r.header("x-preview-kind"), Some("office-pdf"));
+    // the editor could fetch the source with the one-use token and no proof
+    assert_eq!(conv.fetch_status.load(Ordering::SeqCst), 200);
+    // the second time comes from the cache: no new conversion
+    let r2 = pdf_of(&s, &s.alice, &id, &[]);
+    assert_eq!(r2.status, 200);
+    assert_eq!(conv.conversions.load(Ordering::SeqCst), 1);
+    // a conditional request is a 304
+    let etag = r.header("etag").unwrap().to_owned();
+    let r3 = pdf_of(&s, &s.alice, &id, &[("If-None-Match", etag.as_str())]);
+    assert_eq!(r3.status, 304);
+    // somebody who cannot read the file gets neither the PDF nor the cached copy
+    let r4 = pdf_of(&s, &s.bob, &id, &[]);
+    assert_ne!(r4.status, 200);
+    assert!(!r4.body.starts_with(b"%PDF-"));
+    let r5 = pdf_of(&s, &s.carol, &id, &[]);
+    assert_ne!(r5.status, 200);
+    assert_eq!(conv.conversions.load(Ordering::SeqCst), 1);
+    // a text file has no PDF preview
+    let t = put_file(&s, "a.txt", b"hello");
+    assert_eq!(pdf_of(&s, &s.alice, &t, &[]).status, 415);
+}
+
+#[test]
+fn the_source_route_needs_a_token_and_the_preview_can_be_turned_off_or_capped() {
+    let conv = fake_converter(false);
+    let s = start(&[("ERI_FILES_OFFICE_PREVIEW", "0")], Some(conv.port));
+    let id = put_file(&s, "Plan.docx", &docx());
+    assert_eq!(pdf_of(&s, &s.alice, &id, &[]).status, 415);
+    let r = httpc::request(
+        "GET",
+        &format!("{}/wopi/files/{id}/preview-source", s.base),
+        &[],
+        b"",
+        Duration::from_secs(10),
+        1 << 20,
+    )
+    .unwrap();
+    assert_eq!(r.status, 401);
+    let s2 = start(&[("ERI_FILES_OFFICE_PREVIEW_MAX_MB", "1")], Some(conv.port));
+    let big = put_file(&s2, "Big.docx", &vec![7_u8; 2 * 1024 * 1024]);
+    assert_eq!(pdf_of(&s2, &s2.alice, &big, &[]).status, 413);
+}
+
+#[test]
+fn a_dead_or_lying_editor_means_a_clean_error_and_no_cache() {
+    // nothing listens on the editor's port
+    let s = start(&[("ERI_FILES_OFFICE_PREVIEW_TIMEOUT_SECS", "5")], None);
+    let id = put_file(&s, "Plan.docx", &docx());
+    assert_eq!(pdf_of(&s, &s.alice, &id, &[]).status, 502);
+    // the editor answers, but the "PDF" is HTML
+    let conv = fake_converter(true);
+    let s2 = start(&[("ERI_FILES_WOPI_REQUIRE_PROOF", "1")], Some(conv.port));
+    let id2 = put_file(&s2, "Plan.docx", &docx());
+    let r = pdf_of(&s2, &s2.alice, &id2, &[]);
+    assert_eq!(r.status, 502);
+    // the failure is remembered: the second ask does not convert again
+    let before = conv.conversions.load(std::sync::atomic::Ordering::SeqCst);
+    assert_eq!(pdf_of(&s2, &s2.alice, &id2, &[]).status, 502);
+    assert_eq!(
+        conv.conversions.load(std::sync::atomic::Ordering::SeqCst),
+        before
+    );
+}
