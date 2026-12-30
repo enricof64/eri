@@ -381,7 +381,27 @@ fun ChatListScreen(
             androidx.compose.runtime.CompositionLocalProvider(LocalListSearch provides query) {
             when {
                 !hasSyncedOnce -> ChatListSkeleton()
-                filtered.isEmpty() -> EmptyChatsState(unreadOnly)
+                filtered.isEmpty() -> Column(Modifier.fillMaxSize()) {
+                    // Recovery actions must not depend on the list having rows: a person with no chats still needs to relink.
+                    if (bridgeDisconnected && !archiveMode) BridgeBanner(onRelink = onRelinkBridge, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
+                    if (!archiveMode) bridges.expired.forEach { b ->
+                        BridgeBanner(
+                            onRelink = { bridges.onLogin(b.id) }, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+                            text = stringResource(Res.string.bridge_banner_instagram),
+                        )
+                    }
+                    val reason = when {
+                        query.isNotBlank() -> EmptyChatsReason.SEARCH
+                        archiveMode -> EmptyChatsReason.ARCHIVE
+                        selectedCategory != null -> EmptyChatsReason.ACCOUNT
+                        unreadOnly -> EmptyChatsReason.UNREAD
+                        else -> EmptyChatsReason.NO_CHATS
+                    }
+                    EmptyChatsState(
+                        unreadOnly, Modifier.fillMaxWidth().weight(1f), reason,
+                        onAction = when (reason) { EmptyChatsReason.SEARCH -> ({ query = "" }); EmptyChatsReason.ACCOUNT -> ({ onSelectCategory(null) }); else -> null },
+                    )
+                }
                 // Every group is laid out through [chatGroup]'s own `item`/`itemsIndexed` calls,
                 // not composed eagerly inside one big item: a live homeserver can carry several
                 // hundred portals (see RoomAccumulator's own doc), and each row's [ChatAvatar]

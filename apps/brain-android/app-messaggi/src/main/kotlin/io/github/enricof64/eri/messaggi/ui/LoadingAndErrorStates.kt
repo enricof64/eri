@@ -110,10 +110,29 @@ internal fun SyncErrorBanner(detail: String, onRetry: () -> Unit, modifier: Modi
     }
 }
 
+/** Why the chat list is empty: each reason gets its own wording (and, where one exists, its own way out). */
+internal enum class EmptyChatsReason { NO_CHATS, UNREAD, SEARCH, ARCHIVE, ACCOUNT }
+
 /** The empty list: a gradient tile with an icon, a title and a hint (the old one was a bare grey line). */
 @Composable
-internal fun EmptyChatsState(unreadOnly: Boolean, modifier: Modifier = Modifier.fillMaxSize()) {
+internal fun EmptyChatsState(
+    unreadOnly: Boolean, modifier: Modifier = Modifier.fillMaxSize(),
+    reason: EmptyChatsReason = if (unreadOnly) EmptyChatsReason.UNREAD else EmptyChatsReason.NO_CHATS,
+    onAction: (() -> Unit)? = null,
+) {
     val c = BrainTheme.colors
+    val (title, hint) = when (reason) {
+        EmptyChatsReason.NO_CHATS -> Res.string.no_chats to Res.string.empty_chats_hint
+        EmptyChatsReason.UNREAD -> Res.string.no_unread_chats to Res.string.empty_unread_hint
+        EmptyChatsReason.SEARCH -> Res.string.no_chats_search to Res.string.empty_search_hint
+        EmptyChatsReason.ARCHIVE -> Res.string.no_chats_archive to Res.string.empty_archive_hint
+        EmptyChatsReason.ACCOUNT -> Res.string.no_chats_account to Res.string.empty_account_hint
+    }
+    val actionLabel = when (reason) {
+        EmptyChatsReason.SEARCH -> Res.string.empty_clear_search
+        EmptyChatsReason.ACCOUNT -> Res.string.empty_show_all_accounts
+        else -> null
+    }
     Box(modifier.padding(32.dp), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Box(
@@ -122,14 +141,12 @@ internal fun EmptyChatsState(unreadOnly: Boolean, modifier: Modifier = Modifier.
                 contentAlignment = Alignment.Center,
             ) { Icon(Icons.Rounded.Forum, contentDescription = null, tint = c.t1, modifier = Modifier.size(36.dp)) }
             Text(
-                stringResource(if (unreadOnly) Res.string.no_unread_chats else Res.string.no_chats),
+                stringResource(title),
                 color = c.t1, style = BrainType.body.copy(fontWeight = FontWeight.Medium), textAlign = TextAlign.Center,
                 modifier = Modifier.padding(top = 12.dp),
             )
-            Text(
-                stringResource(if (unreadOnly) Res.string.empty_unread_hint else Res.string.empty_chats_hint),
-                color = c.t3, style = BrainType.meta, textAlign = TextAlign.Center,
-            )
+            Text(stringResource(hint), color = c.t3, style = BrainType.meta, textAlign = TextAlign.Center)
+            if (actionLabel != null && onAction != null) BrainButton(stringResource(actionLabel), onAction, modifier = Modifier.padding(top = 8.dp))
         }
     }
 }
