@@ -68,7 +68,8 @@ def test_owner_mail_is_accepted_once_the_raw_trace_is_read(monkeypatch):
 
 def test_no_export_means_still_rejected(monkeypatch):
     m, _ = go(monkeypatch, raw=None)
-    assert "no Received header" in (why(m) or "")
+    assert why(m)                                                          # the weaker read-output headers are NOT kept: nothing to trust
+    assert "received" not in m.headers and "authentication-results" not in m.headers and "x-eri-order" not in m.headers
 
 
 def test_no_received_at_all_is_rejected(monkeypatch):
@@ -143,5 +144,5 @@ def test_a_plain_read_never_exports(monkeypatch):
 def test_only_the_intake_callers_ask_for_the_raw_trace():
     import pathlib
     root = pathlib.Path(himalaya.__file__).parent
-    hits = sorted(str(p.relative_to(root)) for p in root.rglob("*.py") if "raw_trace=True" in p.read_text(encoding="utf-8"))
-    assert hits == ["himalaya.py", "mail_autoreply.py", "mail_profile_run.py"] or hits == ["mail_autoreply.py", "mail_profile_run.py"]
+    hits = sorted(str(p.relative_to(root)) for p in root.rglob("*.py") if "add_raw_trace(" in p.read_text(encoding="utf-8") and p.name != "himalaya.py")
+    assert hits == ["mail_autoreply.py"]                # the loops reach it through `ma.trace_if_needed`

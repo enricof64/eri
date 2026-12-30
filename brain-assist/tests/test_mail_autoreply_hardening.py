@@ -45,8 +45,7 @@ def box(monkeypatch, tmp_path):
     for k, v in {"MAIL_AUTOREPLY_ACCOUNT": "eri", "MAIL_AUTOREPLY_MODE": "live",
                  "MAIL_AUTOREPLY_STATE": str(tmp_path / "state.json")}.items():
         monkeypatch.setenv(k, v)
-    for k in ("MAX_PER_DAY", "MAX_PER_HOUR", "SENDER_PER_DAY", "MAX_PER_RUN", "ALLOW", "DENY", "REQUIRE_AUTH",
-              "AUTHSERV_ID"):
+    for k in ("MAX_PER_DAY", "MAX_PER_HOUR", "SENDER_PER_DAY", "MAX_PER_RUN", "ALLOW", "DENY", "REQUIRE_AUTH"):
         monkeypatch.delenv("MAIL_AUTOREPLY_" + k, raising=False)
     monkeypatch.setattr(himalaya, "configured", lambda: True)
     monkeypatch.setattr(himalaya, "account", lambda n: ACC)
@@ -185,14 +184,14 @@ def test_deny_and_allow_lists(box, monkeypatch):
     monkeypatch.setenv("MAIL_AUTOREPLY_DENY", "bad@sender.example, spam.example")
     box.baseline()
     box.add(1, frm="bad@sender.example", ar=AUTH)
-    box.add(2, frm="x@mail.spam.example", ar="mx; dkim=pass header.d=mail.spam.example")
+    box.add(2, frm="x@mail.spam.example", ar="mx.example.net; dkim=pass header.d=mail.spam.example")
     box.add(3, frm="ok@sender.example")
     r = go()
     assert r["replied"] == 1 and r["skipped"] == {"mittente in lista di blocco": 2}
     monkeypatch.setenv("MAIL_AUTOREPLY_ALLOW", "friend.example")
     monkeypatch.setenv("MAIL_AUTOREPLY_DENY", "")
     box.add(4, frm="z@sender.example")
-    box.add(5, frm="f@friend.example", ar="mx; dkim=pass header.d=friend.example")
+    box.add(5, frm="f@friend.example", ar="mx.example.net; dkim=pass header.d=friend.example")
     r = go()
     assert r["replied"] == 1 and "sender not on the allow list" in r["skipped"]
     assert box.sent[-1]["To"] == "f@friend.example"

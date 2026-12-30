@@ -58,7 +58,6 @@ _ALLOWED = {("envelope", "list"), ("message", "read"), ("message", "send"), ("me
             ("folder", "list"), ("attachment", "download"), ("message", "move"), ("message", "export")}
 # `message move` is allowed ONLY into these two folders (report-intake filing): never a delete, never an arbitrary target.
 MOVE_TARGETS = ("prompt-injection", "Junk")
-_SAFE_TOKEN = re.compile(r"^[\w.@+\-/ \[\]]{1,200}$", re.UNICODE)
 HEADERS = ["From", "To", "Cc", "Reply-To", "Subject", "Date", "Message-ID", "In-Reply-To",
            "References", "List-Id", "List-Unsubscribe", "List-Unsubscribe-Post", "Precedence", "Auto-Submitted",
            "X-Auto-Response-Suppress", "Return-Path", "Received", "Authentication-Results",
@@ -283,10 +282,25 @@ def _env(acc: Optional[Account] = None) -> Dict[str, str]:
     return keep
 
 
+# Account and folder values: no leading dash or space (never an option), no control characters. An account name has no space at all;
+# a folder may keep inner spaces (real folder names such as `Sent Items`), nothing else changes for it.
+_SAFE_TOKEN = re.compile(r"[\w.@+/\[\]][\w.@+\-/\[\]]{0,199}", re.UNICODE)
+_SAFE_FOLDER = re.compile(r"[^\s\-\x00-\x1f\x7f][^\x00-\x1f\x7f]{0,199}")
+
+
+def _check_tokens(args: Sequence[str]) -> None:
+    for i, a in enumerate(args[:-1]):
+        if a == "--account" and not _SAFE_TOKEN.fullmatch(args[i + 1]):
+            raise MailError("account name not allowed")
+        if a == "--folder" and not _SAFE_FOLDER.fullmatch(args[i + 1]):
+            raise MailError("folder name not allowed")
+
+
 def _check_argv(args: Sequence[str]) -> None:
     sub = tuple(args[:2])
     if sub not in _ALLOWED:
         raise MailError(f"comando himalaya non ammesso: {' '.join(sub)}")
+    _check_tokens(args)
     if sub == ("message", "read") and "--preview" not in args:
         # The lock for "never mark as read": a read without --preview
         # would apply the Seen flag. It must not be able to start, not even by mistake.
@@ -592,12 +606,32 @@ async def read_message(acc: Union[str, Account], mid: str, *, folder: str = "INB
         # himalaya 1.2 answers rc=0 and empty text for a nonexistent id (measured)
         raise MailError(f"messaggio {mid} non trovato in {folder}")
     if raw_trace and any(h.lower() in TRACE_HEADERS for h in headers):
-        try:
-            m = apply_raw_trace(m, await raw_headers(acc, mid, folder=folder))
-        except MailError as e:
-            # fail closed: without the raw trace headers the provenance check finds no Received and rejects the sender
-            log.warning("HIMALAYA raw trace headers unavailable: %s", str(e)[:120])
+        m = await add_raw_trace(acc, mid, m, folder=folder)
     return m
+
+
+RAW_EXPORT_MAX_BODY = 1_000_000          # a message whose text is already this long is not exported again just to read its trace
+
+
+def clear_trace(m: Message) -> Message:
+    """Drop every provenance header the weaker source (the read output) gave: it cannot be trusted without the raw message, so the
+    provenance check finds nothing and fails closed."""
+    for k in (*TRACE_HEADERS, "x-eri-order"):
+        m.headers.pop(k, None)
+    return m
+
+
+async def add_raw_trace(acc: Union[str, Account], mid: str, m: Message, *, folder: str = "INBOX") -> Message:
+    """Overlay the real Received / Authentication-Results from the raw message, only for a mail whose sender needs provenance (the caller
+    decides). A message that is too big, or an export that fails, clears the trace headers instead of keeping the read-output ones."""
+    if len(m.body or "") > RAW_EXPORT_MAX_BODY:
+        log.warning("HIMALAYA raw trace skipped: message too large")
+        return clear_trace(m)
+    try:
+        return apply_raw_trace(m, await raw_headers(acc, mid, folder=folder))
+    except MailError as e:
+        log.warning("HIMALAYA raw trace headers unavailable: %s", str(e)[:120])
+        return clear_trace(m)
 
 
 async def move_message(acc: Union[str, Account], mid: str, target: str, *, folder: str = "INBOX") -> None:
