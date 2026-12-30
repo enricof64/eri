@@ -156,6 +156,7 @@ internal fun ThreadScreen(
         translator = translator, phoneLang = env.phoneLanguage(), finance = finance,
     )
     var barHeight by remember { mutableStateOf(0) }
+    val stacked = threadActionsStacked(LocalDensity.current.fontScale)
     val density = LocalDensity.current
     val showOrb = aiOn && last != null
     Box(Modifier.fillMaxSize()) {
@@ -175,26 +176,11 @@ internal fun ThreadScreen(
                     Text(item.mailbox.label.ifBlank { item.mailbox.address }, style = BrainType.meta, color = colors.t3, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-            if (writable) {
-                IconButton(onClick = { c.act(item, MailOp.ARCHIVE); c.close() }) { Icon(Icons.Rounded.Archive, stringResource(Res.string.action_archive), tint = colors.t1) }
-                IconButton(onClick = { c.act(item, MailOp.TRASH); c.close() }) { Icon(Icons.Rounded.Delete, stringResource(Res.string.action_trash), tint = colors.t1) }
-                IconButton(onClick = { if (item.isUnread) c.act(item, MailOp.READ) else { c.act(item, MailOp.UNREAD); c.close() } }) {
-                    Icon(if (item.isUnread) Icons.Rounded.MarkEmailRead else Icons.Rounded.MarkEmailUnread, stringResource(if (item.isUnread) Res.string.action_mark_read else Res.string.action_mark_unread), tint = colors.t1)
-                }
-            }
-            Box {
-                IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, stringResource(Res.string.action_more), tint = colors.t1) }
-                DropdownMenu(menu, { menu = false }) {
-                    DropdownMenuItem({ Text(stringResource(Res.string.action_snooze)) }, onClick = { menu = false; snooze = true })
-                    if (writable) DropdownMenuItem({ Text(stringResource(Res.string.folder_spam)) }, onClick = { menu = false; c.act(item, MailOp.SPAM); c.close() })
-                    if (inbox.features.mailFilter && last != null) FilterAction.entries.forEach { a ->
-                        DropdownMenuItem({ Text(stringResource(feedbackText(a))) }, onClick = {
-                            menu = false
-                            scope.launch { filterNote = try { c.backend.filterFeedback(item.mailbox.id, last.id, a); "" } catch (e: MailError) { e.code } }
-                        })
-                    }
-                }
-            }
+            if (!stacked) ThreadActions(item, writable, menu, { menu = it }, c, inbox, last, scope, { filterNote = it }, { snooze = true })
+        }
+        // at large text the title gets the whole width and the actions move to their own row, so the subject stays readable
+        if (stacked) Row(Modifier.fillMaxWidth().padding(horizontal = Space.xs), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+            ThreadActions(item, writable, menu, { menu = it }, c, inbox, last, scope, { filterNote = it }, { snooze = true })
         }
         // an agent's mailbox is read only by design: no banner on every message (the list says it once). Another read-only box offers the switch.
         if (!writable && !embedded && box != null && box.isAgent != true) SwitchBanner(box, MailboxFlag.WRITE, c, stringResource(Res.string.no_write_hint))
@@ -267,4 +253,37 @@ internal fun ThreadScreen(
 private fun feedbackText(a: FilterAction) = when (a) {
     FilterAction.NOT_SPAM -> Res.string.fb_not_spam; FilterAction.SPAM -> Res.string.fb_spam; FilterAction.ALWAYS_NOTIFY -> Res.string.fb_always_notify
     FilterAction.NEVER_NOTIFY -> Res.string.fb_never_notify; FilterAction.BLOCK_SENDER -> Res.string.fb_block
+}
+
+/** From this font scale on, the thread actions leave the title row (see [ThreadScreen]). */
+internal const val STACK_FONT_SCALE = 1.3f
+
+internal fun threadActionsStacked(fontScale: Float): Boolean = fontScale >= STACK_FONT_SCALE
+
+@Composable
+private fun ThreadActions(
+    item: io.github.enricof64.eri.mail.ConversationItem, writable: Boolean, menu: Boolean, setMenu: (Boolean) -> Unit, c: MailController, inbox: InboxState, last: ThreadMessage?,
+    scope: kotlinx.coroutines.CoroutineScope, setFilterNote: (String) -> Unit, openSnooze: () -> Unit,
+) {
+    val colors = BrainTheme.colors
+    if (writable) {
+                IconButton(onClick = { c.act(item, MailOp.ARCHIVE); c.close() }) { Icon(Icons.Rounded.Archive, stringResource(Res.string.action_archive), tint = colors.t1) }
+                IconButton(onClick = { c.act(item, MailOp.TRASH); c.close() }) { Icon(Icons.Rounded.Delete, stringResource(Res.string.action_trash), tint = colors.t1) }
+                IconButton(onClick = { if (item.isUnread) c.act(item, MailOp.READ) else { c.act(item, MailOp.UNREAD); c.close() } }) {
+                    Icon(if (item.isUnread) Icons.Rounded.MarkEmailRead else Icons.Rounded.MarkEmailUnread, stringResource(if (item.isUnread) Res.string.action_mark_read else Res.string.action_mark_unread), tint = colors.t1)
+                }
+            }
+            Box {
+                IconButton(onClick = { setMenu(true) }) { Icon(Icons.Rounded.MoreVert, stringResource(Res.string.action_more), tint = colors.t1) }
+                DropdownMenu(menu, { setMenu(false) }) {
+                    DropdownMenuItem({ Text(stringResource(Res.string.action_snooze)) }, onClick = { setMenu(false); openSnooze() })
+                    if (writable) DropdownMenuItem({ Text(stringResource(Res.string.folder_spam)) }, onClick = { setMenu(false); c.act(item, MailOp.SPAM); c.close() })
+                    if (inbox.features.mailFilter && last != null) FilterAction.entries.forEach { a ->
+                        DropdownMenuItem({ Text(stringResource(feedbackText(a))) }, onClick = {
+                            setMenu(false)
+                            scope.launch { setFilterNote(try { c.backend.filterFeedback(item.mailbox.id, last.id, a); "" } catch (e: MailError) { e.code }) }
+                        })
+                    }
+                }
+            }
 }
