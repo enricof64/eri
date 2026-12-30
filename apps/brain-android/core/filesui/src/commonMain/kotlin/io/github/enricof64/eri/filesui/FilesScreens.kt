@@ -171,7 +171,7 @@ fun FilesRoot(env: FilesEnv, openAt: String? = null, openInvitations: Boolean = 
                 if (env.demo) Banner(stringResource(Res.string.demo_banner), env.onExitDemo?.let { stringResource(Res.string.exit_demo) to it })
                 when (tab) {
                     Tab.FILES -> FilesTab(env, ctl, { server = true }, { settings = true }, { about = true }) { preview = it }
-                    Tab.SEARCH -> SearchTab(env) { preview = it }
+                    Tab.SEARCH -> SearchTab(env, { e -> selectTab(Tab.FILES); ctl.pendingFolder = io.github.enricof64.eri.files.Crumb(e.item.space.orEmpty(), e.item.id, e.path, e.item.name) }) { preview = it }
                     Tab.SHARED -> SharedTab(env, { space -> selectTab(Tab.FILES); ctl.pendingSpace = space }, { inbox = true }, { devices = true }) { f -> selectTab(Tab.FILES); ctl.pendingShared = f }
                 }
             }
@@ -260,6 +260,9 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Uni
     // a folder another person shared: it is opened as a root of its own, by its id (the tab asked for it)
     val pendingShared = ctl.pendingShared
     LaunchedEffect(pendingShared) { pendingShared?.let { ctl.pendingShared = null; ctl.openShared(it) } }
+    // a folder found by the search: opened as a place of its own (the tab asked for it)
+    val pendingFolder = ctl.pendingFolder
+    LaunchedEffect(pendingFolder) { pendingFolder?.let { ctl.pendingFolder = null; ctl.openFolder(it) } }
     FileBrowserBackHandler(enabled = state.crumbs.isNotEmpty()) { scope.launch { if (!ctl.back()) ctl.closeAll() } }
 
     // "My public links" needs the capability and no role: the list spans the spaces the person manages

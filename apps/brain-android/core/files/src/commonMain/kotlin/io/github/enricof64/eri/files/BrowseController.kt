@@ -54,6 +54,9 @@ class BrowseController(
      */
     var linkSpaces: Set<String> = emptySet()
 
+    /** A folder another screen asked to open (a search result): the browse screen opens it as a place of its own. */
+    var pendingFolder: Crumb? = null
+
     /** A shared folder another screen asked to open (the Shared tab). */
     var pendingShared: SharedFolder? = null
 
@@ -71,6 +74,9 @@ class BrowseController(
 
     /** Opens a folder as a place of its own (a favourite): the stack starts there. */
     suspend fun openTarget(t: LinkTarget) = go(listOf(Crumb(t.space, t.id, "", t.name)))
+
+    /** Opens a folder found elsewhere (a search result) as a place of its own; Back leaves the browser. */
+    suspend fun openFolder(c: Crumb) = go(listOf(c))
 
     /** Reopens a folder stack saved before the screen was recreated (rotation, process death); an empty stack does nothing. */
     suspend fun restore(crumbs: List<Crumb>) { if (crumbs.isNotEmpty()) go(crumbs) }
