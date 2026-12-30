@@ -92,7 +92,7 @@ internal fun DownloadsScreen(app: ArchiveContainer, back: () -> Unit) {
                                 val file = if (r.serverId == null) File(folder!!.dir, r.path)
                                 else backend?.let { b -> runCatching { fetch(b, folder!!.space, r, ctx.cacheDir) }.getOrNull() }
                                 busyId = null
-                                if (file == null) message = R.string.dl_fetch_failed else open(ctx, file)
+                                if (file == null) message = R.string.dl_fetch_failed else viewFile(ctx, file)
                             }
                         }.padding(vertical = 6.dp),
                     ) {
@@ -133,7 +133,7 @@ private suspend fun fetch(b: FilesBackend, space: String, r: DownloadRow, cache:
     target
 }
 
-private fun open(ctx: android.content.Context, f: File) {
+internal fun viewFile(ctx: android.content.Context, f: File) {
     val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)
     val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(f.extension.lowercase()) ?: "*/*"
     runCatching {

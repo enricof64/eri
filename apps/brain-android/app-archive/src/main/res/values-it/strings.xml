@@ -126,4 +126,56 @@
         <item quantity="one">manca %d giorno</item>
         <item quantity="other">mancano %d giorni</item>
     </plurals>
+
+    <!-- Luogo ERI Files (spec 1000, A2): parole corte e semplici, niente codici. -->
+    <string name="erif_connect">Collega</string>
+    <string name="erif_account">Account</string>
+    <string name="erif_loading">Carico...</string>
+    <string name="erif_spaces_mine">I miei spazi</string>
+    <string name="erif_spaces_family">Famiglia</string>
+    <string name="erif_spaces_projects">Progetti</string>
+    <string name="erif_favourites">Preferiti</string>
+    <string name="erif_shared">Condivisi con me</string>
+    <string name="erif_not_available">Non disponibile</string>
+    <string name="erif_read_only">Solo lettura</string>
+    <string name="erif_no_spaces">Non ci sono spazi da mostrare.</string>
+    <string name="erif_path">Percorso</string>
+    <string name="erif_search">Cerca per nome</string>
+    <string name="erif_search_close">Chiudi la ricerca</string>
+    <string name="erif_search_idle">Scrivi un nome.</string>
+    <string name="erif_search_searching">Cerco...</string>
+    <string name="erif_search_none">Non trovo niente.</string>
+    <string name="erif_search_none_offline">Non trovo niente su questo telefono. Non c\'è collegamento, quindi il server non è stato interpellato.</string>
+    <string name="erif_search_from_phone">Non c\'è collegamento. Solo ciò che questo telefono già conosce.</string>
+    <string name="erif_search_saved">Ultima risposta salvata, di %1$s fa.</string>
+    <string name="erif_offline">Non c\'è collegamento. Questo è l\'ultimo elenco salvato, di %1$s fa.</string>
+    <string name="erif_save">Salva sul telefono</string>
+    <string name="erif_saving">Salvo %1$s...</string>
+    <string name="erif_opening">Apro %1$s...</string>
+    <string name="erif_stop">Ferma</string>
+    <string name="erif_saved">Salvato sul telefono.</string>
+    <string name="erif_stopped">Fermato.</string>
+    <string name="erif_kept">Tenuto su questo telefono</string>
+    <string name="erif_more">Mostra altri</string>
+    <string name="erif_retry">Riprova</string>
+    <string name="erif_percent">%1$d per cento</string>
+    <string name="erif_p_sign_in">Accedi di nuovo.</string>
+    <string name="erif_p_denied">Non hai il permesso di vedere questo.</string>
+    <string name="erif_p_not_found">Non c\'è più.</string>
+    <string name="erif_p_no_connection">Nessun collegamento al server.</string>
+    <string name="erif_p_busy">Il server è occupato. Riprova tra poco.</string>
+    <string name="erif_p_too_large">Il file è troppo grande.</string>
+    <string name="erif_p_other">Qualcosa non ha funzionato.</string>
+    <plurals name="erif_age_minutes">
+        <item quantity="one">%d minuto</item>
+        <item quantity="other">%d minuti</item>
+    </plurals>
+    <plurals name="erif_age_hours">
+        <item quantity="one">%d ora</item>
+        <item quantity="other">%d ore</item>
+    </plurals>
+    <plurals name="erif_age_days">
+        <item quantity="one">%d giorno</item>
+        <item quantity="other">%d giorni</item>
+    </plurals>
 </resources>

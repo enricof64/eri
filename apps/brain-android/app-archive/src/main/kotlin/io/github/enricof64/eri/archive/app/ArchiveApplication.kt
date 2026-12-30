@@ -4,6 +4,20 @@ package io.github.enricof64.eri.archive.app
 import android.app.Application
 import android.content.Context
 import io.github.enricof64.eri.archive.BuildConfig
+import io.github.enricof64.eri.files.FilesBackend
+import io.github.enricof64.eri.files.FilesEndpoint
+import io.github.enricof64.eri.files.FilesOwnerData
+import io.github.enricof64.eri.files.FilesRepository
+import io.github.enricof64.eri.files.FilesSchema
+import io.github.enricof64.eri.files.FilesSessionProvider
+import io.github.enricof64.eri.files.GatedBackend
+import io.github.enricof64.eri.files.NativeBackend
+import io.github.enricof64.eri.files.PinStore
+import io.github.enricof64.eri.files.SessionExchange
+import io.github.enricof64.eri.files.SqlFilesCache
+import io.github.enricof64.eri.files.SqlPinStore
+import io.github.enricof64.eri.store.SqlDb
+import io.github.enricof64.eri.store.openAndroidSqlDb
 import io.github.enricof64.eri.security.KeystoreSecretStorage
 import io.github.enricof64.eri.security.PrefsKeyValueStorage
 import io.github.enricof64.eri.shared.BrainRepository
@@ -34,6 +48,35 @@ class ArchiveContainer(private val context: Context) {
         profiles.setActive(p.id)
     }
 
+    private val db: SqlDb by lazy { openAndroidSqlDb(context, "eri-archive-files.db", FilesSchema) }
+
+    /** What the ERI Files place needs for one profile: the client of `:core:files` (backend, last-answer cache, pins). ONE per profile and address. */
+    class ErifSession(val key: String, val owner: String, val backend: FilesBackend, val repo: FilesRepository, val pins: PinStore)
+
+    private val erifSessions = HashMap<String, ErifSession>()
+    private val providers = HashMap<String, Pair<String, FilesSessionProvider>>()
+
+    /** The session of the brain-assist at the profile's address, renewed before it ends; the Files host never sees the ERI token itself. */
+    private fun providerFor(profile: Profile): FilesSessionProvider = synchronized(providers) {
+        val key = profile.serverUrl
+        providers[profile.id]?.takeIf { it.first == key }?.second ?: FilesSessionProvider(
+            mint = { eri -> SessionExchange(profile.serverUrl, { eri }, http).mint(eri) },
+            nowMs = { System.currentTimeMillis() },
+        ).also { providers[profile.id] = key to it }
+    }
+
+    /** Null when the profile's files server address cannot be worked out. */
+    fun erifSession(profile: Profile): ErifSession? = synchronized(erifSessions) {
+        val base = FilesEndpoint.resolve(profile) ?: return null
+        val key = "${profile.id}|${profile.serverUrl}|${profile.filesUrl}"
+        erifSessions[profile.id]?.takeIf { it.key == key }?.let { return it }
+        val backend = GatedBackend(
+            NativeBackend(base, { providerFor(profile).tokenFor(profiles.token(profile.id).orEmpty()) }, http, onUnauthorized = { providerFor(profile).rejected() }),
+        )
+        val repo = FilesRepository(backend, profile.id, SqlFilesCache(db), now = { System.currentTimeMillis() })
+        ErifSession(key, profile.id, backend, repo, SqlPinStore(db, profile.id)).also { erifSessions[profile.id] = it }
+    }
+
     val accounts = AccountManager(profiles, repository::verify, revokeToken = { server, token -> repository.authApi().logout(server, token) })
 
     /**
@@ -41,6 +84,9 @@ class ArchiveContainer(private val context: Context) {
      * copies fetched from the server and the profile's sync pairing; its background pass is cancelled. Files in the sync folder stay.
      */
     suspend fun signOut(id: String) {
+        synchronized(erifSessions) { erifSessions.remove(id) }
+        synchronized(providers) { providers.remove(id) }
+        withContext(Dispatchers.IO) { FilesOwnerData.wipe(db, id) }
         accounts.logout(id) { p ->
             withContext(Dispatchers.IO) { ArchiveSignOut(context.cacheDir, sync) { SyncWorker.cancel(context) }.wipe(p.id) }
         }

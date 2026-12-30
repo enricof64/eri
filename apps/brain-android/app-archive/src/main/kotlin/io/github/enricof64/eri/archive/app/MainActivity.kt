@@ -68,7 +68,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Screen { HOME, CONNECT, EXPLAIN, FOLDER, SYNC_SETUP, NOTICES, DOWNLOADS, TRASH }
+private enum class Screen { HOME, CONNECT, EXPLAIN, FOLDER, SYNC_SETUP, NOTICES, DOWNLOADS, TRASH, ERIFILES }
 
 /** Touch targets of the whole app: 56 dp at least (spec 1000.2). */
 internal val BigTarget = 56.dp
@@ -80,12 +80,13 @@ private fun ArchiveApp(app: ArchiveContainer) {
     var rootId by rememberSaveable { mutableStateOf("") }
     var path by rememberSaveable { mutableStateOf("") }
     when (screen) {
-        Screen.HOME -> Home(app, connect = { screen = Screen.CONNECT }, syncSetup = { screen = Screen.SYNC_SETUP }, notices = { screen = Screen.NOTICES }, downloads = { screen = Screen.DOWNLOADS }, trash = { screen = Screen.TRASH }, open = { id ->
+        Screen.HOME -> Home(app, connect = { screen = Screen.CONNECT }, erifiles = { screen = Screen.ERIFILES }, syncSetup = { screen = Screen.SYNC_SETUP }, notices = { screen = Screen.NOTICES }, downloads = { screen = Screen.DOWNLOADS }, trash = { screen = Screen.TRASH }, open = { id ->
             rootId = id
             path = ""
             screen = if (app.roots.accessMode() == AccessMode.ALL_FILES) Screen.FOLDER else Screen.EXPLAIN
         })
         Screen.CONNECT -> Connect(app) { screen = Screen.HOME }
+        Screen.ERIFILES -> ErifScreen(app, back = { screen = Screen.HOME }, account = { screen = Screen.CONNECT })
         Screen.SYNC_SETUP -> SyncSetup(app) { screen = Screen.HOME }
         Screen.DOWNLOADS -> DownloadsScreen(app) { screen = Screen.HOME }
         Screen.TRASH -> TrashScreen(app.trash) { screen = Screen.HOME }
@@ -96,7 +97,7 @@ private fun ArchiveApp(app: ArchiveContainer) {
 }
 
 @Composable
-private fun Home(app: ArchiveContainer, connect: () -> Unit, syncSetup: () -> Unit, notices: () -> Unit, downloads: () -> Unit, trash: () -> Unit, open: (String) -> Unit) {
+private fun Home(app: ArchiveContainer, connect: () -> Unit, erifiles: () -> Unit, syncSetup: () -> Unit, notices: () -> Unit, downloads: () -> Unit, trash: () -> Unit, open: (String) -> Unit) {
     val profiles by app.profiles.state.collectAsStateWithLifecycle()
     val roots = remember { app.roots.roots() }
     val access = remember { app.roots.accessMode() }
@@ -120,7 +121,7 @@ private fun Home(app: ArchiveContainer, connect: () -> Unit, syncSetup: () -> Un
             FilesPlaceState.NoServer -> stringResource(R.string.eri_files_no_server)
             is FilesPlaceState.Connected -> stringResource(R.string.eri_files_connected, s.host)
         }
-        PlaceCard(stringResource(R.string.eri_files_title), filesDetail, connect)
+        PlaceCard(stringResource(R.string.eri_files_title), filesDetail, if (FilesPlace.state(profiles.active) is FilesPlaceState.Connected) erifiles else connect)
         SyncCard(app, syncSetup, downloads)
         PlaceCard(stringResource(R.string.notices_title), stringResource(R.string.notices_card), notices)
         PlaceCard(stringResource(R.string.trash_title), stringResource(R.string.trash_card), trash)
