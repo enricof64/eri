@@ -32,6 +32,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
@@ -176,23 +178,33 @@ internal const val SEGMENTED_SCROLL_OPTIONS = 4
 
 internal fun segmentedScrolls(fontScale: Float, options: Int = 0): Boolean = fontScale > SEGMENTED_SCROLL_FONT_SCALE || options >= SEGMENTED_SCROLL_OPTIONS
 
+/** Which edges of a sideways-scrolling strip still hide something: (before, after). Pure, so a test pins it. */
+internal fun scrollCues(value: Int, max: Int): Pair<Boolean, Boolean> = (value > 0) to (value < max)
+
 /** A short segmented switch (Personal / Family, the three total views). At large text sizes it scrolls sideways: a label is never cut. */
 @Composable
 internal fun <T> Segmented(options: List<T>, selected: T, label: @Composable (T) -> String, onSelect: (T) -> Unit, modifier: Modifier = Modifier) {
     val c = BrainTheme.colors
     val scrolls = segmentedScrolls(LocalDensity.current.fontScale, options.size)
-    Row(
-        modifier.clip(RoundedCornerShape(12.dp)).background(c.s2).then(if (scrolls) Modifier.horizontalScroll(rememberScrollState()) else Modifier).padding(3.dp),
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
-    ) {
-        options.forEach { o ->
-            val on = o == selected
-            Box(
-                (if (scrolls) Modifier else Modifier.weight(1f)).heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp)).background(if (on) c.s1 else c.s2)
-                    .clickable { onSelect(o) }.semantics { role = Role.Tab; semanticsSelected = on }.padding(vertical = Space.sm, horizontal = Space.md),
-                contentAlignment = Alignment.Center,
-            ) { Text(label(o), style = BrainType.label, color = if (on) c.t1 else c.t3, maxLines = 1, softWrap = false) }
+    val scroll = rememberScrollState()
+    val (before, after) = scrollCues(scroll.value, scroll.maxValue)
+    Box(modifier.clip(RoundedCornerShape(12.dp)).background(c.s2)) {
+        Row(
+            Modifier.then(if (scrolls) Modifier.horizontalScroll(scroll) else Modifier).padding(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            options.forEach { o ->
+                val on = o == selected
+                Box(
+                    (if (scrolls) Modifier else Modifier.weight(1f)).heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp)).background(if (on) c.s1 else c.s2)
+                        .clickable { onSelect(o) }.semantics { role = Role.Tab; semanticsSelected = on }.padding(vertical = Space.sm, horizontal = Space.md),
+                    contentAlignment = Alignment.Center,
+                ) { Text(label(o), style = BrainType.label, color = if (on) c.t1 else c.t3, maxLines = 1, softWrap = false) }
+            }
         }
+        // a chevron on the edge that still hides tabs: the strip is known to scroll
+        if (scrolls && before) Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, null, tint = c.t1, modifier = Modifier.align(Alignment.CenterStart).background(c.s2).size(24.dp))
+        if (scrolls && after) Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = c.t1, modifier = Modifier.align(Alignment.CenterEnd).background(c.s2).size(24.dp))
     }
 }
 
