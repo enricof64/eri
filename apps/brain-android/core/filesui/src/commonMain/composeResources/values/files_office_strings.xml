@@ -34,4 +34,5 @@
     <string name="office_problem_other">The editor could not be opened.</string>
     <string name="office_preview_note">This is a text-only preview: layout, colours and images are not shown. Open the document to see it as it is.</string>
     <string name="office_preview_empty">There is nothing to read in this preview. Open the document to see it as it is.</string>
+    <string name="office_preview_preparing">Preparing the preview of the document</string>
 </resources>

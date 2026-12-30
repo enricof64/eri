@@ -23,6 +23,15 @@ interface LocalFileHost {
 
     fun canShow(kind: PreviewKind): Boolean
 
+    /** Whether [stagePreviewPdf] works here: without it the server is not even asked for the office PDF. */
+    val canStagePreviewPdf: Boolean get() = false
+
+    /**
+     * Keeps [pdf] (the page-for-page preview of the office file [item], spec 1015) as a local file the PDF viewer can draw and returns its
+     * handle for [View] with [PreviewKind.PDF]; null when this platform cannot. One copy per item and revision: a newer one replaces the old.
+     */
+    fun stagePreviewPdf(space: String, item: FileItem, pdf: ByteArray): String? = null
+
     /** Whether the local copy [handle] can really be drawn (a damaged or password PDF cannot): false = the details card. Cheap; default yes. */
     fun canRender(kind: PreviewKind, handle: String): Boolean = true
 

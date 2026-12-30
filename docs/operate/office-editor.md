@@ -55,6 +55,12 @@ The token is bound to one person, one file and one mode. A person who loses acce
 | `ERI_FILES_WOPI_MAX_MB` | 256 | Largest file that is opened or saved through the editor (1 to 4096). |
 | `ERI_FILES_WOPI_DENY_NOBRAIN` | off | `1` refuses an edit session on a file under a `.nobrain` marker: the content would leave the Files server for another service. |
 | `ERI_FILES_WOPI_DISCOVERY_TTL_SECS` | 3600 | How long the editor's discovery (action addresses and proof keys) is cached; it is fetched again at once when a proof does not verify, at most every 30 seconds. |
+| `ERI_FILES_OFFICE_PREVIEW` | on (with the WOPI host) | `0` turns off the page-for-page PDF preview of office files (spec 1015). The apps then show the text preview. |
+| `ERI_FILES_OFFICE_PREVIEW_MAX_MB` | 25 | Largest file converted for the preview (1 to 512); larger ones keep the text preview. |
+| `ERI_FILES_OFFICE_PREVIEW_TIMEOUT_SECS` | 30 | How long one conversion may take (5 to 120). |
+| `ERI_FILES_OFFICE_PREVIEW_JWT_SECRET` | none | Only when the editor runs with JWT on: signs the conversion request. Never logged. |
+
+The preview uses the editor's conversion API: the editor downloads the file from `ERI_FILES_WOPI_PUBLIC_URL` (route `/wopi/files/{id}/preview-source`, short-lived read-only token) and ERI Files fetches the PDF from `ERI_FILES_WOPI_EDITOR_URL`. If the editor refuses requests to private addresses, allow the ERI Files address in its request filter; without that the preview falls back to text.
 
 Sessions and locks live in the memory of the server: a **restart ends open editing sessions** (the editor's save fails, the app asks
 for a new session; the document itself is intact up to the last save).

@@ -305,6 +305,28 @@ fn media_err(e: MediaErr) -> ApiErr {
     }
 }
 
+fn pdf_err(e: crate::preview::office_pdf::PdfErr) -> ApiErr {
+    use crate::preview::office_pdf::PdfErr;
+    match e {
+        PdfErr::Unsupported => err(
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            "unsupported",
+            "no PDF preview for this file",
+        ),
+        PdfErr::TooLarge => err(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "too_large",
+            "the file is too large for the PDF preview",
+        ),
+        PdfErr::Busy => busy(),
+        PdfErr::Failed(_) => err(
+            StatusCode::BAD_GATEWAY,
+            "conversion_failed",
+            "the document could not be converted",
+        ),
+    }
+}
+
 async fn jpeg_of(app: &Arc<App>, l: &Located, edge: u32) -> Result<Vec<u8>, ApiErr> {
     if l.meta.size > media::MAX_INPUT_BYTES {
         return Err(media_err(MediaErr::TooLarge));
@@ -392,9 +414,16 @@ async fn preview(
     State(app): A,
     axum::Extension(pr): Pr,
     Path((space, uid)): Path<(String, String)>,
+    Query(q): Q,
     headers: HeaderMap,
 ) -> R {
     let l = locate(&app, &pr, &space, &uid).await?;
+    // `?format=pdf`: the page-for-page PDF of an office file (spec 1015); any error means "use the text preview"
+    if q.get("format").map(String::as_str) == Some("pdf") {
+        return crate::preview::office_pdf_response(&app, &pr, &space, &l, &headers)
+            .await
+            .map_err(pdf_err);
+    }
     match media::kind_of(&l.meta.name) {
         Kind::Image => {
             let bytes = jpeg_of(&app, &l, media::PREVIEW_EDGE).await?;

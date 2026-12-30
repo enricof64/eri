@@ -34,4 +34,5 @@
     <string name="office_problem_other">Non è stato possibile aprire l'editor.</string>
     <string name="office_preview_note">Questa è solo un'anteprima del testo: impaginazione, colori e immagini non si vedono. Apri il documento per vederlo com'è.</string>
     <string name="office_preview_empty">In questa anteprima non c'è niente da leggere. Apri il documento per vederlo com'è.</string>
+    <string name="office_preview_preparing">Preparo l'anteprima del documento</string>
 </resources>
