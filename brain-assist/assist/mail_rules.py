@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import ipaddress
 import re
-from typing import Dict, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 
 from . import instance as _inst
 
@@ -215,16 +215,73 @@ def trusted_relays() -> Tuple[ipaddress._BaseNetwork, ...]:
 
 
 def _connecting_ip(received_line: str) -> Optional[ipaddress._BaseAddress]:
-    """The address in brackets in the `from ... ( ... [ip])` part of OUR Received line (the last bracket of the first comment after `from`)."""
-    m = re.search(r"\bfrom\b[^()]*\(([^()]*)\)", received_line, re.I)
-    if not m:
-        return None
-    br = re.findall(r"\[([^\[\]]+)\]", m.group(1))
-    if not br:
-        return None
+    """The connecting address OUR MX recorded in its `Received:` line: after the `from` token, the FIRST balanced parenthesised group at
+    top level, and in it the LAST `[ip]` that sits directly at that group's own level (not inside a nested comment such as an ASN/GeoIP
+    note, and never from a later group such as `using TLS`). Nested comments, backslash escapes and folded whitespace are handled;
+    `[IPv6:...]` literals are read. Unbalanced parentheses or anything unparsable give None (fail closed); never raises."""
     try:
+        line = " ".join((received_line or "").split())
+        depth, quoted, esc = 0, False, False
+        seen_from, grp_open, grp_done = False, False, False
+        word: List[str] = []
+        cur: List[str] = []          # text of the target group at its own level (nested comments cut out)
+        for ch in line:
+            if depth == 0:
+                if esc:
+                    esc = False
+                    word.append(ch)
+                    continue
+                if quoted:
+                    if ch == "\\":
+                        esc = True
+                    elif ch == '"':
+                        quoted = False
+                    continue
+                if ch == '"':
+                    quoted = True
+                    word.clear()
+                    continue
+                if ch != "(":
+                    if ch.isspace():
+                        if "".join(word).lower() == "from":
+                            seen_from = True
+                        word.clear()
+                    elif ch == ")":
+                        return None
+                    else:
+                        word.append(ch)
+                    continue
+                if "".join(word).lower() == "from":
+                    seen_from = True
+                word.clear()
+                depth = 1
+                if seen_from and not grp_done:
+                    grp_open = True
+                continue
+            # inside a comment
+            if esc:
+                esc = False
+                continue
+            if ch == "\\":
+                esc = True
+                continue
+            if ch == "(":
+                depth += 1
+                continue
+            if ch == ")":
+                depth -= 1
+                if depth == 0 and grp_open:
+                    grp_open, grp_done = False, True
+                continue
+            if depth == 1 and grp_open:
+                cur.append(ch)
+        if depth != 0 or quoted or not grp_done:
+            return None
+        br = re.findall(r"\[([^\[\]]+)\]", "".join(cur))
+        if not br:
+            return None
         return ipaddress.ip_address(re.sub(r"^ipv6:", "", br[-1].strip(), flags=re.I))
-    except ValueError:
+    except Exception:  # noqa: BLE001 - a header parser must never raise
         return None
 
 
