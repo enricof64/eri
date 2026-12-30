@@ -202,10 +202,11 @@ private suspend fun openDevPath(env: FilesEnv, ctl: BrowseController, path: Stri
 }
 
 @Composable
-internal fun Banner(text: String, action: Pair<String, () -> Unit>? = null) {
+internal fun Banner(text: String, action: Pair<String, () -> Unit>? = null, dismiss: Pair<String, () -> Unit>? = null) {
     Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.secondaryContainer).padding(start = 16.dp, end = if (action != null) 8.dp else 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(text, Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
         if (action != null) TextButton(action.second) { Text(action.first) }
+        if (dismiss != null) TextButton(dismiss.second) { Text(dismiss.first) }
     }
 }
 
@@ -329,7 +330,10 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Uni
     var sharing by remember { mutableStateOf(false) }
     var shareFailed by remember { mutableStateOf(false) }
     // the system share sheet sends the FILE itself: a local copy is made first (a cached one is reused)
+    var lastShared by remember { mutableStateOf<FileItem?>(null) }
     fun shareFile(item: FileItem) {
+        if (sharing) return // one preparation at a time: a second tap would only start the same download again
+        lastShared = item
         sharing = true; shareFailed = false
         scope.launch {
             val h = runCatching { env.local.fetch(env.backend, crumb.space, item) {} }.getOrNull()
@@ -431,7 +435,11 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Uni
     if (demoNote) AlertDialog({ demoNote = false }, text = { Text(stringResource(Res.string.share_in_demo)) }, confirmButton = { TextButton({ demoNote = false }) { Text(stringResource(Res.string.dialog_ok)) } })
     if (sharing || shareFailed) Box(Modifier.align(Alignment.BottomCenter)) {
         if (sharing) Banner(stringResource(Res.string.share_preparing))
-        else Banner(stringResource(Res.string.share_failed), stringResource(Res.string.dialog_ok) to { shareFailed = false })
+        else Banner(
+            stringResource(Res.string.share_failed),
+            lastShared?.let { stringResource(Res.string.retry) to { shareFile(it) } },
+            stringResource(Res.string.dialog_ok) to { shareFailed = false },
+        )
     }
     }
     when (val d = dialog) {
@@ -716,7 +724,19 @@ private suspend fun localOrDetails(env: FilesEnv, space: String, item: FileItem,
 private fun DetailsCard(env: FilesEnv, space: String, entry: Entry, handle: String?, officeAction: OfficeAction? = null) {
     val item = entry.item
     var h by remember(item.id, item.etag) { mutableStateOf(handle) }
+    var busy by remember(item.id, item.etag) { mutableStateOf(false) }
+    var failed by remember(item.id, item.etag) { mutableStateOf(false) }
+    var lastAct by remember(item.id, item.etag) { mutableStateOf<((String) -> Unit)?>(null) }
     val scope = rememberCoroutineScope()
+    fun withFile(act: (String) -> Unit) {
+        if (busy) return // a repeated tap must not start the same download twice
+        lastAct = act; busy = true; failed = false
+        scope.launch {
+            val ok = h ?: runCatching { env.local.fetch(env.backend, space, item) {} }.getOrNull()
+            h = ok; busy = false
+            if (ok != null) act(ok) else failed = true
+        }
+    }
     Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Icon(Icons.Default.Description, null, Modifier.size(96.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(item.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 16.dp))
@@ -735,13 +755,17 @@ private fun DetailsCard(env: FilesEnv, space: String, entry: Entry, handle: Stri
         // Secondary actions: need the original on disk. Offered only when the platform can hold local files.
         Row(Modifier.padding(top = 24.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             if (env.local !== NoLocalFiles) {
-                fun withFile(act: (String) -> Unit) = scope.launch {
-                    val ok = h ?: runCatching { env.local.fetch(env.backend, space, item) {} }.getOrNull()
-                    h = ok; if (ok != null) act(ok)
-                }
-                Button({ withFile { env.local.share(it, item.name) } }) { Text(stringResource(Res.string.share)) }
-                OutlinedButton({ withFile { env.local.openWith(it, item.name) } }) { Text(stringResource(Res.string.open_with)) }
+                Button({ withFile { env.local.share(it, item.name) } }, enabled = !busy) { Text(stringResource(Res.string.share)) }
+                OutlinedButton({ withFile { env.local.openWith(it, item.name) } }, enabled = !busy) { Text(stringResource(Res.string.open_with)) }
             }
+        }
+        if (busy) Row(Modifier.padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            androidx.compose.material3.CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+            Text(stringResource(Res.string.share_preparing), style = MaterialTheme.typography.bodyMedium)
+        }
+        if (failed) Column(Modifier.padding(top = 16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(Res.string.share_failed), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+            OutlinedButton({ lastAct?.let { withFile(it) } }) { Text(stringResource(Res.string.retry)) }
         }
     }
 }
