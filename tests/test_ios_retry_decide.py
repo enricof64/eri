@@ -154,10 +154,16 @@ def test_workflow_shape():
         assert a["strategy"]["fail-fast"] is False and "include" in a["strategy"]["matrix"]
         assert a["with"]["app"] == "${{ matrix.app }}" and a["with"]["version"] == "${{ matrix.version }}"
         assert a["needs"] == (["plan", "gate"] if n == 1 else f"decide-{n-1}")
-        assert jobs[f"decide-{n}"]["needs"] == ["plan", f"attempt{n}"]
         cond = jobs[f"decide-{n}"]["if"]
         assert "always()" in cond and "cancelled()" not in cond.replace("'cancelled'", "")
-        assert "needs.plan.result == 'success'" in cond and f"needs.attempt{n}.result == 'failure'" in cond
+        # the attempt's own matrix result is NEVER read: GitHub reported it in a way that skipped decide (26/12, 30/12)
+        assert f"needs.attempt{n}.result" not in cond
+        if n == 1:
+            assert jobs["decide-1"]["needs"] == ["plan", "gate", "attempt1"]
+            assert "needs.plan.result == 'success'" in cond and "needs.gate.result == 'success'" in cond
+        else:
+            assert jobs[f"decide-{n}"]["needs"] == ["plan", f"decide-{n-1}", f"attempt{n}"]
+            assert f"needs.decide-{n-1}.outputs.retry == 'true'" in cond
         assert f"--attempt {n} " in jobs[f"decide-{n}"]["steps"][1]["run"]
     assert "pull_request" not in on
     b = yaml.safe_load((ROOT / ".github/workflows/ios-testflight-build.yml").read_text())
