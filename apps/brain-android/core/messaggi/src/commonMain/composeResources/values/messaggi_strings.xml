@@ -519,4 +519,12 @@
     <string name="gif_sending">Sending GIF…</string>
     <string name="a11y_message_actions">Message actions</string>
     <string name="a11y_pin_toggle">Pin or unpin chat</string>
+    <string name="empty_account_hint">Nothing in this account yet. Show all accounts to see your other chats.</string>
+    <string name="empty_archive_hint">Chats you archive are kept here. Swipe a chat and choose Archive to add one.</string>
+    <string name="empty_clear_search">Clear search</string>
+    <string name="empty_search_hint">Check the spelling or try a different name.</string>
+    <string name="empty_show_all_accounts">Show all accounts</string>
+    <string name="no_chats_account">No chats in this account.</string>
+    <string name="no_chats_archive">Nothing archived.</string>
+    <string name="no_chats_search">No chats match your search.</string>
 </resources>

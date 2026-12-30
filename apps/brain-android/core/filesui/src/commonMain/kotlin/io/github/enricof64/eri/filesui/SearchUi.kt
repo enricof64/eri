@@ -53,7 +53,7 @@ import org.jetbrains.compose.resources.stringResource
  * contents) appears only when the backend has the capability: the native server has none, so it is hidden there.
  */
 @Composable
-internal fun SearchTab(env: FilesEnv, open: (PreviewRequest) -> Unit) {
+internal fun SearchTab(env: FilesEnv, openFolder: (Entry) -> Unit, open: (PreviewRequest) -> Unit) {
     var q by rememberSaveable { mutableStateOf("") }
     var ask by rememberSaveable { mutableStateOf(false) }
     val canAsk = FilesGate.allowed(FilesAction.ASK, env.backend.capabilities, SpaceRole.READ)
@@ -69,13 +69,14 @@ internal fun SearchTab(env: FilesEnv, open: (PreviewRequest) -> Unit) {
             label = { Text(stringResource(if (ask && canAsk) Res.string.ask_hint else Res.string.search_hint)) },
             modifier = Modifier.fillMaxWidth().padding(16.dp),
         )
-        if (ask && canAsk) AskPane(env, q, open) else NamesPane(env, q, index, open)
+        if (ask && canAsk) AskPane(env, q, openFolder, open) else NamesPane(env, q, index, openFolder, open)
     }
 }
 
 @Composable
-private fun NamesPane(env: FilesEnv, q: String, index: LocalSearchIndex?, open: (PreviewRequest) -> Unit) {
-    val remote by produceState<FilesLoad<List<Entry>>?>(null, q, env) {
+private fun NamesPane(env: FilesEnv, q: String, index: LocalSearchIndex?, openFolder: (Entry) -> Unit, open: (PreviewRequest) -> Unit) {
+    var attempt by remember { mutableStateOf(0) }
+    val remote by produceState<FilesLoad<List<Entry>>?>(null, q, env, attempt) {
         value = null
         if (q.isBlank()) return@produceState
         delay(300)
@@ -90,7 +91,7 @@ private fun NamesPane(env: FilesEnv, q: String, index: LocalSearchIndex?, open: 
         }
         is SearchState.Searching -> {
             LinearProgressIndicator(Modifier.fillMaxWidth())
-            ResultList(state.local, open)
+            ResultList(state.local, openFolder, open)
         }
         is SearchState.Results -> {
             when (state.source) {
@@ -98,25 +99,26 @@ private fun NamesPane(env: FilesEnv, q: String, index: LocalSearchIndex?, open: 
                 SearchSource.SAVED_ANSWER -> state.offline?.let { Banner(offlineText(it)) }
                 SearchSource.SERVER -> Unit
             }
-            ResultList(state.items, open)
+            ResultList(state.items, openFolder, open)
         }
         is SearchState.Empty -> Text(
             stringResource(if (state.online) Res.string.search_empty else Res.string.search_empty_offline),
             Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        is SearchState.Failed -> ErrorBox(state.error, null)
+        is SearchState.Failed -> ErrorBox(state.error) { attempt++ }
     }
 }
 
 @Composable
-private fun ResultList(items: List<Entry>, open: (PreviewRequest) -> Unit) {
+private fun ResultList(items: List<Entry>, openFolder: (Entry) -> Unit, open: (PreviewRequest) -> Unit) {
     LazyColumn {
         items(items, key = { (it.item.space ?: "") + "/" + it.item.id }) { e ->
             ListItem(
                 headlineContent = { Text(e.item.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 supportingContent = { Text(e.path, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 leadingContent = { Icon(if (e.item.isDir) Icons.Default.Folder else Icons.Default.Description, null) },
-                modifier = Modifier.clickable(enabled = !e.item.isDir) {
+                modifier = Modifier.clickable {
+                    if (e.item.isDir) { openFolder(e); return@clickable }
                     val files = items.filter { !it.item.isDir && it.item.space == e.item.space }
                     open(PreviewRequest(e.item.space.orEmpty(), files, files.indexOfFirst { it.item.id == e.item.id }.coerceAtLeast(0)))
                 },
@@ -127,9 +129,10 @@ private fun ResultList(items: List<Entry>, open: (PreviewRequest) -> Unit) {
 
 /** The question mode: one call to the backend when the person submits, then the answer card and the files it came from. */
 @Composable
-private fun AskPane(env: FilesEnv, q: String, open: (PreviewRequest) -> Unit) {
+private fun AskPane(env: FilesEnv, q: String, openFolder: (Entry) -> Unit, open: (PreviewRequest) -> Unit) {
     var submitted by rememberSaveable { mutableStateOf("") }
-    val state by produceState<AskState>(AskState.Idle, submitted, env) {
+    var attempt by remember { mutableStateOf(0) }
+    val state by produceState<AskState>(AskState.Idle, submitted, env, attempt) {
         if (submitted.isBlank()) { value = AskState.Idle; return@produceState }
         value = AskState.Working
         value = try { AskState.of(env.backend.ask(submitted)) } catch (e: CancellationException) { throw e } catch (e: FilesError) { AskState.of(e) }
@@ -141,7 +144,7 @@ private fun AskPane(env: FilesEnv, q: String, open: (PreviewRequest) -> Unit) {
             AskState.Working -> LinearProgressIndicator(Modifier.fillMaxWidth())
             AskState.NothingFound -> Text(stringResource(Res.string.ask_nothing), color = MaterialTheme.colorScheme.onSurfaceVariant)
             AskState.Offline -> Text(stringResource(Res.string.ask_offline), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            is AskState.Failed -> ErrorBox(s.error, null)
+            is AskState.Failed -> ErrorBox(s.error) { attempt++ }
             is AskState.Answer -> Column {
                 if (s.answer.text.isNotBlank()) Text(s.answer.text, style = MaterialTheme.typography.bodyLarge)
                 if (s.answer.sources.isNotEmpty()) {
@@ -154,7 +157,7 @@ private fun AskPane(env: FilesEnv, q: String, open: (PreviewRequest) -> Unit) {
                     }
                 }
                 val hits = s.answer.hits.map { Entry(it, it.path ?: it.name) }
-                if (hits.isNotEmpty()) ResultList(hits, open)
+                if (hits.isNotEmpty()) ResultList(hits, openFolder, open)
             }
         }
     }

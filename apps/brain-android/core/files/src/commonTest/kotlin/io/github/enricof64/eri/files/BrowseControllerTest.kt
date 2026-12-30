@@ -28,6 +28,17 @@ class BrowseControllerTest {
         assertFalse(ctl.back(), "at the top there is nowhere to go back to")
     }
 
+    @Test fun openFolderShowsAFoundFolderAsAPlaceOfItsOwn() = runTest {
+        ctl.openSpace(fake.spaces().first { it.name == "alice" })
+        val taxes = ctl.state.value.entries.first { it.item.name == "Taxes" }
+        val other = BrowseController(repo, MemoryPinStore()) { now }
+        other.openFolder(Crumb("alice", taxes.item.id, taxes.path, taxes.item.name))
+        assertEquals("Taxes", other.current?.title)
+        ctl.open(taxes)
+        assertEquals(ctl.state.value.entries.map { it.path }, other.state.value.entries.map { it.path })
+        assertFalse(other.back(), "a found folder is the top: back leaves the browser")
+    }
+
     @Test fun offlineShowsTheCacheWithItsAge() = runTest {
         val space = fake.spaces().first { it.name == "alice" }
         ctl.openSpace(space)

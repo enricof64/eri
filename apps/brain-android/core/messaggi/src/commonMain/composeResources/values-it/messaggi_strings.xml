@@ -486,4 +486,12 @@
     <string name="gif_sending">Invio GIF…</string>
     <string name="a11y_message_actions">Azioni sul messaggio</string>
     <string name="a11y_pin_toggle">Fissa o stacca la chat</string>
+    <string name="empty_account_hint">Qui non c'è ancora nulla. Mostra tutti gli account per vedere le altre chat.</string>
+    <string name="empty_archive_hint">Le chat archiviate restano qui. Scorri una chat e scegli Archivia per aggiungerne una.</string>
+    <string name="empty_clear_search">Cancella la ricerca</string>
+    <string name="empty_search_hint">Controlla l'ortografia o prova un altro nome.</string>
+    <string name="empty_show_all_accounts">Mostra tutti gli account</string>
+    <string name="no_chats_account">Nessuna chat in questo account.</string>
+    <string name="no_chats_archive">Nessuna chat archiviata.</string>
+    <string name="no_chats_search">Nessuna chat corrisponde alla ricerca.</string>
 </resources>

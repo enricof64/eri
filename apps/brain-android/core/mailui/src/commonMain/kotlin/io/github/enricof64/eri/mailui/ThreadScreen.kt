@@ -207,7 +207,7 @@ internal fun ThreadScreen(
         MessageQueueBanner(queued, c::cancelQueued, c::retryQueued, c::dismissQueued)
         filterNote?.let { Banner(if (it.isEmpty()) filterDone else stringResource(Res.string.fb_failed, it), if (it.isEmpty()) colors.aqua else colors.rose, actionLabel = stringResource(Res.string.action_dismiss), onAction = { filterNote = null }) }
         if (inbox.features.mailFilter) Box(Modifier.padding(horizontal = Space.margin)) { FilterChips(FilterLabels.of(item)) }
-        t.error?.let { e -> if (t.messages.isEmpty()) Banner(stringResource(Res.string.thread_error, e.code), colors.rose, actionLabel = stringResource(Res.string.thread_retry), onAction = { c.open(item) }) }
+        t.error?.let { e -> if (t.messages.isEmpty()) Banner(stringResource(Res.string.thread_error), colors.rose, actionLabel = stringResource(Res.string.thread_retry), onAction = { c.open(item) }) }
         when {
             t.messages.isEmpty() && t.loading -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = colors.t2, strokeWidth = 2.dp, modifier = Modifier.size(24.dp))

@@ -64,7 +64,10 @@
     <string name="refused_changes">%1$d modifiche non sono state applicate e sono state annullate. Dettagli in cima alla posta.</string>
 
     <string name="banner_offline">Offline: vedi la posta salvata su questo telefono.</string>
-    <string name="banner_error">Il server ha risposto con un errore (%1$s). Vedi quello che c'è sul telefono.</string>
+    <string name="banner_error">Qualcosa è andato storto sul server. Vedi quello che c'è sul telefono.</string>
+    <string name="banner_error_auth">Il collegamento a questa casella va rinnovato. Accedi di nuovo dalle impostazioni della posta. Vedi quello che c'è sul telefono.</string>
+    <string name="banner_error_busy">Il server è occupato. Vedi quello che c'è sul telefono; tira giù per aggiornare.</string>
+    <string name="banner_error_server">Il server di posta ha un problema. Vedi quello che c'è sul telefono; tira giù per aggiornare.</string>
     <string name="banner_pending">%1$d modifiche in attesa di essere inviate. Partono quando il server è raggiungibile.</string>
     <string name="banner_failed">%1$d modifiche non si sono potute applicare e sono state annullate: %2$s</string>
     <string name="reason_write_off">l'organizzazione della posta è spenta per quella casella</string>
@@ -262,7 +265,7 @@
     <string name="attachment_failed">Non riesco a scaricare il file (%1$s).</string>
     <string name="attachment_working">Scarico...</string>
     <string name="thread_retry">Riprova</string>
-    <string name="thread_error">Non riesco a caricare la conversazione (%1$s).</string>
+    <string name="thread_error">Non riesco a caricare la conversazione. Riprova.</string>
     <string name="chip_needs_reply">Da rispondere</string>
     <string name="chip_important">Importante</string>
     <string name="chip_newsletter">Newsletter</string>

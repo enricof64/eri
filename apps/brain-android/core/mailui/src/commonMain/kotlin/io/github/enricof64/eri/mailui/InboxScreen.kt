@@ -39,6 +39,9 @@ import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -180,15 +183,22 @@ private fun SelectionBar(state: InboxState, c: MailController, extras: MailExtra
     val box = picked.map { it.mailbox.id }.distinct().singleOrNull()
     val labels = box?.let { MailLabels.userLabels(state.folders[it].orEmpty()) }.orEmpty()
     var labelling by remember { mutableStateOf(false) }
+    var menu by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().padding(start = Space.xs, end = Space.xs, top = Space.sm), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = c::clearSelected) { Icon(Icons.Rounded.Close, stringResource(Res.string.action_close), tint = colors.t1) }
         Text(stringResource(Res.string.select_count, state.selected.size), style = BrainType.cardTitle, color = colors.t1, modifier = Modifier.weight(1f))
-        IconButton(onClick = c::selectAllShown) { Icon(Icons.Rounded.SelectAll, stringResource(Res.string.select_all), tint = colors.t1) }
         IconButton(onClick = { c.bulk(MailOp.ARCHIVE) }) { Icon(Icons.Rounded.Archive, stringResource(Res.string.action_archive), tint = colors.t1) }
         IconButton(onClick = { c.bulk(MailOp.TRASH) }) { Icon(Icons.Rounded.Delete, stringResource(Res.string.action_trash), tint = colors.t1) }
-        IconButton(onClick = { c.bulk(MailOp.READ) }) { Icon(Icons.Rounded.MarkEmailRead, stringResource(Res.string.action_mark_read), tint = colors.t1) }
-        IconButton(onClick = { c.bulk(MailOp.STAR) }) { Icon(Icons.Rounded.Star, stringResource(Res.string.action_star), tint = colors.t1) }
-        if (extras != null && box != null && labels.isNotEmpty() && state.canWrite(box)) IconButton(onClick = { labelling = true }) { Icon(Icons.AutoMirrored.Rounded.Label, stringResource(Res.string.lbl_apply), tint = colors.t1) }
+        // The less frequent actions sit in a labelled menu so the row fits narrow screens and large fonts.
+        Box {
+            IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, stringResource(Res.string.action_more), tint = colors.t1) }
+            DropdownMenu(menu, { menu = false }) {
+                DropdownMenuItem({ Text(stringResource(Res.string.select_all)) }, onClick = { menu = false; c.selectAllShown() }, leadingIcon = { Icon(Icons.Rounded.SelectAll, null) })
+                DropdownMenuItem({ Text(stringResource(Res.string.action_mark_read)) }, onClick = { menu = false; c.bulk(MailOp.READ) }, leadingIcon = { Icon(Icons.Rounded.MarkEmailRead, null) })
+                DropdownMenuItem({ Text(stringResource(Res.string.action_star)) }, onClick = { menu = false; c.bulk(MailOp.STAR) }, leadingIcon = { Icon(Icons.Rounded.Star, null) })
+                if (extras != null && box != null && labels.isNotEmpty() && state.canWrite(box)) DropdownMenuItem({ Text(stringResource(Res.string.lbl_apply)) }, onClick = { menu = false; labelling = true }, leadingIcon = { Icon(Icons.AutoMirrored.Rounded.Label, null) })
+            }
+        }
     }
     if (labelling && extras != null) LabelDialog(picked, labels, onToggle = { l, add -> extras.setLabel(picked, l, add) }, onDismiss = { labelling = false })
 }

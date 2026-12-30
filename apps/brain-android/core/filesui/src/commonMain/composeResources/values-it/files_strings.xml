@@ -275,4 +275,8 @@
     <string name="server_need_token">Incolla il token per provare questo indirizzo.</string>
     <string name="about_privacy_policy">Informativa sulla privacy</string>
     <string name="about_support">Assistenza</string>
+    <string name="spaces_only_shared">Le cartelle condivise sono in Condivisi</string>
+    <string name="spaces_only_shared_hint">Qui non c'è uno spazio tuo da sfogliare. Apri Condivisi per vedere ciò che altri hanno condiviso con te.</string>
+    <string name="spaces_none">Nessuno spazio disponibile</string>
+    <string name="spaces_none_hint">Questo server non ha ancora uno spazio per te. Controlla le impostazioni del server o chiedi a un amministratore.</string>
 </resources>

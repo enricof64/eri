@@ -212,7 +212,7 @@ fun BrainSegmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit
     }
 }
 
-/** Search field: pill, 46 high (pass [height] for a denser variant, e.g. 42 dp on Fold), s2, no border. */
+/** Search field: pill, at least 46 high (it grows with larger text) (pass [height] for a denser variant, e.g. 42 dp on Fold), s2, no border. */
 @Composable
 fun BrainSearchField(
     value: String,
@@ -223,7 +223,7 @@ fun BrainSearchField(
 ) {
     val c = BrainTheme.colors
     Row(
-        modifier.fillMaxWidth().height(height).clip(CircleShape).background(c.s2).padding(horizontal = 16.dp),
+        modifier.fillMaxWidth().heightIn(min = height).clip(CircleShape).background(c.s2).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {

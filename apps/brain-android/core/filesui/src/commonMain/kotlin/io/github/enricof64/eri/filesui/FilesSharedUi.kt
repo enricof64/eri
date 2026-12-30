@@ -66,12 +66,13 @@ internal fun SharedFoldersSection(env: FilesEnv, open: (SharedFolder) -> Unit) {
     // the capability is asked once per screen; the section appears when the answer is yes
     val learned by produceState(false, env) { env.backend.refreshCapabilities(); value = true }
     if (!learned || !FilesGate.allowed(FilesAction.VIEW_SHARED_FOLDERS, env.backend.capabilities, SpaceRole.READ)) return
-    val load by produceState<FilesLoad<List<SharedFolder>>?>(null, env) { value = env.repo.shared() }
+    var reload by remember { mutableStateOf(0) }
+    val load by produceState<FilesLoad<List<SharedFolder>>?>(null, env, reload) { value = null; value = env.repo.shared() }
     Column(Modifier.fillMaxWidth()) {
         Text(stringResource(Res.string.shared_folders_title), Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp), style = MaterialTheme.typography.titleSmall)
         when (val l = load) {
             null -> LinearProgressIndicator(Modifier.fillMaxWidth().padding(16.dp))
-            is FilesLoad.Failed -> ErrorBox(l.error, null)
+            is FilesLoad.Failed -> ErrorBox(l.error) { reload++ }
             is FilesLoad.Ready -> {
                 if (l.data.isEmpty()) Text(stringResource(Res.string.shared_folders_empty), Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 for (f in l.data) {

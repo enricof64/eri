@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -359,7 +360,7 @@ fun ChatListScreen(
             BrainSearchField(
                 value = query, onValueChange = { query = it },
                 placeholder = stringResource(Res.string.search_placeholder),
-                height = if (isFoldWidth) 42.dp else 46.dp,
+                height = 48.dp,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
             )
             // Request A: the Archivio destination is a flat, filterable-by-search list — no
@@ -380,7 +381,27 @@ fun ChatListScreen(
             androidx.compose.runtime.CompositionLocalProvider(LocalListSearch provides query) {
             when {
                 !hasSyncedOnce -> ChatListSkeleton()
-                filtered.isEmpty() -> EmptyChatsState(unreadOnly)
+                filtered.isEmpty() -> Column(Modifier.fillMaxSize()) {
+                    // Recovery actions must not depend on the list having rows: a person with no chats still needs to relink.
+                    if (bridgeDisconnected && !archiveMode) BridgeBanner(onRelink = onRelinkBridge, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
+                    if (!archiveMode) bridges.expired.forEach { b ->
+                        BridgeBanner(
+                            onRelink = { bridges.onLogin(b.id) }, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+                            text = stringResource(Res.string.bridge_banner_instagram),
+                        )
+                    }
+                    val reason = when {
+                        query.isNotBlank() -> EmptyChatsReason.SEARCH
+                        archiveMode -> EmptyChatsReason.ARCHIVE
+                        selectedCategory != null -> EmptyChatsReason.ACCOUNT
+                        unreadOnly -> EmptyChatsReason.UNREAD
+                        else -> EmptyChatsReason.NO_CHATS
+                    }
+                    EmptyChatsState(
+                        unreadOnly, Modifier.fillMaxWidth().weight(1f), reason,
+                        onAction = when (reason) { EmptyChatsReason.SEARCH -> ({ query = "" }); EmptyChatsReason.ACCOUNT -> ({ onSelectCategory(null) }); else -> null },
+                    )
+                }
                 // Every group is laid out through [chatGroup]'s own `item`/`itemsIndexed` calls,
                 // not composed eagerly inside one big item: a live homeserver can carry several
                 // hundred portals (see RoomAccumulator's own doc), and each row's [ChatAvatar]
@@ -464,7 +485,7 @@ private fun MessaggiListHeader(
             BrainButton(stringResource(Res.string.fab_new_label), onNewChat, icon = Icons.Rounded.Create, height = 36.dp)
         }
         Box(
-            Modifier.size(40.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onEriSummaryTap)
+            Modifier.minimumInteractiveComponentSize().clip(CircleShape).clickable(role = Role.Button, onClick = onEriSummaryTap)
                 .semantics { contentDescription = eriSummaryCd },
             contentAlignment = Alignment.Center,
         ) { EriOrb(size = 40.dp, style = OrbStyle.TopBar) }
@@ -1288,7 +1309,7 @@ private fun SwipeActionButton(icon: ImageVector, label: String, width: Dp, onCli
     ) {
         Icon(icon, contentDescription = null, tint = c.t1, modifier = Modifier.size(20.dp))
         Text(
-            label, style = BrainType.meta.copy(fontSize = 10.sp), color = c.t2,
+            label, style = BrainType.meta, color = c.t2,
             maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
             modifier = Modifier.padding(top = 2.dp),
         )
