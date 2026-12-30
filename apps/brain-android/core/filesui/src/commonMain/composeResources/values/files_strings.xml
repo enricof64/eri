@@ -277,4 +277,8 @@
     <string name="server_need_token">Paste the token to test this address.</string>
     <string name="about_privacy_policy">Privacy policy</string>
     <string name="about_support">Support</string>
+    <string name="spaces_only_shared">Your shared folders are in Shared</string>
+    <string name="spaces_only_shared_hint">There is no space of your own to browse here. Open Shared to see what others shared with you.</string>
+    <string name="spaces_none">No spaces available</string>
+    <string name="spaces_none_hint">This server has no space for you yet. Check the server settings or ask an administrator.</string>
 </resources>

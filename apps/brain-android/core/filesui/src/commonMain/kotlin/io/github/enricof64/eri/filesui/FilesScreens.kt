@@ -170,7 +170,7 @@ fun FilesRoot(env: FilesEnv, openAt: String? = null, openInvitations: Boolean = 
             Column(Modifier.padding(pad).fillMaxSize()) {
                 if (env.demo) Banner(stringResource(Res.string.demo_banner), env.onExitDemo?.let { stringResource(Res.string.exit_demo) to it })
                 when (tab) {
-                    Tab.FILES -> FilesTab(env, ctl, { server = true }, { settings = true }, { about = true }) { preview = it }
+                    Tab.FILES -> FilesTab(env, ctl, { server = true }, { selectTab(Tab.SHARED) }, { settings = true }, { about = true }) { preview = it }
                     Tab.SEARCH -> SearchTab(env, { e -> selectTab(Tab.FILES); ctl.pendingFolder = io.github.enricof64.eri.files.Crumb(e.item.space.orEmpty(), e.item.id, e.path, e.item.name) }) { preview = it }
                     Tab.SHARED -> SharedTab(env, { space -> selectTab(Tab.FILES); ctl.pendingSpace = space }, { inbox = true }, { devices = true }) { f -> selectTab(Tab.FILES); ctl.pendingShared = f }
                 }
@@ -233,7 +233,7 @@ internal fun ErrorBox(e: FilesError, onRetry: (() -> Unit)?) {
 // ---------------------------------------------------------------------------------------------- board 1: browse
 
 @Composable
-private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Unit, openSettings: () -> Unit, openAbout: () -> Unit, open: (PreviewRequest) -> Unit) {
+private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Unit, openShared: () -> Unit, openSettings: () -> Unit, openAbout: () -> Unit, open: (PreviewRequest) -> Unit) {
     val scope = rememberCoroutineScope()
     val state by ctl.state.collectAsState()
     // the last cached list is shown at once while the server is asked again: no blank screen when the app opens
@@ -273,7 +273,7 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Uni
     var sortReload by remember { mutableStateOf(0) }
     if (state.crumbs.isEmpty()) {
         Box(Modifier.fillMaxSize()) {
-            SpacesList(spaces, { reload++ }, openServer, { ProfileButton(env, openSettings, openAbout) }, {
+            SpacesList(spaces, { reload++ }, openServer, openShared, { ProfileButton(env, openSettings, openAbout) }, {
                 SortEntry(env, sortReload) { sortOpen = true }
                 FavouritesBar(env, capsRev) { f -> f.target?.let { t -> scope.launch { ctl.openTarget(t) } } }
                 if (linksOn) TextButton({ linksOpen = true }, Modifier.padding(horizontal = 8.dp)) { Icon(Icons.Default.Link, null); Text(stringResource(Res.string.action_my_links), Modifier.padding(start = 8.dp)) }
@@ -501,7 +501,7 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Uni
 }
 
 @Composable
-private fun SpacesList(load: FilesLoad<List<Space>>?, retry: () -> Unit, openServer: () -> Unit, profile: @Composable () -> Unit, belowHeader: @Composable () -> Unit, open: (Space) -> Unit) {
+private fun SpacesList(load: FilesLoad<List<Space>>?, retry: () -> Unit, openServer: () -> Unit, openShared: () -> Unit, profile: @Composable () -> Unit, belowHeader: @Composable () -> Unit, open: (Space) -> Unit) {
     Column(Modifier.fillMaxSize()) {
         // the title and the profile control are there in every state: also when the server cannot be reached, the way out is one tap away
         Row(Modifier.fillMaxWidth().padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -519,6 +519,16 @@ private fun SpacesList(load: FilesLoad<List<Space>>?, retry: () -> Unit, openSer
             }
             is FilesLoad.Ready -> Column {
                 load.offline?.let { Banner(offlineText(it)) }
+                if (load.data.none { !it.folderOnly }) {
+                    // nothing to open here: say why, and where to go next
+                    val onlyShared = load.data.isNotEmpty()
+                    Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(stringResource(if (onlyShared) Res.string.spaces_only_shared else Res.string.spaces_none), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+                        Text(stringResource(if (onlyShared) Res.string.spaces_only_shared_hint else Res.string.spaces_none_hint), color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+                        if (onlyShared) Button(openShared) { Text(stringResource(Res.string.tab_shared)) }
+                        else OutlinedButton(openServer) { Text(stringResource(Res.string.server_settings)) }
+                    }
+                }
                 LazyColumn {
                     // a space seen only through shared folders has no root to open: its folders are in the Shared tab
                     items(load.data.filter { !it.folderOnly }, key = { it.name }) { s ->
