@@ -104,14 +104,14 @@ def cfg() -> Dict[str, Any]:
 # ── what is the person's own request ────────────────────────────────────────
 
 # Markers, in the languages a mail client writes them (it, fr, de, es, nl, pt, en). ONLY the text above the earliest marker is the person's own.
-_FWD_WORDS = (r"forwarded message|original message|messaggio inoltrato|messaggio originale|message transf[eé]r[eé]|message d'origine|"
-              r"weitergeleitete nachricht|urspr[uü]ngliche nachricht|mensaje reenviado|mensaje original|doorgestuurd bericht|oorspronkelijk bericht|"
+_FWD_WORDS = (r"forwarded message|original message|messaggio inoltrato|messaggio originale|message transf[eé]r[eé]|message d'origine|"  # i18n:allow marker patterns
+              r"weitergeleitete nachricht|urspr[uü]ngliche nachricht|mensaje reenviado|mensaje original|doorgestuurd bericht|oorspronkelijk bericht|"  # i18n:allow marker patterns
               r"mensagem encaminhada|mensagem original")  # i18n:allow marker patterns
-_FWD_LINE = re.compile(rf"^[ \t>]*(?:[-_=*~]{{2,}}[ \t]*)?(?:begin forwarded message|inizio messaggio inoltrato|d[ée]but du message transf[eé]r[eé]|"
-                       rf"anfang der weitergeleiteten nachricht|inicio del mensaje reenviado|begin doorgestuurd bericht|in[ií]cio da mensagem encaminhada|"
+_FWD_LINE = re.compile(rf"^[ \t>]*(?:[-_=*~]{{2,}}[ \t]*)?(?:begin forwarded message|inizio messaggio inoltrato|d[ée]but du message transf[eé]r[eé]|"  # i18n:allow marker patterns
+                       rf"anfang der weitergeleiteten nachricht|inicio del mensaje reenviado|begin doorgestuurd bericht|in[ií]cio da mensagem encaminhada|"  # i18n:allow marker patterns
                        rf"{_FWD_WORDS})\b[^\n]{{0,40}}$", re.I | re.M)  # i18n:allow marker patterns
 _HDR_FROM = r"(?:from|da|de|von|van|fr[aå]n|desde)"
-_HDR_OTHER = (r"(?:sent|date|datum|data|fecha|envoy[eé]|inviato|gesendet|enviado|enviada|verzonden|verzonden op|"
+_HDR_OTHER = (r"(?:sent|date|datum|data|fecha|envoy[eé]|inviato|gesendet|enviado|enviada|verzonden|verzonden op|"  # i18n:allow marker patterns
               r"subject|oggetto|objet|betreff|asunto|onderwerp|assunto|to|a|[àa]|an|para|aan|cc|kopie)")  # i18n:allow marker patterns
 _HDR_ANY = rf"(?:{_HDR_FROM}|{_HDR_OTHER})"
 _HDR_LINE = re.compile(rf"^[ \t>*]*(?:\*\*)?({_HDR_ANY})(?:\*\*)?[ \t]*:", re.I)
