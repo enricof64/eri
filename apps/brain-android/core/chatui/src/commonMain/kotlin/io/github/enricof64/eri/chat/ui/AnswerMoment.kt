@@ -21,7 +21,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import io.github.enricof64.eri.chatui.resources.*
+import kotlinx.coroutines.delay
+import org.jetbrains.compose.resources.stringResource
 import io.github.enricof64.eri.ui.components.BrainRing
 import io.github.enricof64.eri.ui.components.rememberBrainHaptics
 import io.github.enricof64.eri.ui.components.rememberReduceMotion
@@ -32,6 +39,13 @@ object AnswerMoment {
     /** Fraction of the approval window left: 1 at the start, 0 at the deadline; an unknown window reads as full. */
     fun remainingFraction(remainingMs: Long, totalMs: Long): Float =
         if (totalMs <= 0L) 1f else (remainingMs.toFloat() / totalMs.toFloat()).coerceIn(0f, 1f)
+
+    /** The «answer ready» state is announced once, when a streaming answer with text ends without an error. */
+    fun shouldAnnounce(wasStreaming: Boolean, streaming: Boolean, hasText: Boolean, isError: Boolean): Boolean =
+        wasStreaming && !streaming && hasText && !isError
+
+    /** How long the announcement node stays in the tree (long enough for the screen reader to pick it up). */
+    const val ANNOUNCE_MS = 4_000L
 
     /** Caret opacity at [phase] 0..1 of the soft pulse: between 0.35 and 1. */
     fun caretAlpha(phase: Float): Float = 0.35f + 0.65f * phase.coerceIn(0f, 1f)
@@ -63,4 +77,22 @@ fun StreamingCaret(streaming: Boolean, modifier: Modifier = Modifier) {
 @Composable
 fun ApprovalCountdownRing(remainingMs: Long, totalMs: Long, modifier: Modifier = Modifier) {
     BrainRing(AnswerMoment.remainingFraction(remainingMs, totalMs), BrainTheme.colors.amber, modifier, size = 20.dp, stroke = 2.dp)
+}
+
+/**
+ * A polite live region that tells TalkBack the answer is finished («Nova: answer ready») the moment a streaming answer ends.
+ * Invisible (1 dp, no drawing), present for a few seconds, and silent when the answer was not seen streaming (history, scroll).
+ */
+@Composable
+fun AnswerReadyAnnouncer(streaming: Boolean, hasText: Boolean, isError: Boolean, assistantName: String) {
+    var wasStreaming by remember { mutableStateOf(streaming) }
+    var announce by remember { mutableStateOf(false) }
+    LaunchedEffect(streaming) {
+        val fire = AnswerMoment.shouldAnnounce(wasStreaming, streaming, hasText, isError)
+        wasStreaming = streaming
+        if (fire) { announce = true; delay(AnswerMoment.ANNOUNCE_MS); announce = false }
+    }
+    if (!announce) return
+    val text = stringResource(Res.string.answer_ready, io.github.enricof64.eri.shared.model.AssistantNames.isolate(assistantName))
+    Box(Modifier.size(1.dp).semantics { liveRegion = LiveRegionMode.Polite; contentDescription = text })
 }

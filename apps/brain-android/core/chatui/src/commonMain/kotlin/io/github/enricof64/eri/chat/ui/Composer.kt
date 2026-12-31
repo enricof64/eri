@@ -101,6 +101,8 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import io.github.enricof64.eri.ui.components.OrbMode
 import io.github.enricof64.eri.ui.components.OrbStyle
@@ -433,20 +435,38 @@ fun Composer(
                 DictationButton(dictating, enabled = !busy || sendWhileBusy || dictating.phase != DictationPhase.IDLE,
                     onClick = { if (dictating.phase == DictationPhase.IDLE) withMic { platform.toggleDictation() } else platform.toggleDictation() })
             }
-            when (primary.action) {
-                PrimaryAction.STOP -> RoundAction(Icons.Rounded.Stop, stringResource(Res.string.stop_generation), onClick = onStop)
-                PrimaryAction.VOICE_CHAT -> {
-                    val label = listOfNotNull(stringResource(Res.string.voice_chat), orbLinkDescription(orbLink)).joinToString(", ")
-                    // the 44 dp orb IS the entry to the full-screen voice mode
-                    Box(
-                        Modifier.size(44.dp).clip(CircleShape)
-                            .clickable(role = Role.Button, onClickLabel = label) { onVoiceChat?.let { start -> withMic(start) } }
-                            .semantics { contentDescription = label },
-                        contentAlignment = Alignment.Center,
-                    ) { EriOrb(size = 44.dp, mode = orbMode, style = OrbStyle.ComposerButton, onDevice = orbLink.onDevice) }
+            // the primary button morphs between orb (voice) and send (and stop): scale + fade, nothing under reduce-motion
+            val morph = ComposerVoice.morphMs(rememberReduceMotion())
+            var shownAction by remember { mutableStateOf(primary.action) }
+            LaunchedEffect(primary.action) {
+                if (ComposerVoice.morphTick(shownAction, primary.action)) haptics.tick()
+                shownAction = primary.action
+            }
+            AnimatedContent(
+                targetState = primary.action,
+                modifier = Modifier.size(48.dp),
+                contentAlignment = Alignment.Center,
+                transitionSpec = {
+                    (fadeIn(tween(morph)) + scaleIn(tween(morph), initialScale = 0.6f)) togetherWith
+                        (fadeOut(tween(morph)) + scaleOut(tween(morph), targetScale = 0.6f))
+                },
+                label = "primaryMorph",
+            ) { action ->
+                when (action) {
+                    PrimaryAction.STOP -> RoundAction(Icons.Rounded.Stop, stringResource(Res.string.stop_generation), onClick = onStop)
+                    PrimaryAction.VOICE_CHAT -> {
+                        val label = listOfNotNull(stringResource(Res.string.voice_chat), orbLinkDescription(orbLink)).joinToString(", ")
+                        // the 44 dp orb IS the entry to the full-screen voice mode
+                        Box(
+                            Modifier.size(44.dp).clip(CircleShape)
+                                .clickable(role = Role.Button, onClickLabel = label) { onVoiceChat?.let { start -> withMic(start) } }
+                                .semantics { contentDescription = label },
+                            contentAlignment = Alignment.Center,
+                        ) { EriOrb(size = 44.dp, mode = orbMode, style = OrbStyle.ComposerButton, onDevice = orbLink.onDevice) }
+                    }
+                    PrimaryAction.SEND -> if (primary.enabled && filesReady) RoundAction(Icons.Rounded.ArrowUpward, stringResource(Res.string.send), onClick = { haptics.confirm(); submit() })
+                        else RoundAction(Icons.Rounded.ArrowUpward, stringResource(Res.string.send), onClick = {}, enabled = false)
                 }
-                PrimaryAction.SEND -> if (primary.enabled && filesReady) RoundAction(Icons.Rounded.ArrowUpward, stringResource(Res.string.send), onClick = { haptics.confirm(); submit() })
-                    else RoundAction(Icons.Rounded.ArrowUpward, stringResource(Res.string.send), onClick = {}, enabled = false)
             }
         }
     }

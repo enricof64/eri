@@ -3,6 +3,14 @@ package io.github.enricof64.eri.chat.ui
 
 import io.github.enricof64.eri.ui.theme.assistantLabel
 import io.github.enricof64.eri.ui.theme.BrainTheme
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import io.github.enricof64.eri.ui.components.BrainMotion
+import io.github.enricof64.eri.ui.components.rememberReduceMotion
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -35,6 +43,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -101,6 +110,15 @@ fun InlineApprovalCard(
             Text(stringResource(Res.string.approval_card_label), style = MaterialTheme.typography.labelSmall, color = BrainTheme.colors.amber)
             Text(title, style = MaterialTheme.typography.titleSmall, color = BrainTheme.colors.t1,
                 modifier = Modifier.padding(top = Space.xs))
+            val decided = !pending
+            val details = ApprovalSummary.details(card.result)
+            val hasBody = card.agent.isNotBlank() || card.paramsText.isNotBlank() || card.imageId != null || details != null
+            var expanded by remember(card.id) { mutableStateOf(false) }
+            val showBody = !ApprovalCollapse.collapsed(decided, expanded)
+            val reduce = rememberReduceMotion()
+            AnimatedVisibility(showBody, enter = expandVertically(tween(BrainMotion.ms(200, reduce))) + fadeIn(tween(BrainMotion.ms(200, reduce))),
+                exit = shrinkVertically(tween(BrainMotion.ms(160, reduce))) + fadeOut(tween(BrainMotion.ms(160, reduce)))) {
+                Column {
             if (card.agent.isNotBlank()) Text(stringResource(Res.string.approval_card_agent, card.agent),
                 style = MaterialTheme.typography.bodySmall, color = BrainTheme.colors.t2)
             val projectLink = io.github.enricof64.eri.chatui.approval.ProjectLinkApproval.of(card)
@@ -113,6 +131,11 @@ fun InlineApprovalCard(
             picture?.let { bmp ->
                 Image(bmp, contentDescription = stringResource(Res.string.approval_card_image, assistantLabel()), contentScale = ContentScale.Fit,
                     modifier = Modifier.padding(top = Space.sm).fillMaxWidth().heightIn(max = 260.dp).clip(MaterialTheme.shapes.medium))
+            }
+                }
+            }
+            if (ApprovalCollapse.canToggle(decided, hasBody)) TextButton(onClick = { expanded = !expanded }) {
+                Text(stringResource(if (expanded) Res.string.approval_card_hide_request else Res.string.approval_card_show_request))
             }
             Spacer(Modifier.height(Space.sm))
             when {
@@ -164,7 +187,7 @@ fun InlineApprovalCard(
             // SPEC §420: green / amber / red against what the person approved; nothing without a verdict
             io.github.enricof64.eri.chatui.approval.OutcomeCheckBadge(
                 io.github.enricof64.eri.shared.model.OutcomeCheck.of(card.outcomeCheck), Modifier.padding(top = Space.xs))
-            ApprovalSummary.details(card.result)?.let { raw ->
+            details?.takeIf { showBody }?.let { raw ->
                 var open by rememberSaveable(card.id) { mutableStateOf(false) }
                 TextButton(onClick = { open = !open }) {
                     Text(stringResource(if (open) Res.string.approval_details_hide else Res.string.approval_details_show))
