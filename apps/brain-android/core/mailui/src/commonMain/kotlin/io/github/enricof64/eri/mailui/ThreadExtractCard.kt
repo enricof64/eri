@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.mailui
 
+import io.github.enricof64.eri.ui.theme.Radii
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -42,7 +43,7 @@ internal fun ExtractCard(ex: ExtractController, finance: FinanceOrderSender? = n
     val colors = BrainTheme.colors
     LaunchedEffect(ex) { ex.peek() }
     val s by ex.state.collectAsState()
-    Column(Modifier.fillMaxWidth().padding(horizontal = Space.margin, vertical = Space.xs).clip(RoundedCornerShape(16.dp)).background(colors.s2).padding(Space.md)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = Space.margin, vertical = Space.xs).clip(RoundedCornerShape(Radii.field)).background(colors.s2).padding(Space.md)) {
         when (val st = s) {
             ExtractUi.Idle -> TextButton(onClick = ex::find, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(Res.string.extract_find), color = colors.t1) }
             ExtractUi.Loading -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.sm)) {

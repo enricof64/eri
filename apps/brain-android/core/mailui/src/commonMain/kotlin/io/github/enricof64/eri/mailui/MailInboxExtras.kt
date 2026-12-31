@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.mailui
 
+import io.github.enricof64.eri.ui.theme.Radii
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -261,7 +262,7 @@ internal fun LabelChips(names: List<String>) {
     androidx.compose.foundation.layout.FlowRow(Modifier.padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(Space.xs), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         names.take(3).forEach { n ->
             Text(n, style = BrainType.meta, color = colors.t2, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp)).background(colors.s3).padding(horizontal = Space.xs, vertical = 1.dp))
+                modifier = Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(Radii.thumb)).background(colors.s3).padding(horizontal = Space.xs, vertical = 1.dp))
         }
     }
 }

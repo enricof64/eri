@@ -144,6 +144,11 @@ data class MailboxInfo(
     /** Every address of this mailbox, the real one first and then its aliases, without repeats. An alias never replaces the real address. */
     val addresses: List<String> get() = (listOf(identity?.primary.orEmpty().ifBlank { address }) + identity?.aliases.orEmpty()).filter { it.isNotBlank() }.distinctBy { it.lowercase() }
     val isAgent: Boolean get() = ownerKind == "agent"
+    /**
+     * The spam filter learns from "this is spam" / "never notify" and the like. The server runs it only for the person's own connected
+     * mailboxes, so an assistant-owned one (answered `mail.unsupported`) must not offer these actions.
+     */
+    val canTeachFilter: Boolean get() = !isAgent
     /** Reply, forward and compose can start from this mailbox: never an agent's, and only where the server may send. */
     val canSend: Boolean get() = !isAgent && send.available
     /** Archive, star and read can reach this mailbox. When false the outbox would only collect refusals, so the screens do not offer them. */
