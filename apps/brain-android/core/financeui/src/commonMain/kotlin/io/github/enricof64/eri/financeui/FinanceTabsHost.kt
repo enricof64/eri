@@ -44,7 +44,8 @@ private fun tabLabel(tab: FinanceTab, budgetOn: Boolean): String = stringResourc
  * replaces one screen without touching the others; the list of tabs comes from the server's capabilities ([visibleTabs]).
  */
 @Composable
-internal fun TabsHost(session: FinanceSession, status: FinanceStatus?, scope: FinanceSection, onOpenAccount: (AccountSummary) -> Unit) {
+internal fun TabsHost(session: FinanceSession, status: FinanceStatus?, scope: FinanceSection, onOpenAccount: (AccountSummary) -> Unit,
+    backHandler: @Composable (enabled: Boolean, onBack: () -> Unit) -> Unit = { _, _ -> }) {
     val tabs = visibleTabs(status, scope, demo = session.demo)
     // the cash-flow layer is on (or the demo): the Cashflow tab becomes Budget, with Flows kept inside it. Off: the tab is the existing Flows screen, unchanged.
     val budgetOn = cashTabMode(status, scope, session.demo) == CashTabMode.BUDGET
@@ -66,7 +67,7 @@ internal fun TabsHost(session: FinanceSession, status: FinanceStatus?, scope: Fi
                 afford = session.demo || status?.affordabilityVisible() == true,
                 rules = session.demo || status?.rulesVisible() == true,
             )
-            FinanceTab.BENI -> BeniScreen(session)
+            FinanceTab.BENI -> BeniScreen(session, backHandler)
             FinanceTab.TOTALS -> FamilyScreen(session)
             FinanceTab.SPLIT -> SplitScreen(session)
         }

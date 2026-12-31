@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.messaggi.ui
 
+import io.github.enricof64.eri.ui.components.BrainTopBar
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
@@ -73,12 +74,7 @@ fun BridgeLoginScreen(vm: BridgeLoginViewModel, name: String, methods: List<Stri
     SecureWindow()
     BackHandler { onClose(ui is BridgeLoginUi.Done) }
     Column(Modifier.fillMaxSize().background(c.bg).statusBarsPadding().navigationBarsPadding()) {
-        Row(Modifier.height(56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { onClose(ui is BridgeLoginUi.Done) }) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(Res.string.back), tint = c.t1, modifier = Modifier.size(22.dp))
-            }
-            Text(stringResource(Res.string.bridge_login_title), style = BrainType.screenTitle.copy(fontSize = 20.sp), color = c.t1)
-        }
+        BrainTopBar(stringResource(Res.string.bridge_login_title), onBack = { onClose(ui is BridgeLoginUi.Done) }, backLabel = stringResource(Res.string.back))
         when (val s = ui) {
             BridgeLoginUi.Intro -> Intro(offeredLoginMethods(methods), onPick = vm::begin)
             BridgeLoginUi.Starting -> Busy(Res.string.bridge_login_starting)

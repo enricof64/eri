@@ -213,4 +213,8 @@
     <string name="perm_grant">Grant</string>
     <string name="perm_open_settings">Open Android settings</string>
     <string name="perm_close">Close</string>
+    <string name="confirm_call_title">Confirm before calling from Recents</string>
+    <string name="confirm_call_body">Tapping a recent call shows a short “Calling…” notice with an Undo for 2 seconds before the call starts. Off: a tap calls at once.</string>
+    <string name="calling_chip">Calling %1$s…</string>
+    <string name="calling_undo">Undo</string>
 </resources>

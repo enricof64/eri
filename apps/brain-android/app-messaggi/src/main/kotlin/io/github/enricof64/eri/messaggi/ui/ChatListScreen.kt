@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.messaggi.ui
 
+import io.github.enricof64.eri.ui.components.asHeading
+import io.github.enricof64.eri.ui.components.BrainTopBar
+import io.github.enricof64.eri.ui.components.AccountMenuItem
+import io.github.enricof64.eri.ui.components.BrainAccountMenu
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -252,6 +256,8 @@ fun ChatListScreen(
      * level as [unreadOnly]/[channelOverrides] above, for the identical reason. */
     archiveMode: Boolean = false,
     onOpenArchive: () -> Unit = {},
+    /** The signed-in Matrix id, shown in the account menu at the top right (blank = the app name). */
+    accountName: String = "",
     onCloseArchive: () -> Unit = {},
     /** Roadmap item 7 ("who you haven't replied to") — [pendingReplies] is already the WHOLE
      * answer from `GET /v1/messaging/pending-replies` (empty = legitimately nothing pending, see
@@ -355,7 +361,7 @@ fun ChatListScreen(
             if (archiveMode) {
                 ArchiveListHeader(onBack = onCloseArchive)
             } else {
-                MessaggiListHeader(isFoldWidth, onNewChat, onEriSummaryTap, onOpenSettings, onSignOut, archivedCount, onOpenArchive)
+                MessaggiListHeader(isFoldWidth, onNewChat, onEriSummaryTap, onOpenSettings, onSignOut, archivedCount, onOpenArchive, accountName)
             }
             BrainSearchField(
                 value = query, onValueChange = { query = it },
@@ -463,6 +469,7 @@ private fun MessaggiListHeader(
      * (see [ChatListScreen]'s own doc on [ChatListScreen.archiveMode]). */
     archivedCount: Int = 0,
     onOpenArchive: () -> Unit = {},
+    accountName: String = "",
 ) {
     val c = BrainTheme.colors
     val eriSummaryCd = stringResource(Res.string.eri_summary_cd)
@@ -479,7 +486,7 @@ private fun MessaggiListHeader(
                 lineHeight = if (isFoldWidth) 30.sp else 34.sp,
             ),
             color = c.t1,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).asHeading(),
         )
         if (isFoldWidth) {
             BrainButton(stringResource(Res.string.fab_new_label), onNewChat, icon = Icons.Rounded.Create, height = 36.dp)
@@ -489,23 +496,15 @@ private fun MessaggiListHeader(
                 .semantics { contentDescription = eriSummaryCd },
             contentAlignment = Alignment.Center,
         ) { EriOrb(size = 40.dp, style = OrbStyle.TopBar) }
-        Box {
-            BrainOutlineIconButton(Icons.Rounded.Tune, stringResource(Res.string.open_settings), { settingsMenuOpen = true }, size = 40.dp)
-            DropdownMenu(expanded = settingsMenuOpen, onDismissRequest = { settingsMenuOpen = false }) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(Res.string.archive_destination, archivedCount)) },
-                    onClick = { settingsMenuOpen = false; onOpenArchive() },
-                )
-                DropdownMenuItem(
-                    text = { Text(stringResource(Res.string.open_settings)) },
-                    onClick = { settingsMenuOpen = false; onOpenSettings() },
-                )
-                DropdownMenuItem(
-                    text = { Text(stringResource(Res.string.sign_out)) },
-                    onClick = { settingsMenuOpen = false; onSignOut() },
-                )
-            }
-        }
+        // the same account avatar and menu as the other apps; the entries are the ones this screen already had
+        BrainAccountMenu(
+            accountName.ifBlank { stringResource(Res.string.messaggi_list_title) }, "", stringResource(Res.string.open_settings),
+            listOf(
+                AccountMenuItem(stringResource(Res.string.archive_destination, archivedCount), onOpenArchive),
+                AccountMenuItem(stringResource(Res.string.open_settings), onOpenSettings),
+                AccountMenuItem(stringResource(Res.string.sign_out), onSignOut),
+            ),
+        )
     }
 }
 
@@ -518,14 +517,7 @@ private fun MessaggiListHeader(
 @Composable
 private fun ArchiveListHeader(onBack: () -> Unit) {
     val c = BrainTheme.colors
-    Row(
-        Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        BrainOutlineIconButton(Icons.Rounded.ArrowBack, stringResource(Res.string.back), onBack, size = 40.dp)
-        Text(stringResource(Res.string.archive_title), style = BrainType.display.copy(fontSize = 22.sp), color = c.t1)
-    }
+    BrainTopBar(stringResource(Res.string.archive_title), modifier = Modifier.statusBarsPadding(), onBack = onBack, backLabel = stringResource(Res.string.back))
 }
 
 /** A room the server named in `GET /v1/messaging/pending-replies` that this phone has not (yet,

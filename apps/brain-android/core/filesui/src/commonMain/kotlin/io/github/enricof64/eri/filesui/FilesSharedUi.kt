@@ -123,7 +123,7 @@ internal fun FilesServerScreen(env: FilesEnv, close: () -> Unit) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize().screenInsets()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(close) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.close)) }
+                IconButton(close) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.back)) }
                 Text(stringResource(Res.string.server_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
             }
             val ctl = remember(store) { FilesAddressController(store) }

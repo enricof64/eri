@@ -47,6 +47,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
@@ -61,6 +62,8 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -72,6 +75,10 @@ import io.github.enricof64.eri.phone.domain.RecorderAvailability
 import io.github.enricof64.eri.phone.domain.Recents
 import io.github.enricof64.eri.phone.domain.TalkLevels
 import io.github.enricof64.eri.phone.domain.TalkMotion
+import io.github.enricof64.eri.ui.components.BrainCallButton
+import io.github.enricof64.eri.ui.components.BrainToggleControl
+import io.github.enricof64.eri.ui.components.CallButtonKind
+import io.github.enricof64.eri.ui.components.CallControlRules
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 import org.jetbrains.compose.resources.stringResource
@@ -219,18 +226,18 @@ fun InCallScreen(name: String, number: String, live: LiveControls? = null, brain
                         Control(Icons.Rounded.Pause, stringResource(Res.string.ctl_hold), phase == CallPhase.HOLD) {
                             phase = if (phase == CallPhase.HOLD) CallPhase.ACTIVE else if (phase == CallPhase.ACTIVE) CallPhase.HOLD else phase
                         }
-                        Control(Icons.Rounded.FiberManualRecord, stringResource(R.string.ctl_record), false, dim = true) { why = true }
-                        Control(Icons.Rounded.AddIcCall, stringResource(Res.string.ctl_add), false, dim = true) { why = true }
+                        Control(Icons.Rounded.FiberManualRecord, stringResource(R.string.ctl_record), false, dim = true, tappableWhenDim = true) { why = true }
+                        Control(Icons.Rounded.AddIcCall, stringResource(Res.string.ctl_add), false, dim = true, toggle = false, tappableWhenDim = true) { why = true }
                     }
                 } else {
                     val canRecord = live.recorder == RecorderAvailability.READY
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                         Control(Icons.Rounded.FiberManualRecord, stringResource(if (live.recording) R.string.ctl_record_stop else R.string.ctl_record),
-                            live.recording, dim = !canRecord, tint = if (live.recording) null else c.rose.takeIf { canRecord }) {
+                            live.recording, dim = !canRecord, tappableWhenDim = true, tint = if (live.recording) null else c.rose.takeIf { canRecord }) {
                             if (canRecord) live.onRecord() else live.onRecorderHelp()
                         }
-                        Control(Icons.Rounded.PhoneInTalk, stringResource(Res.string.ctl_system_screen), false) { live.onSystemScreen() }
-                        Control(Icons.Rounded.Close, stringResource(Res.string.close), false) { live.onClose() }
+                        Control(Icons.Rounded.PhoneInTalk, stringResource(Res.string.ctl_system_screen), false, toggle = false) { live.onSystemScreen() }
+                        Control(Icons.Rounded.Close, stringResource(Res.string.close), false, toggle = false) { live.onClose() }
                     }
                     if (!canRecord) Text(stringResource(recorderReason(live.recorder)), style = BrainType.meta, color = c.t3,
                         textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
@@ -238,13 +245,7 @@ fun InCallScreen(name: String, number: String, live: LiveControls? = null, brain
             }
         }
         Spacer(Modifier.height(22.dp))
-        val endLabel = stringResource(Res.string.ctl_end)
-        if (live == null) Box(
-            Modifier.size(76.dp).clip(CircleShape).background(c.rose)
-                .clickable(role = Role.Button) { phase = CallPhase.ENDED; onEnd() }
-                .semantics { contentDescription = endLabel },
-            contentAlignment = Alignment.Center,
-        ) { Icon(Icons.Rounded.CallEnd, stringResource(Res.string.ctl_end), tint = c.bg, modifier = Modifier.size(34.dp)) }
+        if (live == null) BrainCallButton(CallButtonKind.End, stringResource(Res.string.ctl_end), { phase = CallPhase.ENDED; onEnd() })
         Spacer(Modifier.height(26.dp))
     }
 }
@@ -270,20 +271,15 @@ internal fun Control(
     activeTonal: androidx.compose.ui.graphics.Color? = null,
     /** The visible caption, when it differs from [label] (Registra's own running timer; [label] stays the a11y name). */
     visibleLabel: String = label,
+    /** Mute, Speaker, Hold and Record are toggles (on/off for TalkBack); Add, Merge, Swap and Close are plain buttons. */
+    toggle: Boolean = true,
+    /** A dimmed control is not clickable; pass true to keep a dimmed one tappable (it explains why it is off). */
+    tappableWhenDim: Boolean = false,
     onClick: () -> Unit,
-) {
-    val c = BrainTheme.colors
-    val targetBg = if (on) (activeTonal?.copy(alpha = 0.16f)?.let { it.compositeOver(c.s2) } ?: c.t1) else c.s2
-    val bg by animateColorAsState(targetBg, tween(180), label = "ctl")
-    val fg = tint ?: (if (on) (activeTonal ?: c.bg) else if (dim) c.t3 else c.t1)
-    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Box(Modifier.size(64.dp).clip(CircleShape).background(bg).clickable(role = Role.Switch, onClick = onClick),
-            contentAlignment = Alignment.Center) {
-            Icon(icon, label, tint = fg, modifier = Modifier.size(26.dp))
-        }
-        Text(visibleLabel, style = BrainType.navLabel, color = if (on && activeTonal != null) activeTonal else if (dim) c.t3 else c.t2)
-    }
-}
+) = BrainToggleControl(
+    icon, label, on, onClick, isToggle = toggle, dim = dim, enabled = CallControlRules.enabled(dim, if (tappableWhenDim) true else null),
+    tint = tint, activeTonal = activeTonal, visibleLabel = visibleLabel,
+)
 
 /** The in-call keypad as a sheet over the lower half, with «Nascondi»: keys size to the space. */
 @Composable
@@ -291,8 +287,9 @@ internal fun KeypadSheet(dtmf: String, onKey: (Char) -> Unit, onHide: () -> Unit
                          /** G8: a real call plays the tone while the key is held (≥ Dtmf.MIN_MS). */
                          onDown: ((Char) -> Unit)? = null, onUp: () -> Unit = {}) {
     val c = BrainTheme.colors
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
-        val key = ((maxHeight - 120.dp) / 4 - 12.dp).coerceIn(44.dp, 72.dp)
+        val key = ((maxHeight - 120.dp) / 4 - 12.dp).coerceIn(DtmfKeys.MIN_KEY, 72.dp)
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)) {
             Text(dtmf.ifEmpty { " " }, style = BrainType.screenTitle, color = c.t1, maxLines = 1)
             listOf("123", "456", "789", "*0#").forEach { row ->
@@ -308,7 +305,16 @@ internal fun KeypadSheet(dtmf: String, onKey: (Char) -> Unit, onHide: () -> Unit
                                 onUp()
                             })
                         }
-                        Box(Modifier.size(key).clip(CircleShape).background(c.s2).then(press).semantics { contentDescription = k.toString() },
+                        // TalkBack's double-tap is a click, not a press gesture: give the keys one, playing the tone for the minimum length
+                        val a11yClick: () -> Boolean = {
+                            if (onDown == null) onKey(k) else {
+                                onKey(k); onDown(k)
+                                scope.launch { kotlinx.coroutines.delay(io.github.enricof64.eri.phone.domain.Dtmf.MIN_MS); onUp() }
+                            }
+                            true
+                        }
+                        Box(Modifier.size(key).clip(CircleShape).background(c.s2).then(press)
+                            .semantics { role = Role.Button; contentDescription = k.toString(); onClick(label = null) { a11yClick() } },
                             contentAlignment = Alignment.Center) {
                             Text(k.toString(), style = BrainType.screenTitle, color = c.t1)
                         }
@@ -375,4 +381,9 @@ internal fun DualWave(talk: Talk, modifier: Modifier, you: String) {
         }
         Text(you, style = BrainType.navLabel, color = c.t3, modifier = Modifier.align(Alignment.BottomStart))
     }
+}
+
+/** Sizing rule of the in-call DTMF keys: never below the 48 dp touch target. */
+internal object DtmfKeys {
+    val MIN_KEY = io.github.enricof64.eri.ui.theme.TouchTarget.min
 }

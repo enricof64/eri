@@ -75,6 +75,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -176,6 +178,8 @@ fun RecentsScreen(
     wide: Boolean = false,
     selectedId: Long? = null,
     onSelect: (Long) -> Unit = {},
+    /** Optional «Calling…» chip with a 2 s undo before a tap places the call. Off by default: a tap calls at once. */
+    confirmCall: Boolean = false,
 ) {
     if (!granted) return PermissionEmpty(stringResource(Res.string.perm_call_log), onGrant)
     val c = BrainTheme.colors
@@ -202,6 +206,14 @@ fun RecentsScreen(
     // DESIGN.md §4: the Fold's `wide` list pane has no floating pill under it any more (it moved
     // into PhoneNavRail, PhoneApp.kt), so the pill's 140dp clearance would just be dead space —
     // trimmed to the plain breathing room Impostazioni's own list already uses (40dp).
+    var pending by remember { mutableStateOf<RecentCall?>(null) }
+    LaunchedEffect(pending) {
+        val p = pending ?: return@LaunchedEffect
+        kotlinx.coroutines.delay(io.github.enricof64.eri.phone.domain.CallConfirm.UNDO_MS)
+        pending = null
+        onCall(p)
+    }
+    Box(Modifier.fillMaxSize()) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, top = 0.dp, end = 16.dp, bottom = if (wide) 40.dp else 140.dp)) {
         item(key = "filters") {
             Row(Modifier.padding(horizontal = 4.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -229,7 +241,7 @@ fun RecentsScreen(
                                 g = g, verdict = if (g.first.name == null) verdictOf(g.first.number) else null,
                                 timeFmt = timeFmt, simLabel = simLabel,
                                 wide = wide, selected = wide && selectedId == g.first.id,
-                                onCall = { onCall(g.first) },
+                                onCall = { if (io.github.enricof64.eri.phone.domain.CallConfirm.deferred(confirmCall)) pending = g.first else onCall(g.first) },
                                 onSelect = { onSelect(g.first.id); onOpen(g.first) },
                                 onOpen = { onOpen(g.first) }, onDelete = { onDelete(g.ids) },
                                 onAddContact = { onAddContact(g.first.number) },
@@ -245,6 +257,19 @@ fun RecentsScreen(
         }
         if (groups.isEmpty()) item { Text(stringResource(Res.string.no_recents), style = BrainType.bodySmall, color = c.t3,
             modifier = Modifier.fillMaxWidth().padding(40.dp), textAlign = TextAlign.Center) }
+    }
+    pending?.let { p ->
+        val label = stringResource(R.string.calling_chip, p.name ?: p.number)
+        Row(
+            Modifier.align(Alignment.BottomCenter).padding(bottom = if (wide) 16.dp else 120.dp, start = 16.dp, end = 16.dp)
+                .clip(CircleShape).background(c.t1).padding(start = 18.dp).semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite },
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(label, style = BrainType.label, color = c.bg, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            Text(stringResource(R.string.calling_undo), style = BrainType.label.copy(fontWeight = FontWeight.SemiBold), color = c.bg,
+                modifier = Modifier.heightIn(min = 48.dp).clickable(role = Role.Button) { pending = null }.wrapContentHeight(Alignment.CenterVertically).padding(horizontal = 16.dp))
+        }
+    }
     }
 }
 
@@ -559,7 +584,7 @@ private fun FavouriteCard(ct: PhoneContact, channel: CallChannel, onClick: () ->
         }
         // WHICH number the card calls (the favourite number of the contact, mobile unless the person chose another)
         // Single line, smaller for long international numbers so the card never grows to fit it.
-        ct.numbers.firstOrNull()?.let { Text(it, style = BrainType.mono.copy(fontSize = if (it.length > 13) 8.sp else 10.sp), color = c.t3, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
+        ct.numbers.firstOrNull()?.let { Text(it, style = BrainType.mono.copy(fontSize = 11.sp), color = c.t3, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
     }
     if (onRemove != null) androidx.compose.material3.DropdownMenu(menu, { menu = false }) {
         androidx.compose.material3.DropdownMenuItem(text = { Text(stringResource(Res.string.open)) }, onClick = { menu = false; onLongClick() })

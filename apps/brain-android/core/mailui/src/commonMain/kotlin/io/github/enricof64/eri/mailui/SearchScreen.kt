@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.mailui
 
+import io.github.enricof64.eri.ui.components.BrainTopBarFrame
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -57,11 +58,10 @@ internal fun SearchScreen(env: MailAppEnv, s: SearchState, inbox: InboxState, c:
     var managing by remember { mutableStateOf<SavedSearch?>(null) }
     LaunchedEffect(q, everywhere) { if (q.isNotBlank()) { delay(350); c.runSearch(q.trim(), everywhere) } else c.clearSearch() }
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(start = Space.xs, end = Space.margin, top = Space.sm), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(Res.string.action_back), tint = colors.t1) }
-            BrainSearchField(q, { q = it }, stringResource(Res.string.search_hint), Modifier.weight(1f))
-            if (ex?.savedOn == true && q.isNotBlank()) IconButton(onClick = { naming = true }) { Icon(Icons.Rounded.BookmarkAdd, stringResource(Res.string.ss_save), tint = colors.t1) }
-        }
+        BrainTopBarFrame(
+            onBack = onBack, backLabel = stringResource(Res.string.action_back),
+            actions = { if (ex?.savedOn == true && q.isNotBlank()) IconButton(onClick = { naming = true }) { Icon(Icons.Rounded.BookmarkAdd, stringResource(Res.string.ss_save), tint = colors.t1) } },
+        ) { BrainSearchField(q, { q = it }, stringResource(Res.string.search_hint), Modifier.weight(1f)) }
         androidx.compose.foundation.layout.Row(Modifier.padding(horizontal = Space.margin), horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
             io.github.enricof64.eri.ui.components.BrainChip(stringResource(Res.string.search_scope_here), selected = !everywhere, onClick = { everywhere = false })
             io.github.enricof64.eri.ui.components.BrainChip(stringResource(Res.string.search_scope_all), selected = everywhere, onClick = { everywhere = true })
