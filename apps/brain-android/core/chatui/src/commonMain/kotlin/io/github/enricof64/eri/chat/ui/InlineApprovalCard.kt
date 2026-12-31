@@ -37,7 +37,6 @@ import androidx.compose.ui.unit.dp
 import io.github.enricof64.eri.shared.model.ApprovalCard
 import io.github.enricof64.eri.shared.model.ApprovalLogic
 import io.github.enricof64.eri.shared.model.ApprovalSummary
-import io.github.enricof64.eri.ui.theme.BrainColors
 import io.github.enricof64.eri.ui.theme.Space
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringResource
@@ -86,7 +85,7 @@ fun InlineApprovalCard(
         modifier = Modifier.fillMaxWidth().border(1.dp, BrainTheme.colors.amberContainer, MaterialTheme.shapes.large),
     ) {
         Column(Modifier.padding(Space.md)) {
-            Text(stringResource(Res.string.approval_card_label), style = MaterialTheme.typography.labelSmall, color = BrainColors.Amber)
+            Text(stringResource(Res.string.approval_card_label), style = MaterialTheme.typography.labelSmall, color = BrainTheme.colors.amber)
             Text(title, style = MaterialTheme.typography.titleSmall, color = BrainTheme.colors.t1,
                 modifier = Modifier.padding(top = Space.xs))
             if (card.agent.isNotBlank()) Text(stringResource(Res.string.approval_card_agent, card.agent),
@@ -131,7 +130,7 @@ fun InlineApprovalCard(
                 else -> Text(ApprovalLogic.decidedLabel(card.status, null, card.expiresMillis, now, ::hhmm) ?: ApprovalLogic.statusLabel(card.status),
                     style = MaterialTheme.typography.bodyMedium, color = BrainTheme.colors.t1)
             }
-            error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = BrainColors.Rose, modifier = Modifier.padding(top = Space.xs)) }
+            error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = BrainTheme.colors.rose, modifier = Modifier.padding(top = Space.xs)) }
             val summary = card.summary?.takeIf { it.isNotBlank() } ?: ApprovalSummary.of(card.result)
             summary?.let {
                 Text(card.outcomeTitle?.let { t -> "$t — $it" } ?: it, style = MaterialTheme.typography.bodySmall,

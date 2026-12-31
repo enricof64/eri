@@ -89,6 +89,9 @@ import io.github.enricof64.eri.mail.ConversationItem
 import io.github.enricof64.eri.mail.FilterLabels
 import io.github.enricof64.eri.mail.MailSelection
 import io.github.enricof64.eri.mail.SwipeAction
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.selected
 import io.github.enricof64.eri.mail.InboxFilter
 import io.github.enricof64.eri.mail.InboxState
 import io.github.enricof64.eri.mail.MailController
@@ -161,15 +164,20 @@ internal fun InboxScreen(
                 items(state.items, key = { it.key }) { item ->
                     val writable = state.canWrite(item.mailbox.id)
                     val picked = item.key in state.selected
+                    fun swipeRun(a: SwipeAction) { if (a == SwipeAction.SNOOZE) snoozeFor = item else c.swipe(item, a) }
+                    // TalkBack equivalents of the swipe trays: the same actions, as named custom actions on the row
+                    val a11yActions = if (state.selecting) emptyList() else listOf(state.swipeRight, state.swipeLeft).distinct()
+                        .filter { it != SwipeAction.NONE && (writable || it == SwipeAction.SNOOZE) }
+                        .mapNotNull { a -> swipeLabel(a)?.let { label -> label to ({ swipeRun(a) }) } }
                     val row: @Composable () -> Unit = {
                         ConversationRow(item, env, showAccount = state.persons.size > 1 && state.selection !is MailSelection.Folder, writable = writable, onOpen = { if (state.selecting) c.toggleSelected(item) else c.open(item) },
-                            onStar = { c.act(item, if (item.starred) MailOp.UNSTAR else MailOp.STAR) }, selected = picked, selecting = state.selecting, onLong = { if (!state.selecting) haptics.longPress(); c.toggleSelected(item) },
+                            onStar = { c.act(item, if (item.starred) MailOp.UNSTAR else MailOp.STAR) }, selected = picked, selecting = state.selecting, onLong = { if (!state.selecting) haptics.longPress(); c.toggleSelected(item) }, rowActions = a11yActions,
                             showFilter = state.features.mailFilter, labelNames = MailLabels.on(item, MailLabels.userLabels(state.folders[item.mailbox.id].orEmpty())).map { it.name.ifBlank { it.id } })
                     }
                     Box(brainAnimateItem()) {
                         if (state.selecting) row() else SwipeRow(
                             state.swipeRight, state.swipeLeft, item, writable,
-                            run = { a -> haptics.confirm(); if (a == SwipeAction.SNOOZE) snoozeFor = item else c.swipe(item, a) }, content = row,
+                            run = { a -> haptics.confirm(); swipeRun(a) }, content = row,
                             onThreshold = haptics::tick,
                         )
                     }
@@ -285,11 +293,13 @@ private fun SwipeRow(right: SwipeAction, left: SwipeAction, item: ConversationIt
 internal fun ConversationRow(
     item: ConversationItem, env: MailAppEnv, showAccount: Boolean, writable: Boolean, onOpen: () -> Unit, onStar: (() -> Unit)?,
     selected: Boolean = false, selecting: Boolean = false, onLong: (() -> Unit)? = null, showFilter: Boolean = false, labelNames: List<String> = emptyList(),
+    rowActions: List<Pair<String, () -> Unit>> = emptyList(),
 ) {
     val colors = BrainTheme.colors
     val unknown = stringResource(Res.string.unknown_sender)
     val noSubject = stringResource(Res.string.no_subject)
     val unreadWord = stringResource(Res.string.filter_unread)
+    val selectLabel = stringResource(Res.string.select_row)
     val who = MailFormat.senders(item.participants, item.from.display.ifBlank { unknown })
     val tints = listOf(colors.aqua, colors.rose, colors.lilac, colors.amber)
     val tint = tints[MailPolish.tintIndex(item.from.addr.ifBlank { item.from.display }, tints.size)]
@@ -297,11 +307,16 @@ internal fun ConversationRow(
     val bodyStyle = if (item.isUnread) BrainType.bodySmall.copy(fontWeight = FontWeight.SemiBold) else BrainType.bodySmall
     val time = whenText(item.date, env.nowMs(), env.utcOffsetMinutes())
     Row(
-        Modifier.fillMaxWidth().background(if (selected) colors.s3 else colors.bg).combinedClickable(onClick = onOpen, onLongClick = onLong).semantics { if (item.isUnread) stateDescription = unreadWord }.padding(horizontal = Space.margin, vertical = Space.sm),
+        Modifier.fillMaxWidth().background(if (selected) colors.s2 else colors.bg).combinedClickable(onClick = onOpen, onLongClick = onLong, onLongClickLabel = if (onLong != null) selectLabel else null)
+            .semantics {
+                if (item.isUnread) stateDescription = unreadWord
+                this.selected = selected
+                if (rowActions.isNotEmpty()) customActions = rowActions.map { (label, run) -> CustomAccessibilityAction(label) { run(); true } }
+            }.padding(horizontal = Space.margin, vertical = Space.sm),
         horizontalArrangement = Arrangement.spacedBy(Space.md), verticalAlignment = Alignment.Top,
     ) {
         Box(Modifier.size(40.dp).clip(CircleShape).background(if (selected) colors.t1 else tint.copy(alpha = 0.2f).compositeOver(colors.bg)), contentAlignment = Alignment.Center) {
-            if (selected) Icon(Icons.Rounded.Check, stringResource(Res.string.select_all), tint = colors.bg)
+            if (selected) Icon(Icons.Rounded.Check, null, tint = colors.bg)
             else Text(MailFormat.initial(item.from.display), style = BrainType.cardTitle, color = colors.t1)
         }
         Column(Modifier.weight(1f)) {

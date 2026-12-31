@@ -601,7 +601,7 @@ private fun LazyListScope.largeNews(context: Context, st: NewsWidget.WidgetState
                             ) {
                                 Text(
                                     NewsDesign.badge(feed),
-                                    style = TextStyle(color = cp { it.badgeText }, fontSize = 9.sp, fontWeight = FontWeight.Bold),
+                                    style = TextStyle(color = cp { it.badgeText }, fontSize = 11.sp, fontWeight = FontWeight.Bold),
                                 )
                             }
                             Spacer(GlanceModifier.width(6.dp))

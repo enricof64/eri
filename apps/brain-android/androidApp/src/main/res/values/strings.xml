@@ -35,6 +35,7 @@
     <!-- Approval screen and outcome notifications -->
     <string name="approval_title">%1$s asks permission</string>
     <string name="approval_close">Close</string>
+    <string name="section_retry">Retry</string>
     <string name="approval_retry">Retry</string>
     <string name="approval_deny">Deny</string>
     <string name="approval_approve">Approve</string>
@@ -191,4 +192,49 @@
     <string name="pill_notif_title">%1$s is listening</string>
     <string name="overlay_audio_trouble">Voice not heard (%1$s)</string>
     <string name="overlay_audio_play">Play</string>
+    <!-- Assist overlay: status lines, buttons and TalkBack labels -->
+    <string name="overlay_close_keyboard">Close the keyboard</string>
+    <string name="overlay_write">Write</string>
+    <string name="overlay_speak">Speak</string>
+    <string name="overlay_stop_listening">Stop listening</string>
+    <string name="overlay_status_confirm">I need your confirmation</string>
+    <string name="overlay_status_error">Something went wrong</string>
+    <string name="overlay_status_thinking">Thinking…</string>
+    <string name="overlay_status_text_hint">Type, or tap the microphone to speak</string>
+    <string name="overlay_status_connecting">Connecting…</string>
+    <string name="overlay_status_listening_test">Listening… (test recording)</string>
+    <string name="overlay_status_listening">Listening…</string>
+    <string name="overlay_status_mic_denied">Type, or allow the microphone</string>
+    <string name="overlay_status_idle">Tap the microphone or type</string>
+    <string name="overlay_send">Send</string>
+    <string name="overlay_close">Close</string>
+    <string name="overlay_confirm_title">Confirm?</string>
+    <string name="overlay_cancel">Cancel</string>
+    <string name="overlay_run">Run</string>
+    <string name="overlay_confirm_voice_hint">Listening: say “yes”, “no” or “change the text to…”</string>
+    <!-- Caller card shown over an incoming/outgoing call -->
+    <string name="caller_not_in_contacts">Not in contacts</string>
+    <string name="caller_last_time_inline">Last time: %1$s</string>
+    <string name="caller_close">Close</string>
+    <string name="caller_offline_hint">No network: only the name from the synced contacts.</string>
+    <string name="caller_same_number">Same number</string>
+    <string name="caller_open_brain">Open in Brain</string>
+    <string name="caller_last_time">Last time</string>
+    <string name="caller_birthday">Birthday</string>
+    <string name="caller_bday_today">today!</string>
+    <string name="caller_bday_tomorrow">tomorrow</string>
+    <string name="caller_bday_in_days">in %1$d days</string>
+    <string name="caller_age_years">%1$d years old</string>
+    <string name="caller_who">Who</string>
+    <string name="caller_open_tasks">Open tasks</string>
+    <string name="caller_reminders">Reminders</string>
+    <string name="caller_notes">Notes (%1$d)</string>
+    <string name="caller_interactions">Interactions (%1$d)</string>
+    <string name="caller_in_documents">In documents</string>
+    <string name="caller_number_unknown">This number is not in Brain.</string>
+    <string name="caller_create_contact">Create contact</string>
+    <string name="caller_first_name">First name</string>
+    <string name="caller_last_name">Last name</string>
+    <string name="caller_creating">Creating…</string>
+    <string name="caller_save_contact">Save to contacts</string>
 </resources>

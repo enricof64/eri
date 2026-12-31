@@ -7,6 +7,7 @@
     <!-- demo -->
     <string name="use_eri_profile">Use the ERI Brain profile</string>
     <string name="use_eri_profile_hint">Reuses the access of ERI Brain on this phone.</string>
+    <string name="qr_camera_denied">Camera access is off. Turn it on in Settings to scan a QR code.</string>
     <string name="eri_profile_not_shared">The profile was not shared.</string>
     <string name="demo_try">Try the demo</string>
     <string name="demo_try_hint">No server needed: invented accounts you can explore.</string>

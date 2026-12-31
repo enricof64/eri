@@ -140,14 +140,14 @@ internal fun MessageCard(
             if (m.hasAtt) Icon(Icons.Rounded.AttachFile, stringResource(Res.string.attachment_label), tint = colors.t3, modifier = Modifier.size(14.dp))
             Text(time, style = BrainType.meta, color = colors.t3, modifier = Modifier.padding(start = Space.xs))
             if (open) {
-                if (acts.setStar != null) IconButton(onClick = { acts.setStar.invoke(m, !starred) }, modifier = Modifier.size(40.dp)) {
+                if (acts.setStar != null) IconButton(onClick = { acts.setStar.invoke(m, !starred) }) {
                     Icon(if (starred) Icons.Rounded.Star else Icons.Rounded.StarBorder, stringResource(if (starred) Res.string.msg_unstar else Res.string.msg_star), tint = if (starred) colors.amber else colors.t2)
                 }
-                if (acts.reply != null) IconButton(onClick = { acts.reply.invoke(ComposeMode.REPLY, m) }, modifier = Modifier.size(40.dp)) {
+                if (acts.reply != null) IconButton(onClick = { acts.reply.invoke(ComposeMode.REPLY, m) }) {
                     Icon(Icons.AutoMirrored.Rounded.Reply, stringResource(Res.string.msg_reply_one), tint = colors.t1)
                 }
                 Box {
-                    IconButton(onClick = { menu = true }, modifier = Modifier.size(40.dp)) { Icon(Icons.Rounded.MoreVert, stringResource(Res.string.msg_options), tint = colors.t1) }
+                    IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, stringResource(Res.string.msg_options), tint = colors.t1) }
                     DropdownMenu(menu, { menu = false }) {
                         if (acts.reply != null) {
                             DropdownMenuItem({ Text(stringResource(Res.string.action_reply)) }, onClick = { menu = false; acts.reply.invoke(ComposeMode.REPLY, m) })
@@ -304,8 +304,8 @@ internal fun AttachmentRow(a: AttachmentInfo, env: MailAppEnv, c: MailController
             if (files != null) {
                 if (busy) CircularProgressIndicator(color = colors.t2, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
                 else {
-                    OutlinedButton(onClick = { go(false) }, modifier = Modifier.height(44.dp)) { Text(stringResource(Res.string.attachment_open)) }
-                    TextButton(onClick = { go(true) }, modifier = Modifier.height(44.dp)) { Text(stringResource(Res.string.attachment_share), color = colors.t2) }
+                    OutlinedButton(onClick = { go(false) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(Res.string.attachment_open)) }
+                    TextButton(onClick = { go(true) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(Res.string.attachment_share), color = colors.t2) }
                 }
             }
         }

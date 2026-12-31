@@ -184,6 +184,7 @@
     <string name="done_not_spam">Not spam</string>
     <string name="done_bulk">%1$d conversations updated</string>
     <string name="select_count">%1$d selected</string>
+    <string name="select_row">Select</string>
     <string name="select_all">Select all</string>
     <string name="swipe_title">Swipe actions</string>
     <string name="swipe_right">Swipe right</string>

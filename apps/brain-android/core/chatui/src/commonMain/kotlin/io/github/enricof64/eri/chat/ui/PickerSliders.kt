@@ -76,7 +76,7 @@ internal fun StepSlider(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(title, style = BrainType.body.copy(fontWeight = FontWeight.SemiBold, fontSize = 14.5.sp), color = c.t1, modifier = Modifier.weight(1f))
             if (isRec && recommendedLabel != null) {
-                Text(recommendedLabel, style = BrainType.label.copy(fontSize = 10.5.sp), color = c.t2,
+                Text(recommendedLabel, style = BrainType.label.copy(fontSize = 11.sp), color = c.t2,
                     modifier = Modifier.border(1.dp, c.line2, CircleShape).padding(horizontal = 7.dp, vertical = 1.dp))
                 Spacer(Modifier.width(8.dp))
             }
