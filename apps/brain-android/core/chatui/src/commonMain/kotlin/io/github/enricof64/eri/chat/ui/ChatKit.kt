@@ -20,14 +20,23 @@ import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Restaurant
 import androidx.compose.material.icons.rounded.SmartToy
 import androidx.compose.material.icons.rounded.Style
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import io.github.enricof64.eri.chatui.resources.Res
+import io.github.enricof64.eri.chatui.resources.more_actions
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -101,13 +110,41 @@ fun ChatChip(
     }
 }
 
-/** The small t3 actions under a message (copy, edit, read aloud, share…): 17–18 dp icons, 6 dp padding. */
+/** The small t3 actions under a message (copy, read aloud, share…): 17–18 dp glyph inside a 48 dp hit box. */
 @Composable
 fun MessageAction(icon: ImageVector, label: String, onClick: () -> Unit, iconSize: Dp = 18.dp) {
     val c = BrainTheme.colors
     Box(
-        Modifier.size(iconSize + 18.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onClick)
+        Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) { Icon(icon, null, tint = c.t3, modifier = Modifier.size(iconSize)) }
+}
+
+/** One entry of the message overflow menu. */
+class MessageMenuItem(val icon: ImageVector, val label: String, val onClick: () -> Unit)
+
+/** The ⋯ button after the visible message actions; it lists every other action. Draws nothing when [items] is empty. */
+@Composable
+fun MessageActionOverflow(items: List<MessageMenuItem>) {
+    if (items.isEmpty()) return
+    var open by remember { mutableStateOf(false) }
+    val c = BrainTheme.colors
+    val label = stringResource(Res.string.more_actions)
+    Box {
+        Box(
+            Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = { open = true })
+                .semantics { contentDescription = label },
+            contentAlignment = Alignment.Center,
+        ) { Icon(Icons.Rounded.MoreHoriz, null, tint = c.t3, modifier = Modifier.size(20.dp)) }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            items.forEach { it ->
+                DropdownMenuItem(
+                    text = { Text(it.label) },
+                    leadingIcon = { Icon(it.icon, null, tint = c.t2) },
+                    onClick = { open = false; it.onClick() },
+                )
+            }
+        }
+    }
 }

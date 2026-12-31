@@ -583,7 +583,7 @@ private fun BarRow(
         extra()
         IconButton(onClick = onToggleKeyboard, modifier = Modifier.size(40.dp).testTag("assist_keyboard")) {
             Icon(
-                Icons.Rounded.Keyboard, if (state.textMode) "Chiudi la tastiera" else "Scrivi",
+                Icons.Rounded.Keyboard, if (state.textMode) stringResource(R.string.overlay_close_keyboard) else stringResource(R.string.overlay_write),
                 tint = if (state.textMode) BrainTheme.colors.t1 else BrainTheme.colors.t2,
             )
         }
@@ -607,10 +607,10 @@ private fun BarRow(
             Icon(
                 icon,
                 when {
-                    state.textMode -> "Parla"
+                    state.textMode -> stringResource(R.string.overlay_speak)
                     busy -> stringResource(R.string.overlay_stop_assistant, assistantLabel())
-                    listening -> "Smetti di ascoltare"
-                    else -> "Parla"
+                    listening -> stringResource(R.string.overlay_stop_listening)
+                    else -> stringResource(R.string.overlay_speak)
                 },
             )
         }
@@ -662,38 +662,39 @@ private data class BarLine(val text: String, val secondary: Boolean = false, val
 private fun tentativeLine(partial: String): BarLine =
     BarLine("«${if (partial.length > 90) "…" + partial.takeLast(90).trimStart() else partial}»", secondary = true, quote = true, tentative = true)
 
+@Composable
 private fun barLine(s: VoiceState, testWav: Boolean): BarLine {
     val status = s.status
     // Typing: the answer is in the chat above, the bar only says what is going on.
     if (s.textMode) return when {
-        s.phase == VoicePhase.CONFIRMING -> BarLine("Serve la tua conferma", secondary = true)
-        s.phase == VoicePhase.ERROR -> BarLine(s.error ?: "Qualcosa non va", secondary = true)
-        s.turnActive || s.phase == VoicePhase.CONNECTING -> BarLine(status ?: "Ci penso…", secondary = true)
-        else -> BarLine("Scrivi, o tocca il microfono per parlare", secondary = true)
+        s.phase == VoicePhase.CONFIRMING -> BarLine(stringResource(R.string.overlay_status_confirm), secondary = true)
+        s.phase == VoicePhase.ERROR -> BarLine(s.error ?: stringResource(R.string.overlay_status_error), secondary = true)
+        s.turnActive || s.phase == VoicePhase.CONNECTING -> BarLine(status ?: stringResource(R.string.overlay_status_thinking), secondary = true)
+        else -> BarLine(stringResource(R.string.overlay_status_text_hint), secondary = true)
     }
     return when (s.phase) {
-        VoicePhase.CONNECTING -> BarLine("Mi collego…", secondary = true)
+        VoicePhase.CONNECTING -> BarLine(stringResource(R.string.overlay_status_connecting), secondary = true)
         VoicePhase.LISTENING -> when {
             status != null -> BarLine(status, secondary = true)
             s.followup && s.answer.isNotBlank() -> BarLine(PlainText.fromMarkdown(s.answer))
-            else -> BarLine(if (testWav) "Ti ascolto… (WAV di prova)" else "Ti ascolto…", secondary = true)
+            else -> BarLine(if (testWav) stringResource(R.string.overlay_status_listening_test) else stringResource(R.string.overlay_status_listening), secondary = true)
         }
         VoicePhase.HEARING ->
-            if (s.partialTranscript.isNotBlank()) tentativeLine(s.partialTranscript) else BarLine("Ti ascolto…", secondary = true)
+            if (s.partialTranscript.isNotBlank()) tentativeLine(s.partialTranscript) else BarLine(stringResource(R.string.overlay_status_listening), secondary = true)
         VoicePhase.THINKING -> when {
             s.answer.isNotBlank() -> BarLine(PlainText.fromMarkdown(s.answer))
             status != null -> BarLine(status, secondary = true)
             s.transcript.isNotBlank() -> BarLine("«${s.transcript}»", secondary = true, quote = true)
             s.partialTranscript.isNotBlank() -> tentativeLine(s.partialTranscript)
-            else -> BarLine("Ci penso…", secondary = true)
+            else -> BarLine(stringResource(R.string.overlay_status_thinking), secondary = true)
         }
         VoicePhase.SPEAKING -> BarLine(PlainText.fromMarkdown(s.answer).ifBlank { "…" })
-        VoicePhase.CONFIRMING -> BarLine("Serve la tua conferma", secondary = true)
-        VoicePhase.ERROR -> BarLine(s.error ?: "Qualcosa non va", secondary = true)
+        VoicePhase.CONFIRMING -> BarLine(stringResource(R.string.overlay_status_confirm), secondary = true)
+        VoicePhase.ERROR -> BarLine(s.error ?: stringResource(R.string.overlay_status_error), secondary = true)
         VoicePhase.IDLE -> when {
             s.answer.isNotBlank() -> BarLine(PlainText.fromMarkdown(s.answer))
-            !s.micAvailable && !testWav -> BarLine("Scrivi, o consenti il microfono", secondary = true)
-            else -> BarLine("Tocca il microfono o scrivi", secondary = true)
+            !s.micAvailable && !testWav -> BarLine(stringResource(R.string.overlay_status_mic_denied), secondary = true)
+            else -> BarLine(stringResource(R.string.overlay_status_idle), secondary = true)
         }
     }
 }
@@ -755,7 +756,7 @@ private fun TurnExtras(state: VoiceState, onConfirm: (Boolean) -> Unit, onClose:
             Icon(Icons.Rounded.WarningAmber, null, tint = BrainTheme.colors.rose, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(Space.sm))
             Text(it, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-            IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, "Chiudi") }
+            IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, stringResource(R.string.overlay_close)) }
         }
         Spacer(Modifier.height(Space.sm))
     }
@@ -853,7 +854,7 @@ private fun ChatBody(
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
             keyboardActions = KeyboardActions(onSend = { onSend() }),
             trailingIcon = {
-                IconButton(onClick = onSend, enabled = input.isNotBlank()) { Icon(Icons.AutoMirrored.Rounded.Send, "Invia") }
+                IconButton(onClick = onSend, enabled = input.isNotBlank()) { Icon(Icons.AutoMirrored.Rounded.Send, stringResource(R.string.overlay_send)) }
             },
             modifier = Modifier.fillMaxWidth().focusRequester(focus)
                 .onFocusChanged { if (it.isFocused) onFocusInput() }
@@ -893,20 +894,20 @@ private fun ConfirmCard(action: DeviceAction, onConfirm: (Boolean) -> Unit, list
         Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large)
             .background(BrainTheme.colors.s2).border(1.dp, BrainTheme.colors.line, MaterialTheme.shapes.large).padding(Space.lg),
     ) {
-        Text("Confermi?", style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(R.string.overlay_confirm_title), style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(Space.xs))
         ConfirmBody(action)
         // SPEC §82: the answer can be spoken; the buttons stay
         if (listening) {
             Spacer(Modifier.height(Space.xs))
-            Text("Ti ascolto: «sì», «no» o «cambia il testo in…»", style = MaterialTheme.typography.bodySmall,
+            Text(stringResource(R.string.overlay_confirm_voice_hint), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
         }
         Spacer(Modifier.height(Space.md))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.md, Alignment.End)) {
-            OutlinedButton(onClick = { onConfirm(false) }) { Text("Annulla") }
-            Button(onClick = { onConfirm(true) }) { Text("Esegui") }
+            OutlinedButton(onClick = { onConfirm(false) }) { Text(stringResource(R.string.overlay_cancel)) }
+            Button(onClick = { onConfirm(true) }) { Text(stringResource(R.string.overlay_run)) }
         }
     }
     Spacer(Modifier.height(Space.md))

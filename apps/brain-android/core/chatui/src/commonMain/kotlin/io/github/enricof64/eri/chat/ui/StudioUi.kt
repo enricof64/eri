@@ -269,7 +269,7 @@ private fun StudioPresets(st: StudioState, actions: StudioActions, agents: List<
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(row.name, style = BrainType.bodySmall.copy(fontSize = 14.5.sp, fontWeight = FontWeight.Medium), color = c.t1, modifier = Modifier.weight(1f, fill = false))
-                        if (row.origin != null) Text("Hub · ${row.origin}", style = BrainType.mono.copy(fontSize = 10.sp), color = c.t2)
+                        if (row.origin != null) Text("Hub · ${row.origin}", style = BrainType.mono.copy(fontSize = 11.sp), color = c.t2)
                     }
                     if (row.description.isNotBlank()) Text(row.description, style = BrainType.meta, color = c.t3, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     if (row.missingServers.isNotEmpty()) Text(stringResource(Res.string.studio_needs_sources, row.missingServers.joinToString(", ")), style = BrainType.meta, color = c.rose)

@@ -456,7 +456,7 @@ private fun NavTile(icon: ImageVector, label: String, onClick: () -> Unit, modif
         }
         // SPEC §832: invitations waiting for an answer
         if (badge > 0) Text(
-            if (badge > 9) "9+" else badge.toString(), style = BrainType.label.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold), color = c.bg,
+            if (badge > 9) "9+" else badge.toString(), style = BrainType.label.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold), color = c.bg,
             modifier = Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 8.dp).clip(CircleShape).background(c.rose).padding(horizontal = 5.dp, vertical = 1.dp),
         )
     }
@@ -595,7 +595,7 @@ fun ConversationRow(
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             // SPEC §78: «Recenti» mixes spaces: a work chat's chip says its space too, in the Lavoro tint
                             Text(listOfNotNull(c.space?.name?.ifBlank { null }?.takeIf { showSpace }, c.project!!.name).joinToString(" · "),
-                                style = BrainType.meta.copy(fontSize = 11.sp, lineHeight = 12.sp), color = if (c.spaceId != null) p.t1 else p.t2, maxLines = 1,
+                                style = BrainType.meta.copy(fontSize = 11.sp, lineHeight = 14.sp), color = if (c.spaceId != null) p.t1 else p.t2, maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f, fill = false).clip(RoundedCornerShape(6.dp))
                                     .background(if (c.spaceId != null) p.lilac.copy(alpha = 0.16f) else p.s2).padding(horizontal = 6.dp, vertical = 1.dp))

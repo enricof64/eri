@@ -76,7 +76,6 @@ import io.github.enricof64.eri.shared.history.CodePlan
 import io.github.enricof64.eri.shared.history.CodePlanDocs
 import io.github.enricof64.eri.shared.history.CodePlanTask
 import io.github.enricof64.eri.shared.history.CodeRiskyItem
-import io.github.enricof64.eri.ui.theme.BrainColors
 import io.github.enricof64.eri.ui.theme.Space
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
@@ -120,11 +119,11 @@ fun planStateLabel(state: String?): String = stringResource(when (state) {
 @Composable
 private fun PlanStateChip(state: String?) {
     val (fg, bg) = when (state) {
-        CodePlans.PROPOSED, CodePlans.BLOCKED -> BrainColors.Amber to BrainTheme.colors.amberContainer
-        CodePlans.FAILED, CodePlans.REJECTED -> BrainColors.Rose to BrainTheme.colors.roseContainer
+        CodePlans.PROPOSED, CodePlans.BLOCKED -> BrainTheme.colors.amber to BrainTheme.colors.amberContainer
+        CodePlans.FAILED, CodePlans.REJECTED -> BrainTheme.colors.rose to BrainTheme.colors.roseContainer
         CodePlans.ARCHIVED -> BrainTheme.colors.t2 to BrainTheme.colors.s3
         null -> BrainTheme.colors.t2 to BrainTheme.colors.s3
-        else -> BrainColors.Aqua to BrainTheme.colors.aquaContainer
+        else -> BrainTheme.colors.aqua to BrainTheme.colors.aquaContainer
     }
     Text(planStateLabel(state), style = MaterialTheme.typography.labelSmall, color = fg, maxLines = 1,
         modifier = Modifier.clip(CircleShape).background(bg).padding(horizontal = Space.sm, vertical = 3.dp))
@@ -190,7 +189,7 @@ fun SessionModePicker(f: NewSessionForm, vm: CodeViewModel) {
     } else if (f.codeMode == CodeMode.PLAN) {
         f.projectOpenspecSpecs?.let { n ->
             Text(pluralStringResource(Res.plurals.code_openspec_uses, n, n), style = MaterialTheme.typography.bodySmall,
-                color = BrainColors.Lilac, modifier = Modifier.padding(top = Space.xs))
+                color = BrainTheme.colors.lilac, modifier = Modifier.padding(top = Space.xs))
         }
     }
 }
@@ -209,7 +208,7 @@ fun SemiAutoPolicyCard(modifier: Modifier = Modifier) {
 private fun AutoWarning(modifier: Modifier = Modifier) {
     Row(modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(BrainTheme.colors.amberDeep)
         .border(1.dp, BrainTheme.colors.amberContainer, MaterialTheme.shapes.medium).padding(Space.md), verticalAlignment = Alignment.Top) {
-        Icon(Icons.Rounded.WarningAmber, null, Modifier.size(18.dp), tint = BrainColors.Amber)
+        Icon(Icons.Rounded.WarningAmber, null, Modifier.size(18.dp), tint = BrainTheme.colors.amber)
         Spacer(Modifier.width(Space.sm))
         Text(stringResource(Res.string.code_smode_auto_warning), style = MaterialTheme.typography.bodySmall, color = BrainTheme.colors.t1)
     }
@@ -220,10 +219,10 @@ private fun AutoWarning(modifier: Modifier = Modifier) {
 fun AutoConfirmDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        icon = { Icon(Icons.Rounded.WarningAmber, null, tint = BrainColors.Amber) },
+        icon = { Icon(Icons.Rounded.WarningAmber, null, tint = BrainTheme.colors.amber) },
         title = { Text(stringResource(Res.string.code_auto_confirm_title)) },
         text = { Text(stringResource(Res.string.code_smode_auto_warning)) },
-        confirmButton = { TextButton(onClick = onConfirm) { Text(stringResource(Res.string.code_auto_confirm_ok), color = BrainColors.Amber) } },
+        confirmButton = { TextButton(onClick = onConfirm) { Text(stringResource(Res.string.code_auto_confirm_ok), color = BrainTheme.colors.amber) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.cancel)) } },
     )
 }
@@ -235,9 +234,9 @@ fun AutoConfirmDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
 fun ModeBadge(o: OpenSession, vm: CodeViewModel) {
     val mode = o.codeMode
     val (fg, bg) = when (mode) {
-        CodeMode.SEMI_AUTO -> BrainColors.Amber to BrainTheme.colors.amberContainer
-        CodeMode.FULL_AUTO -> BrainColors.Rose to BrainTheme.colors.roseContainer
-        CodeMode.PLAN -> BrainColors.Lilac to BrainTheme.colors.lilacContainer
+        CodeMode.SEMI_AUTO -> BrainTheme.colors.amber to BrainTheme.colors.amberContainer
+        CodeMode.FULL_AUTO -> BrainTheme.colors.rose to BrainTheme.colors.roseContainer
+        CodeMode.PLAN -> BrainTheme.colors.lilac to BrainTheme.colors.lilacContainer
         else -> MaterialTheme.colorScheme.onSurfaceVariant to MaterialTheme.colorScheme.surfaceContainerHigh
     }
     val label = stringResource(Res.string.code_mode_badge, codeModeLabel(mode))
@@ -268,14 +267,14 @@ fun ModeConsentDialog(o: OpenSession, vm: CodeViewModel) {
 fun AutoUsageLine(v: CodeAutoView) {
     Column(Modifier.fillMaxWidth().padding(vertical = Space.xs)) {
         Text(stringResource(Res.string.code_auto_usage, v.calls, v.maxCalls, v.minutes, v.maxMinutes, v.failures, v.maxFailures, v.autoApproved),
-            style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace, color = BrainColors.Amber)
+            style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace, color = BrainTheme.colors.amber)
         val f = listOf(
             if (v.maxCalls > 0) v.calls.toFloat() / v.maxCalls else 0f,
             if (v.maxMinutes > 0) v.minutes.toFloat() / v.maxMinutes else 0f,
             if (v.maxFailures > 0) v.failures.toFloat() / v.maxFailures else 0f,
         ).max().coerceIn(0f, 1f)
         Spacer(Modifier.height(3.dp))
-        LinearProgressIndicator(progress = { f }, color = BrainColors.Amber, trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+        LinearProgressIndicator(progress = { f }, color = BrainTheme.colors.amber, trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
             drawStopIndicator = {}, modifier = Modifier.fillMaxWidth().height(3.dp).clip(CircleShape))
     }
 }
@@ -349,12 +348,12 @@ private fun PlanHeader(plan: CodePlan?) {
             Text(stringResource(Res.string.code_plan_progress, plan.done, plan.total), style = MaterialTheme.typography.labelMedium)
             Spacer(Modifier.height(3.dp))
             val f = CodePlans.progress(plan)
-            LinearProgressIndicator(progress = { f }, color = if (f >= 1f) BrainColors.Aqua else MaterialTheme.colorScheme.primary,
+            LinearProgressIndicator(progress = { f }, color = if (f >= 1f) BrainTheme.colors.aqua else MaterialTheme.colorScheme.primary,
                 trackColor = MaterialTheme.colorScheme.surfaceContainerHighest, drawStopIndicator = {},
                 modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape))
         }
         if (plan?.init == true) Text(stringResource(Res.string.code_plan_init), style = MaterialTheme.typography.bodySmall,
-            color = BrainColors.Lilac, modifier = Modifier.padding(top = Space.xs))
+            color = BrainTheme.colors.lilac, modifier = Modifier.padding(top = Space.xs))
     }
 }
 
@@ -375,8 +374,8 @@ private fun PlanTaskRow(t: CodePlanTask, current: Boolean, o: OpenSession) {
     ) {
         Box(Modifier.size(20.dp), contentAlignment = Alignment.Center) {
             when {
-                t.done -> Icon(Icons.Rounded.Check, null, Modifier.size(18.dp), tint = BrainColors.Aqua)
-                current -> CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = BrainColors.Aqua)
+                t.done -> Icon(Icons.Rounded.Check, null, Modifier.size(18.dp), tint = BrainTheme.colors.aqua)
+                current -> CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = BrainTheme.colors.aqua)
                 else -> Box(Modifier.size(12.dp).border(1.5.dp, MaterialTheme.colorScheme.outline, CircleShape))
             }
         }
@@ -389,7 +388,7 @@ private fun PlanTaskRow(t: CodePlanTask, current: Boolean, o: OpenSession) {
                 Text(if (c.commit != null) stringResource(Res.string.code_plan_checkpoint, t.id, c.commit!!.take(7))
                     else stringResource(Res.string.code_plan_checkpoint_failed, t.id),
                     style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace,
-                    color = if (c.commit != null) BrainColors.Lilac else BrainColors.Rose)
+                    color = if (c.commit != null) BrainTheme.colors.lilac else BrainTheme.colors.rose)
             }
         }
     }
@@ -400,7 +399,7 @@ private fun PlanVerify(v: io.github.enricof64.eri.shared.history.CodePlanVerify)
     @Composable fun verdict(ok: Boolean?) = stringResource(when (ok) {
         true -> Res.string.code_plan_ok; false -> Res.string.code_plan_ko; null -> Res.string.code_plan_no_verdict
     })
-    @Composable fun color(ok: Boolean?) = when (ok) { true -> BrainColors.Aqua; false -> BrainColors.Rose; null -> BrainTheme.colors.t2 }
+    @Composable fun color(ok: Boolean?) = when (ok) { true -> BrainTheme.colors.aqua; false -> BrainTheme.colors.rose; null -> BrainTheme.colors.t2 }
     Column(Modifier.fillMaxWidth().padding(top = Space.sm)) {
         Section(stringResource(Res.string.code_plan_verify))
         v.check?.let { c -> VerifyLine(stringResource(Res.string.code_plan_verify_check, verdict(c.ok)), color(c.ok), c.output) }
@@ -472,9 +471,9 @@ private fun ReviewBar(o: OpenSession, onApprove: () -> Unit, onRevise: () -> Uni
         Row(Modifier.fillMaxWidth().padding(top = Space.xs), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
             OutlinedButton(onClick = onRevise, enabled = enabled, modifier = Modifier.weight(1f)) { Text(stringResource(Res.string.code_plan_revise)) }
             OutlinedButton(onClick = onReject, enabled = enabled, modifier = Modifier.weight(1f)) {
-                Icon(Icons.Rounded.Close, null, Modifier.size(16.dp), tint = BrainColors.Rose)
+                Icon(Icons.Rounded.Close, null, Modifier.size(16.dp), tint = BrainTheme.colors.rose)
                 Spacer(Modifier.width(Space.xs))
-                Text(stringResource(Res.string.code_plan_reject), color = BrainColors.Rose)
+                Text(stringResource(Res.string.code_plan_reject), color = BrainTheme.colors.rose)
             }
         }
     }
@@ -504,9 +503,9 @@ fun CodeModeChip(o: OpenSession, vm: CodeViewModel) {
     var confirmingMode by remember { mutableStateOf<String?>(null) }
     val mode = o.codeMode
     val (fg, bg) = when (mode) {
-        CodeMode.SEMI_AUTO -> BrainColors.Amber to BrainTheme.colors.amberContainer
-        CodeMode.FULL_AUTO -> BrainColors.Rose to BrainTheme.colors.roseContainer
-        CodeMode.PLAN -> BrainColors.Lilac to BrainTheme.colors.lilacContainer
+        CodeMode.SEMI_AUTO -> BrainTheme.colors.amber to BrainTheme.colors.amberContainer
+        CodeMode.FULL_AUTO -> BrainTheme.colors.rose to BrainTheme.colors.roseContainer
+        CodeMode.PLAN -> BrainTheme.colors.lilac to BrainTheme.colors.lilacContainer
         else -> MaterialTheme.colorScheme.onSurfaceVariant to MaterialTheme.colorScheme.surfaceContainerHigh
     }
     val label = codeModeLabel(mode)
@@ -561,7 +560,7 @@ fun CodeModeChip(o: OpenSession, vm: CodeViewModel) {
 private fun CodeModeConfirmDialog(target: String, from: String, o: OpenSession, vm: CodeViewModel, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        icon = { Icon(Icons.Rounded.WarningAmber, null, tint = BrainColors.Amber) },
+        icon = { Icon(Icons.Rounded.WarningAmber, null, tint = BrainTheme.colors.amber) },
         title = { Text(stringResource(Res.string.code_mode_confirm_title, codeModeLabel(target))) },
         text = {
             val baseText = stringResource(when (target) {
@@ -634,7 +633,7 @@ fun RiskySummary(items: List<CodeRiskyItem>) {
         .background(BrainTheme.colors.amberDeep).border(1.dp, BrainTheme.colors.amberContainer, MaterialTheme.shapes.medium)) {
         Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { open = !open }.heightIn(min = 40.dp)
             .padding(horizontal = Space.md), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Rounded.WarningAmber, null, Modifier.size(16.dp), tint = BrainColors.Amber)
+            Icon(Icons.Rounded.WarningAmber, null, Modifier.size(16.dp), tint = BrainTheme.colors.amber)
             Spacer(Modifier.width(Space.sm))
             Text(stringResource(Res.string.code_risky_summary, items.size), style = MaterialTheme.typography.labelMedium,
                 color = BrainTheme.colors.t1, modifier = Modifier.weight(1f))
