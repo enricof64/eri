@@ -47,6 +47,7 @@ import io.github.enricof64.eri.finance.FinanceTransaction
 import io.github.enricof64.eri.finance.InvestmentAccount
 import io.github.enricof64.eri.financeui.resources.*
 import io.github.enricof64.eri.ui.components.BrainCard
+import io.github.enricof64.eri.ui.components.BrainBackButton
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 import io.github.enricof64.eri.ui.theme.Space
@@ -61,10 +62,7 @@ internal fun DetailScreen(session: FinanceSession, detail: AccountDetailUi) {
     // the controls stay while a new search is read, so typing never loses the field: the previous answer is kept under a progress bar until the new one lands
     LaunchedEffect(detail.bank) { (detail.bank as? FinanceLoad.Ready<BankAccount>)?.data?.let { last = it } }
     Column(verticalArrangement = Arrangement.spacedBy(Space.cardGap)) {
-        TextButton(onClick = session.portfolio::close) {
-            Icon(Icons.AutoMirrored.Rounded.ArrowBack, null, tint = BrainTheme.colors.t2)
-            Text(stringResource(Res.string.back), style = BrainType.label, color = BrainTheme.colors.t2, modifier = Modifier.padding(start = Space.sm))
-        }
+        BrainBackButton(session.portfolio::close, stringResource(Res.string.back))
         if (detail.kind == "bank") {
             val previous = last
             if (detail.bank is FinanceLoad.Loading && previous != null) {
