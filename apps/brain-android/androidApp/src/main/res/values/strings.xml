@@ -92,6 +92,8 @@
     <string name="wake_battery_done">Background running is allowed for this app.</string>
     <string name="wake_saver_title">Battery saver listening (recommended)</string>
     <string name="wake_saver_text">Runs the wake-word model only when it hears speech. Always-on listening can cost a noticeable share of the battery every hour (an estimate on one phone). A very quiet voice may be missed more often. Listening always pauses during calls and while another app records.</string>
+    <string name="wake_pocket_title">Pause listening in a pocket</string>
+    <string name="wake_pocket_text">Stops listening, and closes the microphone, while the screen is off and the proximity sensor is covered (phone in a pocket or bag). It resumes as soon as the phone comes out. Off by default; if the phone has no proximity sensor, nothing changes.</string>
     <string name="ch_download_name">Model downloads</string>
     <string name="ch_download_desc">Progress of offline models (voice, on-phone model)</string>
     <string name="download_preparing">Preparing download…</string>

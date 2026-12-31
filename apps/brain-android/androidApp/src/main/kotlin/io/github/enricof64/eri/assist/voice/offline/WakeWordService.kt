@@ -46,6 +46,12 @@ class WakeWordService : Service() {
     @Volatile private var running = false
     private var worker: Thread? = null
 
+    // Pocket pause (optional, off by default): the proximity listener exists only while the setting is ON.
+    private val pocket = io.github.enricof64.eri.shared.assist.voice.offline.PocketDebounce()
+    @Volatile private var proximityCovered = false
+    @Volatile private var proximityListener: android.hardware.SensorEventListener? = null
+    @Volatile private var pocketPaused = false
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -99,6 +105,7 @@ class WakeWordService : Service() {
 
     override fun onDestroy() {
         running = false
+        stopProximity()
         WakeWordStatus.setRunning(this, false) // a clean stop: the persisted flag is cleared, so a later death shows as a kill
         worker?.interrupt()
         super.onDestroy()
@@ -262,15 +269,51 @@ class WakeWordService : Service() {
         }
     }
 
-    /** Phone/VoIP call, or another recording is active: hand the microphone back instead of fighting for it. */
+    /** Phone/VoIP call, another recording, or (optional) the phone sitting in a pocket: hand the microphone back. */
     private fun shouldPause(am: AudioManager, ownSession: Int): Boolean {
         val inCall = am.mode == AudioManager.MODE_IN_CALL || am.mode == AudioManager.MODE_IN_COMMUNICATION || am.mode == AudioManager.MODE_CALL_SCREENING
         val other = runCatching { am.activeRecordingConfigurations.any { it.clientAudioSessionId != ownSession } }.getOrDefault(false)
-        return io.github.enricof64.eri.shared.assist.voice.offline.WakePausePolicy.shouldPause(inCall, other)
+        val pocketOn = container.offlineVoice.settings.value.pocketPause
+        val inPocket = pocketOn && pocketCovered()
+        if (inPocket != pocketPaused) {
+            pocketPaused = inPocket
+            Log.i(TAG, "wake word pocket pause: ${if (inPocket) "paused" else "resumed"}")
+        }
+        return io.github.enricof64.eri.shared.assist.voice.offline.WakePausePolicy.shouldPause(inCall, other, pocketOn, inPocket)
+    }
+
+    /** Debounced «screen off and sensor covered». Registers or drops the sensor listener to follow the setting. */
+    private fun pocketCovered(): Boolean {
+        if (!container.offlineVoice.settings.value.pocketPause) {
+            stopProximity(); pocket.reset(); return false
+        }
+        startProximity()
+        val screenOff = runCatching { !getSystemService(android.os.PowerManager::class.java).isInteractive }.getOrDefault(false)
+        return pocket.update(android.os.SystemClock.elapsedRealtime(), screenOff, proximityCovered)
+    }
+
+    private fun startProximity() {
+        if (proximityListener != null) return
+        val sm = getSystemService(android.hardware.SensorManager::class.java) ?: return
+        val sensor = sm.getDefaultSensor(android.hardware.Sensor.TYPE_PROXIMITY) ?: return // no sensor: never pauses
+        val l = object : android.hardware.SensorEventListener {
+            override fun onSensorChanged(e: android.hardware.SensorEvent) {
+                proximityCovered = e.values.isNotEmpty() && e.values[0] < sensor.maximumRange.coerceAtMost(5f)
+            }
+            override fun onAccuracyChanged(s: android.hardware.Sensor?, accuracy: Int) {}
+        }
+        if (sm.registerListener(l, sensor, android.hardware.SensorManager.SENSOR_DELAY_NORMAL)) proximityListener = l
+    }
+
+    private fun stopProximity() {
+        val l = proximityListener ?: return
+        runCatching { getSystemService(android.hardware.SensorManager::class.java)?.unregisterListener(l) }
+        proximityListener = null
+        proximityCovered = false
     }
 
     private fun pauseWhileBusy(am: AudioManager) {
-        Log.i(TAG, "wake word paused: call or another recording is active (microphone released), checking every second")
+        Log.i(TAG, "wake word paused: call, another recording or pocket pause is active (microphone released), checking every second")
         while (running && shouldPause(am, ownSession = -1)) sleep(1_000)
         Log.i(TAG, "wake word resumed")
     }

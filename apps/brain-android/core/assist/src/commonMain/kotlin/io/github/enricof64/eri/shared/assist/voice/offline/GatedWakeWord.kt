@@ -100,4 +100,37 @@ class GatedWakeWord(
 object WakePausePolicy {
     /** [inCall]: phone or VoIP call mode. [otherRecording]: another recording (not ours) is active. */
     fun shouldPause(inCall: Boolean, otherRecording: Boolean): Boolean = inCall || otherRecording
+
+    /**
+     * Same, plus the optional «pocket pause»: [pocketPauseEnabled] is the person's setting (off by default),
+     * [pocketCovered] is the debounced result of [PocketDebounce] (screen off AND proximity sensor covered).
+     */
+    fun shouldPause(inCall: Boolean, otherRecording: Boolean, pocketPauseEnabled: Boolean, pocketCovered: Boolean): Boolean =
+        shouldPause(inCall, otherRecording) || (pocketPauseEnabled && pocketCovered)
+}
+
+/**
+ * «Phone in a pocket» detector: the raw condition is [screenOff] AND [proximityCovered]. Entering the covered
+ * state needs the raw condition to hold for [enterAfterMs] without a break (no flip-flop when a hand brushes the
+ * sensor); leaving it is immediate (screen on or sensor free), so listening comes back at once.
+ * A missing sensor reports `proximityCovered = false`, which never pauses (safe fallback).
+ */
+class PocketDebounce(private val enterAfterMs: Long = 2_000L) {
+    private var since = -1L
+    var covered: Boolean = false
+        private set
+
+    /** Feed the current raw reading with a monotonic clock; returns the debounced state. */
+    fun update(nowMs: Long, screenOff: Boolean, proximityCovered: Boolean): Boolean {
+        if (screenOff && proximityCovered) {
+            if (since < 0) since = nowMs
+            if (nowMs - since >= enterAfterMs) covered = true
+        } else {
+            since = -1L
+            covered = false
+        }
+        return covered
+    }
+
+    fun reset() { since = -1L; covered = false }
 }

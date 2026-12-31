@@ -3,6 +3,7 @@ package io.github.enricof64.eri.shared.wake
 
 import io.github.enricof64.eri.shared.assist.voice.offline.EnergyVad
 import io.github.enricof64.eri.shared.assist.voice.offline.GatedWakeWord
+import io.github.enricof64.eri.shared.assist.voice.offline.PocketDebounce
 import io.github.enricof64.eri.shared.assist.voice.offline.WakePausePolicy
 import io.github.enricof64.eri.shared.assist.voice.offline.WakeWord
 import kotlin.random.Random
@@ -111,5 +112,32 @@ class GatedWakeWordTest {
         assertTrue(WakePausePolicy.shouldPause(inCall = false, otherRecording = true))
         assertFalse(WakePausePolicy.shouldPause(inCall = false, otherRecording = false))
         assertEquals(false, WakePausePolicy.shouldPause(false, false))
+    }
+
+    @Test fun pocketPauseIsOffByDefaultAndNeedsTheSetting() {
+        assertFalse(WakePausePolicy.shouldPause(false, false, pocketPauseEnabled = false, pocketCovered = true))
+        assertTrue(WakePausePolicy.shouldPause(false, false, pocketPauseEnabled = true, pocketCovered = true))
+        assertFalse(WakePausePolicy.shouldPause(false, false, pocketPauseEnabled = true, pocketCovered = false))
+        assertTrue(WakePausePolicy.shouldPause(true, false, pocketPauseEnabled = false, pocketCovered = false))
+    }
+
+    @Test fun pocketDebounceEntersAfterTwoSecondsAndLeavesAtOnce() {
+        val d = PocketDebounce(2_000)
+        assertFalse(d.update(0, screenOff = true, proximityCovered = true))
+        assertFalse(d.update(1_900, screenOff = true, proximityCovered = true))
+        assertTrue(d.update(2_000, screenOff = true, proximityCovered = true))
+        assertTrue(d.update(9_000, screenOff = true, proximityCovered = true))
+        assertFalse(d.update(9_100, screenOff = false, proximityCovered = true)) // screen on: out at once
+        assertFalse(d.update(9_200, screenOff = true, proximityCovered = false)) // sensor free: out at once
+    }
+
+    @Test fun pocketDebounceIgnoresBriefCoverAndMissingSensor() {
+        val d = PocketDebounce(2_000)
+        d.update(0, true, true)
+        d.update(1_500, true, false) // a hand brushed the sensor: timer restarts
+        assertFalse(d.update(3_000, true, true))
+        assertTrue(d.update(5_000, true, true))
+        val none = PocketDebounce(2_000) // no sensor => never covered => never paused
+        repeat(10) { assertFalse(none.update(it * 5_000L, true, false)) }
     }
 }
