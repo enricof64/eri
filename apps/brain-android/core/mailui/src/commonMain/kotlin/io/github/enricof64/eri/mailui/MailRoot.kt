@@ -149,8 +149,11 @@ fun MailRoot(env: MailAppEnv, session: MailSession, onLeave: () -> Unit, initial
     // a message inside its undo window: the snackbar stays until the window ends (the controller clears `pending`) or Undo is tapped
     val sentText = stringResource(Res.string.compose_sent)
     val undoSend = stringResource(Res.string.compose_undo)
+    var undoWindow by remember { mutableStateOf<Pair<Long, Long>?>(null) }      // (deadline, total) of the send in its undo window: draws the ring
     LaunchedEffect(pending?.cardId) {
-        if (pending == null) { snack.currentSnackbarData?.dismiss(); return@LaunchedEffect }
+        val p = pending
+        if (p == null) { undoWindow = null; snack.currentSnackbarData?.dismiss(); return@LaunchedEffect }
+        undoWindow = p.deadlineMs to maxOf(p.deadlineMs - env.nowMs(), 1L)
         if (snack.showSnackbar(sentText, actionLabel = undoSend, duration = SnackbarDuration.Indefinite) == SnackbarResult.ActionPerformed) composer.undoSend()
     }
 
@@ -185,7 +188,7 @@ fun MailRoot(env: MailAppEnv, session: MailSession, onLeave: () -> Unit, initial
                         else -> InboxScreen(env, session, inbox, c, wide = false, onMenu = { scope.launch { drawer.open() } }, onSearch = { screen = MailScreen.SEARCH }, onSettings = { screen = MailScreen.SETTINGS; c.close() }, onCompose = startCompose, extras = extras)
                     }
                 }
-                SnackbarHost(snack, Modifier.align(Alignment.BottomCenter))
+                SnackbarHost(snack, Modifier.align(Alignment.BottomCenter)) { data -> UndoSnackbar(data, undoWindow, env.nowMs) }
             }
         }
         val openSaved: (io.github.enricof64.eri.mail.SavedSearch) -> Unit = { s -> c.runSearch(s.text, true); c.close(); screen = MailScreen.SEARCH; scope.launch { drawer.close() } }

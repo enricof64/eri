@@ -89,7 +89,7 @@ fun moneyText(amount: Double, currency: String?): String = CodeFormat.money(amou
 /** «a pagamento» / "paid". */
 @Composable
 fun PaidBadge(modifier: Modifier = Modifier) {
-    Text(stringResource(Res.string.code_model_paid), style = MaterialTheme.typography.labelSmall, color = BrainColors.Amber, maxLines = 1,
+    Text(stringResource(Res.string.code_model_paid), style = MaterialTheme.typography.labelSmall, color = BrainTheme.colors.amber, maxLines = 1,
         modifier = modifier.clip(CircleShape).background(BrainTheme.colors.amberContainer).padding(horizontal = Space.sm, vertical = 2.dp))
 }
 
@@ -100,10 +100,10 @@ fun PaidBadge(modifier: Modifier = Modifier) {
 @Composable
 fun ModelTag(loc: io.github.enricof64.eri.shared.history.ModelLocation, modifier: Modifier = Modifier) {
     val (fg, bg) = when (loc) {
-        io.github.enricof64.eri.shared.history.ModelLocation.API -> BrainColors.Lilac to BrainColors.LilacContainer
+        io.github.enricof64.eri.shared.history.ModelLocation.API -> BrainTheme.colors.lilac to BrainTheme.colors.lilacContainer
         io.github.enricof64.eri.shared.history.ModelLocation.SERVER ->
             androidx.compose.ui.graphics.Color(0xFF8DBBFF) to androidx.compose.ui.graphics.Color(0xFF16304F)
-        io.github.enricof64.eri.shared.history.ModelLocation.LOCAL -> BrainColors.Aqua to BrainColors.AquaContainer
+        io.github.enricof64.eri.shared.history.ModelLocation.LOCAL -> BrainTheme.colors.aqua to BrainTheme.colors.aquaContainer
     }
     Text(locationTag(loc), style = MaterialTheme.typography.labelSmall, color = fg, maxLines = 1,
         modifier = modifier.clip(CircleShape).background(bg).padding(horizontal = Space.sm, vertical = 2.dp))
@@ -171,7 +171,7 @@ fun BudgetBar(b: CodeBudgetView, modifier: Modifier = Modifier) {
         val f = b.fraction
         LinearProgressIndicator(
             progress = { f },
-            color = if (f >= 0.85f) BrainColors.Amber else BrainColors.Aqua,
+            color = if (f >= 0.85f) BrainTheme.colors.amber else BrainTheme.colors.aqua,
             trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
             drawStopIndicator = {},
             modifier = Modifier.fillMaxWidth().height(3.dp).clip(CircleShape),
@@ -190,10 +190,10 @@ fun ContextChip(m: CodeMemory) {
     )
     Row(Modifier.padding(vertical = 2.dp).clip(CircleShape).background(BrainTheme.colors.lilacContainer)
         .padding(horizontal = Space.sm, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(Icons.Rounded.Psychology, null, Modifier.size(14.dp), tint = BrainColors.Lilac)
+        Icon(Icons.Rounded.Psychology, null, Modifier.size(14.dp), tint = BrainTheme.colors.lilac)
         Spacer(Modifier.width(4.dp))
         Text(stringResource(Res.string.code_context, parts.joinToString(" · ")), style = MaterialTheme.typography.labelSmall,
-            color = BrainColors.Lilac, maxLines = 1)
+            color = BrainTheme.colors.lilac, maxLines = 1)
     }
 }
 
@@ -213,10 +213,10 @@ fun CodeErrorCard(e: CodeErrors.Shown, resumeEnabled: Boolean, onResume: () -> U
     Column(Modifier.fillMaxWidth().padding(vertical = Space.xs).clip(MaterialTheme.shapes.medium)
         .background(BrainTheme.colors.roseContainer).padding(Space.md)) {
         Row(verticalAlignment = Alignment.Top) {
-            Icon(Icons.Rounded.WarningAmber, null, Modifier.size(18.dp), tint = BrainColors.Rose)
+            Icon(Icons.Rounded.WarningAmber, null, Modifier.size(18.dp), tint = BrainTheme.colors.rose)
             Spacer(Modifier.width(Space.sm))
             Column(Modifier.weight(1f)) {
-                Text(text, style = MaterialTheme.typography.bodyMedium, color = BrainColors.Rose)
+                Text(text, style = MaterialTheme.typography.bodyMedium, color = BrainTheme.colors.rose)
                 // a known code: the server's own words as detail, when they add something
                 if (e.kind != null && e.message.isNotBlank()) Text(e.message, style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
@@ -253,7 +253,7 @@ fun PaidConfirmDialog(c: io.github.enricof64.eri.chat.conversation.PaidConfirm, 
                 price?.let { Text(it, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace,
                     modifier = Modifier.padding(top = Space.sm)) }
                 m.costNote?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodySmall,
-                    color = BrainColors.Amber, modifier = Modifier.padding(top = Space.sm)) }
+                    color = BrainTheme.colors.amber, modifier = Modifier.padding(top = Space.sm)) }
                 // SPEC §73: what leaves the server, said where the choice is made
                 if (io.github.enricof64.eri.chat.conversation.ChatModels.isCloud(m)) {
                     Text(stringResource(Res.string.model_cloud_privacy), style = MaterialTheme.typography.bodySmall,

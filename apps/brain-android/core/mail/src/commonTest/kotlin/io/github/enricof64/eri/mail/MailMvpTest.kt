@@ -326,4 +326,11 @@ class FolderTreeTest {
     @Test fun aCollapsedParentHidesItsChildren() {
         assertEquals(7, FolderTree.build(all, setOf("Projects")).size)
     }
+
+    @Test fun filterFeedbackIsOfferedOnPersonalMailboxesOnly() {
+        val person = MailboxInfo(id = "p1", address = "nova@example.org")
+        val agent = MailboxInfo(id = "a1", address = "luna@example.org", ownerKind = "agent")
+        assertTrue(person.canTeachFilter)
+        assertFalse(agent.canTeachFilter)
+    }
 }
