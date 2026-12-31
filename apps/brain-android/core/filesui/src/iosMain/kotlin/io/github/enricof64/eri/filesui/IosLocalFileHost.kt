@@ -2,7 +2,11 @@
 package io.github.enricof64.eri.filesui
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -19,7 +23,9 @@ import io.github.enricof64.eri.files.LocalFile
 import io.github.enricof64.eri.files.LocalFileIndex
 import io.github.enricof64.eri.files.PreviewKind
 import io.github.enricof64.eri.files.UploadSource
+import io.github.enricof64.eri.files.ZipListing
 import io.github.enricof64.eri.filesui.resources.Res
+import io.github.enricof64.eri.filesui.resources.archive_entries
 import io.github.enricof64.eri.filesui.resources.preview_cannot
 import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -38,8 +44,8 @@ import platform.darwin.NSObject
 /**
  * Local copies on iOS: downloads into `Application Support/ERIFiles/local/<revision>/<real name>` in chunks (a partial file is
  * continued with a range request), keeps the [LocalFileIndex] (one copy per item and revision; pinned ones survive the LRU) and
- * draws what the app can itself: PDF (PDFKit, [IosPdfEngine]) and pictures (UIKit decodes HEIC). Everything else gets the details
- * card, whose "Open with" is Quick Look and whose Share is the share sheet. The real name is kept as the file name so Quick Look
+ * draws what the app can itself: PDF (PDFKit, [IosPdfEngine]), pictures (UIKit decodes HEIC), audio and video (AVKit, [IosMediaPlayer])
+ * and the listing of a ZIP archive. Everything else gets the details card, whose "Open with" is Quick Look and whose Share is the share sheet. The real name is kept as the file name so Quick Look
  * shows it and finds the type from the extension.
  */
 @OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
@@ -118,7 +124,15 @@ class IosLocalFileHost(
     }.getOrNull()
 
     /** A PDF PDFKit cannot open (damaged, locked, no pages) gets the details card, not a blank viewer. */
-    override fun canRender(kind: PreviewKind, handle: String): Boolean = kind != PreviewKind.PDF || this.pdf.canDraw(handle)
+    override fun canRender(kind: PreviewKind, handle: String): Boolean = when (kind) {
+        PreviewKind.PDF -> this.pdf.canDraw(handle)
+        // a `.gz` or a damaged archive has no listing: the details card (and Quick Look) take over
+        PreviewKind.ARCHIVE -> zipNames(handle) != null
+        else -> true
+    }
+
+    /** The names in a ZIP, read from its central directory (no unzip: only the tail of the file is touched). */
+    private fun zipNames(path: String): List<String>? = ZipListing.names(IosFiles.size(path)) { off, len -> IosFiles.read(path, off, len) }
 
     override suspend fun pdfThumbnail(handle: String, widthPx: Int): ImageBitmap? = withContext(Dispatchers.Default) {
         when (val r = pdf.openChecked(handle)) {
@@ -141,7 +155,8 @@ class IosLocalFileHost(
 
     override fun stageText(name: String, text: String): PickedFile? = stageBytes(name, text.encodeToByteArray())
 
-    override fun canShow(kind: PreviewKind) = kind == PreviewKind.PDF || kind == PreviewKind.IMAGE
+    override fun canShow(kind: PreviewKind) =
+        kind == PreviewKind.PDF || kind == PreviewKind.IMAGE || kind == PreviewKind.AUDIO || kind == PreviewKind.VIDEO || kind == PreviewKind.ARCHIVE
 
     @Composable
     override fun View(kind: PreviewKind, handle: String, name: String, modifier: Modifier) {
@@ -150,6 +165,16 @@ class IosLocalFileHost(
             PreviewKind.IMAGE -> {
                 val bmp by produceState<ImageBitmap?>(null, handle) { value = withContext(Dispatchers.Default) { IosFiles.decodeImage(handle) } }
                 bmp?.let { Image(it, name, modifier, contentScale = ContentScale.Fit) } ?: Text(stringResource(Res.string.preview_cannot), modifier.padding(24.dp))
+            }
+            PreviewKind.AUDIO, PreviewKind.VIDEO -> IosMediaPlayer(handle, modifier)
+            PreviewKind.ARCHIVE -> {
+                val names by produceState<List<String>?>(null, handle) { value = withContext(Dispatchers.Default) { zipNames(handle) } }
+                val l = names
+                if (l == null) Text(stringResource(Res.string.preview_cannot), modifier.padding(24.dp))
+                else LazyColumn(modifier.fillMaxSize()) {
+                    item { Text(stringResource(Res.string.archive_entries, l.size), Modifier.padding(16.dp)) }
+                    items(l) { ListItem(headlineContent = { Text(it) }) }
+                }
             }
             else -> Text(stringResource(Res.string.preview_cannot), modifier.padding(24.dp))
         }

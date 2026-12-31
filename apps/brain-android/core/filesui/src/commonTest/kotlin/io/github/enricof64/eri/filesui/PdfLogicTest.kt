@@ -85,3 +85,21 @@ class PdfLogicTest {
         assertTrue(!FakeEngine(PdfOpenResult.Failed(PdfFailure.DAMAGED)).canDraw("x"))
     }
 }
+
+class PdfSearchTest {
+    @Test fun nextAndPreviousWrapAround() {
+        assertEquals(-1, PdfSearch.step(0, -1, true))
+        assertEquals(0, PdfSearch.step(3, -1, true))
+        assertEquals(2, PdfSearch.step(3, -1, false))
+        assertEquals(1, PdfSearch.step(3, 0, true))
+        assertEquals(0, PdfSearch.step(3, 2, true))
+        assertEquals(2, PdfSearch.step(3, 0, false))
+        assertEquals(0, PdfSearch.step(1, 0, true))
+    }
+
+    @Test fun aTooShortQueryIsNotRun() {
+        assertTrue(!PdfSearch.runnable(" a "))
+        assertTrue(!PdfSearch.runnable(""))
+        assertTrue(PdfSearch.runnable("ab"))
+    }
+}
