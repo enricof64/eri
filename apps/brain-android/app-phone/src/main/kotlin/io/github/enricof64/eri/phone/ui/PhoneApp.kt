@@ -518,6 +518,11 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
                                         onVoicemail = { if (vm.voicemail() is PhoneCalls.Outcome.Failed) Toast.makeText(ctx, noVoicemail, Toast.LENGTH_SHORT).show() },
                                         compact = wideDetailTab,
                                         assistantName = assistantName, onAssistant = ::callAssistant,
+                                        onVideo = if (videoCap.enabled) ({ n ->
+                                            videoInvite = io.github.enricof64.eri.ui.video.VideoInviteRequest(
+                                                if (n.isBlank()) io.github.enricof64.eri.ui.video.VideoInviteMode.HOST else io.github.enricof64.eri.ui.video.VideoInviteMode.SEND,
+                                                if (n.isBlank()) emptyList() else listOf(n), nameOf(n))
+                                        }) else null,
                                         // The Fold's list pane has no floating pill under it any more (PhoneNavRail
                                         // is to its left, not underneath): 40dp plain breathing room, not the old
                                         // 140dp pill clearance. Narrow's 110dp (full-screen, pill still at the
