@@ -82,13 +82,8 @@ object ChatColorPresets {
     val all = listOf(PASTEL, LEAF, OCEAN, MINIMAL, SALVIA)
     val DEFAULT = PASTEL
 
-    /** Ids stored by earlier versions, before the two presets got neutral names. */
-    val LEGACY_IDS = mapOf("whatsapp" to "leaf", "imessage" to "ocean")
-
-    fun byId(id: String?): ChatColorPreset {
-        val current = LEGACY_IDS[id] ?: id
-        return all.firstOrNull { it.id == current } ?: DEFAULT
-    }
+    /** An unknown stored id (for example one written by an older version) falls back to [DEFAULT]. */
+    fun byId(id: String?): ChatColorPreset = all.firstOrNull { it.id == id } ?: DEFAULT
 }
 
 /** The preset in force, provided once by `MessaggiApp` from [io.github.enricof64.eri.messaggi.data.ChatColorPrefs]. */
