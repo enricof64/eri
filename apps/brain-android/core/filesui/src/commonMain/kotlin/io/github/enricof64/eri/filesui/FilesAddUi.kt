@@ -4,11 +4,11 @@ package io.github.enricof64.eri.filesui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.CreateNewFolder
-import androidx.compose.material.icons.filled.DocumentScanner
-import androidx.compose.material.icons.filled.Scanner
-import androidx.compose.material.icons.filled.UploadFile
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CreateNewFolder
+import androidx.compose.material.icons.rounded.DocumentScanner
+import androidx.compose.material.icons.rounded.Scanner
+import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.DropdownMenu
@@ -82,13 +82,13 @@ internal fun SpacesAddButton(env: FilesEnv, spaces: List<Space>, modifier: Modif
     if (pick == null && scan == null && netScan == null && !canFolder) return
 
     Box(modifier) {
-        FloatingActionButton({ menu = true }, Modifier.padding(16.dp)) { Icon(Icons.Default.Add, stringResource(Res.string.action_add)) }
+        FloatingActionButton({ menu = true }, Modifier.padding(16.dp)) { Icon(Icons.Rounded.Add, stringResource(Res.string.action_add)) }
         DropdownMenu(menu, { menu = false }) {
-            if (scan != null) DropdownMenuItem({ Text(stringResource(Res.string.action_scan_document)) }, { menu = false; kind = AddKind.SCAN; choosing = true }, leadingIcon = { Icon(Icons.Default.DocumentScanner, null) })
-            if (netScan != null) DropdownMenuItem({ Text(stringResource(Res.string.netscan_title)) }, { menu = false; kind = AddKind.NETSCAN; choosing = true }, leadingIcon = { Icon(Icons.Default.Scanner, null) })
-            if (pick != null) DropdownMenuItem({ Text(stringResource(Res.string.action_upload)) }, { menu = false; kind = AddKind.UPLOAD; choosing = true }, leadingIcon = { Icon(Icons.Default.UploadFile, null) })
-            if (pick != null && downloads != null) DropdownMenuItem({ Text(stringResource(Res.string.action_save_downloads)) }, { menu = false; kind = AddKind.DOWNLOAD; choosing = true }, leadingIcon = { Icon(Icons.Default.UploadFile, null) })
-            if (canFolder) DropdownMenuItem({ Text(stringResource(Res.string.action_new_folder)) }, { menu = false; kind = AddKind.FOLDER; choosing = true }, leadingIcon = { Icon(Icons.Default.CreateNewFolder, null) })
+            if (scan != null) DropdownMenuItem({ Text(stringResource(Res.string.action_scan_document)) }, { menu = false; kind = AddKind.SCAN; choosing = true }, leadingIcon = { Icon(Icons.Rounded.DocumentScanner, null) })
+            if (netScan != null) DropdownMenuItem({ Text(stringResource(Res.string.netscan_title)) }, { menu = false; kind = AddKind.NETSCAN; choosing = true }, leadingIcon = { Icon(Icons.Rounded.Scanner, null) })
+            if (pick != null) DropdownMenuItem({ Text(stringResource(Res.string.action_upload)) }, { menu = false; kind = AddKind.UPLOAD; choosing = true }, leadingIcon = { Icon(Icons.Rounded.UploadFile, null) })
+            if (pick != null && downloads != null) DropdownMenuItem({ Text(stringResource(Res.string.action_save_downloads)) }, { menu = false; kind = AddKind.DOWNLOAD; choosing = true }, leadingIcon = { Icon(Icons.Rounded.UploadFile, null) })
+            if (canFolder) DropdownMenuItem({ Text(stringResource(Res.string.action_new_folder)) }, { menu = false; kind = AddKind.FOLDER; choosing = true }, leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, null) })
         }
     }
 

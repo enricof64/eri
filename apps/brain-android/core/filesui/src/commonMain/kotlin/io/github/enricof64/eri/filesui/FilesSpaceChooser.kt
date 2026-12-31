@@ -11,14 +11,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Business
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.FolderSpecial
-import androidx.compose.material.icons.filled.Group
-import androidx.compose.material.icons.filled.Inbox
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.rounded.Business
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.FolderSpecial
+import androidx.compose.material.icons.rounded.Group
+import androidx.compose.material.icons.rounded.Inbox
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
@@ -45,14 +45,15 @@ import io.github.enricof64.eri.files.SpaceGroup
 import io.github.enricof64.eri.files.SpaceIcon
 import io.github.enricof64.eri.files.SpaceNote
 import io.github.enricof64.eri.filesui.resources.*
+import io.github.enricof64.eri.ui.theme.BrainType
 import org.jetbrains.compose.resources.stringResource
 
 private fun SpaceIcon.vector(): ImageVector = when (this) {
-    SpaceIcon.INBOX -> Icons.Default.Inbox
-    SpaceIcon.PERSONAL -> Icons.Default.Person
-    SpaceIcon.FAMILY -> Icons.Default.Group
-    SpaceIcon.WORK -> Icons.Default.Business
-    SpaceIcon.PROJECT -> Icons.Default.FolderSpecial
+    SpaceIcon.INBOX -> Icons.Rounded.Inbox
+    SpaceIcon.PERSONAL -> Icons.Rounded.Person
+    SpaceIcon.FAMILY -> Icons.Rounded.Group
+    SpaceIcon.WORK -> Icons.Rounded.Business
+    SpaceIcon.PROJECT -> Icons.Rounded.FolderSpecial
 }
 
 @Composable
@@ -84,7 +85,7 @@ internal fun SpaceChoiceList(spaces: List<Space>, last: String?, inbox: Boolean,
     val rows = remember(spaces, last, inbox, query, inboxTitle) { SpaceChoices.build(spaces, last, inbox, query, inboxTitle) }
     Column(modifier) {
         if (spaces.size > SpaceChoices.SEARCH_FROM) OutlinedTextField(
-            query, { query = it }, singleLine = true, leadingIcon = { Icon(Icons.Default.Search, null) },
+            query, { query = it }, singleLine = true, leadingIcon = { Icon(Icons.Rounded.Search, null) },
             label = { Text(stringResource(Res.string.space_search)) },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
         )
@@ -110,7 +111,7 @@ private fun SpaceChoiceRow(c: SpaceChoice, selected: Boolean, onClick: () -> Uni
         headlineContent = { Text(c.title, style = MaterialTheme.typography.titleMedium) },
         supportingContent = { Text(noteText(c)) },
         leadingContent = { Icon(c.icon.vector(), null, tint = if (c.isInbox) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant) },
-        trailingContent = if (selected) ({ Icon(Icons.Default.CheckCircle, stringResource(Res.string.space_selected), tint = MaterialTheme.colorScheme.primary) }) else null,
+        trailingContent = if (selected) ({ Icon(Icons.Rounded.CheckCircle, stringResource(Res.string.space_selected), tint = MaterialTheme.colorScheme.primary) }) else null,
         colors = if (selected) ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.secondaryContainer) else ListItemDefaults.colors(),
         modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).semantics { this.selected = selected }.clickable(onClick = onClick),
     )
@@ -123,7 +124,7 @@ internal fun SpaceChooserSheetContent(spaces: List<Space>, last: String?, inbox:
     val all = remember(spaces, last, inbox, inboxTitle) { SpaceChoices.build(spaces, last, inbox, "", inboxTitle) }
     var selected by remember(all) { mutableStateOf(SpaceChoices.defaultKey(all, quick, last)) }
     Column(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
-        Text(stringResource(Res.string.add_pick_space), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 16.dp).semantics { heading() })
+        Text(stringResource(Res.string.add_pick_space), style = BrainType.topBarTitle, modifier = Modifier.padding(horizontal = 16.dp).semantics { heading() })
         SpaceChoiceList(spaces, last, inbox, selected, { selected = it.key }, Modifier.weight(1f, fill = false).heightIn(max = 420.dp))
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.End) {
             TextButton(onCancel, Modifier.heightIn(min = 48.dp)) { Text(stringResource(Res.string.dialog_cancel)) }

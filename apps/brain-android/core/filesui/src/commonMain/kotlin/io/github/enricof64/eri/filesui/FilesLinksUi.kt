@@ -9,10 +9,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -51,14 +51,14 @@ internal fun LinkRow(l: FolderLink, onOpen: () -> Unit, onRemove: (() -> Unit)?)
         Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(enabled = ok, onClick = onOpen).padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.Default.Link, null, tint = if (ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+        Icon(Icons.Rounded.Link, null, tint = if (ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             Text(l.label, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 color = if (ok) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
             val sub = if (ok) l.target?.let { t -> (t.parentName ?: t.space) + " › " + t.name }.orEmpty() else stringResource(Res.string.link_unavailable)
             if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        if (onRemove != null) IconButton(onRemove) { Icon(Icons.Default.Close, stringResource(Res.string.link_remove)) }
+        if (onRemove != null) IconButton(onRemove) { Icon(Icons.Rounded.Close, stringResource(Res.string.link_remove)) }
     }
 }
 
@@ -77,12 +77,12 @@ internal fun FavouritesBar(env: FilesEnv, capsRev: Int, open: (FavouriteFolder) 
             Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(enabled = f.available) { open(f) }.padding(start = 16.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(Icons.Default.Star, null, tint = if (f.available) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+            Icon(Icons.Rounded.Star, null, tint = if (f.available) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                 Text(f.label, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (f.available) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
                 if (!f.available) Text(stringResource(Res.string.link_unavailable), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            IconButton({ scope.launch { runCatching { env.repo.removeFavourite(f.id) }; reload++ } }) { Icon(Icons.Default.Close, stringResource(Res.string.favourite_remove)) }
+            IconButton({ scope.launch { runCatching { env.repo.removeFavourite(f.id) }; reload++ } }) { Icon(Icons.Rounded.Close, stringResource(Res.string.favourite_remove)) }
         }
     }
 }

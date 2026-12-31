@@ -11,10 +11,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Print
-import androidx.compose.material.icons.filled.Scanner
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Print
+import androidx.compose.material.icons.rounded.Scanner
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -50,6 +50,7 @@ import io.github.enricof64.eri.devices.IppClient
 import io.github.enricof64.eri.devices.NetDevice
 import io.github.enricof64.eri.devices.SavedDevices
 import io.github.enricof64.eri.filesui.resources.*
+import io.github.enricof64.eri.ui.components.BrainTopBar
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -118,10 +119,7 @@ internal fun NetDevicesScreen(d: DevicesEnv, handleBack: Boolean = true, close: 
     }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize().screenInsets()) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                IconButton(close) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.back)) }
-                Text(stringResource(Res.string.netdev_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
-            }
+            BrainTopBar(stringResource(Res.string.netdev_title), onBack = close, backLabel = stringResource(Res.string.back))
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                 status?.let { Text(stringResource(Res.string.netdev_ok, it), Modifier.padding(horizontal = 16.dp, vertical = 4.dp), color = MaterialTheme.colorScheme.primary) }
                 failure?.let { Text(deviceErrorText(it), Modifier.padding(horizontal = 16.dp, vertical = 4.dp), color = MaterialTheme.colorScheme.error) }
@@ -132,9 +130,9 @@ internal fun NetDevicesScreen(d: DevicesEnv, handleBack: Boolean = true, close: 
                     ListItem(
                         headlineContent = { Text(x.name) },
                         supportingContent = { Text(kindName(x.kind) + " · " + x.host) },
-                        leadingContent = { Icon(if (x.kind == DeviceKind.SCANNER) Icons.Default.Scanner else Icons.Default.Print, null) },
+                        leadingContent = { Icon(if (x.kind == DeviceKind.SCANNER) Icons.Rounded.Scanner else Icons.Rounded.Print, null) },
                         trailingContent = {
-                            IconButton({ menu = true }) { Icon(Icons.Default.MoreVert, null) }
+                            IconButton({ menu = true }) { Icon(Icons.Rounded.MoreVert, null) }
                             DropdownMenu(menu, { menu = false }) {
                                 DropdownMenuItem({ Text(stringResource(Res.string.netdev_check)) }, { menu = false; check(x) })
                                 DropdownMenuItem({ Text(stringResource(Res.string.netdev_rename)) }, { menu = false; renaming = x })
@@ -154,7 +152,7 @@ internal fun NetDevicesScreen(d: DevicesEnv, handleBack: Boolean = true, close: 
                         ListItem(
                             headlineContent = { Text(x.name) },
                             supportingContent = { Text(kindName(x.kind) + " · " + x.host) },
-                            leadingContent = { Icon(if (x.kind == DeviceKind.SCANNER) Icons.Default.Scanner else Icons.Default.Print, null) },
+                            leadingContent = { Icon(if (x.kind == DeviceKind.SCANNER) Icons.Rounded.Scanner else Icons.Rounded.Print, null) },
                             trailingContent = { if (isSaved) Text(stringResource(Res.string.netdev_saved_mark), style = MaterialTheme.typography.labelMedium) else TextButton({ d.saved.save(x); reload() }) { Text(stringResource(Res.string.netdev_save)) } },
                         )
                     }

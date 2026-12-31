@@ -14,9 +14,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -69,6 +69,7 @@ import io.github.enricof64.eri.files.ShareOptions
 import io.github.enricof64.eri.files.ShareRules
 import io.github.enricof64.eri.files.ShareUrl
 import io.github.enricof64.eri.filesui.resources.*
+import io.github.enricof64.eri.ui.components.BrainTopBar
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
@@ -141,11 +142,7 @@ internal fun ShareLinkDialog(env: FilesEnv, space: String, items: List<FileItem>
     Dialog(onClose, FullScreen) {
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().screenInsets()) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.back)) }
-                    Text(if (phase is Phase.Ready) stringResource(Res.string.link_ready_title) else title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f).semantics { heading() })
-                }
+                BrainTopBar(if (phase is Phase.Ready) stringResource(Res.string.link_ready_title) else title, onBack = onClose, backLabel = stringResource(Res.string.back))
                 if (phase is Phase.Making) LinearProgressIndicator(Modifier.fillMaxWidth())
                 when (val p = phase) {
                     is Phase.Ready -> ShareReady(env, p.share, onClose)
@@ -292,11 +289,9 @@ internal fun MyLinksScreen(env: FilesEnv, onClose: () -> Unit) {
     Dialog(onClose, FullScreen) {
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().screenInsets()) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.back)) }
-                    Text(stringResource(Res.string.links_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).semantics { heading() })
+                BrainTopBar(stringResource(Res.string.links_title), onBack = onClose, backLabel = stringResource(Res.string.back), actions = {
                     if (isAdmin) TextButton({ settings = true }) { Text(stringResource(Res.string.linkset_open)) }
-                }
+                })
                 ShareLimitsLines(cfg, usage = true)
                 Text(stringResource(Res.string.links_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp))
                 failure?.let { ErrorLine(shareErrorText(it)) }
@@ -367,11 +362,11 @@ private fun LinkRow(link: ShareLink, nowSec: Long, maxDays: Int, url: String?, o
                 ScanLabel(link.unscanned)
             }
         },
-        leadingContent = { Icon(Icons.Default.Link, null) },
+        leadingContent = { Icon(Icons.Rounded.Link, null) },
         trailingContent = if (active) ({
             Row(verticalAlignment = Alignment.CenterVertically) {
                 androidx.compose.foundation.layout.Box {
-                    IconButton({ menu = true }) { Icon(Icons.Default.MoreVert, actions) }
+                    IconButton({ menu = true }) { Icon(Icons.Rounded.MoreVert, actions) }
                     DropdownMenu(menu, { menu = false }) {
                         if (url != null) DropdownMenuItem({ Text(stringResource(Res.string.link_copy_link)) }, { menu = false; clip.setText(AnnotatedString(url)); onCopied(copiedText) })
                         if (ShareLinksController.canExtend(link, nowSec, maxDays)) DropdownMenuItem({ Text(stringResource(Res.string.link_extend)) }, { menu = false; onExtend() })

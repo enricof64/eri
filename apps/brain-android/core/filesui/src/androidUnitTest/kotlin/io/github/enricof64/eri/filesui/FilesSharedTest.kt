@@ -78,7 +78,7 @@ class FilesSharedTest {
         rule.setContent { BrainTheme { FilesRoot(env(withFolders)) } }
         rule.onNodeWithText("Shared").performClick()
         waitText("Budget")
-        rule.onNodeWithText("Budget").performClick()
+        rule.onNodeWithText("Budget").performScrollTo().performClick()   // a small screen: the row sits under the taller tab bar until scrolled to
         waitText("2026.csv")
         waitText("You see only this shared folder. Changes inside it are not available in the app yet.")
         assertTrue(rule.onAllNodesWithContentDescription("Add").fetchSemanticsNodes().isEmpty())
