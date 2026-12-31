@@ -138,7 +138,7 @@ private fun BarButton(icon: androidx.compose.ui.graphics.vector.ImageVector, lab
                       enabled: Boolean = true, iconSize: androidx.compose.ui.unit.Dp = 21.dp) {
     val c = BrainTheme.colors
     Box(
-        Modifier.size(38.dp).clip(CircleShape).clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+        Modifier.size(48.dp).clip(CircleShape).clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) { Icon(icon, null, Modifier.size(iconSize), tint = if (enabled) c.t1 else c.t3) }

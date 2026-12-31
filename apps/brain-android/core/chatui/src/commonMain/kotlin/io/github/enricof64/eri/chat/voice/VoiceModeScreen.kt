@@ -209,11 +209,7 @@ fun VoiceModeScreen(
             )
             RoundButton(Icons.AutoMirrored.Rounded.Chat, stringResource(Res.string.voice_mode_minimize), onMinimize)
             val end = stringResource(Res.string.voice_chat_end)
-            Box(
-                Modifier.size(72.dp).clip(CircleShape).background(c.rose).clickable(role = Role.Button, onClick = onEnd)
-                    .semantics { contentDescription = end },
-                contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Rounded.CallEnd, null, tint = c.bg, modifier = Modifier.size(30.dp)) }
+            io.github.enricof64.eri.ui.components.BrainCallButton(io.github.enricof64.eri.ui.components.CallButtonKind.End, end, onEnd, size = 72.dp)
         }
     }
 }
