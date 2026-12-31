@@ -36,6 +36,7 @@ import io.github.enricof64.eri.messaggi.domain.RoomMention
 import io.github.enricof64.eri.ui.components.MessagingApp
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
+import io.github.enricof64.eri.ui.theme.Radii
 import org.jetbrains.compose.resources.stringResource
 import io.github.enricof64.eri.messaggi.resources.*
 
@@ -110,8 +111,8 @@ internal fun MentionSuggestions(candidates: List<RoomMention>, avatars: AvatarLo
     val c = BrainTheme.colors
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 12.dp)
-            .clip(RoundedCornerShape(14.dp)).background(c.s2)
-            .border(BorderStroke(1.dp, c.line2), RoundedCornerShape(14.dp)),
+            .clip(RoundedCornerShape(Radii.field)).background(c.s2)
+            .border(BorderStroke(1.dp, c.line2), RoundedCornerShape(Radii.field)),
     ) {
         candidates.forEach { member ->
             Row(

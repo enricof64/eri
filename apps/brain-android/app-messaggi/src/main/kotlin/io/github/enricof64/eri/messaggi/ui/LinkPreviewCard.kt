@@ -27,6 +27,7 @@ import io.github.enricof64.eri.messaggi.data.ImageThumbnailLoader
 import io.github.enricof64.eri.messaggi.data.LinkPreviewLoader
 import io.github.enricof64.eri.messaggi.domain.LinkPreview
 import io.github.enricof64.eri.ui.theme.BrainType
+import io.github.enricof64.eri.ui.theme.Radii
 
 /**
  * The card under a message with a link: image, site, title, description. Everything comes from the
@@ -45,7 +46,7 @@ internal fun LinkPreviewCard(url: String, loader: LinkPreviewLoader, thumbnails:
         }
     }
     Column(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(fg.copy(alpha = 0.08f))
+        modifier.fillMaxWidth().clip(RoundedCornerShape(Radii.field)).background(fg.copy(alpha = 0.08f))
             .clickable { openLinkTap(url) },
     ) {
         image?.let { Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().height(140.dp)) }

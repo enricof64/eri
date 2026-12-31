@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.enricof64.eri.ui.theme.Radii
 import io.github.enricof64.eri.messaggi.domain.ChatMessage
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
@@ -23,7 +24,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import io.github.enricof64.eri.messaggi.resources.*
 
-/** DESIGN.md §3 "Day separators": a pill on `s2` with mono 10.5sp text, e.g. "MAR 27 OTT" — there
+/** DESIGN.md §3 "Day separators": a pill on `s2` with caption (mono 11sp) text, e.g. "MAR 27 OTT" — there
  * were none at all before P3, and this restyle gives them the pill shape the design doc asks for
  * (plain centered text before this). */
 @Composable
@@ -31,8 +32,8 @@ internal fun DaySeparatorLine(label: String) {
     val c = BrainTheme.colors
     Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
         Text(
-            label.uppercase(), style = BrainType.mono.copy(fontSize = 10.5.sp), color = c.t3,
-            modifier = Modifier.clip(RoundedCornerShape(50)).background(c.s2).padding(horizontal = 12.dp, vertical = 4.dp),
+            label.uppercase(), style = BrainType.caption, color = c.t3,
+            modifier = Modifier.clip(RoundedCornerShape(Radii.pill)).background(c.s2).padding(horizontal = 12.dp, vertical = 4.dp),
         )
     }
 }

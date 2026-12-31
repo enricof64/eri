@@ -54,4 +54,12 @@ class ChatColorsTest {
         val t = ChatColorPresets.PASTEL.tones.first()
         assertTrue(contrastRatio(metaColor(t.bgLight, t.fgLight), t.bgLight) <= contrastRatio(t.fgLight, t.bgLight))
     }
+
+    @Test fun unknownStoredIdFallsBackToTheDefault() {
+        assertEquals(ChatColorPresets.DEFAULT, ChatColorPresets.byId("no-such-preset"))
+        assertEquals(ChatColorPresets.DEFAULT, ChatColorPresets.byId(""))
+        assertEquals(ChatColorPresets.DEFAULT, ChatColorPresets.byId(null))
+        assertEquals(ChatColorPresets.LEAF, ChatColorPresets.byId("leaf"))
+        assertEquals(ChatColorPresets.OCEAN, ChatColorPresets.byId("ocean"))
+    }
 }

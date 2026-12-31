@@ -96,7 +96,8 @@ data class BrainPalette(
     val t3: Color,
     /** Glass surfaces (nav bar, chips over the halo): bg at 86–88 %. */
     val glass: Color,
-    // accents: orb + data only, never buttons or text
+    // accents: orb + data, and text only to express a state (selected, unread, error, positive), never as decoration or on buttons.
+    // Official exception: an accent used as text must reach 4.5:1 on the surface under it (TokenContrastTest guards the pairs).
     val amber: Color,
     val lilac: Color,
     val aqua: Color,

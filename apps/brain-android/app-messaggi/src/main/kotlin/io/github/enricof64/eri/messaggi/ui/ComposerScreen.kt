@@ -277,7 +277,7 @@ private fun SendWithSection(
 @Composable
 private fun SendWithOption(app: MessagingApp, title: String, explanation: String, selected: Boolean, onClick: () -> Unit) {
     val c = BrainTheme.colors
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(Radii.banner)
     Row(
         Modifier.fillMaxWidth().clip(shape).background(if (selected) c.aqua.copy(alpha = 0.10f) else Color.Transparent)
             .border(1.dp, if (selected) c.aqua else c.line2, shape)

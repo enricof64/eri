@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import io.github.enricof64.eri.messaggi.resources.*
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
+import io.github.enricof64.eri.ui.theme.Radii
 import org.jetbrains.compose.resources.stringResource
 
 /** Settings: «App for map links» — ask every time (default) or always one app; picking «Ask every time» resets the choice. */
@@ -42,7 +43,7 @@ fun MapsAppSettingsCard() {
     val askLabel = stringResource(Res.string.maps_app_ask)
     val currentLabel = saved?.let { pkg -> runCatching { context.packageManager.getApplicationInfo(pkg, 0).loadLabel(context.packageManager).toString() }.getOrNull() } ?: askLabel
     val c = BrainTheme.colors
-    val shape = RoundedCornerShape(22.dp)
+    val shape = RoundedCornerShape(Radii.card)
     Column(
         Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp).fillMaxWidth().clip(shape).background(c.s1).border(1.dp, c.line, shape)
             .clickable { picking = true }.padding(horizontal = 16.dp, vertical = 14.dp),

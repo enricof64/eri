@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.messaggi.ui
 
+import io.github.enricof64.eri.ui.theme.Radii
 import io.github.enricof64.eri.messaggi.R
 import io.github.enricof64.eri.messaggi.domain.OtpCodeDetector
 import io.github.enricof64.eri.messaggi.push.OtpClipboard
@@ -71,6 +72,7 @@ import io.github.enricof64.eri.messaggi.domain.ReplyQuote
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.snap
 import io.github.enricof64.eri.ui.theme.BrainTheme
+import io.github.enricof64.eri.ui.components.rememberReduceMotion
 import io.github.enricof64.eri.ui.theme.BrainType
 import java.io.File
 import java.time.Instant
@@ -174,11 +176,11 @@ internal fun MessageBubble(
     // SPEC §682: inside a run of bubbles from one sender the corners facing that sender's side are
     // tight (6dp); the run's first bubble keeps the round 20dp top corner, every bubble keeps the 6dp
     // tail at the bottom (an inner corner or the tail, same size).
-    val topInner = if (groupPosition.first) 20.dp else 6.dp
+    val topInner = if (groupPosition.first) Radii.bubble else Radii.bubbleTail
     val shape = if (msg.mine) {
-        RoundedCornerShape(topStart = 20.dp, topEnd = topInner, bottomEnd = 6.dp, bottomStart = 20.dp)
+        RoundedCornerShape(topStart = Radii.bubble, topEnd = topInner, bottomEnd = Radii.bubbleTail, bottomStart = Radii.bubble)
     } else {
-        RoundedCornerShape(topStart = topInner, topEnd = 20.dp, bottomEnd = 20.dp, bottomStart = 6.dp)
+        RoundedCornerShape(topStart = topInner, topEnd = Radii.bubble, bottomEnd = Radii.bubble, bottomStart = Radii.bubbleTail)
     }
     // A group chat reserves a left gutter for the sender's photo, drawn on the run's last bubble.
     val groupGutter = !msg.mine && showSenderName && avatars != null
@@ -364,7 +366,7 @@ internal fun MessageBubble(
                     ) {
                         for (emoji in QUICK_REACTIONS) {
                             Text(
-                                emoji, style = BrainType.body.copy(fontSize = 22.sp),
+                                emoji, style = BrainType.body.copy(fontSize = GlyphSize.reaction),
                                 modifier = Modifier.clickable {
                                     reactionMenuOpen = false
                                     onToggleReaction(emoji)
@@ -487,7 +489,8 @@ private fun ReactionPillsRow(reactions: List<MessageReaction>, canReact: Boolean
             val fg = if (reaction.mine) c.bg else c.t2
             val border = if (reaction.mine) c.t1 else c.line2
             Row(
-                Modifier.clip(CircleShape).background(bg).border(BorderStroke(1.dp, border), CircleShape)
+                Modifier.reactionPop(reaction.count to reaction.mine, rememberReduceMotion())
+                    .clip(CircleShape).background(bg).border(BorderStroke(1.dp, border), CircleShape)
                     .let { base -> if (canReact) base.clickable { onToggle(reaction.key) } else base }
                     .padding(horizontal = 8.dp, vertical = 3.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp),

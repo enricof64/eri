@@ -24,6 +24,7 @@ import io.github.enricof64.eri.messaggi.R
 import io.github.enricof64.eri.ui.components.BrainSwitch
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
+import io.github.enricof64.eri.ui.theme.Radii
 import androidx.compose.foundation.layout.fillMaxWidth
 import org.jetbrains.compose.resources.stringResource
 import io.github.enricof64.eri.messaggi.resources.*
@@ -33,7 +34,7 @@ import io.github.enricof64.eri.messaggi.resources.*
 fun StatusSettingsCard(app: MessaggiContainer) {
     var enabled by remember { mutableStateOf(app.statusPrefs.showWhatsAppStatus) }
     val c = BrainTheme.colors
-    val shape = RoundedCornerShape(22.dp)
+    val shape = RoundedCornerShape(Radii.card)
     Column(
         Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp).fillMaxWidth().clip(shape).background(c.s1).border(1.dp, c.line, shape)
             .padding(horizontal = 16.dp, vertical = 14.dp),

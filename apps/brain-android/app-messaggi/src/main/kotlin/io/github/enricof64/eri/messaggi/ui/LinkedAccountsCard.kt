@@ -36,6 +36,7 @@ import io.github.enricof64.eri.ui.components.BrainButton
 import io.github.enricof64.eri.ui.components.DataDot
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
+import io.github.enricof64.eri.ui.theme.Radii
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -48,7 +49,7 @@ fun LinkedAccountsCard(bridges: BridgesUi, modifier: Modifier = Modifier) {
     val items = bridges.manageable
     if (items.isEmpty()) return
     val c = BrainTheme.colors
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(Radii.banner)
     var confirm by remember { mutableStateOf<BridgeInfo?>(null) }
     Column(
         modifier.fillMaxWidth().clip(shape).background(c.s1).border(1.dp, c.line, shape).padding(horizontal = 16.dp, vertical = 14.dp),
@@ -62,7 +63,7 @@ fun LinkedAccountsCard(bridges: BridgesUi, modifier: Modifier = Modifier) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Icon(Icons.Rounded.PhotoCamera, null, tint = c.t2, modifier = Modifier.size(20.dp))
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text(b.name.ifBlank { b.id }, style = BrainType.body.copy(fontSize = 14.5.sp, fontWeight = FontWeight.Medium, lineHeight = 17.sp), color = c.t1)
+                        Text(b.name.ifBlank { b.id }, style = BrainType.cardTitle.copy(fontWeight = FontWeight.Medium), color = c.t1)
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             DataDot(if (expired) c.rose else if (b.status == "connected") c.aqua else c.t3)
                             Text(

@@ -82,7 +82,7 @@ fun BridgeLoginScreen(vm: BridgeLoginViewModel, name: String, methods: List<Stri
             is BridgeLoginUi.Input -> InputForm(s, onSubmit = vm::submit)
             is BridgeLoginUi.Cookies -> WebSignIn(s, onCookies = vm::submitCookies)
             is BridgeLoginUi.Waiting -> Centered {
-                if (s.data.isNotBlank()) Text(s.data, fontSize = 96.sp, textAlign = TextAlign.Center, color = c.t1)
+                if (s.data.isNotBlank()) Text(s.data, fontSize = GlyphSize.pairingEmoji, textAlign = TextAlign.Center, color = c.t1)
                 Text(
                     s.instructions.ifBlank { stringResource(Res.string.bridge_login_waiting) }, color = c.t1, style = BrainType.body,
                     textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp),
@@ -90,7 +90,7 @@ fun BridgeLoginScreen(vm: BridgeLoginViewModel, name: String, methods: List<Stri
                 Text(stringResource(Res.string.bridge_login_waiting_note), color = c.t3, style = BrainType.meta, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 10.dp))
             }
             BridgeLoginUi.Done -> Centered {
-                Text(stringResource(Res.string.bridge_login_done), style = BrainType.screenTitle.copy(fontSize = 20.sp), color = c.t1, textAlign = TextAlign.Center)
+                Text(stringResource(Res.string.bridge_login_done), style = BrainType.topBarTitle, color = c.t1, textAlign = TextAlign.Center)
                 BrainButton(stringResource(Res.string.bridge_login_close), { onClose(true) }, modifier = Modifier.padding(top = 20.dp))
             }
             is BridgeLoginUi.Failed -> Centered {

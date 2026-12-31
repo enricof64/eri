@@ -92,7 +92,7 @@
     <string name="chat_assist_summarize">Summarize</string>
     <string name="chat_assist_use_draft">Use this draft</string>
     <string name="chat_colors_hint">The color of your own bubbles. Saved on this phone only.</string>
-    <string name="chat_colors_imessage">iMessage</string>
+    <string name="chat_colors_ocean">Ocean</string>
     <string name="chat_colors_minimal">Minimal</string>
     <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
     <string name="chat_colors_pastel">ERI pastel (one per chat)</string>
@@ -100,7 +100,7 @@
     <string name="chat_colors_preview_out">This is how your messages look</string>
     <string name="chat_colors_salvia">Sage</string>
     <string name="chat_colors_title">Chat colors</string>
-    <string name="chat_colors_whatsapp">WhatsApp</string>
+    <string name="chat_colors_leaf">Leaf</string>
     <string name="close_cd">Close</string>
     <string name="collapse_chat_cd">Exit full screen</string>
     <string name="composer_contacts_header">Contacts</string>

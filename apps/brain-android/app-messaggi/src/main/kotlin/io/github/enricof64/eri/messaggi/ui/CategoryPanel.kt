@@ -260,7 +260,7 @@ private fun CategoryChip(label: String, isSelected: Boolean, onClick: () -> Unit
         selected = isSelected,
         onClick = onClick,
         label = { Text(label, style = BrainType.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        shape = RoundedCornerShape(999.dp),
+        shape = RoundedCornerShape(Radii.pill),
         colors = FilterChipDefaults.filterChipColors(
             containerColor = c.s2, labelColor = c.t2,
             selectedContainerColor = c.aquaContainer, selectedLabelColor = c.aqua,

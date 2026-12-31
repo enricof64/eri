@@ -72,16 +72,17 @@ object ChatColorPresets {
             BubbleTone(0xFFD9DCEF, INK, 0xFF363A66, PAPER), // muted indigo (Orb lilac, cooled)
         ),
     )
-    val WHATSAPP = ChatColorPreset("whatsapp", Res.string.chat_colors_whatsapp, listOf(BubbleTone(0xFFDCF8C6, 0xFF111B21, 0xFF005C4B, 0xFFE9EDEF)))
-    // The classic iMessage blue (#0B84FE) gives only 3.9:1 with white text, below AA: a slightly deeper blue.
-    val IMESSAGE = ChatColorPreset("imessage", Res.string.chat_colors_imessage, listOf(BubbleTone(0xFF0A66C2, 0xFFFFFFFF, 0xFF0A66C2, 0xFFFFFFFF)))
+    val LEAF = ChatColorPreset("leaf", Res.string.chat_colors_leaf, listOf(BubbleTone(0xFFDCF8C6, 0xFF111B21, 0xFF005C4B, 0xFFE9EDEF)))
+    // A bright blue (#0B84FE) gives only 3.9:1 with white text, below AA: a slightly deeper blue.
+    val OCEAN = ChatColorPreset("ocean", Res.string.chat_colors_ocean, listOf(BubbleTone(0xFF0A66C2, 0xFFFFFFFF, 0xFF0A66C2, 0xFFFFFFFF)))
     val MINIMAL = ChatColorPreset("minimal", Res.string.chat_colors_minimal, emptyList())
     val SALVIA = ChatColorPreset("salvia", Res.string.chat_colors_salvia, listOf(BubbleTone(0xFFDCE8D8, INK, 0xFF2F4A33, PAPER)))
 
     /** Order = order in Settings. The first one is the default. */
-    val all = listOf(PASTEL, WHATSAPP, IMESSAGE, MINIMAL, SALVIA)
+    val all = listOf(PASTEL, LEAF, OCEAN, MINIMAL, SALVIA)
     val DEFAULT = PASTEL
 
+    /** An unknown stored id (for example one written by an older version) falls back to [DEFAULT]. */
     fun byId(id: String?): ChatColorPreset = all.firstOrNull { it.id == id } ?: DEFAULT
 }
 

@@ -28,6 +28,7 @@ import io.github.enricof64.eri.messaggi.R
 import io.github.enricof64.eri.shared.model.MessagesProactivePrefs
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
+import io.github.enricof64.eri.ui.theme.Radii
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
@@ -46,7 +47,7 @@ fun ScheduleSettingsCard(app: MessaggiContainer) {
     }
     val p = prefs
     val c = BrainTheme.colors
-    val shape = RoundedCornerShape(22.dp)
+    val shape = RoundedCornerShape(Radii.card)
     fun save(patch: JsonObject) = scope.launch {
         try { prefs = app.repository.api().putProactivePrefs(patch); ScheduleSwitch.forget(); SuggestionSwitch.forget() } catch (e: CancellationException) { throw e } catch (e: Exception) { failed = true }
     }
