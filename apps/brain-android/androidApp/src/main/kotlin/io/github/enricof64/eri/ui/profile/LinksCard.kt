@@ -2,6 +2,8 @@
 package io.github.enricof64.eri.ui.profile
 
 import android.content.Context
+import io.github.enricof64.eri.R
+import androidx.compose.ui.res.stringResource
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.clickable
@@ -64,20 +66,20 @@ fun LinksCard(activeProfileId: String?) {
         modifier = Modifier.fillMaxWidth().padding(horizontal = Space.lg),
     ) {
         Column(Modifier.padding(Space.lg)) {
-            Text("Collegamenti", style = MaterialTheme.typography.titleSmall, color = c.t1)
+            Text(stringResource(R.string.links_title), style = MaterialTheme.typography.titleSmall, color = c.t1)
             val (connected, needsAction) = IntegrationsUi.summary(ints?.items.orEmpty())
             val subtitle = if (ints != null) {
-                "$connected collegati · $needsAction da sistemare"
+                stringResource(R.string.links_summary, connected, needsAction)
             } else {
-                "Si configurano sul web"
+                stringResource(R.string.links_on_web)
             }
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(Space.md))
 
             // Row 1: Skills
             LinkRow(
-                title = "Skill",
-                subtitle = "Configurato in Studio › Skill ›",
+                title = stringResource(R.string.links_skills),
+                subtitle = stringResource(R.string.links_skills_sub),
                 enabled = ints?.webBase != null,
                 onClick = {
                     val url = IntegrationsUi.link(ints?.webBase, IntegrationsUi.studioPath("skills"))
@@ -88,9 +90,9 @@ fun LinksCard(activeProfileId: String?) {
             // Row 2: GitHub
             val githubItem = ints?.items?.firstOrNull { it.id == "github_connect" || it.id == "github_app" }
             val githubSubtitle = if (githubItem != null) {
-                "${IntegrationsUi.stateLabel(githubItem.state)} · Configurato in ${IntegrationsUi.placeLabel(githubItem.route) ?: "web"} ›"
+                stringResource(R.string.links_github_sub, IntegrationsUi.stateLabel(githubItem.state), IntegrationsUi.placeLabel(githubItem.route) ?: stringResource(R.string.links_web))
             } else {
-                "Collegamento GitHub ›"
+                stringResource(R.string.links_github_connect)
             }
             val githubPath = githubItem?.webPath ?: IntegrationsUi.settingsPath("collegamenti")
             LinkRow(
@@ -105,8 +107,8 @@ fun LinksCard(activeProfileId: String?) {
 
             // Row 3: All connections
             LinkRow(
-                title = "Tutti i collegamenti",
-                subtitle = "Account personali e servizi del server ›",
+                title = stringResource(R.string.links_all),
+                subtitle = stringResource(R.string.links_all_sub),
                 enabled = ints?.webBase != null,
                 onClick = {
                     val url = IntegrationsUi.link(ints?.webBase, IntegrationsUi.settingsPath("collegamenti"))

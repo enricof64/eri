@@ -588,4 +588,7 @@
     <string name="audit_spam_spam">Sembra spam</string>
     <string name="audit_spam_suspect">Sospetta</string>
     <string name="audit_spam_unverified">Non verificato</string>
+    <string name="thread_message_count">%1$d messaggi</string>
+    <string name="thread_original_body">Vedi originale</string>
+    <string name="thread_dark_body">Adatta al tema scuro</string>
 </resources>

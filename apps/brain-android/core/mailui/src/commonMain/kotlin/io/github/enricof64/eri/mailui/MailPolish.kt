@@ -25,6 +25,19 @@ internal object MailPolish {
         return ((h % n) + n) % n
     }
 
+    /**
+     * The actions a screen reader offers on a conversation row, in place of the swipe trays: the two configured swipes first, then Archive and
+     * Delete if they are not among them, so all three always exist. Nothing while selecting; without write access only Snooze (a local action).
+     */
+    fun a11yActions(selecting: Boolean, right: SwipeAction, left: SwipeAction, writable: Boolean): List<SwipeAction> {
+        if (selecting) return emptyList()
+        val base = listOf(right, left) + if (writable) listOf(SwipeAction.ARCHIVE, SwipeAction.TRASH) else emptyList()
+        return base.distinct().filter { it != SwipeAction.NONE && (writable || it == SwipeAction.SNOOZE) }
+    }
+
+    /** «Move to spam» as a screen-reader action: only on a writable row, never while selecting. */
+    fun offersSpam(selecting: Boolean, writable: Boolean): Boolean = writable && !selecting
+
     /** The server's answer for an assistant-owned mailbox, where the spam filter does not run. */
     const val UNSUPPORTED = "mail.unsupported"
 

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
@@ -190,13 +191,18 @@ internal fun ThreadScreen(
                 }
             }
         }) { Spacer(Modifier.weight(1f)) }
+        // header: the subject (a heading), who is in the conversation and how many messages, the mailbox, and the star
+        val people = remember(t.messages, item.key) { ThreadHeader.senders(t.messages) }
+        val peopleLine = if (people.isEmpty()) MailFormat.senders(item.participants, item.from.display) else MailFormat.senders(people, "")
+        val messageCount = maxOf(t.messages.size, item.count)
         Row(Modifier.fillMaxWidth().padding(start = Space.margin, end = Space.xs), verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f).padding(vertical = Space.xs)) {
-                Text(MailText.clean(item.subject).ifBlank { noSubject }, style = BrainType.cardTitle, color = colors.t1, maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.asHeading())
-                Row(Modifier.padding(top = Space.xs), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
-                    if (item.inInbox) Text(stringResource(Res.string.folder_inbox), style = BrainType.label, color = colors.t2,
-                        modifier = Modifier.background(colors.s2, androidx.compose.foundation.shape.RoundedCornerShape(io.github.enricof64.eri.ui.theme.Radii.thumb)).padding(horizontal = Space.xs, vertical = 2.dp))
-                    Text(item.mailbox.label.ifBlank { item.mailbox.address }, style = BrainType.meta, color = colors.t3, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                Text(MailText.clean(item.subject).ifBlank { noSubject }, style = BrainType.topBarTitle, color = colors.t1, maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.asHeading())
+                if (peopleLine.isNotBlank()) Text(peopleLine, style = BrainType.bodySmall, color = colors.t2, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = Space.xs))
+                FlowRow(Modifier.padding(top = Space.xs), horizontalArrangement = Arrangement.spacedBy(Space.xs), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+                    if (item.inInbox) HeaderChip(stringResource(Res.string.folder_inbox))
+                    if (messageCount > 1) HeaderChip(stringResource(Res.string.thread_message_count, messageCount))
+                    Text(item.mailbox.label.ifBlank { item.mailbox.address }, style = BrainType.meta, color = colors.t3, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier)
                 }
             }
             if (writable) IconButton(onClick = { c.act(item, if (item.starred) MailOp.UNSTAR else MailOp.STAR) }) {
@@ -269,6 +275,13 @@ internal fun ThreadScreen(
         session.compose.start(item.mailbox.id, if (all) ComposeMode.REPLY_ALL else ComposeMode.REPLY, last.id, body = text, threadId = tid)
     }, onClose = { draftOpen = false })
     if (snooze) SnoozeDialog(onPick = { c.snooze(item, it); snooze = false; c.close() }, onDismiss = { snooze = false })
+}
+
+/** A small pill in the thread header (folder, message count). */
+@Composable
+private fun HeaderChip(text: String) {
+    Text(text, style = BrainType.label, color = BrainTheme.colors.t2,
+        modifier = Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(io.github.enricof64.eri.ui.theme.Radii.pill)).background(BrainTheme.colors.s2).padding(horizontal = Space.sm, vertical = 2.dp))
 }
 
 private fun feedbackText(a: FilterAction) = when (a) {

@@ -116,6 +116,7 @@ internal fun InboxScreen(
 ) {
     val colors = BrainTheme.colors
     var snoozeFor by remember { mutableStateOf<ConversationItem?>(null) }
+    val spamLabel = stringResource(Res.string.folder_spam)
     var showSnoozed by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
     val haptics = rememberBrainHaptics()
@@ -166,9 +167,9 @@ internal fun InboxScreen(
                     val picked = item.key in state.selected
                     fun swipeRun(a: SwipeAction) { if (a == SwipeAction.SNOOZE) snoozeFor = item else c.swipe(item, a) }
                     // TalkBack equivalents of the swipe trays: the same actions, as named custom actions on the row
-                    val a11yActions = if (state.selecting) emptyList() else listOf(state.swipeRight, state.swipeLeft).distinct()
-                        .filter { it != SwipeAction.NONE && (writable || it == SwipeAction.SNOOZE) }
-                        .mapNotNull { a -> swipeLabel(a)?.let { label -> label to ({ swipeRun(a) }) } }
+                    val a11yActions = MailPolish.a11yActions(state.selecting, state.swipeRight, state.swipeLeft, writable)
+                        .mapNotNull { a -> swipeLabel(a)?.let { label -> label to ({ swipeRun(a) }) } } +
+                        (if (MailPolish.offersSpam(state.selecting, writable)) listOf(spamLabel to ({ c.act(item, MailOp.SPAM) })) else emptyList())
                     val row: @Composable () -> Unit = {
                         ConversationRow(item, env, showAccount = state.persons.size > 1 && state.selection !is MailSelection.Folder, writable = writable, onOpen = { if (state.selecting) c.toggleSelected(item) else c.open(item) },
                             onStar = { c.act(item, if (item.starred) MailOp.UNSTAR else MailOp.STAR) }, selected = picked, selecting = state.selecting, onLong = { if (!state.selecting) haptics.longPress(); c.toggleSelected(item) }, rowActions = a11yActions,

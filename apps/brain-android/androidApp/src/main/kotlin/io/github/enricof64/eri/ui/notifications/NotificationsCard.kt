@@ -46,6 +46,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.enricof64.eri.R
+import io.github.enricof64.eri.container
+import io.github.enricof64.eri.shared.profile.assistantSentenceName
 import io.github.enricof64.eri.push.Notifier
 import io.github.enricof64.eri.push.PushManager
 import io.github.enricof64.eri.shared.profile.ProfilesState
@@ -90,10 +92,12 @@ private fun Context.openAppNotificationSettings() {
 @Composable
 fun NotificationsCard(profiles: ProfilesState) {
     val ctx = LocalContext.current
+    val res = LocalResources.current
     val scope = rememberCoroutineScope()
     val st by PushManager.state.collectAsStateWithLifecycle()
     var permission by remember { mutableStateOf(ctx.hasNotificationPermission()) }
     var rationale by remember { mutableStateOf(false) }
+    val assistant = remember { runCatching { ctx.container.profiles.assistantSentenceName() }.getOrDefault("ERI") }
     var busy by remember { mutableStateOf(false) }
     var testResult by remember { mutableStateOf<String?>(null) }
     var testing by remember { mutableStateOf(false) }
@@ -105,14 +109,14 @@ fun NotificationsCard(profiles: ProfilesState) {
         busy = true
         PushManager.enable(act) { ok ->
             busy = false
-            if (!ok) Toast.makeText(ctx, "Nessun distributore UnifiedPush: installa ntfy.", Toast.LENGTH_LONG).show()
+            if (!ok) Toast.makeText(ctx, res.getString(R.string.notif_set_toast_no_distributor), Toast.LENGTH_LONG).show()
         }
     }
 
     val askPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         permission = granted
         if (granted) enable()
-        else Toast.makeText(ctx, "Senza permesso le notifiche non si vedono: puoi darlo dalle impostazioni di Android.", Toast.LENGTH_LONG).show()
+        else Toast.makeText(ctx, res.getString(R.string.notif_set_toast_no_permission), Toast.LENGTH_LONG).show()
     }
 
     val active = st.enabled && st.distributor != null && permission
@@ -128,14 +132,14 @@ fun NotificationsCard(profiles: ProfilesState) {
                 )
                 Spacer(Modifier.width(Space.lg))
                 Column(Modifier.weight(1f)) {
-                    Text("Notifiche", style = MaterialTheme.typography.titleSmall)
+                    Text(stringResource(R.string.notif_set_title), style = MaterialTheme.typography.titleSmall)
                     Text(
                         when {
-                            !st.distributorInstalled -> "Serve l'app ntfy come distributore UnifiedPush (niente Google). Installala e accedi al server ntfy della tua installazione col tuo utente."
-                            !permission && st.enabled -> "Android non permette ancora le notifiche a ERI Brain."
-                            !st.enabled -> "Risposte di ERI in background, promemoria e briefing, via ntfy."
-                            st.distributor == null -> "In attesa del distributore…"
-                            else -> "Attive tramite ${if (st.distributor == PushManager.NTFY_PACKAGE) "ntfy" else st.distributor}."
+                            !st.distributorInstalled -> stringResource(R.string.notif_set_need_distributor)
+                            !permission && st.enabled -> stringResource(R.string.notif_set_android_blocks)
+                            !st.enabled -> stringResource(R.string.notif_set_off, assistant)
+                            st.distributor == null -> stringResource(R.string.notif_set_waiting)
+                            else -> stringResource(R.string.notif_set_active_via, if (st.distributor == PushManager.NTFY_PACKAGE) "ntfy" else st.distributor.orEmpty())
                         },
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -147,8 +151,8 @@ fun NotificationsCard(profiles: ProfilesState) {
                     Text(
                         "• ${p.name}: " + when {
                             ps?.error != null -> ps.error
-                            ps?.registered == true -> "registrato sul server"
-                            else -> "in registrazione…"
+                            ps?.registered == true -> stringResource(R.string.notif_set_registered)
+                            else -> stringResource(R.string.notif_set_registering)
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = if (ps?.error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -161,11 +165,11 @@ fun NotificationsCard(profiles: ProfilesState) {
             Row(horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalAlignment = Alignment.CenterVertically) {
                 when {
                     !st.distributorInstalled -> {
-                        OutlinedButton(onClick = { ctx.openNtfyInstall() }) { Text("Installa ntfy") }
-                        TextButton(onClick = { PushManager.refresh(ctx) }) { Text("Ricontrolla") }
+                        OutlinedButton(onClick = { ctx.openNtfyInstall() }) { Text(stringResource(R.string.notif_set_install)) }
+                        TextButton(onClick = { PushManager.refresh(ctx) }) { Text(stringResource(R.string.notif_set_recheck)) }
                     }
-                    !permission -> OutlinedButton(onClick = { rationale = true }, enabled = !busy) { Text("Attiva") }
-                    !st.enabled || st.distributor == null -> OutlinedButton(onClick = { enable() }, enabled = !busy) { Text("Attiva") }
+                    !permission -> OutlinedButton(onClick = { rationale = true }, enabled = !busy) { Text(stringResource(R.string.notif_set_enable)) }
+                    !st.enabled || st.distributor == null -> OutlinedButton(onClick = { enable() }, enabled = !busy) { Text(stringResource(R.string.notif_set_enable)) }
                     else -> {
                         OutlinedButton(onClick = {
                             testing = true
@@ -175,9 +179,9 @@ fun NotificationsCard(profiles: ProfilesState) {
                                 testing = false
                                 Toast.makeText(ctx, text, Toast.LENGTH_LONG).show()
                             }
-                        }, enabled = !testing) { Text("Invia prova") }
-                        TextButton(onClick = { ctx.openAppNotificationSettings() }) { Text("Canali") }
-                        TextButton(onClick = { scope.launch { PushManager.disable(ctx) } }) { Text("Disattiva") }
+                        }, enabled = !testing) { Text(stringResource(R.string.notif_set_send_test)) }
+                        TextButton(onClick = { ctx.openAppNotificationSettings() }) { Text(stringResource(R.string.notif_set_channels)) }
+                        TextButton(onClick = { scope.launch { PushManager.disable(ctx) } }) { Text(stringResource(R.string.notif_set_disable)) }
                     }
                 }
             }
@@ -194,22 +198,18 @@ fun NotificationsCard(profiles: ProfilesState) {
     if (rationale) {
         AlertDialog(
             onDismissRequest = { rationale = false },
-            title = { Text("Permettere le notifiche?") },
+            title = { Text(stringResource(R.string.notif_set_allow_title)) },
             text = {
-                Text(
-                    "ERI Brain ti avvisa quando ERI finisce un lavoro in background, per i promemoria e per le " +
-                        "conferme richieste. Arrivano dal tuo server tramite ntfy: niente Google, niente terze parti. " +
-                        "Puoi silenziare ogni canale (Assist, Promemoria, Sistema) dalle impostazioni di Android.",
-                )
+                Text(stringResource(R.string.notif_set_allow_body, assistant))
             },
             confirmButton = {
                 TextButton(onClick = {
                     rationale = false
                     if (ctx.hasNotificationPermission()) { permission = true; enable() }
                     else askPermission.launch(Manifest.permission.POST_NOTIFICATIONS)  // qui SDK ≥ 33: sotto il permesso è implicito
-                }) { Text("Continua") }
+                }) { Text(stringResource(R.string.notif_set_continue)) }
             },
-            dismissButton = { TextButton(onClick = { rationale = false }) { Text("Non ora") } },
+            dismissButton = { TextButton(onClick = { rationale = false }) { Text(stringResource(R.string.notif_set_not_now)) } },
         )
     }
 }
