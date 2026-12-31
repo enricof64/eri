@@ -50,6 +50,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.Print
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Scanner
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material.icons.rounded.NoteAdd
@@ -157,6 +158,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.decodeToImageBitmap
+import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
 /** A file opened for viewing, with the files of its folder it can swipe through. */
@@ -776,36 +778,66 @@ private fun PreviewScreen(env: FilesEnv, req: PreviewRequest, embedded: Boolean 
     var pinTick by remember { mutableStateOf(0) }
     val haptics = rememberBrainHaptics()
     var printing by remember { mutableStateOf<FileItem?>(null) }
+    var menuOpen by remember { mutableStateOf(false) }
+    var sharing by remember { mutableStateOf(false) }
+    var shareFailed by remember { mutableStateOf(false) }
     val office = LocalOfficeLauncher.current
     val officeMode = if (current != null) officeOffer(env, req.space, current, roleInSpace(env, req.space), office) else null
     val pinned = remember(pinTick, current) { current != null && env.pins.all().any { it.space == req.space && it.itemId == current.id } }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize().then(if (embedded) Modifier else Modifier.screenInsets())) {
+            val position = PreviewPosition.of(pager.currentPage, req.files.size)
             BrainTopBar(
                 current?.name.orEmpty(), onBack = close, backLabel = stringResource(Res.string.back),
+                subtitle = position?.let { pluralStringResource(Res.plurals.preview_position, it.second, it.first, it.second) },
                 actions = {
-                    // the preview closes first: it would show the old content after the editor
-                    if (current != null && officeMode != null) TextButton({ close(); office?.open?.invoke(OfficeRequest(req.space, current, officeMode)) }) {
-                        Text(stringResource(if (officeMode == io.github.enricof64.eri.files.EditMode.EDIT) Res.string.office_edit else Res.string.office_view))
-                    }
-                    if (current != null && canPrintFile(env, current)) BrainIconAction(Icons.Rounded.Print, stringResource(Res.string.netprint_action), { printing = current })
-                    if (current != null) BrainIconAction(
-                        if (pinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin, stringResource(if (pinned) Res.string.unpin else Res.string.pin),
-                        {
-                            val e = req.files[pager.currentPage]
-                            val had = env.pins.all().any { it.space == req.space && it.itemId == current.id }
-                            if (had) { env.pins.remove(req.space, current.id); env.local.forget(req.space, current.id) }
-                            else {
-                                env.pins.put(io.github.enricof64.eri.files.Pin(req.space, current.id, e.path, current.etag, current.size, env.nowMs()))
-                                scope.launch { runCatching { env.local.fetch(env.backend, req.space, current) {} } }
+                    // one visible action, Share; everything else (edit/view, print, keep on this phone) lives in the overflow menu
+                    if (current != null && env.local !== NoLocalFiles) BrainIconAction(Icons.Rounded.Share, stringResource(Res.string.share), {
+                        if (!sharing) {
+                            sharing = true; shareFailed = false
+                            scope.launch {
+                                val h = runCatching { env.local.fetch(env.backend, req.space, current) {} }.getOrNull()
+                                sharing = false
+                                if (h == null) shareFailed = true else env.local.share(h, current.name)
                             }
-                            haptics.confirm()
-                            pinTick++
-                        },
-                        tint = if (pinned) BrainTheme.colors.t1 else BrainTheme.colors.t3,
-                    )
+                        }
+                    })
+                    val canPrint = current != null && canPrintFile(env, current)
+                    if (current != null) Box {
+                        BrainIconAction(Icons.Rounded.MoreVert, stringResource(Res.string.more_actions), { menuOpen = true })
+                        DropdownMenu(menuOpen, { menuOpen = false }) {
+                            // the preview closes first: it would show the old content after the editor
+                            if (officeMode != null) DropdownMenuItem(
+                                { Text(stringResource(if (officeMode == io.github.enricof64.eri.files.EditMode.EDIT) Res.string.office_edit else Res.string.office_view)) },
+                                { menuOpen = false; close(); office?.open?.invoke(OfficeRequest(req.space, current, officeMode)) },
+                            )
+                            if (canPrint) DropdownMenuItem(
+                                { Text(stringResource(Res.string.netprint_action)) },
+                                { menuOpen = false; printing = current },
+                                leadingIcon = { Icon(Icons.Rounded.Print, null) },
+                            )
+                            DropdownMenuItem(
+                                { Text(stringResource(if (pinned) Res.string.unpin else Res.string.pin)) },
+                                {
+                                    menuOpen = false
+                                    val e = req.files[pager.currentPage]
+                                    val had = env.pins.all().any { it.space == req.space && it.itemId == current.id }
+                                    if (had) { env.pins.remove(req.space, current.id); env.local.forget(req.space, current.id) }
+                                    else {
+                                        env.pins.put(io.github.enricof64.eri.files.Pin(req.space, current.id, e.path, current.etag, current.size, env.nowMs()))
+                                        scope.launch { runCatching { env.local.fetch(env.backend, req.space, current) {} } }
+                                    }
+                                    haptics.confirm()
+                                    pinTick++
+                                },
+                                leadingIcon = { Icon(if (pinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin, null) },
+                            )
+                        }
+                    }
                 },
             )
+            if (sharing) Banner(stringResource(Res.string.share_preparing))
+            if (shareFailed) Banner(stringResource(Res.string.share_failed), dismiss = stringResource(Res.string.upload_dismiss) to { shareFailed = false }, tone = BrainTone.Error)
             HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 0, key = { req.files[it].item.id }) { page ->
                 val pageEntry = req.files[page]
                 val pageMode = officeOffer(env, req.space, pageEntry.item, roleInSpace(env, req.space), office)
