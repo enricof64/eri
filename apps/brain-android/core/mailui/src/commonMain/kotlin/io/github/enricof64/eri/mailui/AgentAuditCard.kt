@@ -54,7 +54,7 @@ internal fun AgentAuditCard(a: AgentAudit, hidden: Boolean = false) {
 @Composable
 private fun Chip(text: String) {
     val colors = BrainTheme.colors
-    Text(text, style = BrainType.meta, color = colors.t1, modifier = Modifier.clip(RoundedCornerShape(50)).background(colors.s1).padding(horizontal = Space.sm, vertical = 4.dp))
+    Text(text, style = BrainType.meta, color = colors.t1, modifier = Modifier.clip(RoundedCornerShape(Radii.pill)).background(colors.s1).padding(horizontal = Space.sm, vertical = 4.dp))
 }
 
 @Composable
