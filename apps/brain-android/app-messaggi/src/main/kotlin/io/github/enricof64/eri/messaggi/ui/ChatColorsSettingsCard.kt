@@ -27,6 +27,7 @@ import io.github.enricof64.eri.messaggi.MessaggiContainer
 import io.github.enricof64.eri.messaggi.R
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
+import io.github.enricof64.eri.ui.theme.Radii
 import io.github.enricof64.eri.ui.theme.ThemeMode
 import org.jetbrains.compose.resources.stringResource
 import io.github.enricof64.eri.messaggi.resources.*
@@ -40,7 +41,7 @@ fun ChatColorsSettingsCard(app: MessaggiContainer) {
 @Composable
 internal fun ChatColorsCard(selected: ChatColorPreset, onSelect: (ChatColorPreset) -> Unit) {
     val c = BrainTheme.colors
-    val shape = RoundedCornerShape(22.dp)
+    val shape = RoundedCornerShape(Radii.card)
     Column(
         Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp).fillMaxWidth().clip(shape).background(c.s1).border(1.dp, c.line, shape)
             .padding(horizontal = 16.dp, vertical = 14.dp),
@@ -74,12 +75,12 @@ private fun ChatColorsPreview(preset: ChatColorPreset) {
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
             stringResource(Res.string.chat_colors_preview_in), style = BrainType.bodySmall, color = c.t1,
-            modifier = Modifier.clip(RoundedCornerShape(18.dp, 18.dp, 18.dp, 6.dp)).background(c.s2).padding(horizontal = 12.dp, vertical = 8.dp),
+            modifier = Modifier.clip(RoundedCornerShape(Radii.banner, Radii.banner, Radii.banner, Radii.bubbleTail)).background(c.s2).padding(horizontal = 12.dp, vertical = 8.dp),
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             Text(
                 stringResource(Res.string.chat_colors_preview_out), style = BrainType.bodySmall, color = tone?.fg(c.isDark) ?: c.bg,
-                modifier = Modifier.clip(RoundedCornerShape(18.dp, 18.dp, 6.dp, 18.dp)).background(tone?.bg(c.isDark) ?: c.t1).padding(horizontal = 12.dp, vertical = 8.dp),
+                modifier = Modifier.clip(RoundedCornerShape(Radii.banner, Radii.banner, Radii.bubbleTail, Radii.banner)).background(tone?.bg(c.isDark) ?: c.t1).padding(horizontal = 12.dp, vertical = 8.dp),
             )
         }
     }
@@ -94,5 +95,5 @@ private fun ChatColorsCardLightPreview() {
 @Preview(name = "Chat colors — dark", showBackground = true, backgroundColor = 0xFF0C0D0F)
 @Composable
 private fun ChatColorsCardDarkPreview() {
-    BrainTheme(ThemeMode.DARK) { ChatColorsCard(ChatColorPresets.WHATSAPP, {}) }
+    BrainTheme(ThemeMode.DARK) { ChatColorsCard(ChatColorPresets.LEAF, {}) }
 }

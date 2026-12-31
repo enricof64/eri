@@ -49,6 +49,7 @@ import io.github.enricof64.eri.ui.components.BrainSwitch
 import io.github.enricof64.eri.ui.components.DataDot
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
+import io.github.enricof64.eri.ui.theme.Radii
 import io.github.enricof64.eri.ui.theme.ThemeMode
 import io.github.enricof64.eri.messaggi.resources.*
 import org.jetbrains.compose.resources.stringResource
@@ -97,7 +98,7 @@ fun SettingsScreen(
         Modifier.fillMaxSize().background(c.bg).statusBarsPadding().verticalScroll(rememberScrollState()).navigationBarsPadding(),
     ) {
         BrainTopBar(stringResource(Res.string.settings_title), onBack = onBack, backLabel = stringResource(Res.string.back))
-        val shape = RoundedCornerShape(22.dp)
+        val shape = RoundedCornerShape(Radii.card)
         Column(
             Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(shape).background(c.s1).border(1.dp, c.line, shape)
                 .padding(horizontal = 16.dp, vertical = 4.dp),
@@ -123,7 +124,7 @@ fun SettingsScreen(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Icon(Icons.Rounded.Hub, null, tint = c.t2, modifier = Modifier.size(20.dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(stringResource(Res.string.eri_profile_title), style = BrainType.body.copy(fontSize = 14.5.sp, fontWeight = FontWeight.Medium, lineHeight = 17.sp), color = c.t1)
+                    Text(stringResource(Res.string.eri_profile_title), style = BrainType.cardTitle.copy(fontWeight = FontWeight.Medium), color = c.t1)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         DataDot(if (eriConnected) c.aqua else c.t3)
                         Text(
@@ -156,7 +157,7 @@ fun SettingsScreen(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Icon(Icons.Rounded.Hub, null, tint = c.t2, modifier = Modifier.size(20.dp))
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text(stringResource(Res.string.bridge_gmessages_title), style = BrainType.body.copy(fontSize = 14.5.sp, fontWeight = FontWeight.Medium, lineHeight = 17.sp), color = c.t1)
+                        Text(stringResource(Res.string.bridge_gmessages_title), style = BrainType.cardTitle.copy(fontWeight = FontWeight.Medium), color = c.t1)
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             DataDot(if (disconnected) c.rose else if (bridgeStatus?.status == "connected") c.aqua else c.t3)
                             Text(
@@ -179,7 +180,7 @@ fun SettingsScreen(
                 Spacer(Modifier.height(12.dp))
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text(stringResource(Res.string.relink_toggle_title), style = BrainType.body.copy(fontSize = 14.5.sp, fontWeight = FontWeight.Medium, lineHeight = 17.sp), color = c.t1)
+                        Text(stringResource(Res.string.relink_toggle_title), style = BrainType.cardTitle.copy(fontWeight = FontWeight.Medium), color = c.t1)
                         Text(stringResource(Res.string.relink_toggle_desc), style = BrainType.meta, color = c.t3)
                     }
                     BrainSwitch(relinkEnabled, onRelinkEnabledChange)
@@ -220,7 +221,7 @@ private fun SettingsInfoRow(icon: ImageVector, title: String, value: String, div
         ) {
             Icon(icon, null, tint = c.t2, modifier = Modifier.size(20.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(title, style = BrainType.body.copy(fontSize = 14.5.sp, fontWeight = FontWeight.Medium, lineHeight = 17.sp), color = c.t1)
+                Text(title, style = BrainType.cardTitle.copy(fontWeight = FontWeight.Medium), color = c.t1)
                 Text(value, style = BrainType.meta, color = c.t3, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }

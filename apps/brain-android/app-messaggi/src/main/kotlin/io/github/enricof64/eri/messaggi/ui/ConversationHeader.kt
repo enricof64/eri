@@ -112,7 +112,7 @@ internal fun ChatHeader(
             Modifier.weight(1f).clickable(enabled = onTitleClick != null) { onTitleClick?.invoke() },
         ) {
             Text(
-                title, style = BrainType.body.copy(fontSize = 16.sp, fontWeight = FontWeight.SemiBold), color = c.t1,
+                title, style = BrainType.listTitleUnread, color = c.t1,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             if (subtitle != null) {
@@ -219,7 +219,7 @@ internal fun FoldChatHeader(
         }
         Column(Modifier.weight(1f).clickable(enabled = onTitleClick != null) { onTitleClick?.invoke() }) {
             Text(
-                title, style = BrainType.body.copy(fontSize = 16.sp, fontWeight = FontWeight.SemiBold), color = c.t1,
+                title, style = BrainType.listTitleUnread, color = c.t1,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             if (subtitle != null) {

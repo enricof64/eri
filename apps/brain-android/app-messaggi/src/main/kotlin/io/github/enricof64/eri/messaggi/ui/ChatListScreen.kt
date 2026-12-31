@@ -482,10 +482,7 @@ private fun MessaggiListHeader(
     ) {
         Text(
             stringResource(Res.string.messaggi_list_title),
-            style = BrainType.display.copy(
-                fontSize = if (isFoldWidth) 28.sp else 32.sp,
-                lineHeight = if (isFoldWidth) 30.sp else 34.sp,
-            ),
+            style = if (isFoldWidth) BrainType.screenTitle else BrainType.display,
             color = c.t1,
             modifier = Modifier.weight(1f).asHeading(),
         )
@@ -585,7 +582,7 @@ private fun PendingRepliesCard(
         if (hiddenCount > 0) {
             Text(
                 if (expanded) stringResource(Res.string.pending_replies_collapse) else pluralStringResource(Res.plurals.pending_replies_more, hiddenCount, hiddenCount),
-                style = BrainType.meta, color = c.aqua, modifier = Modifier.padding(top = 10.dp).clickable(onClick = onToggleExpanded),
+                style = BrainType.meta, color = c.t1, modifier = Modifier.padding(top = 10.dp).clickable(onClick = onToggleExpanded),
             )
         }
     }
@@ -1393,7 +1390,7 @@ private fun ListaRow(
                 val listSearch = LocalListSearch.current
                 Text(
                     searchHighlighted(AnnotatedString(room.displayName), listSearch, c.amber),
-                    style = BrainType.body.copy(fontSize = 16.sp, fontWeight = if (unread) FontWeight.SemiBold else FontWeight.Medium),
+                    style = if (unread) BrainType.listTitleUnread else BrainType.listTitle,
                     color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
                 )
                 if (isMutedRoom(room)) {
@@ -1409,18 +1406,18 @@ private fun ListaRow(
                 }
                 Text(
                     searchHighlighted(AnnotatedString(previewTextFor(room)), LocalListSearch.current, c.amber),
-                    style = BrainType.bodySmall.copy(fontSize = 13.5.sp), color = c.t3,
+                    style = BrainType.listMeta, color = c.t3,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
         }
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
             room.lastMessage?.let { last ->
-                // SPEC §682: the time of an unread chat takes the accent colour, in a heavier weight.
+                // The time of an unread chat is heavier and in the primary text colour (the badge carries the accent).
                 Text(
                     formatTime(last.timestampMillis),
-                    style = BrainType.mono.copy(fontSize = 11.sp, fontWeight = if (unread) FontWeight.SemiBold else FontWeight.Normal),
-                    color = if (unread) c.aqua else c.t3,
+                    style = BrainType.caption.copy(fontWeight = if (unread) FontWeight.SemiBold else FontWeight.Normal),
+                    color = if (unread) c.t1 else c.t3,
                 )
             }
             if (room.unreadCount > 0) {
@@ -1473,7 +1470,7 @@ private fun MutedUnreadBadge(count: Int, cardColor: Color, modifier: Modifier = 
     ) {
         Text(
             if (count > 99) "99+" else count.toString(),
-            style = BrainType.navLabel.copy(fontSize = BrainType.navLabel.fontSize * 0.95f), color = c.t2, maxLines = 1,
+            style = BrainType.navLabel, color = c.t2, maxLines = 1,
         )
     }
 }

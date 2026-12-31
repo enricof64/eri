@@ -58,6 +58,7 @@ import io.github.enricof64.eri.messaggi.data.sms.SyncError
 import io.github.enricof64.eri.ui.components.BrainButton
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
+import io.github.enricof64.eri.ui.theme.Radii
 import io.github.enricof64.eri.ui.theme.ThemeMode
 import io.github.enricof64.eri.messaggi.resources.*
 import org.jetbrains.compose.resources.stringResource
@@ -176,7 +177,7 @@ fun LocalSmsSettingsCardContent(
     onEraseServerCopy: () -> Unit = {},
 ) {
     val c = BrainTheme.colors
-    val shape = RoundedCornerShape(22.dp)
+    val shape = RoundedCornerShape(Radii.card)
     Column(
         Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp).fillMaxWidth().clip(shape).background(c.s1).border(1.dp, c.line, shape)
             .padding(horizontal = 16.dp, vertical = 14.dp),
@@ -186,7 +187,7 @@ fun LocalSmsSettingsCardContent(
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(
                     stringResource(Res.string.sms_local_title),
-                    style = BrainType.body.copy(fontSize = 14.5.sp, fontWeight = FontWeight.Medium, lineHeight = 17.sp), color = c.t1,
+                    style = BrainType.cardTitle.copy(fontWeight = FontWeight.Medium), color = c.t1,
                 )
                 Text(
                     stringResource(
@@ -209,7 +210,7 @@ fun LocalSmsSettingsCardContent(
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(
                         stringResource(Res.string.sms_notify_title),
-                        style = BrainType.body.copy(fontSize = 14.5.sp, fontWeight = FontWeight.Medium, lineHeight = 17.sp), color = c.t1,
+                        style = BrainType.cardTitle.copy(fontWeight = FontWeight.Medium), color = c.t1,
                     )
                     Text(stringResource(Res.string.sms_notify_status), style = BrainType.meta, color = c.t3)
                 }
@@ -223,7 +224,7 @@ fun LocalSmsSettingsCardContent(
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(
                         stringResource(Res.string.sms_copy_title),
-                        style = BrainType.body.copy(fontSize = 14.5.sp, fontWeight = FontWeight.Medium, lineHeight = 17.sp), color = c.t1,
+                        style = BrainType.cardTitle.copy(fontWeight = FontWeight.Medium), color = c.t1,
                     )
                     Text(stringResource(Res.string.sms_copy_explain), style = BrainType.meta, color = c.t3)
                     if (copyChecked && copyStatusText.isNotBlank()) Text(copyStatusText, style = BrainType.meta, color = c.t2)

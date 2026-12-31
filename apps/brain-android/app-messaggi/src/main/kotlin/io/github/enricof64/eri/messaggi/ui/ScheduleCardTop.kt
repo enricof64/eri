@@ -51,6 +51,7 @@ import io.github.enricof64.eri.shared.model.ScheduleEventEdit
 import io.github.enricof64.eri.shared.model.SchedulePhase
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
+import io.github.enricof64.eri.ui.theme.Radii
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -270,13 +271,13 @@ private fun ScheduleConfirmDialog(
     val calendarProblem = error != null && (refusesCalendar(errorCode) || errorCode?.startsWith("proactive.calendar") == true || errorCode == "proactive.no_calendar")
     AlertDialog(
         onDismissRequest = { if (!busy) onCancel() },
-        shape = RoundedCornerShape(28.dp),
+        shape = RoundedCornerShape(Radii.sheet),
         title = { Text(stringResource(Res.string.sched_confirm_title), style = BrainType.cardTitle, color = c.t1) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(
                     value = title, onValueChange = { title = it.take(120) }, label = { Text(stringResource(Res.string.sched_field_title)) },
-                    singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth(),
+                    singleLine = true, shape = RoundedCornerShape(Radii.field), modifier = Modifier.fillMaxWidth(),
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     AssistChip(onClick = {
@@ -301,7 +302,7 @@ private fun ScheduleConfirmDialog(
                 }
                 OutlinedTextField(
                     value = place, onValueChange = { place = it.take(200) }, label = { Text(stringResource(Res.string.sched_field_place)) },
-                    singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth(),
+                    singleLine = true, shape = RoundedCornerShape(Radii.field), modifier = Modifier.fillMaxWidth(),
                 )
                 TextButton(
                     enabled = !busy && !looking && (place.isNotBlank() || title.isNotBlank()),
@@ -327,7 +328,7 @@ private fun ScheduleConfirmDialog(
                 }
                 OutlinedTextField(
                     value = notes, onValueChange = { notes = it.take(800) }, label = { Text(stringResource(Res.string.sched_field_notes)) },
-                    minLines = 2, maxLines = 5, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth(),
+                    minLines = 2, maxLines = 5, shape = RoundedCornerShape(Radii.field), modifier = Modifier.fillMaxWidth(),
                 )
             }
         },

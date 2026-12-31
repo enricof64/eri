@@ -50,6 +50,7 @@ import io.github.enricof64.eri.messaggi.domain.ChatRoom
 import io.github.enricof64.eri.messaggi.domain.MuteDuration
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
+import io.github.enricof64.eri.ui.theme.Radii
 import org.jetbrains.compose.resources.stringResource
 import io.github.enricof64.eri.messaggi.resources.*
 
@@ -132,7 +133,7 @@ fun InfoChatScreen(
                 modifier = Modifier.padding(top = 10.dp, start = 24.dp, end = 24.dp),
             )
         }
-        val shape = RoundedCornerShape(22.dp)
+        val shape = RoundedCornerShape(Radii.card)
         Column(
             Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(shape).background(c.s1).border(1.dp, c.line, shape)
                 .padding(horizontal = 16.dp, vertical = 4.dp),

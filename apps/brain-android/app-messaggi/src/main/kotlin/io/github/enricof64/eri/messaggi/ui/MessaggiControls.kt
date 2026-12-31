@@ -76,7 +76,7 @@ internal fun MessaggiChip(
         ) {
             leading?.invoke()
             Text(label, style = BrainType.label, color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (count > 0) Text(if (count > 99) "99+" else count.toString(), style = BrainType.mono.copy(fontSize = 11.sp), color = fg)
+            if (count > 0) Text(if (count > 99) "99+" else count.toString(), style = BrainType.caption, color = fg)
         }
     }
 }

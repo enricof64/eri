@@ -83,14 +83,14 @@
     <string name="chat_assist_summarize">Riassumi</string>
     <string name="chat_assist_use_draft">Usa questa bozza</string>
     <string name="chat_colors_hint">Il colore dei tuoi messaggi. Salvato solo su questo telefono.</string>
-    <string name="chat_colors_imessage">iMessage</string>
+    <string name="chat_colors_ocean">Oceano</string>
     <string name="chat_colors_minimal">Minimal</string>
     <string name="chat_colors_pastel">Pastello ERI (per chat)</string>
     <string name="chat_colors_preview_in">E questa è una risposta</string>
     <string name="chat_colors_preview_out">Così appaiono i tuoi messaggi</string>
     <string name="chat_colors_salvia">Salvia</string>
     <string name="chat_colors_title">Colori delle chat</string>
-    <string name="chat_colors_whatsapp">WhatsApp</string>
+    <string name="chat_colors_leaf">Foglia</string>
     <string name="close_cd">Chiudi</string>
     <string name="collapse_chat_cd">Esci da schermo intero</string>
     <string name="composer_contacts_header">Contatti</string>

@@ -46,6 +46,7 @@ import io.github.enricof64.eri.messaggi.domain.STICKER_EMOJI
 import io.github.enricof64.eri.shared.model.GifItem
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
+import io.github.enricof64.eri.ui.theme.Radii
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringResource
 import io.github.enricof64.eri.messaggi.resources.*
@@ -69,7 +70,7 @@ internal fun GifStickerPicker(
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(
             Modifier.fillMaxWidth().fillMaxHeight(0.7f).padding(horizontal = 12.dp)
-                .clip(RoundedCornerShape(24.dp)).background(c.s1).padding(12.dp),
+                .clip(RoundedCornerShape(Radii.sheet)).background(c.s1).padding(12.dp),
         ) {
             if (gifsAvailable) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -82,8 +83,8 @@ internal fun GifStickerPicker(
             } else {
                 LazyVerticalGrid(columns = GridCells.Fixed(4), modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     items(STICKER_EMOJI) { emoji ->
-                        Box(Modifier.aspectRatio(1f).clip(RoundedCornerShape(12.dp)).clickable { onPickSticker(emoji) }, contentAlignment = Alignment.Center) {
-                            Text(emoji, fontSize = 34.sp)
+                        Box(Modifier.aspectRatio(1f).clip(RoundedCornerShape(Radii.iconTile)).clickable { onPickSticker(emoji) }, contentAlignment = Alignment.Center) {
+                            Text(emoji, fontSize = GlyphSize.sticker)
                         }
                     }
                 }
@@ -128,7 +129,7 @@ private fun GifCell(gif: GifItem, loadPreview: suspend (String) -> ByteArray?, o
     val bitmap by produceState<ImageBitmap?>(null, gif.previewUrl) {
         value = loadPreview(gif.previewUrl)?.let { b -> runCatching { BitmapFactory.decodeByteArray(b, 0, b.size)?.asImageBitmap() }.getOrNull() }
     }
-    Box(Modifier.aspectRatio(1f).clip(RoundedCornerShape(10.dp)).background(c.s3).clickable { onPick(gif) }, contentAlignment = Alignment.Center) {
+    Box(Modifier.aspectRatio(1f).clip(RoundedCornerShape(Radii.iconTile)).background(c.s3).clickable { onPick(gif) }, contentAlignment = Alignment.Center) {
         bitmap?.let { Image(it, contentDescription = gif.title.ifBlank { null }, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().aspectRatio(1f)) }
     }
 }

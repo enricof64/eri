@@ -29,6 +29,7 @@ import io.github.enricof64.eri.shared.model.BridgeStatus
 import io.github.enricof64.eri.ui.components.BrainButton
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
+import io.github.enricof64.eri.ui.theme.Radii
 import io.github.enricof64.eri.ui.theme.ThemeMode
 import org.jetbrains.compose.resources.stringResource
 import io.github.enricof64.eri.messaggi.resources.*
@@ -46,7 +47,7 @@ fun isBridgeDisconnected(status: BridgeStatus?): Boolean = status?.status == "di
 @Composable
 fun BridgeBanner(onRelink: () -> Unit, modifier: Modifier = Modifier, text: String = stringResource(Res.string.bridge_banner_text)) {
     val c = BrainTheme.colors
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(Radii.banner)
     Column(
         modifier.fillMaxWidth().clip(shape).background(c.s1).border(1.dp, c.rose, shape).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),

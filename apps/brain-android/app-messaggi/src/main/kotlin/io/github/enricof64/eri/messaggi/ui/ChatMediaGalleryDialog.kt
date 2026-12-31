@@ -64,6 +64,7 @@ import io.github.enricof64.eri.messaggi.domain.ChatMessage
 import io.github.enricof64.eri.messaggi.domain.fileDisplayName
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
+import io.github.enricof64.eri.ui.theme.Radii
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -233,7 +234,7 @@ private fun MediaGrid(messages: List<ChatMessage>, thumbnails: ImageThumbnailLoa
         items(messages, key = { it.eventId }) { msg ->
             val mxcUrl = msg.mediaUrl ?: return@items
             Box(
-                Modifier.padding(2.dp).aspectRatio(1f).clip(RoundedCornerShape(6.dp)).background(c.s3)
+                Modifier.padding(2.dp).aspectRatio(1f).clip(RoundedCornerShape(Radii.thumb)).background(c.s3)
                     .clickable { if (msg.msgtype == "m.video") onOpenVideo(mxcUrl) else onOpenImage(mxcUrl) },
                 contentAlignment = Alignment.Center,
             ) {
@@ -284,7 +285,7 @@ private fun LinkList(links: List<SharedLink>, onOpenLink: (String) -> Unit) {
             Column(
                 Modifier.fillMaxWidth().clickable { onOpenLink(link.url) }.padding(vertical = 10.dp),
             ) {
-                Text(link.url, style = BrainType.bodySmall, color = c.aqua, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(link.url, style = BrainType.bodySmall.copy(textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline), color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(link.messageBody, style = BrainType.meta, color = c.t2, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
                 Text(
                     "${link.senderName} · ${formatGalleryTimestamp(link.timestampMillis)}", style = BrainType.meta, color = c.t3,

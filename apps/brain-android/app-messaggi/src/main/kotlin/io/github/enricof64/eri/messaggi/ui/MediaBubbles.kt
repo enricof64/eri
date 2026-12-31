@@ -99,6 +99,7 @@ import io.github.enricof64.eri.messaggi.domain.ChatMessage
 import io.github.enricof64.eri.messaggi.domain.fileDisplayName
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
+import io.github.enricof64.eri.ui.theme.Radii
 import io.github.enricof64.eri.ui.theme.ThemeMode
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -166,7 +167,7 @@ fun ImageBubble(msg: ChatMessage, thumbnails: ImageThumbnailLoader, fg: Color, o
             // smaller, the same "photo inset inside a rounder frame" look most chat apps use) with
             // 4dp padding, applied by the caller (see MessageBubble's own `.padding(4.dp)` around
             // this composable) rather than here, so [VideoBubble] below can share the same inset.
-            .clip(RoundedCornerShape(14.dp)).background(c.s3)
+            .clip(RoundedCornerShape(Radii.field)).background(c.s3)
             .clickable(enabled = !failed) { onOpen(mxcUrl) }
             .semantics { contentDescription = photoCd },
         contentAlignment = Alignment.Center,
@@ -197,7 +198,7 @@ fun VideoBubble(msg: ChatMessage, onOpen: (mxcUrl: String) -> Unit) {
     val c = BrainTheme.colors
     val aspect = aspectRatioOf(msg)
     Box(
-        Modifier.width(MEDIA_BUBBLE_WIDTH).aspectRatio(aspect).clip(RoundedCornerShape(14.dp)).background(c.s3)
+        Modifier.width(MEDIA_BUBBLE_WIDTH).aspectRatio(aspect).clip(RoundedCornerShape(Radii.field)).background(c.s3)
             .clickable { onOpen(mxcUrl) },
         contentAlignment = Alignment.Center,
     ) {
@@ -206,7 +207,7 @@ fun VideoBubble(msg: ChatMessage, onOpen: (mxcUrl: String) -> Unit) {
             Text(
                 formatDuration(duration), style = BrainType.meta, color = c.t1,
                 modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp)
-                    .clip(RoundedCornerShape(4.dp)).background(c.bg.copy(alpha = 0.6f)).padding(horizontal = 4.dp),
+                    .clip(RoundedCornerShape(Radii.thumb)).background(c.bg.copy(alpha = 0.6f)).padding(horizontal = 4.dp),
             )
         }
     }
@@ -304,7 +305,7 @@ fun AudioBubble(
             Text(
                 // Idle bubbles show just the length; «elapsed / total» only on the loaded one.
                 if (isThis) voiceTimeLabel(positionMillis.toLong(), durationMillis.toLong()) else formatDuration(durationMillis.toLong()),
-                style = BrainType.mono.copy(fontSize = 11.sp), color = fg.copy(alpha = 0.7f), maxLines = 1,
+                style = BrainType.caption, color = fg.copy(alpha = 0.7f), maxLines = 1,
             )
             // WhatsApp-style playback speed, on the loaded bubble only (playing OR paused): cycles the
             // ACTUAL MediaPlayer rate (see AudioPlaybackController.cycleSpeed).
@@ -662,7 +663,7 @@ fun LocationBubble(msg: ChatMessage, fg: Color, staticMaps: StaticMapLoader) {
             // "© Maptoolkit © OSM" attribution baked into the bottom of the image (OSM's licence
             // requires that credit to stay visible, see [staticMapUrl]'s own doc).
             Modifier.fillMaxWidth().aspectRatio(MAP_WIDTH_PX.toFloat() / MAP_HEIGHT_PX)
-                .clip(RoundedCornerShape(14.dp)).background(c.s3)
+                .clip(RoundedCornerShape(Radii.field)).background(c.s3)
                 .clickable(onClick = onTap),
             contentAlignment = Alignment.Center,
         ) {
@@ -894,7 +895,7 @@ private fun PdfPreviewBox(status: PdfPreviewStatus, onRequestPreview: () -> Unit
     val clickable = status is PdfPreviewStatus.Unavailable
     Box(
         Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp).aspectRatio(PDF_PREVIEW_ASPECT)
-            .clip(RoundedCornerShape(14.dp)).background(c.s3)
+            .clip(RoundedCornerShape(Radii.field)).background(c.s3)
             .clickable(enabled = clickable, onClick = onRequestPreview),
         contentAlignment = Alignment.Center,
     ) {
@@ -999,7 +1000,7 @@ internal fun GifVideoBubble(msg: ChatMessage, mediaFiles: MediaFileCache, reduce
         }
     }
     Box(
-        Modifier.width(240.dp).aspectRatio(aspectRatioOf(msg)).clip(RoundedCornerShape(14.dp)).background(c.s3),
+        Modifier.width(240.dp).aspectRatio(aspectRatioOf(msg)).clip(RoundedCornerShape(Radii.field)).background(c.s3),
         contentAlignment = Alignment.Center,
     ) {
         val f = file
@@ -1021,7 +1022,7 @@ internal fun GifVideoBubble(msg: ChatMessage, mediaFiles: MediaFileCache, reduce
         Box(Modifier.matchParentSize().clickable { onOpen(mxcUrl) })
         Text(
             badgeCd, style = BrainType.meta, color = c.t1,
-            modifier = Modifier.align(Alignment.TopStart).padding(6.dp).clip(RoundedCornerShape(6.dp)).background(c.bg.copy(alpha = 0.65f)).padding(horizontal = 6.dp, vertical = 1.dp),
+            modifier = Modifier.align(Alignment.TopStart).padding(6.dp).clip(RoundedCornerShape(Radii.thumb)).background(c.bg.copy(alpha = 0.65f)).padding(horizontal = 6.dp, vertical = 1.dp),
         )
     }
 }

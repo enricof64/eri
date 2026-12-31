@@ -76,7 +76,7 @@ internal fun StagedAttachmentPreview(staged: StagedAttachment, onRemove: () -> U
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Box(
-            Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(c.s1),
+            Modifier.size(36.dp).clip(RoundedCornerShape(Radii.iconTile)).background(c.s1),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
@@ -143,7 +143,7 @@ internal fun VoiceRecordingPanel(
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Box(Modifier.size(12.dp).scale(dotScale).clip(CircleShape).background(c.rose.copy(alpha = if (isPaused) 0.5f else 1f)))
-            Text(formatDuration(elapsedMillis), style = BrainType.mono.copy(fontSize = 15.sp), color = c.t1)
+            Text(formatDuration(elapsedMillis), style = BrainType.amount, color = c.t1)
             WaveformBars(
                 waveform = levels, playedFraction = 1f, fg = if (isPaused) c.t3 else c.rose, onSeek = {},
                 modifier = Modifier.weight(1f).height(28.dp),
@@ -160,7 +160,7 @@ internal fun VoiceRecordingPanel(
             val pillFg = if (isPaused) VoicePausedPillText else c.t1
             val pillLabel = stringResource(if (isPaused) Res.string.recording_resume_label else Res.string.recording_pause_label)
             Row(
-                Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(24.dp)).background(pillBg)
+                Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(Radii.pill)).background(pillBg)
                     .clickable(role = Role.Button, onClick = onTogglePause)
                     .semantics { contentDescription = pillLabel },
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
@@ -235,7 +235,7 @@ internal fun VoiceNoteReviewRow(
             }
         }
         Box(
-            Modifier.weight(1f).heightIn(min = 46.dp).clip(RoundedCornerShape(23.dp)).background(c.s2)
+            Modifier.weight(1f).heightIn(min = 46.dp).clip(RoundedCornerShape(Radii.pill)).background(c.s2)
                 .padding(horizontal = 10.dp, vertical = 8.dp),
             contentAlignment = Alignment.CenterStart,
         ) {
@@ -257,7 +257,7 @@ internal fun VoiceNoteReviewRow(
                 )
                 Text(
                     formatDuration(if (isThis && audioController.isPlaying) (durationMillis - positionMillis).toLong() else durationMillis.toLong()),
-                    style = BrainType.mono.copy(fontSize = 10.sp), color = c.t2,
+                    style = BrainType.caption, color = c.t2,
                 )
             }
         }

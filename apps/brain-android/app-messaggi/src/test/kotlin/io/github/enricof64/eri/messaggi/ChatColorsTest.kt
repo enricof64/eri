@@ -54,4 +54,12 @@ class ChatColorsTest {
         val t = ChatColorPresets.PASTEL.tones.first()
         assertTrue(contrastRatio(metaColor(t.bgLight, t.fgLight), t.bgLight) <= contrastRatio(t.fgLight, t.bgLight))
     }
+
+    @Test fun presetIdsStoredBeforeTheRenameStillResolve() {
+        assertEquals(ChatColorPresets.LEAF, ChatColorPresets.byId("whatsapp"))
+        assertEquals(ChatColorPresets.OCEAN, ChatColorPresets.byId("imessage"))
+        assertEquals(ChatColorPresets.LEAF, ChatColorPresets.byId("leaf"))
+        assertEquals(ChatColorPresets.OCEAN, ChatColorPresets.byId("ocean"))
+        assertEquals(ChatColorPresets.DEFAULT, ChatColorPresets.byId(null))
+    }
 }
