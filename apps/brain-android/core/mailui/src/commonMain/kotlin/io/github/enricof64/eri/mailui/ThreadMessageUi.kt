@@ -179,8 +179,14 @@ internal fun MessageCard(
             SenderCardLine(senders, m.from.addr, setOf(ownAddress))
             val htmlHost = env.htmlView
             val canFormat = m.hasHtml && htmlHost != null
+            // dark theme: the formatted body is darkened by default; the switch shows the sender's original colours (and back)
+            var lightBody by remember(m.id) { mutableStateOf(false) }
+            val darkBody = MailDark.useDark(colors.isDark, lightBody)
             if (canFormat) Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = { formatted = !formatted }) { Text(stringResource(if (formatted) Res.string.thread_show_text else Res.string.thread_show_formatted), color = colors.t2) }
+                if (formatted && MailDark.canSwitch(colors.isDark)) TextButton(onClick = { lightBody = !lightBody }) {
+                    Text(stringResource(if (lightBody) Res.string.thread_dark_body else Res.string.thread_original_body), color = colors.t2)
+                }
             }
             if (foreign != null) TextButton(onClick = { tr!!.translate(m.id) }, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text(stringResource(Res.string.translate_bar, languageName(foreign), languageName(LangGuess.code(acts.phoneLang))), style = BrainType.meta, color = colors.aqua)
@@ -197,7 +203,7 @@ internal fun MessageCard(
                         r.getOrNull() == null -> Text(stringResource(Res.string.thread_no_text), style = BrainType.bodySmall, color = colors.t3)
                         else -> Column {
                             // the host sizes itself to the content (capped, so a huge newsletter scrolls inside instead of exceeding the texture limit)
-                            htmlHost(r.getOrNull()!!, Modifier.fillMaxWidth().heightIn(min = 48.dp, max = HTML_MAX_HEIGHT))
+                            htmlHost(MailDark.apply(r.getOrNull()!!, darkBody), Modifier.fillMaxWidth().heightIn(min = 48.dp, max = HTML_MAX_HEIGHT))
                             Text(stringResource(Res.string.thread_blocked), style = BrainType.meta, color = colors.t3, modifier = Modifier.padding(top = Space.xs))
                         }
                     }

@@ -27,6 +27,9 @@ import io.github.enricof64.eri.files.FilePath
 import io.github.enricof64.eri.files.UploadJob
 import io.github.enricof64.eri.files.UploadState
 import io.github.enricof64.eri.filesui.resources.*
+import io.github.enricof64.eri.ui.theme.BrainTheme
+import io.github.enricof64.eri.ui.theme.BrainType
+import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
 /** What the person is being asked in a dialog of the browse screen. */
@@ -87,31 +90,36 @@ internal fun WriteNoticeBox(n: WriteNotice, onCheckAgain: (FileOp) -> Unit, onDi
     }
 }
 
-/** The uploads of the folder being shown: name, progress, and what a person can do about a job that stopped. */
+/**
+ * The uploads of the folder being shown, as ONE chip: how many files are on their way and how far along, one bar, one cancel. A job
+ * that stopped and needs a person keeps its own row (name, retry, dismiss): only a person can settle it.
+ */
 @Composable
 internal fun UploadList(jobs: List<UploadJob>, onCancel: (String) -> Unit, onRetry: (String) -> Unit, onDismiss: (String) -> Unit) {
-    for (j in jobs) {
+    val sum = UploadSummary.of(jobs)
+    if (sum.inFlight > 0) {
+        val live = jobs.filter { !it.terminal && it.state != UploadState.BLOCKED }
+        val label = when {
+            sum.sending -> pluralStringResource(Res.plurals.upload_running_n, sum.inFlight, sum.inFlight, sum.percent)
+            sum.confirming -> stringResource(Res.string.upload_in_doubt)
+            else -> pluralStringResource(Res.plurals.upload_waiting_n, sum.inFlight, sum.inFlight)
+        }
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
-            Text(FilePath.name(j.request.path), style = MaterialTheme.typography.bodyMedium, maxLines = 1)
-            when (j.state) {
-                UploadState.BLOCKED -> {
-                    j.lastError?.let { code -> Text(stringResource(errorTextResource(FilesError.Other(code, 0))), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(stringResource(Res.string.upload_needs_you), style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
-                        TextButton({ onRetry(j.localId) }) { Text(stringResource(Res.string.retry)) }
-                        TextButton({ onDismiss(j.localId) }) { Text(stringResource(Res.string.upload_dismiss)) }
-                    }
-                }
-                UploadState.COMMITTING, UploadState.CHECKING -> Text(stringResource(Res.string.upload_in_doubt), style = MaterialTheme.typography.labelMedium)
-                else -> {
-                    val pct = if (j.request.size <= 0) 0 else ((j.offset * 100) / j.request.size).toInt().coerceIn(0, 100)
-                    val label = if (j.state == UploadState.UPLOADING) stringResource(Res.string.upload_running, pct) else stringResource(Res.string.upload_waiting)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(label, style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
-                        TextButton({ onCancel(j.localId) }) { Text(stringResource(Res.string.upload_cancel)) }
-                    }
-                    LinearProgressIndicator(progress = { pct / 100f }, modifier = Modifier.fillMaxWidth())
-                }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(label, style = BrainType.label, color = BrainTheme.colors.t1, modifier = Modifier.weight(1f))
+                TextButton({ live.forEach { onCancel(it.localId) } }) { Text(stringResource(Res.string.upload_cancel)) }
+            }
+            if (!sum.confirming) LinearProgressIndicator(progress = { sum.percent / 100f }, modifier = Modifier.fillMaxWidth())
+        }
+    }
+    for (j in sum.blocked) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+            Text(FilePath.name(j.request.path), style = BrainType.body, color = BrainTheme.colors.t1, maxLines = 1)
+            j.lastError?.let { code -> Text(stringResource(errorTextResource(FilesError.Other(code, 0))), color = MaterialTheme.colorScheme.error, style = BrainType.meta) }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(Res.string.upload_needs_you), style = BrainType.label, color = BrainTheme.colors.t2, modifier = Modifier.weight(1f))
+                TextButton({ onRetry(j.localId) }) { Text(stringResource(Res.string.retry)) }
+                TextButton({ onDismiss(j.localId) }) { Text(stringResource(Res.string.upload_dismiss)) }
             }
         }
     }

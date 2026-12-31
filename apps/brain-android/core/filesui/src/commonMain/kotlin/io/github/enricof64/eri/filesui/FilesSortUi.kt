@@ -166,7 +166,7 @@ internal fun SortScreen(env: FilesEnv, onClose: () -> Unit) {
             Dialog({ pickFor = null }, FullScreen) {
                 Surface(Modifier.fillMaxSize()) {
                     Column(Modifier.screenInsets()) {
-                        Text(stringResource(Res.string.move_title, row.item.name), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp))
+                        BrainTopBar(stringResource(Res.string.move_title, row.item.name), onBack = { pickFor = null }, backLabel = stringResource(Res.string.back))
                         FolderPickerContent(picker, stringResource(Res.string.move_here), { pickFor = null }, { d, _ ->
                             pickFor = null
                             scope.launch { ctl.moveTo(rowId, SortTarget(d.space, d.id)) }

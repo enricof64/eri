@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import io.github.enricof64.eri.mail.MailError
 import io.github.enricof64.eri.mailui.resources.*
 import io.github.enricof64.eri.ui.theme.BrainTheme
+import io.github.enricof64.eri.ui.theme.Radii
 import io.github.enricof64.eri.ui.theme.BrainType
 import io.github.enricof64.eri.ui.theme.Space
 import org.jetbrains.compose.resources.stringArrayResource
@@ -98,7 +99,7 @@ internal fun FilterChips(labels: List<String>) {
             val bad = l == "phishing_suspected"
             Text(
                 filterLabelText(l), style = BrainType.meta, color = if (bad) c.bg else c.t1,
-                modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(if (bad) c.rose else c.s3).padding(horizontal = Space.sm, vertical = 2.dp),
+                modifier = Modifier.clip(RoundedCornerShape(Radii.pill)).background(if (bad) c.rose else c.s3).padding(horizontal = Space.sm, vertical = 2.dp),
             )
         }
     }

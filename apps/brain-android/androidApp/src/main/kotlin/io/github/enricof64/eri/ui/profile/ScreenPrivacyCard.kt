@@ -2,6 +2,8 @@
 package io.github.enricof64.eri.ui.profile
 
 import androidx.compose.foundation.layout.Column
+import io.github.enricof64.eri.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -35,6 +37,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.enricof64.eri.container
+import io.github.enricof64.eri.shared.profile.assistantSentenceName
 import io.github.enricof64.eri.shared.assist.vision.ExcludedAppsStore
 import io.github.enricof64.eri.ui.theme.BrainColors
 import io.github.enricof64.eri.ui.theme.BrainTheme
@@ -49,7 +52,9 @@ import io.github.enricof64.eri.ui.theme.Space
  */
 @Composable
 fun ScreenPrivacyCard(modifier: Modifier = Modifier) {
-    val store = LocalContext.current.container.excludedApps
+    val ctx = LocalContext.current
+    val store = ctx.container.excludedApps
+    val assistant = remember { runCatching { ctx.container.profiles.assistantSentenceName() }.getOrDefault("ERI") }
     val patterns by store.patterns.collectAsStateWithLifecycle()
     var editing by remember { mutableStateOf(false) }
     Surface(
@@ -60,14 +65,14 @@ fun ScreenPrivacyCard(modifier: Modifier = Modifier) {
             Icon(Icons.Rounded.VisibilityOff, null, tint = BrainTheme.colors.t2, modifier = Modifier.size(28.dp))
             Spacer(Modifier.width(Space.lg))
             Column(Modifier.weight(1f)) {
-                Text("Privacy dello schermo", style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(R.string.spriv_title), style = MaterialTheme.typography.titleSmall)
                 Text(
-                    "ERI non guarda mai ${patterns.size} app (banche, password manager…) né le schermate protette.",
+                    stringResource(R.string.spriv_sub, assistant, patterns.size),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             Spacer(Modifier.width(Space.md))
-            OutlinedButton(onClick = { editing = true }) { Text("Modifica") }
+            OutlinedButton(onClick = { editing = true }) { Text(stringResource(R.string.spriv_edit)) }
         }
     }
     if (editing) ExcludedAppsDialog(store, patterns) { editing = false }
@@ -79,33 +84,31 @@ private fun ExcludedAppsDialog(store: ExcludedAppsStore, patterns: List<String>,
     var invalid by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("App escluse") },
+        title = { Text(stringResource(R.string.spriv_dialog_title)) },
         text = {
             Column {
                 Text(
-                    "Per queste app l'Assist non manda né il testo dello schermo né lo screenshot. " +
-                        "Nome del pacchetto, con * per «qualsiasi»: fr.lcl.* , *keepass*. " +
-                        "Vale su tutti i tuoi telefoni; si modifica anche sul web (Impostazioni → Telefono e app).",
+                    stringResource(R.string.spriv_dialog_body),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.size(Space.md))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(
                         value = input, onValueChange = { input = it.take(120); invalid = false },
-                        singleLine = true, label = { Text("Pacchetto") },
+                        singleLine = true, label = { Text(stringResource(R.string.spriv_package)) },
                         isError = invalid,
-                        supportingText = if (invalid) ({ Text("Non valido o già presente") }) else null,
+                        supportingText = if (invalid) ({ Text(stringResource(R.string.spriv_invalid)) }) else null,
                         modifier = Modifier.weight(1f),
                     )
                     IconButton(onClick = {
                         if (store.add(input)) input = "" else invalid = true
-                    }, enabled = input.isNotBlank()) { Icon(Icons.Rounded.Add, "Aggiungi") }
+                    }, enabled = input.isNotBlank()) { Icon(Icons.Rounded.Add, stringResource(R.string.spriv_add)) }
                 }
                 LazyColumn(Modifier.heightIn(max = 320.dp)) {
                     items(patterns, key = { it }) { p ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(p, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                            IconButton(onClick = { store.remove(p) }) { Icon(Icons.Rounded.DeleteOutline, "Togli $p") }
+                            IconButton(onClick = { store.remove(p) }) { Icon(Icons.Rounded.DeleteOutline, stringResource(R.string.spriv_remove, p)) }
                         }
                     }
                 }

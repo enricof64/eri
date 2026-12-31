@@ -2,6 +2,8 @@
 package io.github.enricof64.eri.ui.profile
 
 import androidx.compose.foundation.layout.Column
+import io.github.enricof64.eri.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -29,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import io.github.enricof64.eri.container
+import io.github.enricof64.eri.shared.profile.assistantSentenceName
 import io.github.enricof64.eri.shared.model.LocationSharing
 import io.github.enricof64.eri.shared.model.LocationSharingUpdate
 import io.github.enricof64.eri.ui.theme.BrainColors
@@ -47,6 +50,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun LocationSharingCard(activeProfileId: String?) {
     val ctx = LocalContext.current
+    val assistant = remember { runCatching { ctx.container.profiles.assistantSentenceName() }.getOrDefault("ERI") }
     val repo = ctx.container.sections
     val scope = rememberCoroutineScope()
     var data by remember(activeProfileId) { mutableStateOf<LocationSharing?>(null) }
@@ -94,12 +98,12 @@ fun LocationSharingCard(activeProfileId: String?) {
                 )
                 Spacer(Modifier.width(Space.lg))
                 Column(Modifier.weight(1f)) {
-                    Text("Condividi la mia posizione con la famiglia", style = MaterialTheme.typography.titleSmall)
+                    Text(stringResource(R.string.locshare_title), style = MaterialTheme.typography.titleSmall)
                     Text(
                         when {
-                            d.dawarichConnected == false -> "Dawarich non è collegato: dashboard web → Impostazioni → I miei collegamenti."
-                            on -> "ERI può dire dove sei a chi è di casa, con l'ora dell'ultimo punto GPS."
-                            else -> "ERI non dice a nessuno dove sei. La tua posizione la vedi solo tu."
+                            d.dawarichConnected == false -> stringResource(R.string.locshare_no_dawarich)
+                            on -> stringResource(R.string.locshare_on, assistant)
+                            else -> stringResource(R.string.locshare_off, assistant)
                         },
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -114,7 +118,7 @@ fun LocationSharingCard(activeProfileId: String?) {
                 Spacer(Modifier.height(Space.sm))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        "Avvisami quando ERI mostra la mia posizione",
+                        stringResource(R.string.locshare_notify, assistant),
                         style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f),
                     )
                     Switch(
@@ -127,7 +131,7 @@ fun LocationSharingCard(activeProfileId: String?) {
             if (shown.isNotEmpty()) {
                 val who = shown.mapNotNull { it.requesterName?.takeIf { n -> n.isNotBlank() } ?: it.requester }.distinct()
                 Text(
-                    "Ultime richieste: ${shown.size} (${who.joinToString(", ")})",
+                    stringResource(R.string.locshare_recent, shown.size, who.joinToString(", ")),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = Space.sm),
                 )
