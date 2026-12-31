@@ -401,7 +401,7 @@ private fun StatusChip(status: String) {
         CodeStatus.ERROR -> Res.string.code_status_error to c.rose
         else -> Res.string.code_status_idle to c.t2
     }
-    Text(stringResource(label), style = io.github.enricof64.eri.ui.theme.BrainType.mono.copy(fontSize = 10.5.sp, lineHeight = 18.sp), color = fg, maxLines = 1,
+    Text(stringResource(label), style = io.github.enricof64.eri.ui.theme.BrainType.mono.copy(fontSize = 11.sp, lineHeight = 18.sp), color = fg, maxLines = 1,
         modifier = Modifier.height(18.dp).clip(RoundedCornerShape(5.dp)).background(c.s2).padding(horizontal = 6.dp))
 }
 
@@ -656,7 +656,7 @@ private fun RowsCard(content: @Composable androidx.compose.foundation.layout.Col
 /** A Mono tag on s2 (radius 5, 18 high), its text in [fg] (data colour when it means something). */
 @Composable
 private fun Tag(text: String, fg: androidx.compose.ui.graphics.Color) {
-    Text(text, style = io.github.enricof64.eri.ui.theme.BrainType.mono.copy(fontSize = 10.5.sp, lineHeight = 18.sp), color = fg, maxLines = 1,
+    Text(text, style = io.github.enricof64.eri.ui.theme.BrainType.mono.copy(fontSize = 11.sp, lineHeight = 18.sp), color = fg, maxLines = 1,
         modifier = Modifier.height(18.dp).clip(RoundedCornerShape(5.dp)).background(BrainTheme.colors.s2).padding(horizontal = 6.dp))
 }
 

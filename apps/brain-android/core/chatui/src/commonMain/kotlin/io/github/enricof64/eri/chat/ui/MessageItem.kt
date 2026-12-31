@@ -210,7 +210,7 @@ private fun UserMessage(m: UiMessage, actions: MessageActions, assistantName: St
                 }
             }
             if (!m.local) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.offset(x = 6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.offset(x = 12.dp)) {
                     m.siblings?.let { s -> actions.onSwitchBranch?.let { BranchSwitcher(s, it) } }
                     MessageAction(Icons.Rounded.ContentCopy, stringResource(Res.string.action_copy), { actions.onCopy(m) }, 17.dp)
                     if (replyable) actions.onReply?.let { r -> MessageAction(Icons.AutoMirrored.Rounded.Reply, stringResource(Res.string.action_reply), { r(m) }, 17.dp) }
@@ -336,19 +336,23 @@ private fun AssistantMessage(
             }
         }
         if (!m.streaming && !m.isError && m.text.isNotEmpty()) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.offset(x = (-9).dp)) {
+            // Owner decision 31/12: Copy, Read aloud and Share stay visible; everything else lives in the overflow menu.
+            val more = buildList {
+                if (replyable) actions.onReply?.let { r -> add(MessageMenuItem(Icons.AutoMirrored.Rounded.Reply, stringResource(Res.string.action_reply)) { r(m) }) }
+                if (isLastAssistant && !m.local) actions.onRegenerate?.let { r -> add(MessageMenuItem(Icons.Rounded.Refresh, stringResource(Res.string.action_regenerate)) { r(m) }) }
+                if (!m.local) actions.onPromote?.let { p -> add(MessageMenuItem(Icons.AutoMirrored.Rounded.ArrowForward, stringResource(Res.string.action_promote)) { p(m) }) }
+                if (!m.local) actions.onSaveToProject?.let { sv -> add(MessageMenuItem(Icons.Rounded.SaveAlt, stringResource(Res.string.pf_save_action)) { sv(m) }) }
+                if (!m.local) actions.onFeedback?.let { fb -> add(MessageMenuItem(Icons.Rounded.ThumbDown, stringResource(Res.string.feedback_action)) { fb(m) }) }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.offset(x = (-15).dp)) {
                 m.siblings?.let { s -> actions.onSwitchBranch?.let { BranchSwitcher(s, it) } }
                 MessageAction(Icons.Rounded.ContentCopy, stringResource(Res.string.action_copy), { actions.onCopy(m) })
-                if (replyable) actions.onReply?.let { r -> MessageAction(Icons.AutoMirrored.Rounded.Reply, stringResource(Res.string.action_reply), { r(m) }) }
                 actions.onReadAloud?.let { r ->
                     if (actions.readingId == m.id) MessageAction(Icons.Rounded.Stop, stringResource(Res.string.chat_read_aloud_stop), { r(m) })
                     else MessageAction(Icons.AutoMirrored.Rounded.VolumeUp, stringResource(Res.string.action_read_aloud), { r(m) })
                 }
                 MessageAction(Icons.Rounded.Share, stringResource(Res.string.action_share), { actions.onShare(m) })
-                if (isLastAssistant && !m.local) actions.onRegenerate?.let { r -> MessageAction(Icons.Rounded.Refresh, stringResource(Res.string.action_regenerate), { r(m) }) }
-                if (!m.local) actions.onPromote?.let { p -> MessageAction(Icons.AutoMirrored.Rounded.ArrowForward, stringResource(Res.string.action_promote), { p(m) }) }
-                if (!m.local) actions.onSaveToProject?.let { sv -> MessageAction(Icons.Rounded.SaveAlt, stringResource(Res.string.pf_save_action), { sv(m) }) }
-                if (!m.local) actions.onFeedback?.let { fb -> MessageAction(Icons.Rounded.ThumbDown, stringResource(Res.string.feedback_action), { fb(m) }) }
+                MessageActionOverflow(more)
             }
         }
     }
@@ -358,11 +362,11 @@ private fun AssistantMessage(
 @Composable
 fun BranchSwitcher(s: MessageSiblings, onSwitch: (String) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = { s.previous?.let(onSwitch) }, enabled = s.previous != null, modifier = Modifier.size(32.dp)) {
+        IconButton(onClick = { s.previous?.let(onSwitch) }, enabled = s.previous != null, modifier = Modifier.size(48.dp)) {
             Icon(Icons.Rounded.ChevronLeft, stringResource(Res.string.branch_previous), Modifier.size(18.dp), tint = BrainTheme.colors.t3)
         }
         Text(s.label, style = BrainType.mono, color = BrainTheme.colors.t3)
-        IconButton(onClick = { s.next?.let(onSwitch) }, enabled = s.next != null, modifier = Modifier.size(32.dp)) {
+        IconButton(onClick = { s.next?.let(onSwitch) }, enabled = s.next != null, modifier = Modifier.size(48.dp)) {
             Icon(Icons.Rounded.ChevronRight, stringResource(Res.string.branch_next), Modifier.size(18.dp), tint = BrainTheme.colors.t3)
         }
     }

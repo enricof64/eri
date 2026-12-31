@@ -543,7 +543,7 @@ private fun FeaturedNewsCard(
                         ) {
                             Text(
                                 NewsDesign.badge(firstFeed),
-                                fontSize = 9.sp,
+                                fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = c(tk.badgeText)
                             )

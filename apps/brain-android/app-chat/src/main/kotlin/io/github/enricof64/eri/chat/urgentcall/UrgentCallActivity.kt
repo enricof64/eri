@@ -50,11 +50,15 @@ class UrgentCallActivity : Activity() {
             text = value; textSize = sp; setTextColor(Color.WHITE); gravity = Gravity.CENTER
             if (bold) setTypeface(typeface, Typeface.BOLD)
         }
+        // 48 dp touch target floor, whatever the theme's default button height is
+        val minHit = (48 * resources.displayMetrics.density).toInt()
         val answer = Button(this).apply {
+            minHeight = minHit; minimumHeight = minHit
             text = getString(R.string.urgent_call_answer)
             setOnClickListener { UrgentCallManager.answer(applicationContext, callId); finish() }
         }
         val decline = Button(this).apply {
+            minHeight = minHit; minimumHeight = minHit
             text = getString(R.string.urgent_call_decline)
             setOnClickListener { UrgentCallManager.decline(applicationContext, callId); finish() }
         }
