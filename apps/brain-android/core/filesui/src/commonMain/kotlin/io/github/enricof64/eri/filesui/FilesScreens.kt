@@ -30,23 +30,22 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.FolderOpen
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.DocumentScanner
-import androidx.compose.material.icons.filled.Print
-import androidx.compose.material.icons.filled.Scanner
-import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material.icons.filled.UploadFile
-import androidx.compose.material.icons.filled.NoteAdd
-import androidx.compose.material.icons.filled.CreateNewFolder
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.PushPin
-import androidx.compose.material.icons.filled.People
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.DocumentScanner
+import androidx.compose.material.icons.rounded.Print
+import androidx.compose.material.icons.rounded.Scanner
+import androidx.compose.material.icons.rounded.UploadFile
+import androidx.compose.material.icons.rounded.NoteAdd
+import androidx.compose.material.icons.rounded.CreateNewFolder
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.People
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -59,8 +58,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -76,6 +73,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.Modifier
@@ -114,6 +112,20 @@ import io.github.enricof64.eri.files.SharedFolders
 import io.github.enricof64.eri.files.SpaceRole
 import io.github.enricof64.eri.filesui.resources.*
 import io.github.enricof64.eri.ui.components.BrainAction
+import io.github.enricof64.eri.ui.components.BrainIconAction
+import io.github.enricof64.eri.ui.components.BrainListRow
+import io.github.enricof64.eri.ui.components.BrainPushVisibility
+import io.github.enricof64.eri.ui.components.BrainTabBar
+import io.github.enricof64.eri.ui.components.BrainTopBar
+import io.github.enricof64.eri.ui.components.NavSlot
+import io.github.enricof64.eri.ui.components.rememberBrainHaptics
+import io.github.enricof64.eri.ui.theme.BrainTheme
+import io.github.enricof64.eri.ui.theme.BrainType
+import io.github.enricof64.eri.ui.theme.Radii
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.People
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.foundation.shape.CircleShape
 import io.github.enricof64.eri.ui.components.BrainBanner
 import io.github.enricof64.eri.ui.components.BrainEmptyState
 import io.github.enricof64.eri.ui.components.BrainErrorKind
@@ -133,6 +145,9 @@ import org.jetbrains.compose.resources.stringResource
 
 /** A file opened for viewing, with the files of its folder it can swipe through. */
 data class PreviewRequest(val space: String, val files: List<Entry>, val index: Int)
+
+/** How many rows before the end of the list the next page is asked for. */
+private const val PAGING_LOOKAHEAD = 5
 
 private enum class Tab { FILES, SEARCH, SHARED }
 
@@ -170,11 +185,14 @@ fun FilesRoot(env: FilesEnv, openAt: String? = null, openInvitations: Boolean = 
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
             bottomBar = {
-                NavigationBar {
-                    NavigationBarItem(tab == Tab.FILES, { selectTab(Tab.FILES) }, { Icon(Icons.Default.Folder, null) }, label = { Text(stringResource(Res.string.tab_files)) })
-                    NavigationBarItem(tab == Tab.SEARCH, { selectTab(Tab.SEARCH) }, { Icon(Icons.Default.Search, null) }, label = { Text(stringResource(Res.string.tab_search)) })
-                    NavigationBarItem(tab == Tab.SHARED, { selectTab(Tab.SHARED) }, { Icon(Icons.Default.People, null) }, label = { Text(stringResource(Res.string.tab_shared)) })
-                }
+                BrainTabBar(
+                    listOf(
+                        NavSlot(stringResource(Res.string.tab_files), Icons.Outlined.Folder, Icons.Rounded.Folder),
+                        NavSlot(stringResource(Res.string.tab_search), Icons.Outlined.Search, Icons.Rounded.Search),
+                        NavSlot(stringResource(Res.string.tab_shared), Icons.Outlined.People, Icons.Rounded.People),
+                    ),
+                    tab.ordinal, { selectTab(Tab.entries[it]) },
+                )
             },
         ) { pad ->
             Column(Modifier.padding(pad).fillMaxSize()) {
@@ -186,14 +204,18 @@ fun FilesRoot(env: FilesEnv, openAt: String? = null, openInvitations: Boolean = 
                 }
             }
         }
-        preview?.let { PreviewScreen(env, it) { preview = null } }
-        if (settings) FilesSettingsScreen(env, { server = true }, { devices = true }, { inbox = true }, { links = true }, { about = true }, { netDevices = true }) { settings = false }
-        if (server) FilesServerScreen(env) { server = false }
-        if (links) MyLinksScreen(env) { links = false }
+        // the screens that cover the tabs arrive with the shared push motion (a fade when the system asks for reduced motion); the last
+        // preview request is kept while it leaves, so the screen does not go blank before it has slid away
+        var lastPreview by remember { mutableStateOf<PreviewRequest?>(null) }
+        preview?.let { lastPreview = it }
+        BrainPushVisibility(preview != null) { (preview ?: lastPreview)?.let { PreviewScreen(env, it) { preview = null } } }
+        BrainPushVisibility(settings) { FilesSettingsScreen(env, { server = true }, { devices = true }, { inbox = true }, { links = true }, { about = true }, { netDevices = true }) { settings = false } }
+        BrainPushVisibility(server) { FilesServerScreen(env) { server = false } }
+        BrainPushVisibility(links) { MyLinksScreen(env) { links = false } }
         if (about) AboutDialog(env) { about = false }
-        if (inbox) InvitationsScreen(env) { inbox = false }
-        if (devices) DevicesScreen(env) { devices = false }
-        env.devices?.let { de -> if (netDevices) NetDevicesScreen(de) { netDevices = false } }
+        BrainPushVisibility(inbox) { InvitationsScreen(env) { inbox = false } }
+        BrainPushVisibility(devices) { DevicesScreen(env) { devices = false } }
+        env.devices?.let { de -> BrainPushVisibility(netDevices) { NetDevicesScreen(de) { netDevices = false } } }
     }
     }
 }
@@ -287,7 +309,7 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Uni
             SpacesList(spaces, { reload++ }, openServer, openShared, { ProfileButton(env, openSettings, openAbout) }, {
                 SortEntry(env, sortReload) { sortOpen = true }
                 FavouritesBar(env, capsRev) { f -> f.target?.let { t -> scope.launch { ctl.openTarget(t) } } }
-                if (linksOn) TextButton({ linksOpen = true }, Modifier.padding(horizontal = 8.dp)) { Icon(Icons.Default.Link, null); Text(stringResource(Res.string.action_my_links), Modifier.padding(start = 8.dp)) }
+                if (linksOn) TextButton({ linksOpen = true }, Modifier.padding(horizontal = 8.dp)) { Icon(Icons.Rounded.Link, null); Text(stringResource(Res.string.action_my_links), Modifier.padding(start = 8.dp)) }
             }) { s -> scope.launch { ctl.openSpace(s) } }
             // the "+" of the spaces list: scan, upload or a new folder, after asking which space
             (spaces as? FilesLoad.Ready)?.let { SpacesAddButton(env, it.data, Modifier.align(Alignment.BottomEnd)) }
@@ -363,20 +385,37 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Uni
     var demoNote by remember { mutableStateOf(false) }
     // saved with the screen (a rotation)
     val listState = rememberLazyListState()
+    val haptics = rememberBrainHaptics()
+    // the next page is asked for by itself when the end comes within a few rows (no button to press); one request at a time
+    LaunchedEffect(listState, ctl) {
+        snapshotFlow {
+            val total = listState.layoutInfo.totalItemsCount
+            val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+            total > 0 && last >= total - 1 - PAGING_LOOKAHEAD
+        }.distinctUntilChanged().collect { near ->
+            val s = ctl.state.value
+            if (near && s.next != null && !s.loading) ctl.more()
+        }
+    }
+    LaunchedEffect(state.next, state.loading, state.entries.size) {
+        // a page that did not fill the screen leaves the end in view: ask again until it is not
+        val total = listState.layoutInfo.totalItemsCount
+        val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+        if (state.next != null && !state.loading && total > 0 && last >= total - 1 - PAGING_LOOKAHEAD) ctl.more()
+    }
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton({ scope.launch { if (!ctl.back()) ctl.closeAll() } }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.back)) }
-            Column(Modifier.weight(1f)) {
-                Text(crumb.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
-                if (crumb.path.isNotEmpty()) Text(crumb.path, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            // the trash is for those who can restore from it: the entry point of a reader stays hidden
-            if (may(FilesAction.RESTORE_TRASH)) IconButton({ trashOpen = true }) { Icon(Icons.Default.Delete, stringResource(Res.string.action_open_trash)) }
-            if (linksOn) IconButton({ linksOpen = true }) { Icon(Icons.Default.Link, stringResource(Res.string.action_my_links)) }
-        }
+        BrainTopBar(
+            crumb.title, onBack = { scope.launch { if (!ctl.back()) ctl.closeAll() } }, backLabel = stringResource(Res.string.back),
+            subtitle = crumb.path.ifEmpty { null },
+            actions = {
+                // the trash is for those who can restore from it: the entry point of a reader stays hidden
+                if (may(FilesAction.RESTORE_TRASH)) BrainIconAction(Icons.Rounded.Delete, stringResource(Res.string.action_open_trash), { trashOpen = true })
+                if (linksOn) BrainIconAction(Icons.Rounded.Link, stringResource(Res.string.action_my_links), { linksOpen = true })
+            },
+        )
         if (sharedRoot != null && sharedRoot.spaceRole == SpaceRole.WRITE) {
-            Text(stringResource(Res.string.shared_root_note), Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(Res.string.shared_root_note), Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = BrainType.meta, color = BrainTheme.colors.t3)
         }
         notice?.let { n -> WriteNoticeBox(n, { op -> write { writer.settle(op) } }) { notice = null } }
         if (uploads != null) {
@@ -420,27 +459,32 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Uni
                         open(PreviewRequest(crumb.space, files, files.indexOfFirst { it.item.id == e.item.id }.coerceAtLeast(0)))
                     }
                 }, onPin = {
+                    haptics.confirm()
                     ctl.togglePin(e, crumb.space)
                     if (e.item.id in ctl.state.value.pinned) scope.launch { runCatching { env.local.fetch(env.backend, crumb.space, e.item) {} } }
                     else env.local.forget(crumb.space, e.item.id)
                 })
             }
-            if (state.next != null) item { TextButton({ scope.launch { ctl.more() } }, Modifier.padding(8.dp)) { Text(stringResource(Res.string.load_more)) } }
+            // the more-rows skeleton while the next page comes in; if that failed, the button is the way to ask again
+            if (state.next != null) item(key = "more") {
+                if (state.error == null) BrainLoading(stringResource(Res.string.loading_desc), rows = 1)
+                else TextButton({ scope.launch { ctl.more() } }, Modifier.padding(8.dp)) { Text(stringResource(Res.string.load_more)) }
+            }
         }
     }
     if (canAdd) Box(Modifier.align(Alignment.BottomEnd).padding(16.dp)) {
-        FloatingActionButton({ addMenu = true }) { Icon(Icons.Default.Add, stringResource(Res.string.action_add)) }
+        FloatingActionButton({ addMenu = true }, shape = CircleShape, containerColor = BrainTheme.colors.t1, contentColor = BrainTheme.colors.bg) { Icon(Icons.Rounded.Add, stringResource(Res.string.action_add)) }
         DropdownMenu(addMenu, { addMenu = false }) {
-            if (pick != null) DropdownMenuItem({ Text(stringResource(Res.string.action_upload)) }, { addMenu = false; pick() }, leadingIcon = { Icon(Icons.Default.UploadFile, null) })
-            if (demoOnly) DropdownMenuItem({ Text(stringResource(Res.string.action_upload)) }, { addMenu = false; demoNote = true }, leadingIcon = { Icon(Icons.Default.UploadFile, null) })
-            if (demoOnly && scan == null) DropdownMenuItem({ Text(stringResource(Res.string.action_scan_document)) }, { addMenu = false; demoNote = true }, leadingIcon = { Icon(Icons.Default.DocumentScanner, null) })
-            if (scan != null) DropdownMenuItem({ Text(stringResource(Res.string.action_scan_document)) }, { addMenu = false; scan() }, leadingIcon = { Icon(Icons.Default.DocumentScanner, null) })
-            if (netScan != null) DropdownMenuItem({ Text(stringResource(Res.string.netscan_title)) }, { addMenu = false; netScan() }, leadingIcon = { Icon(Icons.Default.Scanner, null) })
+            if (pick != null) DropdownMenuItem({ Text(stringResource(Res.string.action_upload)) }, { addMenu = false; pick() }, leadingIcon = { Icon(Icons.Rounded.UploadFile, null) })
+            if (demoOnly) DropdownMenuItem({ Text(stringResource(Res.string.action_upload)) }, { addMenu = false; demoNote = true }, leadingIcon = { Icon(Icons.Rounded.UploadFile, null) })
+            if (demoOnly && scan == null) DropdownMenuItem({ Text(stringResource(Res.string.action_scan_document)) }, { addMenu = false; demoNote = true }, leadingIcon = { Icon(Icons.Rounded.DocumentScanner, null) })
+            if (scan != null) DropdownMenuItem({ Text(stringResource(Res.string.action_scan_document)) }, { addMenu = false; scan() }, leadingIcon = { Icon(Icons.Rounded.DocumentScanner, null) })
+            if (netScan != null) DropdownMenuItem({ Text(stringResource(Res.string.netscan_title)) }, { addMenu = false; netScan() }, leadingIcon = { Icon(Icons.Rounded.Scanner, null) })
             if ((pick != null || scan != null || netScan != null) && (may(FilesAction.CREATE_FOLDER) || officeNew)) HorizontalDivider()
-            if (may(FilesAction.CREATE_FOLDER)) DropdownMenuItem({ Text(stringResource(Res.string.action_new_folder)) }, { addMenu = false; dialog = WriteDialog.NewFolder }, leadingIcon = { Icon(Icons.Default.CreateNewFolder, null) })
-            if (pick != null && env.local.canStageText) DropdownMenuItem({ Text(stringResource(Res.string.action_new_text_file)) }, { addMenu = false; dialog = WriteDialog.NewTextFile }, leadingIcon = { Icon(Icons.Default.NoteAdd, null) })
-            if (crumb.id != null && crumb.space in ctl.linkSpaces && may(FilesAction.ADD_LINK)) DropdownMenuItem({ Text(stringResource(Res.string.link_a_folder)) }, { addMenu = false; dialog = WriteDialog.LinkFolder }, leadingIcon = { Icon(Icons.Default.Link, null) })
-            if (officeNew) for (k in io.github.enricof64.eri.files.OfficeEditing.NewKind.entries) DropdownMenuItem({ Text(stringResource(officeKindName(k))) }, { addMenu = false; newOffice = k }, leadingIcon = { Icon(Icons.Default.Description, null) })
+            if (may(FilesAction.CREATE_FOLDER)) DropdownMenuItem({ Text(stringResource(Res.string.action_new_folder)) }, { addMenu = false; dialog = WriteDialog.NewFolder }, leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, null) })
+            if (pick != null && env.local.canStageText) DropdownMenuItem({ Text(stringResource(Res.string.action_new_text_file)) }, { addMenu = false; dialog = WriteDialog.NewTextFile }, leadingIcon = { Icon(Icons.Rounded.NoteAdd, null) })
+            if (crumb.id != null && crumb.space in ctl.linkSpaces && may(FilesAction.ADD_LINK)) DropdownMenuItem({ Text(stringResource(Res.string.link_a_folder)) }, { addMenu = false; dialog = WriteDialog.LinkFolder }, leadingIcon = { Icon(Icons.Rounded.Link, null) })
+            if (officeNew) for (k in io.github.enricof64.eri.files.OfficeEditing.NewKind.entries) DropdownMenuItem({ Text(stringResource(officeKindName(k))) }, { addMenu = false; newOffice = k }, leadingIcon = { Icon(Icons.Rounded.Description, null) })
         }
     }
     if (demoNote) AlertDialog({ demoNote = false }, text = { Text(stringResource(Res.string.share_in_demo)) }, confirmButton = { TextButton({ demoNote = false }) { Text(stringResource(Res.string.dialog_ok)) } })
@@ -515,13 +559,10 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Uni
 private fun SpacesList(load: FilesLoad<List<Space>>?, retry: () -> Unit, openServer: () -> Unit, openShared: () -> Unit, profile: @Composable () -> Unit, belowHeader: @Composable () -> Unit, open: (Space) -> Unit) {
     Column(Modifier.fillMaxSize()) {
         // the title and the profile control are there in every state: also when the server cannot be reached, the way out is one tap away
-        Row(Modifier.fillMaxWidth().padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(Res.string.spaces_title), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).padding(16.dp).semantics { heading() })
-            profile()
-        }
+        BrainTopBar(stringResource(Res.string.spaces_title), actions = { profile() })
         belowHeader()
         when (load) {
-            null -> LinearProgressIndicator(Modifier.fillMaxWidth())
+            null -> BrainLoading(stringResource(Res.string.loading_desc), rows = 4)
             is FilesLoad.Failed -> Column {
                 ErrorBox(load.error, retry)
                 // a 404 or an answer that is not the server's JSON is the signature of a wrong address: say so, and offer the setting
@@ -533,21 +574,20 @@ private fun SpacesList(load: FilesLoad<List<Space>>?, retry: () -> Unit, openSer
                 if (load.data.none { !it.folderOnly }) {
                     // nothing to open here: say why, and where to go next
                     val onlyShared = load.data.isNotEmpty()
-                    Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(stringResource(if (onlyShared) Res.string.spaces_only_shared else Res.string.spaces_none), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
-                        Text(stringResource(if (onlyShared) Res.string.spaces_only_shared_hint else Res.string.spaces_none_hint), color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
-                        if (onlyShared) Button(openShared) { Text(stringResource(Res.string.tab_shared)) }
-                        else OutlinedButton(openServer) { Text(stringResource(Res.string.server_settings)) }
-                    }
+                    BrainEmptyState(
+                        icon = Icons.Rounded.FolderOpen,
+                        title = stringResource(if (onlyShared) Res.string.spaces_only_shared else Res.string.spaces_none),
+                        body = stringResource(if (onlyShared) Res.string.spaces_only_shared_hint else Res.string.spaces_none_hint),
+                        primary = if (onlyShared) BrainAction(stringResource(Res.string.tab_shared), openShared) else BrainAction(stringResource(Res.string.server_settings), openServer),
+                    )
                 }
                 LazyColumn {
                     // a space seen only through shared folders has no root to open: its folders are in the Shared tab
                     items(load.data.filter { !it.folderOnly }, key = { it.name }) { s ->
-                        ListItem(
-                            headlineContent = { Text(s.name) },
-                            supportingContent = { Text(roleText(s.spaceRole)) },
-                            leadingContent = { Icon(Icons.Default.Folder, null) },
-                            modifier = Modifier.clickable { open(s) },
+                        BrainListRow(
+                            s.name, brainAnimateItem(), meta = roleText(s.spaceRole),
+                            leading = { Icon(Icons.Rounded.Folder, null, tint = BrainTheme.colors.t2) },
+                            onClick = { open(s) },
                         )
                     }
                 }
@@ -560,37 +600,39 @@ private fun SpacesList(load: FilesLoad<List<Space>>?, retry: () -> Unit, openSer
 private fun roleText(r: SpaceRole) = stringResource(when (r) { SpaceRole.OWNER -> Res.string.role_owner; SpaceRole.WRITE -> Res.string.role_write; SpaceRole.READ -> Res.string.role_read })
 
 /**
- * One row of a folder, compact (56 dp, like a file manager): a 40 dp thumbnail or kind icon, the name on up to two lines (a long name is
+ * One row of a folder (a Brain list row): a 40 dp thumbnail or kind icon, the name on up to two lines (a long name is
  * shortened in the middle so its end stays visible), size and date below. Every control is 48 dp or more.
  */
 @Composable
 private fun EntryRow(env: FilesEnv, space: String, e: Entry, modifier: Modifier, pinned: Boolean, onRename: (() -> Unit)?, onMove: (() -> Unit)?, onShare: (() -> Unit)?, onShareLink: (() -> Unit)?, onFavourite: (() -> Unit)? = null, onTrash: (() -> Unit)?, onSystemShare: (() -> Unit)?, onInfo: () -> Unit, officeMode: io.github.enricof64.eri.files.EditMode?, onOffice: (io.github.enricof64.eri.files.EditMode) -> Unit, onClick: () -> Unit, onPin: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     val sub = if (e.item.isDir) "" else fileSummary(e.item.size, e.item.mtime)
-    Row(modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(onClick = onClick).padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        FileThumb(env, space, e.item)
-        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-            Text(FilesFormat.shortName(e.item.name), style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        }
-        if (!e.item.isDir) IconButton(onPin) {
-            Icon(if (pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin, stringResource(if (pinned) Res.string.unpin else Res.string.pin))
-        }
-        Box {
-            IconButton({ menu = true }) { Icon(Icons.Default.MoreVert, stringResource(Res.string.more_actions)) }
-            DropdownMenu(menu, { menu = false }) {
-                if (officeMode != null) DropdownMenuItem({ Text(stringResource(if (officeMode == io.github.enricof64.eri.files.EditMode.EDIT) Res.string.office_edit else Res.string.office_view)) }, { menu = false; onOffice(officeMode) })
-                if (onSystemShare != null) DropdownMenuItem({ Text(stringResource(Res.string.action_share_system)) }, { menu = false; onSystemShare() })
-                if (onShareLink != null) DropdownMenuItem({ Text(stringResource(Res.string.action_share_link)) }, { menu = false; onShareLink() })
-                if (onShare != null) DropdownMenuItem({ Text(stringResource(Res.string.action_share_folder)) }, { menu = false; onShare() })
-                if (onFavourite != null) DropdownMenuItem({ Text(stringResource(Res.string.favourite_add)) }, { menu = false; onFavourite() })
-                DropdownMenuItem({ Text(stringResource(Res.string.action_info)) }, { menu = false; onInfo() })
-                if (onRename != null) DropdownMenuItem({ Text(stringResource(Res.string.action_rename)) }, { menu = false; onRename() })
-                if (onMove != null) DropdownMenuItem({ Text(stringResource(Res.string.action_move)) }, { menu = false; onMove() })
-                if (onTrash != null) DropdownMenuItem({ Text(stringResource(Res.string.action_trash)) }, { menu = false; onTrash() })
+    BrainListRow(
+        FilesFormat.shortName(e.item.name), modifier, meta = sub.ifEmpty { null }, metaMaxLines = 2, onClick = onClick,
+        leading = { FileThumb(env, space, e.item) },
+        trailing = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (!e.item.isDir) BrainIconAction(
+                    if (pinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin, stringResource(if (pinned) Res.string.unpin else Res.string.pin), onPin,
+                    tint = if (pinned) BrainTheme.colors.t1 else BrainTheme.colors.t3,
+                )
+                Box {
+                    BrainIconAction(Icons.Rounded.MoreVert, stringResource(Res.string.more_actions), { menu = true })
+                    DropdownMenu(menu, { menu = false }) {
+                        if (officeMode != null) DropdownMenuItem({ Text(stringResource(if (officeMode == io.github.enricof64.eri.files.EditMode.EDIT) Res.string.office_edit else Res.string.office_view)) }, { menu = false; onOffice(officeMode) })
+                        if (onSystemShare != null) DropdownMenuItem({ Text(stringResource(Res.string.action_share_system)) }, { menu = false; onSystemShare() })
+                        if (onShareLink != null) DropdownMenuItem({ Text(stringResource(Res.string.action_share_link)) }, { menu = false; onShareLink() })
+                        if (onShare != null) DropdownMenuItem({ Text(stringResource(Res.string.action_share_folder)) }, { menu = false; onShare() })
+                        if (onFavourite != null) DropdownMenuItem({ Text(stringResource(Res.string.favourite_add)) }, { menu = false; onFavourite() })
+                        DropdownMenuItem({ Text(stringResource(Res.string.action_info)) }, { menu = false; onInfo() })
+                        if (onRename != null) DropdownMenuItem({ Text(stringResource(Res.string.action_rename)) }, { menu = false; onRename() })
+                        if (onMove != null) DropdownMenuItem({ Text(stringResource(Res.string.action_move)) }, { menu = false; onMove() })
+                        if (onTrash != null) DropdownMenuItem({ Text(stringResource(Res.string.action_trash)) }, { menu = false; onTrash() })
+                    }
+                }
             }
-        }
-    }
+        },
+    )
 }
 
 // board 3 (search): SearchUi.kt
@@ -602,19 +644,20 @@ private fun SharedTab(env: FilesEnv, openSpace: (String) -> Unit, openInbox: () 
     var reload by remember { mutableStateOf(0) }
     val spaces by produceState<FilesLoad<List<Space>>?>(null, env, reload) { value = null; value = env.repo.spaces() }
     when (val s = spaces) {
-        null -> LinearProgressIndicator(Modifier.fillMaxWidth())
+        null -> BrainLoading(stringResource(Res.string.loading_desc), rows = 4)
         is FilesLoad.Failed -> ErrorBox(s.error) { reload++ }
         is FilesLoad.Ready -> {
             val shared = s.data.filter { it.spaceRole != SpaceRole.OWNER && !it.folderOnly }
             Column {
                 InvitationsDoors(env, openInbox, openDevices)
-                Text(stringResource(Res.string.shared_note), Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(Res.string.shared_note), Modifier.padding(16.dp), style = BrainType.meta, color = BrainTheme.colors.t3)
                 if (shared.isEmpty()) Text(stringResource(Res.string.shared_empty), Modifier.padding(horizontal = 16.dp))
                 LazyColumn {
                     items(shared, key = { it.name }) { sp ->
-                        ListItem(
-                            headlineContent = { Text(sp.name) }, supportingContent = { Text(roleText(sp.spaceRole)) },
-                            leadingContent = { Icon(Icons.Default.People, null) }, modifier = Modifier.clickable { openSpace(sp.name) },
+                        BrainListRow(
+                            sp.name, brainAnimateItem(), meta = roleText(sp.spaceRole),
+                            leading = { Icon(Icons.Rounded.People, null, tint = BrainTheme.colors.t2) },
+                            onClick = { openSpace(sp.name) },
                         )
                     }
                     // folders shared one by one: drawn only when the server has the route
@@ -646,31 +689,38 @@ private fun PreviewScreen(env: FilesEnv, req: PreviewRequest, close: () -> Unit)
     val current = req.files.getOrNull(pager.currentPage)?.item
     val scope = rememberCoroutineScope()
     var pinTick by remember { mutableStateOf(0) }
+    val haptics = rememberBrainHaptics()
     var printing by remember { mutableStateOf<FileItem?>(null) }
     val office = LocalOfficeLauncher.current
     val officeMode = if (current != null) officeOffer(env, req.space, current, roleInSpace(env, req.space), office) else null
     val pinned = remember(pinTick, current) { current != null && env.pins.all().any { it.space == req.space && it.itemId == current.id } }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize().screenInsets()) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(close) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.back)) }
-                Text(current?.name.orEmpty(), Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                // the preview closes first: it would show the old content after the editor
-                if (current != null && officeMode != null) TextButton({ close(); office?.open?.invoke(OfficeRequest(req.space, current, officeMode)) }) {
-                    Text(stringResource(if (officeMode == io.github.enricof64.eri.files.EditMode.EDIT) Res.string.office_edit else Res.string.office_view))
-                }
-                if (current != null && canPrintFile(env, current)) IconButton({ printing = current }) { Icon(Icons.Default.Print, stringResource(Res.string.netprint_action)) }
-                if (current != null) IconButton({
-                    val e = req.files[pager.currentPage]
-                    val had = env.pins.all().any { it.space == req.space && it.itemId == current.id }
-                    if (had) { env.pins.remove(req.space, current.id); env.local.forget(req.space, current.id) }
-                    else {
-                        env.pins.put(io.github.enricof64.eri.files.Pin(req.space, current.id, e.path, current.etag, current.size, env.nowMs()))
-                        scope.launch { runCatching { env.local.fetch(env.backend, req.space, current) {} } }
+            BrainTopBar(
+                current?.name.orEmpty(), onBack = close, backLabel = stringResource(Res.string.back),
+                actions = {
+                    // the preview closes first: it would show the old content after the editor
+                    if (current != null && officeMode != null) TextButton({ close(); office?.open?.invoke(OfficeRequest(req.space, current, officeMode)) }) {
+                        Text(stringResource(if (officeMode == io.github.enricof64.eri.files.EditMode.EDIT) Res.string.office_edit else Res.string.office_view))
                     }
-                    pinTick++
-                }) { Icon(if (pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin, stringResource(if (pinned) Res.string.unpin else Res.string.pin)) }
-            }
+                    if (current != null && canPrintFile(env, current)) BrainIconAction(Icons.Rounded.Print, stringResource(Res.string.netprint_action), { printing = current })
+                    if (current != null) BrainIconAction(
+                        if (pinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin, stringResource(if (pinned) Res.string.unpin else Res.string.pin),
+                        {
+                            val e = req.files[pager.currentPage]
+                            val had = env.pins.all().any { it.space == req.space && it.itemId == current.id }
+                            if (had) { env.pins.remove(req.space, current.id); env.local.forget(req.space, current.id) }
+                            else {
+                                env.pins.put(io.github.enricof64.eri.files.Pin(req.space, current.id, e.path, current.etag, current.size, env.nowMs()))
+                                scope.launch { runCatching { env.local.fetch(env.backend, req.space, current) {} } }
+                            }
+                            haptics.confirm()
+                            pinTick++
+                        },
+                        tint = if (pinned) BrainTheme.colors.t1 else BrainTheme.colors.t3,
+                    )
+                },
+            )
             HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 0, key = { req.files[it].item.id }) { page ->
                 val pageEntry = req.files[page]
                 val pageMode = officeOffer(env, req.space, pageEntry.item, roleInSpace(env, req.space), office)
@@ -710,10 +760,10 @@ private fun PreviewPage(env: FilesEnv, space: String, entry: Entry, officeAction
                 if (p != null) { LinearProgressIndicator(progress = { p }, Modifier.fillMaxWidth()); Text(stringResource(Res.string.preview_download, (p * 100).toInt())) }
                 else { LinearProgressIndicator(Modifier.fillMaxWidth()); Text(stringResource(if (preparing) Res.string.office_preview_preparing else Res.string.preview_loading)) }
             }
-            is PageState.Image -> Image(s.bitmap, item.name, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+            is PageState.Image -> ZoomableImage(s.bitmap, item.name)
             is PageState.Text -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
                 if (s.truncated) Text(stringResource(Res.string.preview_truncated), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (s.markdown) MarkdownText(s.text) else SelectionContainer { Text(s.text, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodyMedium.copy(fontSize = 16.sp, lineHeight = 24.sp)) }
+                if (s.markdown) MarkdownText(s.text) else SelectionContainer { Text(s.text, style = BrainType.reading.copy(fontFamily = FontFamily.Monospace)) }
             }
             is PageState.Office -> OfficeView(s.doc, officeAction)
             is PageState.Local -> env.local.View(s.kind, s.handle, item.name, Modifier.fillMaxSize())
@@ -760,8 +810,8 @@ private fun DetailsCard(env: FilesEnv, space: String, entry: Entry, handle: Stri
         }
     }
     Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Icon(Icons.Default.Description, null, Modifier.size(96.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(item.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 16.dp))
+        Icon(Icons.Rounded.Description, null, Modifier.size(96.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(item.name, style = BrainType.listTitle, color = BrainTheme.colors.t1, modifier = Modifier.padding(top = 16.dp))
         if (officeAction != null) {
             // an office file with nothing readable in it: the editor is the way to see it, so it is the one big button
             OfficeNote(officeAction, empty = true)

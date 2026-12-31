@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -387,6 +388,24 @@ private fun NavItem(s: NavSlot, selected: Boolean, modifier: Modifier, onClick: 
         val d = LocalDensity.current
         CompositionLocalProvider(LocalDensity provides Density(d.density, navLabelFontScale(d.fontScale))) {
             Text(s.label, style = BrainType.navLabel, color = fg, maxLines = 1, softWrap = false)
+        }
+    }
+}
+
+/**
+ * The glass bottom bar for an app with two to five destinations and no centre action (ERI Files): the same surface, hairline,
+ * slot anatomy and label scale cap as [BrainNavBar], without the orb. Insets for the system navigation bar are applied here.
+ */
+@Composable
+fun BrainTabBar(slots: List<NavSlot>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+    val c = BrainTheme.colors
+    Column(modifier.fillMaxWidth().background(c.glass)) {
+        HorizontalDivider(thickness = 1.dp, color = c.line)
+        Row(
+            Modifier.fillMaxWidth().navigationBarsPadding().heightIn(min = 64.dp).padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            slots.forEachIndexed { i, s -> NavItem(s, selected == i, Modifier.weight(1f)) { onSelect(i) } }
         }
     }
 }

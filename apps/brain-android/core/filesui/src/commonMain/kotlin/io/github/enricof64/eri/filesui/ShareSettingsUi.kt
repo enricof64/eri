@@ -12,7 +12,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -48,6 +48,7 @@ import io.github.enricof64.eri.files.ShareSettingsController
 import io.github.enricof64.eri.files.ShareSettingsForm
 import io.github.enricof64.eri.files.ShareSettingsView
 import io.github.enricof64.eri.filesui.resources.*
+import io.github.enricof64.eri.ui.components.BrainTopBar
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
@@ -74,10 +75,7 @@ internal fun ShareSettingsScreen(env: FilesEnv, onClose: () -> Unit) {
     Dialog(onClose, FullScreen) {
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().screenInsets()) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.back)) }
-                    Text(stringResource(Res.string.linkset_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).semantics { heading() })
-                }
+                BrainTopBar(stringResource(Res.string.linkset_title), onBack = onClose, backLabel = stringResource(Res.string.back))
                 val v = view
                 when {
                     loadFailure != null -> Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {

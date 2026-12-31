@@ -23,18 +23,18 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material3.IconButton
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.FilterQuality
@@ -139,9 +139,9 @@ internal fun ScanEditorScreen(
     val page = session.pages.getOrNull(i)
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            TextButton(onClose) { Icon(Icons.Default.Close, null); Text(stringResource(Res.string.docscan_close)) }
+            TextButton(onClose) { Icon(Icons.Rounded.Close, null); Text(stringResource(Res.string.docscan_close)) }
             Text(stringResource(Res.string.docscan_page_n, i + 1, session.pages.size), style = MaterialTheme.typography.titleMedium)
-            Button(onDone, enabled = page != null) { Icon(Icons.Default.Check, null); Text(stringResource(Res.string.docscan_done)) }
+            Button(onDone, enabled = page != null) { Icon(Icons.Rounded.Check, null); Text(stringResource(Res.string.docscan_done)) }
         }
         Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(!look, { look = false }, { Text(stringResource(Res.string.docscan_tab_crop)) })
@@ -175,11 +175,11 @@ internal fun ScanEditorScreen(
                 }
             }
             Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                Act(Icons.Default.Refresh, stringResource(Res.string.docscan_rotate)) { onSession(session.replace(i, page.turnedCw())) }
-                Act(Icons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.docscan_earlier), i > 0) { onSession(session.move(i, -1)); onSelect(i - 1) }
-                Act(Icons.AutoMirrored.Filled.ArrowForward, stringResource(Res.string.docscan_later), i < session.pages.lastIndex) { onSession(session.move(i, 1)); onSelect(i + 1) }
-                Act(Icons.Default.Refresh, stringResource(Res.string.docscan_retake)) { onRetake(i) }
-                Act(Icons.Default.Delete, stringResource(Res.string.docscan_delete)) { onSession(session.remove(i)); onSelect((i - 1).coerceAtLeast(0)) }
+                Act(Icons.Rounded.Refresh, stringResource(Res.string.docscan_rotate)) { onSession(session.replace(i, page.turnedCw())) }
+                Act(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(Res.string.docscan_earlier), i > 0) { onSession(session.move(i, -1)); onSelect(i - 1) }
+                Act(Icons.AutoMirrored.Rounded.ArrowForward, stringResource(Res.string.docscan_later), i < session.pages.lastIndex) { onSession(session.move(i, 1)); onSelect(i + 1) }
+                Act(Icons.Rounded.Refresh, stringResource(Res.string.docscan_retake)) { onRetake(i) }
+                Act(Icons.Rounded.Delete, stringResource(Res.string.docscan_delete)) { onSession(session.remove(i)); onSelect((i - 1).coerceAtLeast(0)) }
             }
         }
         LazyRow(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -192,7 +192,7 @@ internal fun ScanEditorScreen(
             }
             item {
                 Box(Modifier.size(width = 56.dp, height = 72.dp).border(1.dp, MaterialTheme.colorScheme.outline).clickable(onClickLabel = stringResource(Res.string.docscan_add)) { onAdd() }, contentAlignment = Alignment.Center) {
-                    Icon(Icons.Default.Add, stringResource(Res.string.docscan_add))
+                    Icon(Icons.Rounded.Add, stringResource(Res.string.docscan_add))
                 }
             }
         }
@@ -306,10 +306,10 @@ private fun CropPane(store: ScanStore, page: ScanPage, onChange: (ScanPage) -> U
             }
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 FilterChip(coarse, { coarse = !coarse }, { Text(stringResource(if (coarse) Res.string.docscan_step_coarse else Res.string.docscan_step_fine)) })
-                Arrow(Icons.Default.KeyboardArrowLeft, stringResource(Res.string.docscan_nudge_left)) { nudge(CornerAdjust.Dir.LEFT) }
-                Arrow(Icons.Default.KeyboardArrowUp, stringResource(Res.string.docscan_nudge_up)) { nudge(CornerAdjust.Dir.UP) }
-                Arrow(Icons.Default.KeyboardArrowDown, stringResource(Res.string.docscan_nudge_down)) { nudge(CornerAdjust.Dir.DOWN) }
-                Arrow(Icons.Default.KeyboardArrowRight, stringResource(Res.string.docscan_nudge_right)) { nudge(CornerAdjust.Dir.RIGHT) }
+                Arrow(Icons.Rounded.KeyboardArrowLeft, stringResource(Res.string.docscan_nudge_left)) { nudge(CornerAdjust.Dir.LEFT) }
+                Arrow(Icons.Rounded.KeyboardArrowUp, stringResource(Res.string.docscan_nudge_up)) { nudge(CornerAdjust.Dir.UP) }
+                Arrow(Icons.Rounded.KeyboardArrowDown, stringResource(Res.string.docscan_nudge_down)) { nudge(CornerAdjust.Dir.DOWN) }
+                Arrow(Icons.Rounded.KeyboardArrowRight, stringResource(Res.string.docscan_nudge_right)) { nudge(CornerAdjust.Dir.RIGHT) }
             }
         }
     }

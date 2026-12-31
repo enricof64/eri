@@ -39,6 +39,7 @@ import io.github.enricof64.eri.files.Member
 import io.github.enricof64.eri.files.PreviewKind
 import io.github.enricof64.eri.files.SpaceRole
 import io.github.enricof64.eri.filesui.resources.*
+import io.github.enricof64.eri.ui.theme.BrainType
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -80,7 +81,7 @@ internal fun InfoSheet(env: FilesEnv, space: String, entry: Entry, role: SpaceRo
     val canTag = FilesGate.allowed(FilesAction.RENAME, env.backend.capabilities, role)
     ModalBottomSheet(onClose) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(stringResource(Res.string.info_title), style = MaterialTheme.typography.titleLarge)
+            Text(stringResource(Res.string.info_title), style = BrainType.topBarTitle)
             val d = data
             val item = d?.item ?: entry.item
             Row2(stringResource(Res.string.info_name), item.name)

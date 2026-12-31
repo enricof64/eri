@@ -13,9 +13,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -61,6 +61,8 @@ import io.github.enricof64.eri.files.TrashEntry
 import io.github.enricof64.eri.files.WriteController
 import io.github.enricof64.eri.files.WriteResult
 import io.github.enricof64.eri.filesui.resources.*
+import io.github.enricof64.eri.ui.theme.BrainType
+import io.github.enricof64.eri.ui.components.BrainTopBar
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
@@ -79,13 +81,10 @@ internal fun FolderPickerContent(picker: FolderPicker, confirm: String, onBack: 
     LaunchedEffect(picker) { picker.start() }
     val dest = picker.destination
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton({ scope.launch { if (!picker.up()) onBack() } }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.back)) }
-            Text(
-                dest?.let { if (it.path.isEmpty()) it.title else it.path } ?: stringResource(Res.string.picker_choose_space),
-                style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).semantics { heading() },
-            )
-        }
+        BrainTopBar(
+            dest?.let { if (it.path.isEmpty()) it.title else it.path } ?: stringResource(Res.string.picker_choose_space),
+            onBack = { scope.launch { if (!picker.up()) onBack() } }, backLabel = stringResource(Res.string.back),
+        )
         note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
         if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
         state.error?.let { ErrorBox(it) { scope.launch { picker.refresh() } } }
@@ -101,7 +100,7 @@ internal fun FolderPickerContent(picker: FolderPicker, confirm: String, onBack: 
                         ListItem(
                             headlineContent = { Text(e.item.name, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (off) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface) },
                             supportingContent = if (off) ({ Text(stringResource(Res.string.picker_disabled_hint)) }) else null,
-                            leadingContent = { Icon(Icons.Default.Folder, null) },
+                            leadingContent = { Icon(Icons.Rounded.Folder, null) },
                             modifier = Modifier.clickable(enabled = !off) { scope.launch { picker.open(e) } },
                         )
                     }
@@ -158,12 +157,10 @@ internal fun TrashScreen(env: FilesEnv, space: String, role: SpaceRole, onClose:
     Dialog(onClose, FullScreen) {
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().screenInsets()) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.back)) }
-                    Text(stringResource(Res.string.trash_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).semantics { heading() })
+                BrainTopBar(stringResource(Res.string.trash_title), onBack = onClose, backLabel = stringResource(Res.string.back), actions = {
                     val has = (listing as? TrashController.Listing.Ready)?.entries?.isNotEmpty() == true
                     if (canEmpty && has) TextButton({ confirm = TrashConfirm.Empty }) { Text(stringResource(Res.string.trash_empty_action)) }
-                }
+                })
                 notice?.let { n -> WriteNoticeBox(n, { op -> run { writer.settle(op) } }) { notice = null } }
                 when (val l = listing) {
                     null -> LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -197,7 +194,7 @@ private fun TrashRow(e: TrashEntry, canRestore: Boolean, canPurge: Boolean, onRe
     ListItem(
         headlineContent = { Text(TrashController.title(e), maxLines = 1, overflow = TextOverflow.Ellipsis) },
         supportingContent = { Text(if (place.isEmpty()) stringResource(Res.string.trash_from_top) else stringResource(Res.string.trash_from, place), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        leadingContent = { Icon(if (e.isDir) Icons.Default.Folder else Icons.Default.Description, null) },
+        leadingContent = { Icon(if (e.isDir) Icons.Rounded.Folder else Icons.Rounded.Description, null) },
         trailingContent = if (canRestore || canPurge) ({
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (canRestore) TextButton(onRestore) { Text(stringResource(Res.string.trash_restore)) }
@@ -227,10 +224,7 @@ internal fun FolderShareDialog(env: FilesEnv, space: String, folder: FileItem, o
     Dialog(onClose, FullScreen) {
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().screenInsets()) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.back)) }
-                    Text(stringResource(Res.string.share_folder_title, folder.name), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
-                }
+                BrainTopBar(stringResource(Res.string.share_folder_title, folder.name), onBack = onClose, backLabel = stringResource(Res.string.back))
                 Text(stringResource(Res.string.share_folder_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp))
                 when (val s = sheet) {
                     null -> LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -315,7 +309,7 @@ fun ShareToFilesScreen(env: FilesEnv, files: List<IncomingFile>, onFinished: () 
     val startedText = stringResource(Res.string.share_in_started)
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().screenInsets()) {
-            Text(stringResource(Res.string.share_in_title), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp))
+            Text(stringResource(Res.string.share_in_title), style = BrainType.topBarTitle, modifier = Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp))
             Text(stringResource(Res.string.share_in_count, files.size), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp))
             if (files.isEmpty()) { Text(stringResource(Res.string.share_in_none), Modifier.padding(24.dp)); TextButton(onFinished, Modifier.padding(8.dp)) { Text(stringResource(Res.string.close)) }; return@Column }
             val done = if (sent) (message ?: startedText) else message

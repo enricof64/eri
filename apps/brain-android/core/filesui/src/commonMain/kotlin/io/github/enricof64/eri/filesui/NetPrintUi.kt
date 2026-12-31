@@ -6,7 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Print
+import androidx.compose.material.icons.rounded.Print
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -84,12 +84,12 @@ internal fun PrintDialog(env: FilesEnv, space: String, item: FileItem, close: ()
                 if (h != null) {
                     if (systemPrint != null) ListItem(
                         headlineContent = { Text(stringResource(Res.string.netprint_system)) }, supportingContent = { Text(stringResource(Res.string.netprint_system_hint)) },
-                        leadingContent = { Icon(Icons.Default.Print, null) },
+                        leadingContent = { Icon(Icons.Rounded.Print, null) },
                         modifier = Modifier.clickable { if (systemPrint?.invoke(h, item.name, kind) == true) close() else failed = true },
                     )
                     for (p in printers) ListItem(
                         headlineContent = { Text(stringResource(Res.string.netprint_saved, p.name)) }, supportingContent = { Text(stringResource(Res.string.netprint_saved_hint)) },
-                        leadingContent = { Icon(Icons.Default.Print, null) },
+                        leadingContent = { Icon(Icons.Rounded.Print, null) },
                         modifier = Modifier.clickable(enabled = !busy) { direct(p) },
                     )
                     if (printers.isEmpty() && systemPrint == null) Text(stringResource(Res.string.netprint_no_printers))

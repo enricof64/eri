@@ -5,9 +5,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Box
-import androidx.compose.material.icons.filled.DocumentScanner
-import androidx.compose.material.icons.filled.Scanner
-import androidx.compose.material.icons.filled.UploadFile
+import androidx.compose.material.icons.rounded.DocumentScanner
+import androidx.compose.material.icons.rounded.Scanner
+import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FloatingActionButton
@@ -19,10 +19,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Inbox
-import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Inbox
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Button
@@ -63,6 +63,8 @@ import io.github.enricof64.eri.files.SortStatus
 import io.github.enricof64.eri.files.SortSuggestion
 import io.github.enricof64.eri.files.SortTarget
 import io.github.enricof64.eri.filesui.resources.*
+import io.github.enricof64.eri.ui.components.BrainIconAction
+import io.github.enricof64.eri.ui.components.BrainTopBar
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
@@ -77,7 +79,7 @@ internal fun SortEntry(env: FilesEnv, reload: Int, onOpen: () -> Unit) {
     ListItem(
         headlineContent = { Text(stringResource(Res.string.sort_title)) },
         supportingContent = { Text(if (st.count > 0) stringResource(Res.string.sort_entry_waiting, st.count) else stringResource(Res.string.sort_entry_empty)) },
-        leadingContent = { Icon(Icons.Default.Inbox, null) },
+        leadingContent = { Icon(Icons.Rounded.Inbox, null) },
         trailingContent = if (st.count > 0) ({ Badge { Text(st.count.toString()) } }) else null,
         modifier = Modifier.clickable(onClick = onOpen),
     )
@@ -133,11 +135,9 @@ internal fun SortScreen(env: FilesEnv, onClose: () -> Unit) {
         Surface(Modifier.fillMaxSize()) {
           Box(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().screenInsets()) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.back)) }
-                    Text(stringResource(Res.string.sort_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).semantics { heading() })
-                    IconButton({ scope.launch { ctl.load() } }) { Icon(Icons.Default.Refresh, stringResource(Res.string.retry)) }
-                }
+                BrainTopBar(stringResource(Res.string.sort_title), onBack = onClose, backLabel = stringResource(Res.string.back), actions = {
+                    BrainIconAction(Icons.Rounded.Refresh, stringResource(Res.string.retry), { scope.launch { ctl.load() } })
+                })
                 when (state.phase) {
                     SortController.Phase.LOADING -> LinearProgressIndicator(Modifier.fillMaxWidth())
                     SortController.Phase.FAILED -> state.error?.let { ErrorBox(it) { scope.launch { ctl.load() } } }
@@ -146,11 +146,11 @@ internal fun SortScreen(env: FilesEnv, onClose: () -> Unit) {
                 }
             }
             if (add != null || scan != null || netScan != null) Box(Modifier.align(Alignment.BottomEnd).padding(16.dp)) {
-                FloatingActionButton({ addMenu = true }) { Icon(Icons.Default.Add, stringResource(Res.string.action_add)) }
+                FloatingActionButton({ addMenu = true }) { Icon(Icons.Rounded.Add, stringResource(Res.string.action_add)) }
                 DropdownMenu(addMenu, { addMenu = false }) {
-                    if (scan != null) DropdownMenuItem({ Text(stringResource(Res.string.action_scan_document)) }, { addMenu = false; scan() }, leadingIcon = { Icon(Icons.Default.DocumentScanner, null) })
-                    if (netScan != null) DropdownMenuItem({ Text(stringResource(Res.string.netscan_title)) }, { addMenu = false; netScan() }, leadingIcon = { Icon(Icons.Default.Scanner, null) })
-                    if (add != null) DropdownMenuItem({ Text(stringResource(Res.string.action_upload)) }, { addMenu = false; add() }, leadingIcon = { Icon(Icons.Default.UploadFile, null) })
+                    if (scan != null) DropdownMenuItem({ Text(stringResource(Res.string.action_scan_document)) }, { addMenu = false; scan() }, leadingIcon = { Icon(Icons.Rounded.DocumentScanner, null) })
+                    if (netScan != null) DropdownMenuItem({ Text(stringResource(Res.string.netscan_title)) }, { addMenu = false; netScan() }, leadingIcon = { Icon(Icons.Rounded.Scanner, null) })
+                    if (add != null) DropdownMenuItem({ Text(stringResource(Res.string.action_upload)) }, { addMenu = false; add() }, leadingIcon = { Icon(Icons.Rounded.UploadFile, null) })
                 }
             }
           }

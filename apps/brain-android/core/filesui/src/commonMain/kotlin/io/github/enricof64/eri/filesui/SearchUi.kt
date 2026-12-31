@@ -10,8 +10,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -116,7 +116,7 @@ private fun ResultList(items: List<Entry>, openFolder: (Entry) -> Unit, open: (P
             ListItem(
                 headlineContent = { Text(e.item.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 supportingContent = { Text(e.path, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                leadingContent = { Icon(if (e.item.isDir) Icons.Default.Folder else Icons.Default.Description, null) },
+                leadingContent = { Icon(if (e.item.isDir) Icons.Rounded.Folder else Icons.Rounded.Description, null) },
                 modifier = Modifier.clickable {
                     if (e.item.isDir) { openFolder(e); return@clickable }
                     val files = items.filter { !it.item.isDir && it.item.space == e.item.space }

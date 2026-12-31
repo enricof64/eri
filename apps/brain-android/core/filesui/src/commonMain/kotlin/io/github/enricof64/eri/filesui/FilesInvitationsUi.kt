@@ -12,9 +12,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.People
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.People
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -42,6 +42,7 @@ import io.github.enricof64.eri.files.Invitation
 import io.github.enricof64.eri.files.InvitationsController
 import io.github.enricof64.eri.files.SpaceRole
 import io.github.enricof64.eri.filesui.resources.*
+import io.github.enricof64.eri.ui.components.BrainTopBar
 import io.github.enricof64.eri.ui.components.FileBrowserBackHandler
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
@@ -73,10 +74,7 @@ internal fun InvitationsScreen(env: FilesEnv, close: () -> Unit) {
     LaunchedEffect(ctl) { ctl.refresh() }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize().screenInsets()) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(close) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.back)) }
-                Text(stringResource(Res.string.invitations_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
-            }
+            BrainTopBar(stringResource(Res.string.invitations_title), onBack = close, backLabel = stringResource(Res.string.back))
             if (ui.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
             ui.error?.let { ErrorBox(it) { scope.launch { ctl.refresh() } } }
             ui.answered?.let { a ->
@@ -94,7 +92,7 @@ internal fun InvitationsScreen(env: FilesEnv, close: () -> Unit) {
                     ListItem(
                         headlineContent = { Text(i.name) },
                         supportingContent = { Text(stringResource(Res.string.invitations_waiting_for, i.member, inviteRole(i))) },
-                        leadingContent = { Icon(if (i.isFolder) Icons.Default.Folder else Icons.Default.People, null) },
+                        leadingContent = { Icon(if (i.isFolder) Icons.Rounded.Folder else Icons.Rounded.People, null) },
                         trailingContent = { TextButton({ scope.launch { ctl.withdraw(i.id) } }) { Text(stringResource(Res.string.invitations_withdraw)) } },
                     )
                 }
@@ -110,7 +108,7 @@ private fun inviteRole(i: Invitation) = stringResource(if (i.spaceRole == SpaceR
 private fun ReceivedRow(i: Invitation, busy: Boolean, accept: () -> Unit, decline: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Icon(if (i.isFolder) Icons.Default.Folder else Icons.Default.People, null)
+            Icon(if (i.isFolder) Icons.Rounded.Folder else Icons.Rounded.People, null)
             Column(Modifier.weight(1f)) {
                 Text(i.name, style = MaterialTheme.typography.titleSmall)
                 Text(stringResource(Res.string.invitations_from, i.from, inviteRole(i)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -132,10 +130,7 @@ internal fun DevicesScreen(env: FilesEnv, close: () -> Unit) {
     LaunchedEffect(ctl) { ctl.refresh() }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize().screenInsets()) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(close) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.back)) }
-                Text(stringResource(Res.string.devices_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
-            }
+            BrainTopBar(stringResource(Res.string.devices_title), onBack = close, backLabel = stringResource(Res.string.back))
             Text(stringResource(Res.string.devices_note), Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(stringResource(Res.string.devices_eri_note), Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (ui.loading) LinearProgressIndicator(Modifier.fillMaxWidth())

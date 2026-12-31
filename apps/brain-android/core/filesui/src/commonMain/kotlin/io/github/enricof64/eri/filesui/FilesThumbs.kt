@@ -1,20 +1,21 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.filesui
 
+import io.github.enricof64.eri.ui.theme.Radii
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.FolderZip
-import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.InsertDriveFile
-import androidx.compose.material.icons.filled.Movie
-import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.PictureAsPdf
-import androidx.compose.material.icons.filled.TableChart
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.FolderZip
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.InsertDriveFile
+import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -72,15 +73,15 @@ object FilesThumbs {
     }
 
     fun icon(g: Glyph): ImageVector = when (g) {
-        Glyph.FOLDER -> Icons.Default.Folder
-        Glyph.IMAGE -> Icons.Default.Image
-        Glyph.PDF -> Icons.Default.PictureAsPdf
-        Glyph.VIDEO -> Icons.Default.Movie
-        Glyph.AUDIO -> Icons.Default.MusicNote
-        Glyph.SHEET -> Icons.Default.TableChart
-        Glyph.DOCUMENT -> Icons.Default.Description
-        Glyph.ARCHIVE -> Icons.Default.FolderZip
-        Glyph.FILE -> Icons.Default.InsertDriveFile
+        Glyph.FOLDER -> Icons.Rounded.Folder
+        Glyph.IMAGE -> Icons.Rounded.Image
+        Glyph.PDF -> Icons.Rounded.PictureAsPdf
+        Glyph.VIDEO -> Icons.Rounded.Movie
+        Glyph.AUDIO -> Icons.Rounded.MusicNote
+        Glyph.SHEET -> Icons.Rounded.TableChart
+        Glyph.DOCUMENT -> Icons.Rounded.Description
+        Glyph.ARCHIVE -> Icons.Rounded.FolderZip
+        Glyph.FILE -> Icons.Rounded.InsertDriveFile
     }
 
     /** One PDF at a time: a list that scrolls fast must not start twenty downloads. */
@@ -103,7 +104,7 @@ internal fun FileThumb(env: FilesEnv, space: String, item: FileItem, size: Dp = 
         }.getOrNull()
     }
     val b = bmp
-    Box(Modifier.size(size).clip(RoundedCornerShape(6.dp)), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(size).clip(RoundedCornerShape(Radii.thumb)), contentAlignment = Alignment.Center) {
         if (b != null) Image(b, null, Modifier.size(size), contentScale = ContentScale.Crop)
         else Icon(FilesThumbs.icon(FilesThumbs.glyph(item)), null, Modifier.size(28.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }

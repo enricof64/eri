@@ -12,9 +12,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.People
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.People
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -53,6 +53,7 @@ import io.github.enricof64.eri.files.FilesLoad
 import io.github.enricof64.eri.files.SharedFolder
 import io.github.enricof64.eri.files.SpaceRole
 import io.github.enricof64.eri.filesui.resources.*
+import io.github.enricof64.eri.ui.components.BrainTopBar
 import io.github.enricof64.eri.ui.components.FileBrowserBackHandler
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
@@ -79,7 +80,7 @@ internal fun SharedFoldersSection(env: FilesEnv, open: (SharedFolder) -> Unit) {
                     ListItem(
                         headlineContent = { Text(f.name) },
                         supportingContent = { Text(listOfNotNull(sharedRoleText(f.spaceRole), f.owner.takeIf { it.isNotEmpty() }?.let { stringResource(Res.string.shared_from, it) }).joinToString(" · ")) },
-                        leadingContent = { Icon(Icons.Default.Folder, null) },
+                        leadingContent = { Icon(Icons.Rounded.Folder, null) },
                         modifier = Modifier.clickable { open(f) },
                     )
                 }
@@ -122,10 +123,7 @@ internal fun FilesServerScreen(env: FilesEnv, close: () -> Unit) {
     val connect = env.connect
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize().screenInsets()) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(close) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.back)) }
-                Text(stringResource(Res.string.server_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
-            }
+            BrainTopBar(stringResource(Res.string.server_title), onBack = close, backLabel = stringResource(Res.string.back))
             val ctl = remember(store) { FilesAddressController(store) }
             val ui by ctl.state.collectAsState()
             val scope = rememberCoroutineScope()

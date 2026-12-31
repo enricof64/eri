@@ -15,9 +15,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Scanner
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Scanner
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
@@ -96,7 +96,7 @@ internal fun NetScanScreen(env: FilesEnv, d: DevicesEnv, close: () -> Unit, done
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize().screenInsets()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton({ leave() }) { Icon(Icons.Default.Close, stringResource(Res.string.netscan_cancel)) }
+                IconButton({ leave() }) { Icon(Icons.Rounded.Close, stringResource(Res.string.netscan_cancel)) }
                 Text(stringResource(Res.string.netscan_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
             }
             val dev = device
@@ -125,7 +125,7 @@ private fun ChooseScanner(d: DevicesEnv, tick: Int, manage: () -> Unit, pick: (N
         if (list.isEmpty()) Text(stringResource(Res.string.netscan_none), Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodyMedium)
         for (x in list) ListItem(
             headlineContent = { Text(x.name) }, supportingContent = { Text(x.host) },
-            leadingContent = { Icon(Icons.Default.Scanner, null) },
+            leadingContent = { Icon(Icons.Rounded.Scanner, null) },
             modifier = Modifier.clickable { pick(x) },
         )
         OutlinedButton(manage, Modifier.padding(16.dp)) { Text(stringResource(Res.string.netscan_manage)) }
@@ -220,7 +220,7 @@ private fun ScanSession(env: FilesEnv, dev: NetDevice, d: DevicesEnv, pages: Mut
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Box(Modifier.size(width = 72.dp, height = 96.dp)) { p.preview?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) } }
                     Text(stringResource(Res.string.netscan_page_n, i + 1), Modifier.weight(1f))
-                    IconButton({ pages.removeAt(i) }, enabled = !scanning) { Icon(Icons.Default.Close, stringResource(Res.string.netscan_remove_page)) }
+                    IconButton({ pages.removeAt(i) }, enabled = !scanning) { Icon(Icons.Rounded.Close, stringResource(Res.string.netscan_remove_page)) }
                 }
             }
             if (!scanning) Button({ naming = true }) { Text(stringResource(Res.string.netscan_finish)) }

@@ -12,13 +12,13 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.filled.People
-import androidx.compose.material.icons.filled.Phone
-import androidx.compose.material.icons.filled.Print
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.People
+import androidx.compose.material.icons.rounded.Phone
+import androidx.compose.material.icons.rounded.Print
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -45,6 +45,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.enricof64.eri.files.Capability
 import io.github.enricof64.eri.filesui.resources.*
+import io.github.enricof64.eri.ui.components.BrainTopBar
 import io.github.enricof64.eri.ui.components.Avatar
 import io.github.enricof64.eri.ui.components.FileBrowserBackHandler
 import org.jetbrains.compose.resources.stringResource
@@ -136,10 +137,7 @@ internal fun FilesSettingsScreen(env: FilesEnv, openServer: () -> Unit, openDevi
     var confirmSignOut by remember { mutableStateOf(false) }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize().screenInsets()) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(close) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.back)) }
-                Text(stringResource(Res.string.settings_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
-            }
+            BrainTopBar(stringResource(Res.string.settings_title), onBack = close, backLabel = stringResource(Res.string.back))
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                 ListItem(
                     headlineContent = { Text(account.name) },
@@ -152,14 +150,14 @@ internal fun FilesSettingsScreen(env: FilesEnv, openServer: () -> Unit, openDevi
                 }
                 HorizontalDivider(Modifier.padding(vertical = 8.dp))
                 Text(stringResource(Res.string.settings_files), Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                ListItem(headlineContent = { Text(stringResource(Res.string.server_title)) }, leadingContent = { Icon(Icons.Default.Settings, null) }, modifier = Modifier.clickable(onClick = openServer))
+                ListItem(headlineContent = { Text(stringResource(Res.string.server_title)) }, leadingContent = { Icon(Icons.Rounded.Settings, null) }, modifier = Modifier.clickable(onClick = openServer))
                 if (hasInvitations) {
-                    ListItem(headlineContent = { Text(stringResource(Res.string.invitations_open)) }, leadingContent = { Icon(Icons.Default.People, null) }, modifier = Modifier.clickable(onClick = openInvitations))
-                    ListItem(headlineContent = { Text(stringResource(Res.string.devices_open)) }, leadingContent = { Icon(Icons.Default.Phone, null) }, modifier = Modifier.clickable(onClick = openDevices))
+                    ListItem(headlineContent = { Text(stringResource(Res.string.invitations_open)) }, leadingContent = { Icon(Icons.Rounded.People, null) }, modifier = Modifier.clickable(onClick = openInvitations))
+                    ListItem(headlineContent = { Text(stringResource(Res.string.devices_open)) }, leadingContent = { Icon(Icons.Rounded.Phone, null) }, modifier = Modifier.clickable(onClick = openDevices))
                 }
-                if (hasLinks) ListItem(headlineContent = { Text(stringResource(Res.string.action_my_links)) }, leadingContent = { Icon(Icons.Default.Link, null) }, modifier = Modifier.clickable(onClick = openLinks))
-                if (env.devices != null) ListItem(headlineContent = { Text(stringResource(Res.string.netdev_open)) }, leadingContent = { Icon(Icons.Default.Print, null) }, modifier = Modifier.clickable(onClick = openNetDevices))
-                ListItem(headlineContent = { Text(stringResource(Res.string.settings_about)) }, leadingContent = { Icon(Icons.Default.Info, null) }, modifier = Modifier.clickable(onClick = openAbout))
+                if (hasLinks) ListItem(headlineContent = { Text(stringResource(Res.string.action_my_links)) }, leadingContent = { Icon(Icons.Rounded.Link, null) }, modifier = Modifier.clickable(onClick = openLinks))
+                if (env.devices != null) ListItem(headlineContent = { Text(stringResource(Res.string.netdev_open)) }, leadingContent = { Icon(Icons.Rounded.Print, null) }, modifier = Modifier.clickable(onClick = openNetDevices))
+                ListItem(headlineContent = { Text(stringResource(Res.string.settings_about)) }, leadingContent = { Icon(Icons.Rounded.Info, null) }, modifier = Modifier.clickable(onClick = openAbout))
                 if (!env.demo && account.onSignOut != null) {
                     HorizontalDivider(Modifier.padding(vertical = 8.dp))
                     TextButton({ confirmSignOut = true }, Modifier.padding(horizontal = 8.dp)) { Text(stringResource(Res.string.sign_out), color = MaterialTheme.colorScheme.error) }
