@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.kanban
 
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -136,7 +137,7 @@ private fun Bar(s: BoardUiState, controller: BoardController, onNewCard: (() -> 
     val c = BrainTheme.colors
     Column(Modifier.padding(horizontal = Gap.margin, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box(Modifier.weight(1f).height(6.dp).clip(RoundedCornerShape(3.dp)).background(c.s2)) {
+            Box(Modifier.weight(1f).height(6.dp).clip(RoundedCornerShape(Radii.track)).background(c.s2)) {
                 Box(Modifier.fillMaxHeight().fillMaxWidth(s.progress.percent / 100f).background(c.t1))
             }
             Text(stringResource(Res.string.kanban_progress, s.progress.done, s.progress.total), style = BrainType.meta, color = c.t3)
@@ -221,7 +222,7 @@ private fun CardItem(card: BoardCard, s: BoardUiState, controller: BoardControll
             card.executor?.let {
                 Text(
                     stringResource(if (it.state == "assigned") Res.string.kanban_executor_assigned else Res.string.kanban_executor_linked),
-                    style = BrainType.label, color = c.t2, modifier = Modifier.border(1.dp, c.line2, RoundedCornerShape(50)).padding(horizontal = 7.dp, vertical = 1.dp),
+                    style = BrainType.label, color = c.t2, modifier = Modifier.border(1.dp, c.line2, CircleShape).padding(horizontal = 7.dp, vertical = 1.dp),
                 )
             }
             Box(Modifier.weight(1f))

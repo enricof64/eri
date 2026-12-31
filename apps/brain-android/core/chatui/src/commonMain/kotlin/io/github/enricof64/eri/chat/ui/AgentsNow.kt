@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chat.ui
 
+import io.github.enricof64.eri.ui.theme.Radii
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -92,7 +93,7 @@ fun AgentsNow(state: ActivityUiState, actions: AgentsNowActions, modifier: Modif
 @Composable
 private fun ActivityRowCard(r: ActivityRow, onOpen: () -> Unit) {
     val c = BrainTheme.colors
-    val shape = RoundedCornerShape(20.dp)
+    val shape = RoundedCornerShape(Radii.tile)
     val fg = when (r.state) { "waiting" -> c.amber; "failed" -> c.rose; "working" -> c.aqua; else -> c.t2 }
     Column(Modifier.fillMaxWidth().clip(shape).background(c.s1).border(1.dp, c.line, shape).clickable(onClick = onOpen)
         .padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {

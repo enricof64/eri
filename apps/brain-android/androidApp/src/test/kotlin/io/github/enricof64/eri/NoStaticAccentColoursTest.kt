@@ -13,7 +13,7 @@ import kotlin.test.assertTrue
  * Reads the sources, so it is JVM-only; the Gradle test working directory is the `androidApp` module.
  */
 class NoStaticAccentColoursTest {
-    private val modules = listOf("androidApp", "app-chat", "core/chatui", "core/brainshell", "core/today", "core/wiki")
+    private val modules = listOf("androidApp", "app-chat", "core/chatui", "core/brainshell", "core/today", "core/wiki", "core/onboarding", "core/tasks", "core/notes", "app-tasks", "app-notes")
     private val accent = Regex("""BrainColors\.(Amber|Aqua|Lilac|Rose)(Container|Deep)?\b""")
 
     @Test fun chatAndBrainReadAccentsFromTheTheme() {

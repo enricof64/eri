@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.today
 
+import io.github.enricof64.eri.ui.theme.Radii
+import io.github.enricof64.eri.ui.theme.BrainFontSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -71,7 +73,7 @@ fun NeedsYouCard(card: NeedsYou, onOpen: (NeedsYouItem) -> Unit, collapsible: Bo
                     Box(Modifier.padding(top = 7.dp).size(6.dp).background(if (NeedsYouRules.warning(item)) c.rose else c.amber, CircleShape))
                     Text(
                         item.title,
-                        style = BrainType.bodySmall.copy(fontSize = 13.5.sp, fontWeight = FontWeight.Medium),
+                        style = BrainType.bodySmall.copy(fontSize = BrainFontSize.s13_5, fontWeight = FontWeight.Medium),
                         color = c.t1, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                     )
                     Icon(Icons.Rounded.ChevronRight, null, tint = c.t3, modifier = Modifier.size(20.dp))
@@ -96,7 +98,7 @@ private fun CollapsibleNeedsYou(card: NeedsYou, onOpen: (NeedsYouItem) -> Unit) 
     var expanded by remember { mutableStateOf(false) }
     val warning = NeedsYouRules.anyWarning(card)
     val title = stringResource(Res.string.today_needs_you_title)
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(Radii.row)
     Column(Modifier.fillMaxWidth().clip(shape).background(c.s2).border(BorderStroke(1.dp, c.line), shape)) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = 44.dp)
@@ -106,7 +108,7 @@ private fun CollapsibleNeedsYou(card: NeedsYou, onOpen: (NeedsYouItem) -> Unit) 
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Icon(Icons.Rounded.NotificationImportant, null, tint = c.t2, modifier = Modifier.size(18.dp))
-            Text(title, style = BrainType.bodySmall.copy(fontSize = 13.5.sp, fontWeight = FontWeight.Medium), color = c.t1, maxLines = 1, modifier = Modifier.weight(1f))
+            Text(title, style = BrainType.bodySmall.copy(fontSize = BrainFontSize.s13_5, fontWeight = FontWeight.Medium), color = c.t1, maxLines = 1, modifier = Modifier.weight(1f))
             if (warning && !expanded) Box(Modifier.size(7.dp).background(c.rose, CircleShape))
             Text(card.count.toString(), style = BrainType.mono, color = c.t1, maxLines = 1)
             Icon(Icons.Rounded.ExpandMore, null, tint = c.t3, modifier = Modifier.size(20.dp).rotate(if (expanded) 180f else 0f))
@@ -121,7 +123,7 @@ private fun CollapsibleNeedsYou(card: NeedsYou, onOpen: (NeedsYouItem) -> Unit) 
                         Box(Modifier.padding(top = 7.dp).size(6.dp).background(if (NeedsYouRules.warning(item)) c.rose else c.amber, CircleShape))
                         Text(
                             item.title,
-                            style = BrainType.bodySmall.copy(fontSize = 13.5.sp, fontWeight = FontWeight.Medium),
+                            style = BrainType.bodySmall.copy(fontSize = BrainFontSize.s13_5, fontWeight = FontWeight.Medium),
                             color = c.t1, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                         )
                         Icon(Icons.Rounded.ChevronRight, null, tint = c.t3, modifier = Modifier.size(20.dp))

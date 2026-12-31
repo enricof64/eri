@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chat.ui
 
+import io.github.enricof64.eri.ui.theme.Radii
+import io.github.enricof64.eri.ui.theme.BrainFontSize
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -74,13 +76,13 @@ internal fun StepSlider(
     val isRec = rec != null && rec == shown
     Column(modifier.fillMaxWidth().padding(vertical = 4.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(title, style = BrainType.body.copy(fontWeight = FontWeight.SemiBold, fontSize = 14.5.sp), color = c.t1, modifier = Modifier.weight(1f))
+            Text(title, style = BrainType.body.copy(fontWeight = FontWeight.SemiBold, fontSize = BrainFontSize.s14_5), color = c.t1, modifier = Modifier.weight(1f))
             if (isRec && recommendedLabel != null) {
-                Text(recommendedLabel, style = BrainType.label.copy(fontSize = 11.sp), color = c.t2,
+                Text(recommendedLabel, style = BrainType.label.copy(fontSize = BrainFontSize.s11), color = c.t2,
                     modifier = Modifier.border(1.dp, c.line2, CircleShape).padding(horizontal = 7.dp, vertical = 1.dp))
                 Spacer(Modifier.width(8.dp))
             }
-            Text(labels.getOrElse(shown) { "" }, style = BrainType.body.copy(fontSize = 14.5.sp), color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(labels.getOrElse(shown) { "" }, style = BrainType.body.copy(fontSize = BrainFontSize.s14_5), color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         val description = spoken.getOrElse(shown) { "" } + if (isRec && recommendedLabel != null) ", $recommendedLabel" else ""
         Slider(
@@ -115,9 +117,9 @@ internal fun StepSlider(
             },
         )
         if (steps.adjustable) Row(Modifier.fillMaxWidth().padding(horizontal = 2.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(labels.first(), style = BrainType.label.copy(fontSize = 11.5.sp), color = c.t3, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            Text(labels.first(), style = BrainType.label.copy(fontSize = BrainFontSize.s11_5), color = c.t3, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
             Spacer(Modifier.width(8.dp))
-            Text(labels.last(), style = BrainType.label.copy(fontSize = 11.5.sp), color = c.t3, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            Text(labels.last(), style = BrainType.label.copy(fontSize = BrainFontSize.s11_5), color = c.t3, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
         }
     }
 }
@@ -137,8 +139,8 @@ internal fun PickerSliders(
     val hasEffort = !effortOptions.isNullOrEmpty()
     val hasStyle = styleOptions.isNotEmpty()
     if (!hasEffort && !hasStyle) return
-    Column(Modifier.fillMaxWidth().background(c.s1, androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
-        .border(1.dp, c.line, androidx.compose.foundation.shape.RoundedCornerShape(16.dp)).padding(horizontal = 14.dp, vertical = 8.dp)) {
+    Column(Modifier.fillMaxWidth().background(c.s1, androidx.compose.foundation.shape.RoundedCornerShape(Radii.field))
+        .border(1.dp, c.line, androidx.compose.foundation.shape.RoundedCornerShape(Radii.field)).padding(horizontal = 14.dp, vertical = 8.dp)) {
         if (hasEffort && effortOptions != null) {
             val steps = PickerSteps.reasoning(effortOptions, recommended)
             val labels = effortOptions.map { effortName(it, effortDetails) }
@@ -152,7 +154,7 @@ internal fun PickerSliders(
             val byId = styleOptions.associateBy { it.id }
             val labels = steps.stops.map { byId[it]?.labelIn(lang) ?: it.toString() }
             StepSlider(stringResource(Res.string.picker_style), steps, labels, steps.indexOf(style), { steps.stops.getOrNull(it)?.let(onStyle) })
-            Text(stringResource(Res.string.picker_style_note), style = BrainType.label.copy(fontSize = 12.sp), color = c.t3, modifier = Modifier.padding(top = 2.dp, bottom = 4.dp))
+            Text(stringResource(Res.string.picker_style_note), style = BrainType.label.copy(fontSize = BrainFontSize.s12), color = c.t3, modifier = Modifier.padding(top = 2.dp, bottom = 4.dp))
         }
     }
 }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.tasks.screens
 
+import io.github.enricof64.eri.ui.theme.Radii
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -98,7 +99,7 @@ fun ItemsScreen(ui: ItemsUi, online: Boolean, relativeAgo: (Long) -> String, onM
                 val cd = if (r.kind == ItemKind.Ticket) stringResource(Res.string.items_open_ticket_cd, r.key.orEmpty(), r.title)
                 else stringResource(Res.string.items_open_task_cd, r.title)
                 Row(
-                    Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(14.dp))
+                    Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(Radii.row))
                         .clickable(enabled = r.localId != null || link != null, role = Role.Button) {
                             if (r.localId != null) actions.onOpenTask(r.localId) else link?.let { runCatching { uri.openUri(it) } }
                         }

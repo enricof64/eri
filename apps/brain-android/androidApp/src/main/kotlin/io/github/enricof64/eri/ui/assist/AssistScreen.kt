@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.ui.assist
 
+import io.github.enricof64.eri.ui.theme.Radii
+import io.github.enricof64.eri.ui.theme.BrainFontSize
 import io.github.enricof64.eri.ui.theme.assistantLabel
 import io.github.enricof64.eri.brainshell.resources.Res
 import io.github.enricof64.eri.brainshell.resources.*
@@ -322,7 +324,7 @@ internal fun eriMode(phase: VoicePhase?, sending: Boolean): OrbMode = when {
 private fun EriHeader(mode: OrbMode, onNew: (() -> Unit)?, modifier: Modifier = Modifier) {
     val c = BrainTheme.colors
     Row(modifier.fillMaxWidth().height(56.dp).padding(start = 18.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("ERI", style = BrainType.cardTitle.copy(fontSize = 17.sp, letterSpacing = (-0.3).sp), color = c.t1, modifier = Modifier.weight(1f))
+        Text("ERI", style = BrainType.cardTitle.copy(fontSize = BrainFontSize.s17, letterSpacing = (-0.3).sp), color = c.t1, modifier = Modifier.weight(1f))
         Text(stringResource(eriModeLabel(mode)), style = BrainType.overline.copy(letterSpacing = 0.06.em), color = c.t3)
         IconButton(onClick = { onNew?.invoke() }, enabled = onNew != null) {
             Icon(Icons.Rounded.EditNote, stringResource(Res.string.assist_new_chat), tint = if (onNew != null) c.t1 else c.t3)
@@ -373,7 +375,7 @@ private fun MessageRow(m: ChatMessage, live: Boolean = false) {
         Author.USER -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             Column(
                 Modifier.widthIn(max = 560.dp).padding(start = 48.dp)
-                    .clip(RoundedCornerShape(20.dp, 20.dp, 6.dp, 20.dp)).background(c.s2),
+                    .clip(RoundedCornerShape(Radii.bubble, Radii.bubble, Radii.bubbleTail, Radii.bubble)).background(c.s2),
             ) {
                 // P3: l'immagine mandata con la domanda, in miniatura
                 m.image?.let { img ->
@@ -388,7 +390,7 @@ private fun MessageRow(m: ChatMessage, live: Boolean = false) {
             }
         }
         Author.SYSTEM -> Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.s2).padding(12.dp),
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(Radii.field)).background(c.s2).padding(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(Icons.Rounded.WarningAmber, null, tint = c.rose, modifier = Modifier.size(18.dp))
@@ -403,7 +405,7 @@ private fun MessageRow(m: ChatMessage, live: Boolean = false) {
             )
             Column(Modifier.weight(1f).padding(top = 2.dp)) {
                 if (m.model == "eri-high") Text(stringResource(Res.string.assist_reasoned), style = BrainType.overline, color = c.t3, modifier = Modifier.padding(bottom = 4.dp))
-                Text(m.text, style = BrainType.body.copy(fontSize = 15.5.sp, lineHeight = 24.sp), color = c.t1)
+                Text(m.text, style = BrainType.body.copy(fontSize = BrainFontSize.s15_5, lineHeight = 24.sp), color = c.t1)
                 if (m.actions.isNotEmpty()) {
                     Spacer(Modifier.height(Space.sm))
                     m.actions.forEach { ActionRow(it) }
@@ -474,7 +476,7 @@ private fun MetaChip(text: String, failed: Boolean = false) {
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         if (failed) Box(Modifier.size(5.dp).background(c.rose, CircleShape))
-        Text(text, style = BrainType.mono.copy(fontSize = 11.sp), color = c.t3, maxLines = 1)
+        Text(text, style = BrainType.mono.copy(fontSize = BrainFontSize.s11), color = c.t3, maxLines = 1)
     }
 }
 
@@ -487,7 +489,7 @@ private fun ToolsUsedRow(tools: List<ToolTiming>) {
     Column(Modifier.padding(top = Space.xs)) {
         Text(
             (if (open) "▾ " else "▸ ") + stringResource(Res.string.assist_tools_used, tools.size),
-            style = BrainType.mono.copy(fontSize = 11.sp), color = muted,
+            style = BrainType.mono.copy(fontSize = BrainFontSize.s11), color = muted,
             modifier = Modifier.clip(MaterialTheme.shapes.small).clickable { open = !open }.padding(vertical = 2.dp),
         )
         if (open) tools.forEach { t ->
@@ -514,7 +516,7 @@ private fun Typing(reasoning: Boolean) {
         EriOrb(size = 28.dp, mode = OrbMode.THINKING, style = io.github.enricof64.eri.ui.components.OrbStyle.Avatar)
         Text(
             stringResource(if (reasoning) Res.string.assist_typing_reasoning else Res.string.assist_typing_search),
-            style = BrainType.bodySmall.copy(fontSize = 13.5.sp), color = BrainTheme.colors.t3,
+            style = BrainType.bodySmall.copy(fontSize = BrainFontSize.s13_5), color = BrainTheme.colors.t3,
         )
     }
 }

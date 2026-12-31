@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.news
 
+import io.github.enricof64.eri.ui.theme.BrainFontSize
 import io.github.enricof64.eri.brainshell.news.NewsPalette
 import io.github.enricof64.eri.brainshell.news.NewsTokens
 
@@ -98,7 +99,7 @@ private fun NewsItemActionsSheet(
         ) {
             Text(
                 text = title,
-                fontSize = 16.sp,
+                fontSize = BrainFontSize.s16,
                 color = Color(tokens.text),
                 maxLines = 2,
                 modifier = Modifier.padding(bottom = 16.dp),
@@ -158,7 +159,7 @@ private fun ActionButton(
     ) {
         Text(
             text = label,
-            fontSize = 16.sp,
+            fontSize = BrainFontSize.s16,
             color = Color(tokens.text),
             modifier = Modifier.padding(vertical = 12.dp),
         )

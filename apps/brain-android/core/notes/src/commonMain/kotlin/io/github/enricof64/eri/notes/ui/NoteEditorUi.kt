@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.notes.ui
 
+import io.github.enricof64.eri.ui.theme.Radii
+import io.github.enricof64.eri.ui.theme.BrainFontSize
 import io.github.enricof64.eri.ui.theme.assistantLabel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -266,7 +268,7 @@ fun NoteEditorContent(
                     if (!chrome.recording && (chrome.transcribing || chrome.uploading)) {
                         CircularProgressIndicator(Modifier.size(12.dp), color = c.t3, strokeWidth = 1.5.dp)
                     }
-                    Text(hint, style = BrainType.mono.copy(fontSize = 11.5.sp), color = c.t3,
+                    Text(hint, style = BrainType.mono.copy(fontSize = BrainFontSize.s11_5), color = c.t3,
                         maxLines = if (chrome.recording) 2 else 1, overflow = TextOverflow.Ellipsis)
                 }
             }
@@ -314,12 +316,12 @@ private fun MetaRow(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Icon(Icons.Outlined.Folder, null, tint = c.t2, modifier = Modifier.size(15.dp))
-            Text(n.category.ifEmpty { stringResource(Res.string.no_folder) }, style = BrainType.label.copy(fontSize = 12.sp), color = c.t2,
+            Text(n.category.ifEmpty { stringResource(Res.string.no_folder) }, style = BrainType.label.copy(fontSize = BrainFontSize.s12), color = c.t2,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Text(NotePeriods.cardDate(n.modified, now, dates, justNow, justNowSeconds), style = BrainType.mono.copy(fontSize = 11.5.sp), color = c.t3, maxLines = 1)
+        Text(NotePeriods.cardDate(n.modified, now, dates, justNow, justNowSeconds), style = BrainType.mono.copy(fontSize = BrainFontSize.s11_5), color = c.t3, maxLines = 1)
         Spacer(Modifier.weight(1f))
-        Text(save, style = BrainType.mono.copy(fontSize = 11.sp), color = c.t3, maxLines = 1)
+        Text(save, style = BrainType.mono.copy(fontSize = BrainFontSize.s11), color = c.t3, maxLines = 1)
     }
 }
 
@@ -335,7 +337,7 @@ private fun saveLabel(n: LocalNote, save: SaveState, syncing: Boolean): String =
 @Composable
 private fun ConflictBanner(onResolve: () -> Unit) {
     val c = BrainTheme.colors
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(Radii.field)
     Column(Modifier.fillMaxWidth().clip(shape).background(c.roseContainer).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stringResource(Res.string.conflict_banner), style = BrainType.bodySmall, color = c.t1)
         Row(Modifier.align(Alignment.End).clip(CircleShape).clickable(onClick = onResolve).padding(horizontal = 10.dp, vertical = 6.dp),
@@ -361,7 +363,7 @@ private fun NotePreview(body: String, enabled: Boolean, onToggle: (Int) -> Unit,
                     is NoteDoc.Check -> Row(Modifier.fillMaxWidth().padding(start = (b.depth * 22).dp, top = 4.dp, bottom = 4.dp),
                         verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         CheckBox20(b.checked, enabled = enabled, onToggle = { onToggle(i) })
-                        Text(b.text, style = BrainType.body.copy(fontSize = 15.5.sp * scale, lineHeight = 21.7.sp * scale),
+                        Text(b.text, style = BrainType.body.copy(fontSize = BrainFontSize.s15_5 * scale, lineHeight = 21.7.sp * scale),
                             textDecoration = if (b.checked) TextDecoration.LineThrough else null,
                             color = if (b.checked) c.t3 else c.t1)
                     }

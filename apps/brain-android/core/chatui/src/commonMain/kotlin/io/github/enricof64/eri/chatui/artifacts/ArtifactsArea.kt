@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chatui.artifacts
 
+import io.github.enricof64.eri.ui.theme.Radii
 import io.github.enricof64.eri.ui.theme.assistantLabel
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -193,7 +194,7 @@ class ArtifactsArea(private val host: ArtifactsHost) : PanelArea {
 @Composable
 private fun ArtifactRow(a: ArtifactSummary, onClick: () -> Unit) {
     val c = BrainTheme.colors
-    val shape = RoundedCornerShape(20.dp)
+    val shape = RoundedCornerShape(Radii.tile)
     Column(Modifier.fillMaxWidth().clip(shape).background(c.s1).border(BorderStroke(1.dp, c.line), shape).clickable(onClick = onClick)) {
         // the strip: the artifact's kind (a live render of every row would need one web view each)
         Box(Modifier.fillMaxWidth().height(84.dp).background(c.s2).padding(horizontal = 16.dp, vertical = 12.dp)) {
@@ -217,7 +218,7 @@ private fun ArtifactSearchField(query: String, onQuery: (String) -> Unit) {
     val c = BrainTheme.colors
     Row(
         Modifier.fillMaxWidth().padding(horizontal = Space.gutter, vertical = Space.xs)
-            .clip(RoundedCornerShape(14.dp)).background(c.s2).padding(horizontal = Space.md, vertical = Space.sm),
+            .clip(RoundedCornerShape(Radii.row)).background(c.s2).padding(horizontal = Space.md, vertical = Space.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(Icons.Rounded.Search, null, Modifier.size(18.dp), tint = c.t3)

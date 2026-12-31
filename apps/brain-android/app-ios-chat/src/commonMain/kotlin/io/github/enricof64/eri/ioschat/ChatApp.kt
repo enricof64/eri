@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.ioschat
 
+import io.github.enricof64.eri.ui.theme.Radii
 import io.github.enricof64.eri.ui.theme.assistantLabel
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -362,7 +363,7 @@ private fun VoiceDenied(onDismiss: () -> Unit) {
         contentAlignment = androidx.compose.ui.Alignment.BottomCenter,
     ) {
         androidx.compose.material3.Surface(
-            Modifier.clickable(onClick = onDismiss), shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp), color = c.s2,
+            Modifier.clickable(onClick = onDismiss), shape = androidx.compose.foundation.shape.RoundedCornerShape(Radii.field), color = c.s2,
             border = androidx.compose.foundation.BorderStroke(1.dp, c.line),
         ) {
             androidx.compose.material3.Text(stringResource(ChatRes.string.chat_voice_denied, assistantLabel()), Modifier.padding(16.dp),

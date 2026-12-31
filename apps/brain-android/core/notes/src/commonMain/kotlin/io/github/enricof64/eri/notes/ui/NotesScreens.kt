@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.notes.ui
 
+import io.github.enricof64.eri.ui.theme.Radii
+import io.github.enricof64.eri.ui.theme.BrainFontSize
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -86,7 +88,7 @@ fun TrashScreen(vm: NotesTrashViewModel, now: Long, onBack: () -> Unit) {
             s.items.isEmpty() && s.available -> Text(stringResource(Res.string.trash_empty), style = BrainType.body, color = c.t3, modifier = Modifier.padding(20.dp))
             else -> LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(s.items, key = { it.id }) { item ->
-                    val shape = RoundedCornerShape(16.dp)
+                    val shape = RoundedCornerShape(Radii.field)
                     Column(Modifier.fillMaxWidth().clip(shape).background(c.s1).border(1.dp, c.line, shape).padding(14.dp)) {
                         Text(item.title.ifBlank { stringResource(Res.string.untitled) }, style = BrainType.cardTitle, color = c.t1, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         val left = noteDaysLeft(item.purgeAfter, now.toDouble())
@@ -187,7 +189,7 @@ fun NoteSettingsContent(
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(Res.string.back), tint = c.t1, modifier = Modifier.size(22.dp)) }
         }
         Text(stringResource(Res.string.settings), style = BrainType.screenTitle, color = c.t1, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 16.dp))
-        val shape = RoundedCornerShape(22.dp)
+        val shape = RoundedCornerShape(Radii.card)
         Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(shape).background(c.s1).border(1.dp, c.line, shape).padding(horizontal = 16.dp, vertical = 4.dp)) {
             val last = status?.lastSyncAt
             val syncSub = when {
@@ -252,7 +254,7 @@ private fun SettingRow(
         ) {
             Icon(icon, null, tint = c.t2, modifier = Modifier.size(20.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(title, style = BrainType.body.copy(fontSize = 14.5.sp, fontWeight = FontWeight.Medium, lineHeight = 17.sp), color = c.t1)
+                Text(title, style = BrainType.body.copy(fontSize = BrainFontSize.s14_5, fontWeight = FontWeight.Medium, lineHeight = 17.sp), color = c.t1)
                 Text(sub, style = BrainType.meta, color = c.t3)
             }
             trailing?.invoke()

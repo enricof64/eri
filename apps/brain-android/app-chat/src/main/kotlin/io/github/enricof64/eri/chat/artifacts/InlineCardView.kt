@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chat.artifacts
 
+import io.github.enricof64.eri.ui.theme.Radii
 import io.github.enricof64.eri.chatui.artifacts.ArtifactCardChannel
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -122,7 +123,7 @@ fun InlineArtifactCard(ref: ArtifactRef, host: InlineCardHost, onOpenFull: (Arti
     }
     val title = ref.title.ifBlank { stringResource(Res.string.artifact_type_ui) }
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(Radii.tile),
         color = c.s1,
         border = BorderStroke(1.dp, c.line),
         modifier = modifier.widthIn(max = 760.dp).fillMaxWidth(),
@@ -169,7 +170,7 @@ fun InlineArtifactCard(ref: ArtifactRef, host: InlineCardHost, onOpenFull: (Arti
 fun InlineCardPending(modifier: Modifier = Modifier) {
     val c = BrainTheme.colors
     Surface(
-        shape = RoundedCornerShape(20.dp), color = c.s1, border = BorderStroke(1.dp, c.line),
+        shape = RoundedCornerShape(Radii.tile), color = c.s1, border = BorderStroke(1.dp, c.line),
         modifier = modifier.widthIn(max = 760.dp).fillMaxWidth(),
     ) {
         Column {

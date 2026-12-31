@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chat.ui
 
+import io.github.enricof64.eri.ui.theme.BrainFontSize
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -79,13 +80,13 @@ fun NowLineView(steps: List<ChatStep>, status: String?, statusFresh: Boolean, st
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Box(Modifier.size(7.dp).alpha(a).clip(CircleShape).background(c.t2))
-        Text(label, style = BrainType.bodySmall.copy(fontSize = 13.sp), color = c.t2, maxLines = 1,
+        Text(label, style = BrainType.bodySmall.copy(fontSize = BrainFontSize.s13), color = c.t2, maxLines = 1,
             overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = v.detail.isEmpty()))
         if (v.detail.isNotEmpty()) {
-            Text(v.detail, style = BrainType.bodySmall.copy(fontSize = 12.sp), color = c.t3, maxLines = 1,
+            Text(v.detail, style = BrainType.bodySmall.copy(fontSize = BrainFontSize.s12), color = c.t3, maxLines = 1,
                 overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         }
-        Text(StepTimeline.fmtElapsed(now - since), style = BrainType.mono.copy(fontSize = 11.sp), color = c.t3, maxLines = 1)
+        Text(StepTimeline.fmtElapsed(now - since), style = BrainType.mono.copy(fontSize = BrainFontSize.s11), color = c.t3, maxLines = 1)
     }
 }
 

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chat.ui
 
+import io.github.enricof64.eri.ui.theme.Radii
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -141,7 +142,7 @@ fun WorkChatVisibilityDialog(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (showSpace) Text(spaceName, style = BrainType.meta, color = c.t3)
                 if (blocked != null) Text(blocked, style = BrainType.bodySmall, color = c.rose)
-                else Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { private = !private }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                else Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(Radii.chip)).clickable { private = !private }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(stringResource(Res.string.space_chat_private), style = BrainType.body, color = c.t1)
                         Text(stringResource(ChatSpaces.visibilityHint(private)),

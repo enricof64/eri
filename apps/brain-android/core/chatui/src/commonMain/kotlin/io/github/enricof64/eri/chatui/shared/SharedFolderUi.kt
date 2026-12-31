@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chatui.shared
 
+import io.github.enricof64.eri.ui.theme.Radii
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -80,7 +82,7 @@ fun SharedWithChip(names: List<String>, onClick: () -> Unit, modifier: Modifier 
     Text(
         stringResource(Res.string.shared_chip, names.joinToString(", ")),
         style = BrainType.meta, color = c.t2,
-        modifier = modifier.clip(RoundedCornerShape(50)).background(c.s1).clickable(onClick = onClick)
+        modifier = modifier.clip(CircleShape).background(c.s1).clickable(onClick = onClick)
             .padding(horizontal = Space.md, vertical = Space.xs),
     )
 }
@@ -203,7 +205,7 @@ internal fun PersonPicker(people: List<InvitablePerson>, selected: String, onSel
         shown.forEach { person ->
             val on = person.userId == selected
             Column(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(Radii.iconTile))
                     .background(if (on) c.s2 else c.s1)
                     .clickable { onSelect(if (on) "" else person.userId) }
                     .padding(horizontal = Space.md, vertical = Space.sm),
@@ -225,7 +227,7 @@ fun SharedInvitationCard(
 ) {
     val c = BrainTheme.colors
     Column(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.s1).padding(Space.lg),
+        modifier.fillMaxWidth().clip(RoundedCornerShape(Radii.field)).background(c.s1).padding(Space.lg),
         verticalArrangement = Arrangement.spacedBy(Space.sm),
     ) {
         Text(stringResource(Res.string.shared_invitation_title, invitation.inviter, invitation.folderName),

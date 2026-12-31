@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chat.voice
 
+import io.github.enricof64.eri.ui.theme.BrainFontSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -159,14 +160,14 @@ fun VoiceModeScreen(
             horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             RoundButton(Icons.Rounded.KeyboardArrowDown, stringResource(Res.string.voice_mode_minimize), onMinimize, size = 44.dp, iconSize = 23.dp,
                 outline = false)
-            Text(agentName, style = BrainType.cardTitle.copy(fontSize = 16.sp), color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            Text(agentName, style = BrainType.cardTitle.copy(fontSize = BrainFontSize.s16), color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f))
             Row(
                 Modifier.padding(end = 10.dp).height(28.dp).clip(CircleShape).background(c.s2).padding(horizontal = 10.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Box(Modifier.size(6.dp).clip(CircleShape).background(c.rose))
-                Text(VoiceModeText.clock(now - ui.startedAt), style = BrainType.mono.copy(fontSize = 11.sp), color = c.t2)
+                Text(VoiceModeText.clock(now - ui.startedAt), style = BrainType.mono.copy(fontSize = BrainFontSize.s11), color = c.t2)
             }
         }
         Column(
@@ -185,7 +186,7 @@ fun VoiceModeScreen(
             Text(stateText, style = BrainType.overline.copy(letterSpacing = 0.1.em), color = c.t3)
             Text(
                 caption,
-                style = BrainType.body.copy(fontSize = 21.sp, lineHeight = 29.4.sp, fontWeight = FontWeight.Medium, letterSpacing = (-0.3).sp),
+                style = BrainType.body.copy(fontSize = BrainFontSize.s21, lineHeight = 29.4.sp, fontWeight = FontWeight.Medium, letterSpacing = (-0.3).sp),
                 color = when (label) {
                     VoiceModeLabel.LISTENING, VoiceModeLabel.HEARING -> c.t2
                     VoiceModeLabel.ERROR -> c.rose

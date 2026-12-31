@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chat.ui
 
+import io.github.enricof64.eri.ui.theme.Radii
+import io.github.enricof64.eri.ui.theme.BrainFontSize
 import io.github.enricof64.eri.chat.UniqueKeys
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -265,7 +267,7 @@ fun HistoryPane(
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 io.github.enricof64.eri.ui.components.EriOrb(Modifier.orbLinkSemantics(orbLink), size = 28.dp, mode = orbMode, style = io.github.enricof64.eri.ui.components.OrbStyle.TopBar,
                     onDevice = orbLink.onDevice)
-                Text(appName, style = BrainType.cardTitle.copy(fontSize = 18.sp, letterSpacing = (-0.3).sp), color = c.t1, modifier = Modifier.weight(1f),
+                Text(appName, style = BrainType.cardTitle.copy(fontSize = BrainFontSize.s18, letterSpacing = (-0.3).sp), color = c.t1, modifier = Modifier.weight(1f),
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                 ChatIconButton(Icons.Rounded.Search, stringResource(Res.string.search_open), { searching = true }, size = 40.dp)
             }
@@ -307,7 +309,7 @@ fun HistoryPane(
             }
             if (f.archived && !searching) item("archive-back") {
                 Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { actions.onArchived(false) }.padding(horizontal = 12.dp, vertical = 12.dp),
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(Radii.row)).clickable { actions.onArchived(false) }.padding(horizontal = 12.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Icon(Icons.Rounded.Unarchive, null, Modifier.size(19.dp), tint = c.t3)
@@ -384,7 +386,7 @@ private fun RecentsHeader(category: ChatCategory?, agents: Set<String>, archived
                         .clickable(role = androidx.compose.ui.semantics.Role.Tab) { if (r == RecentsFilter.AGENTS) onAgentsTab() else onCategory(r.category) }
                         .semantics { this.selected = on },
                     contentAlignment = Alignment.Center,
-                ) { Text(label, style = BrainType.label.copy(fontSize = 11.sp), color = if (on) c.t1 else c.t2, maxLines = 1, overflow = TextOverflow.Clip) }
+                ) { Text(label, style = BrainType.label.copy(fontSize = BrainFontSize.s11), color = if (on) c.t1 else c.t2, maxLines = 1, overflow = TextOverflow.Clip) }
             }
         }
     }
@@ -441,7 +443,7 @@ private class NavTileSpec(val icon: ImageVector, val label: org.jetbrains.compos
 @Composable
 private fun NavTile(icon: ImageVector, label: String, onClick: () -> Unit, modifier: Modifier, badge: Int = 0) {
     val c = BrainTheme.colors
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(Radii.field)
     Box(
         modifier.height(64.dp).clip(shape).background(c.s1).border(1.dp, c.line, shape)
             .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick),
@@ -452,11 +454,11 @@ private fun NavTile(icon: ImageVector, label: String, onClick: () -> Unit, modif
             verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
         ) {
             Icon(icon, null, Modifier.size(21.dp), tint = c.t2)
-            Text(label, style = BrainType.label.copy(fontSize = 11.5.sp), color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(label, style = BrainType.label.copy(fontSize = BrainFontSize.s11_5), color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         // SPEC §832: invitations waiting for an answer
         if (badge > 0) Text(
-            if (badge > 9) "9+" else badge.toString(), style = BrainType.label.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold), color = c.bg,
+            if (badge > 9) "9+" else badge.toString(), style = BrainType.label.copy(fontSize = BrainFontSize.s11, fontWeight = FontWeight.Bold), color = c.bg,
             modifier = Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 8.dp).clip(CircleShape).background(c.rose).padding(horizontal = 5.dp, vertical = 1.dp),
         )
     }
@@ -477,7 +479,7 @@ private fun BottomBar(userName: String, actions: HistoryPaneActions, anonymousAv
                 contentAlignment = Alignment.Center,
             ) {
                 if (anonymousAvatar && userName.isBlank()) Icon(Icons.Rounded.Person, null, Modifier.size(20.dp), tint = c.t2)
-                else Text(initials(userName), style = BrainType.cardTitle.copy(fontSize = 14.sp), color = c.t1)
+                else Text(initials(userName), style = BrainType.cardTitle.copy(fontSize = BrainFontSize.s14), color = c.t1)
             }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 if (userName.isNotBlank()) {
@@ -541,7 +543,7 @@ fun ConversationRow(
     val kind = Unread.kind(c)
     Box {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(14.dp)).background(if (selected) p.s2 else Color.Transparent)
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(Radii.row)).background(if (selected) p.s2 else Color.Transparent)
                 .combinedClickable(onClick = { actions.onOpen(c) }, onLongClick = { menu = true })
                 .padding(horizontal = 12.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -595,14 +597,14 @@ fun ConversationRow(
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             // SPEC §78: «Recenti» mixes spaces: a work chat's chip says its space too, in the Lavoro tint
                             Text(listOfNotNull(c.space?.name?.ifBlank { null }?.takeIf { showSpace }, c.project!!.name).joinToString(" · "),
-                                style = BrainType.meta.copy(fontSize = 11.sp, lineHeight = 14.sp), color = if (c.spaceId != null) p.t1 else p.t2, maxLines = 1,
+                                style = BrainType.meta.copy(fontSize = BrainFontSize.s11, lineHeight = 14.sp), color = if (c.spaceId != null) p.t1 else p.t2, maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false).clip(RoundedCornerShape(6.dp))
+                                modifier = Modifier.weight(1f, fill = false).clip(RoundedCornerShape(Radii.tag))
                                     .background(if (c.spaceId != null) p.lilac.copy(alpha = 0.16f) else p.s2).padding(horizontal = 6.dp, vertical = 1.dp))
                             if (c.visibility == "private") Icon(Icons.Rounded.Lock, stringResource(Res.string.space_chat_private_short), Modifier.size(11.dp), tint = p.t3)
-                            relativeTime(c.updatedAt)?.let { Text(it, style = BrainType.meta.copy(fontSize = 11.5.sp, lineHeight = 13.sp), color = p.t3, maxLines = 1) }
+                            relativeTime(c.updatedAt)?.let { Text(it, style = BrainType.meta.copy(fontSize = BrainFontSize.s11_5, lineHeight = 13.sp), color = p.t3, maxLines = 1) }
                         }
-                    } else Text(sub, style = BrainType.meta.copy(fontSize = 11.5.sp, lineHeight = 13.sp),
+                    } else Text(sub, style = BrainType.meta.copy(fontSize = BrainFontSize.s11_5, lineHeight = 13.sp),
                         color = if (c.needsProject) p.rose else p.t3, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chatui.panel
 
+import io.github.enricof64.eri.ui.theme.Radii
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -87,7 +88,7 @@ fun PanelNoticeLine(notice: PanelNotice, modifier: Modifier = Modifier) {
     val n = notice.text ?: return
     LaunchedEffect(n) { delay(3500); if (notice.text == n) notice.text = null }
     Text(n, style = BrainType.meta, color = BrainTheme.colors.t1,
-        modifier = modifier.padding(24.dp).clip(RoundedCornerShape(14.dp)).background(BrainTheme.colors.s2)
+        modifier = modifier.padding(24.dp).clip(RoundedCornerShape(Radii.row)).background(BrainTheme.colors.s2)
             .clickable { notice.text = null }.padding(horizontal = 14.dp, vertical = 10.dp))
 }
 

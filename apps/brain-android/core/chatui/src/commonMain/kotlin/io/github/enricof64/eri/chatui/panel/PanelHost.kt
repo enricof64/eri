@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chatui.panel
 
+import io.github.enricof64.eri.ui.theme.Radii
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -169,7 +170,7 @@ private fun PanelTiles(areas: List<PanelArea>, onOpen: (PanelArea) -> Unit) {
 @Composable
 private fun PanelTile(area: PanelArea, onOpen: (PanelArea) -> Unit, modifier: Modifier) {
     val c = BrainTheme.colors
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(Radii.row)
     val label = area.label()
     Column(
         modifier.clip(shape).background(c.s1).border(BorderStroke(1.dp, c.line), shape)

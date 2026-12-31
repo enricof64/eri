@@ -4,6 +4,7 @@ package io.github.enricof64.eri.chat.ui
 // The small pieces of the agent screens (glyph, icon button, page bar, loading, colours), moved from :app-chat so the Agent
 // Studio and the editor (StudioUi.kt, AgentsUi.kt) are shared Compose: same package, so :app-chat uses them unchanged.
 
+import io.github.enricof64.eri.ui.theme.BrainFontSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -162,13 +163,13 @@ fun PageTopBar(
         Row(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             ChatIconButton(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(Res.string.chat_back), onBack)
             if (large) Spacer(Modifier.weight(1f))
-            else Text(title, style = io.github.enricof64.eri.ui.theme.BrainType.cardTitle.copy(fontSize = 16.sp), color = c.t1, maxLines = 1,
+            else Text(title, style = io.github.enricof64.eri.ui.theme.BrainType.cardTitle.copy(fontSize = BrainFontSize.s16), color = c.t1, maxLines = 1,
                 overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = Space.xs))
             action?.invoke()
         }
         if (large) Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(title, style = io.github.enricof64.eri.ui.theme.BrainType.screenTitle, color = c.t1, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            subtitle?.let { Text(it, style = io.github.enricof64.eri.ui.theme.BrainType.bodySmall.copy(fontSize = 13.5.sp, lineHeight = 19.6.sp), color = c.t2) }
+            subtitle?.let { Text(it, style = io.github.enricof64.eri.ui.theme.BrainType.bodySmall.copy(fontSize = BrainFontSize.s13_5, lineHeight = 19.6.sp), color = c.t2) }
         }
     }
 }

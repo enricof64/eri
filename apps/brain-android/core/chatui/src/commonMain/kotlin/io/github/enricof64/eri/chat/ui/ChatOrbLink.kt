@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chat.ui
 
+import io.github.enricof64.eri.ui.theme.Radii
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -65,7 +66,7 @@ fun Modifier.orbLinkSemantics(link: ChatOrbLink): Modifier =
 @Composable
 fun ErrorBox(error: String, onRetry: () -> Unit, modifier: Modifier = Modifier) {
     val c = BrainTheme.colors
-    Column(modifier.padding(Space.xl).clip(RoundedCornerShape(22.dp)).background(c.s1).border(1.dp, c.line, RoundedCornerShape(22.dp)).padding(Space.lg),
+    Column(modifier.padding(Space.xl).clip(RoundedCornerShape(Radii.card)).background(c.s1).border(1.dp, c.line, RoundedCornerShape(Radii.card)).padding(Space.lg),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.md)) {
         Text(error, style = BrainType.bodySmall, color = c.t1, textAlign = TextAlign.Center)
         BrainButton(stringResource(Res.string.retry), onClick = onRetry)

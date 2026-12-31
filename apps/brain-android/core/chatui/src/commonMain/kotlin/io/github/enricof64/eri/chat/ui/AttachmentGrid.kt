@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chat.ui
 
+import io.github.enricof64.eri.ui.theme.Radii
+import io.github.enricof64.eri.ui.theme.BrainFontSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -77,16 +79,16 @@ fun AttachmentFileCard(a: HistoryAttachment, onOpen: (() -> Unit)?) {
     val cd = if (onOpen != null) stringResource(Res.string.attachment_open_cd, a.name) else stringResource(Res.string.attachment_file_cd, a.name)
     val tap = if (onOpen != null) Modifier.clickable(role = Role.Button, onClickLabel = cd, onClick = onOpen) else Modifier
     Row(
-        Modifier.widthIn(max = AttachmentPreviewRules.CARD_MAX_W_DP.dp).clip(RoundedCornerShape(14.dp)).background(c.s2).then(tap)
+        Modifier.widthIn(max = AttachmentPreviewRules.CARD_MAX_W_DP.dp).clip(RoundedCornerShape(Radii.row)).background(c.s2).then(tap)
             .padding(8.dp).semantics { contentDescription = cd },
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Box(Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(c.t3.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
-            Text(family.label, style = BrainType.mono.copy(fontSize = 11.sp), color = c.t2, maxLines = 1)
+        Box(Modifier.size(40.dp).clip(RoundedCornerShape(Radii.chip)).background(c.t3.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
+            Text(family.label, style = BrainType.mono.copy(fontSize = BrainFontSize.s11), color = c.t2, maxLines = 1)
         }
         Column(Modifier.padding(end = 4.dp)) {
             Text(a.name, style = BrainType.label, color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            a.size?.takeIf { it > 0 }?.let { Text(humanSize(it), style = BrainType.bodySmall.copy(fontSize = 11.sp), color = c.t3, maxLines = 1) }
+            a.size?.takeIf { it > 0 }?.let { Text(humanSize(it), style = BrainType.bodySmall.copy(fontSize = BrainFontSize.s11), color = c.t3, maxLines = 1) }
         }
     }
 }

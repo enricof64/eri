@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chat.ui
 
+import io.github.enricof64.eri.ui.theme.BrainFontSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -159,12 +160,12 @@ private fun StepLine(
     Row(Modifier.heightIn(min = 30.dp).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(icon, null, Modifier.size(16.dp), tint = tint)
         Spacer(Modifier.width(10.dp))
-        Text(text, style = BrainType.bodySmall.copy(fontSize = 13.sp, lineHeight = 17.sp), color = tint,
+        Text(text, style = BrainType.bodySmall.copy(fontSize = BrainFontSize.s13, lineHeight = 17.sp), color = tint,
             fontStyle = if (italic) FontStyle.Italic else FontStyle.Normal, modifier = Modifier.weight(1f, fill = false))
         trailing?.invoke()
         if (duration.isNotEmpty()) {
             Spacer(Modifier.width(10.dp))
-            Text(duration, style = BrainType.mono.copy(fontSize = 11.sp), color = c.t3)
+            Text(duration, style = BrainType.mono.copy(fontSize = BrainFontSize.s11), color = c.t3)
         }
     }
 }
@@ -239,7 +240,7 @@ private fun ReasoningBlock(r: TimelineRow.Reasoning) {
     val title = if (r.running) stringResource(Res.string.steps_thinking)
         else stringResource(Res.string.steps_thought, StepTimeline.seconds(r.ms))
     val state = stringResource(if (open) Res.string.steps_collapse else Res.string.steps_expand)
-    val thought = BrainType.mono.copy(fontWeight = FontWeight.Normal, fontSize = 12.sp, lineHeight = 17.sp)
+    val thought = BrainType.mono.copy(fontWeight = FontWeight.Normal, fontSize = BrainFontSize.s12, lineHeight = 17.sp)
     Column(Modifier.fillMaxWidth()) {
         Box(
             Modifier.clip(MaterialTheme.shapes.small)
@@ -308,7 +309,7 @@ private fun CallLine(c: ChatStep) {
         StepTimeline.duration(c.ms).ifEmpty { null },
         c.error,
     )
-    Text(parts.joinToString(" · "), style = BrainType.mono.copy(fontWeight = FontWeight.Normal, fontSize = 11.5.sp, lineHeight = 16.sp),
+    Text(parts.joinToString(" · "), style = BrainType.mono.copy(fontWeight = FontWeight.Normal, fontSize = BrainFontSize.s11_5, lineHeight = 16.sp),
         color = if (c.status == "error") BrainTheme.colors.rose else BrainTheme.colors.t3,
         modifier = Modifier.padding(vertical = 1.dp))
     if (c.sub.isNotEmpty()) {

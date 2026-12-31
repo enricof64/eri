@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.ui.video
 
+import io.github.enricof64.eri.ui.theme.BrainTheme
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -42,7 +43,6 @@ import io.github.enricof64.eri.shared.video.VideoInviteText
 import io.github.enricof64.eri.shared.video.VideoTtl
 import io.github.enricof64.eri.ui.components.BrainSegmented
 import io.github.enricof64.eri.ui.components.SectionCard
-import io.github.enricof64.eri.ui.theme.BrainColors
 import io.github.enricof64.eri.ui.theme.Space
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.CancellationException
@@ -238,7 +238,7 @@ fun VideoCallsSettingsCard(capability: VideoCapability, modifier: Modifier = Mod
     var ttl by remember { mutableStateOf(prefs.ttl) }
     var e2eeOff by remember { mutableStateOf(prefs.e2eeOff) }
     var rec by remember { mutableStateOf(prefs.recordingHost) }
-    SectionCard(title = stringResource(Res.string.vc_settings_title), icon = Icons.Rounded.Videocam, accent = BrainColors.Aqua, modifier = modifier) {
+    SectionCard(title = stringResource(Res.string.vc_settings_title), icon = Icons.Rounded.Videocam, accent = BrainTheme.colors.aqua, modifier = modifier) {
         Column(verticalArrangement = Arrangement.spacedBy(Space.sm)) {
             Text(stringResource(Res.string.vc_settings_ttl), style = MaterialTheme.typography.bodyLarge)
             val labels = listOf(stringResource(Res.string.vc_ttl_1h), stringResource(Res.string.vc_ttl_24h), stringResource(Res.string.vc_ttl_7d))

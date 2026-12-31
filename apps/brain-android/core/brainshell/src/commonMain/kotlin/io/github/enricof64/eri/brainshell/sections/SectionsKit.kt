@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.brainshell.sections
 
+import io.github.enricof64.eri.ui.theme.Radii
+import io.github.enricof64.eri.ui.theme.BrainFontSize
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -101,7 +103,7 @@ internal fun DetailTopBar(title: String, wide: Boolean, onBack: () -> Unit, acti
                 contentDescription = stringResource(if (wide) Res.string.kit_close else Res.string.kit_back), tint = c.t1,
             )
         }
-        Text(title, style = BrainType.cardTitle.copy(fontSize = 15.sp), color = c.t1, maxLines = 1, modifier = Modifier.weight(1f))
+        Text(title, style = BrainType.cardTitle.copy(fontSize = BrainFontSize.s15), color = c.t1, maxLines = 1, modifier = Modifier.weight(1f))
         actions()
     }
 }
@@ -134,7 +136,7 @@ internal fun <T> ChipRow(
 internal fun EmptyHint(icon: ImageVector, text: String, modifier: Modifier = Modifier) {
     val c = BrainTheme.colors
     Column(modifier.fillMaxSize().padding(Space.xl), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Box(Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)).background(c.s2), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(52.dp).clip(RoundedCornerShape(Radii.row)).background(c.s2), contentAlignment = Alignment.Center) {
             Icon(icon, null, tint = c.t2)
         }
         Spacer(Modifier.height(Space.md))
@@ -167,7 +169,7 @@ internal fun Tag(text: String, color: Color = BrainTheme.colors.t3) {
         horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         Box(Modifier.size(6.dp).clip(CircleShape).background(color))
-        Text(text, style = BrainType.label.copy(fontSize = 11.5.sp), color = c.t2, maxLines = 1)
+        Text(text, style = BrainType.label.copy(fontSize = BrainFontSize.s11_5), color = c.t2, maxLines = 1)
     }
 }
 

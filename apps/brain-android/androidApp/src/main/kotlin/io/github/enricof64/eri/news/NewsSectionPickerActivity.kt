@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.news
 
+import io.github.enricof64.eri.ui.theme.BrainFontSize
 import io.github.enricof64.eri.brainshell.briefing.WidgetView
 import io.github.enricof64.eri.brainshell.news.NewsPalette
 import io.github.enricof64.eri.brainshell.news.NewsTokens
@@ -134,7 +135,7 @@ private fun NewsSectionPickerSheet(activity: NewsSectionPickerActivity) {
         ) {
             Text(
                 text = activity.getString(R.string.news_sections_title),
-                fontSize = 16.sp,
+                fontSize = BrainFontSize.s16,
                 color = Color(tokens.text),
                 modifier = Modifier.padding(bottom = 16.dp),
             )
@@ -153,7 +154,7 @@ private fun NewsSectionPickerSheet(activity: NewsSectionPickerActivity) {
             ) {
                 Text(
                     text = activity.getString(R.string.briefing_morning_auto),
-                    fontSize = 16.sp,
+                    fontSize = BrainFontSize.s16,
                     color = Color(tokens.text),
                     modifier = Modifier.weight(1f),
                 )
@@ -212,7 +213,7 @@ private fun SectionPickerItem(
     ) {
         Text(
             text = label,
-            fontSize = 16.sp,
+            fontSize = BrainFontSize.s16,
             color = Color(tokens.text),
             modifier = Modifier
                 .padding(vertical = 12.dp)

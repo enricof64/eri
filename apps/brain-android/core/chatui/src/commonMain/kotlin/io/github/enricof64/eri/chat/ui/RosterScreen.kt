@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chat.ui
 
+import io.github.enricof64.eri.ui.theme.Radii
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -74,7 +75,7 @@ fun RosterScreen(state: RosterUiState, actions: RosterActions, modifier: Modifie
 @Composable
 private fun RosterRow(e: AgentRosterEntry, onClick: () -> Unit) {
     val c = BrainTheme.colors
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(Radii.panel)
     val st = e.rosterState
     Row(
         Modifier.fillMaxWidth().clip(shape).background(c.s1).border(androidx.compose.foundation.BorderStroke(1.dp, c.line), shape)

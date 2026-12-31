@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chat.temporary
 
+import io.github.enricof64.eri.ui.theme.Radii
 import io.github.enricof64.eri.ui.theme.assistantLabel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -48,8 +49,8 @@ import org.jetbrains.compose.resources.stringResource
 fun TemporaryBanner(onEnd: () -> Unit) {
     val c = BrainTheme.colors
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp).background(c.s2, RoundedCornerShape(14.dp))
-            .border(1.dp, c.line2, RoundedCornerShape(14.dp)).padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp).background(c.s2, RoundedCornerShape(Radii.row))
+            .border(1.dp, c.line2, RoundedCornerShape(Radii.row)).padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Icon(Icons.Rounded.VisibilityOff, null, Modifier.height(16.dp), tint = c.t2)

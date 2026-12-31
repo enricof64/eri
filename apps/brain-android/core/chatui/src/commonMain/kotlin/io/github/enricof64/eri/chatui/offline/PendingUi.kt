@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chatui.offline
 
+import io.github.enricof64.eri.ui.theme.Radii
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -52,7 +53,7 @@ interface PendingController {
 fun OfflineBanner(text: String, modifier: Modifier = Modifier) {
     val c = BrainTheme.colors
     Row(
-        modifier.fillMaxWidth().padding(horizontal = Space.gutter, vertical = Space.xs).clip(RoundedCornerShape(12.dp)).background(c.s2)
+        modifier.fillMaxWidth().padding(horizontal = Space.gutter, vertical = Space.xs).clip(RoundedCornerShape(Radii.iconTile)).background(c.s2)
             .padding(horizontal = Space.md, vertical = Space.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -80,7 +81,7 @@ fun PendingBubble(m: PendingMessage, errs: ChatErrorTexts, controller: PendingCo
     val c = BrainTheme.colors
     val failed = m.state == PendingState.FAILED
     Column(modifier.fillMaxWidth().padding(horizontal = Space.gutter, vertical = Space.xs), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Column(Modifier.widthIn(max = 320.dp).clip(RoundedCornerShape(20.dp)).background(c.s2).padding(horizontal = 14.dp, vertical = 10.dp)) {
+        Column(Modifier.widthIn(max = 320.dp).clip(RoundedCornerShape(Radii.tile)).background(c.s2).padding(horizontal = 14.dp, vertical = 10.dp)) {
             Text(m.text, style = BrainType.body, color = c.t2)
         }
         Row(Modifier.widthIn(max = 320.dp), verticalAlignment = Alignment.Top) {

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chatui.artifacts
 
+import io.github.enricof64.eri.ui.theme.Radii
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -97,7 +98,7 @@ internal fun InlineArtifactCard(host: ArtifactsHost, ref: ArtifactRef, onOpenFul
         host.budget.acquire(k)
         onDispose { host.budget.release(k) }
     }
-    val shape = RoundedCornerShape(20.dp)
+    val shape = RoundedCornerShape(Radii.tile)
     Column(Modifier.widthIn(max = 760.dp).fillMaxWidth().clip(shape).background(c.s1).border(BorderStroke(1.dp, c.line), shape)) {
         val state = states[k]
         val textMode = crashed || sandboxFailed || state is InlineCardState.Failed
@@ -140,7 +141,7 @@ internal fun InlineArtifactCard(host: ArtifactsHost, ref: ArtifactRef, onOpenFul
 @Composable
 internal fun InlineCardPending() {
     val c = BrainTheme.colors
-    Column(Modifier.widthIn(max = 760.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(c.s1).border(BorderStroke(1.dp, c.line), RoundedCornerShape(20.dp))) {
+    Column(Modifier.widthIn(max = 760.dp).fillMaxWidth().clip(RoundedCornerShape(Radii.tile)).background(c.s1).border(BorderStroke(1.dp, c.line), RoundedCornerShape(Radii.tile))) {
         Box(Modifier.fillMaxWidth().height(120.dp)) { CardSkeleton() }
         Text(stringResource(Res.string.artifact_inline_pending), style = BrainType.meta, color = c.t3, modifier = Modifier.padding(horizontal = Space.md, vertical = Space.sm))
     }

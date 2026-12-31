@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.assist
 
+import io.github.enricof64.eri.ui.theme.Radii
 import android.graphics.Bitmap
 import io.github.enricof64.eri.R
 import androidx.compose.ui.res.stringResource
@@ -115,11 +116,11 @@ fun AttachmentThumb(bitmap: Bitmap?, onRemove: () -> Unit, size: Int = 56) {
             Image(
                 bitmap.asImageBitmap(), "Immagine da mandare",
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp))
-                    .border(1.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(12.dp)),
+                modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(Radii.iconTile))
+                    .border(1.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(Radii.iconTile)),
             )
         } else {
-            Box(Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest))
+            Box(Modifier.fillMaxSize().clip(RoundedCornerShape(Radii.iconTile)).background(MaterialTheme.colorScheme.surfaceContainerHighest))
         }
         Box(
             Modifier.align(Alignment.TopEnd).padding(2.dp).size(20.dp).clip(CircleShape)
@@ -184,9 +185,9 @@ fun CameraCard(vision: AssistVision, modifier: Modifier = Modifier) {
     }
     DisposableEffect(Unit) { onDispose { vision.camera.unbind() } }
     Box(
-        modifier.size(width = 160.dp, height = 220.dp).clip(RoundedCornerShape(24.dp))
+        modifier.size(width = 160.dp, height = 220.dp).clip(RoundedCornerShape(Radii.dialog))
             .background(Color.Black)
-            .border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(24.dp))
+            .border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(Radii.dialog))
             // un tocco sull'anteprima non chiude l'Assist
             .clickable(remember { MutableInteractionSource() }, indication = null) {},
     ) {

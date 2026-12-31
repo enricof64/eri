@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chat.ui
 
+import io.github.enricof64.eri.ui.theme.Radii
+import io.github.enricof64.eri.ui.theme.BrainFontSize
 import io.github.enricof64.eri.ui.theme.assistantLabel
 import io.github.enricof64.eri.chat.UniqueKeys
 import androidx.compose.foundation.background
@@ -179,13 +181,13 @@ fun ProjectsPage(state: HistoryState, agents: List<ChatAgent>, assistantName: St
               }
               items(bare, key = { "bare-" + it.second }) { (sid, pid, name) ->
                   val c = io.github.enricof64.eri.ui.theme.BrainTheme.colors
-                  val shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp)
+                  val shape = androidx.compose.foundation.shape.RoundedCornerShape(Radii.tile)
                   Row(
                       Modifier.fillMaxWidth().clip(shape).border(1.dp, c.line, shape).clickable { actions.onStartWorkProject(sid, pid, name) }
                           .padding(horizontal = 16.dp, vertical = 14.dp),
                       verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
                   ) {
-                      Text(name, style = io.github.enricof64.eri.ui.theme.BrainType.cardTitle.copy(fontSize = 15.sp), color = c.t1, modifier = Modifier.weight(1f),
+                      Text(name, style = io.github.enricof64.eri.ui.theme.BrainType.cardTitle.copy(fontSize = BrainFontSize.s15), color = c.t1, modifier = Modifier.weight(1f),
                           maxLines = 1, overflow = TextOverflow.Ellipsis)
                       Text(stringResource(Res.string.space_project_no_chats), style = io.github.enricof64.eri.ui.theme.BrainType.meta, color = c.t3)
                   }
@@ -278,13 +280,13 @@ fun ArtifactsPage(state: ArtifactLibraryState, onClose: () -> Unit, onRefresh: (
             else -> LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(UniqueKeys.unique(state.items, "artifacts.page") { it.id }, key = { it.id }) { a ->
                     val c = io.github.enricof64.eri.ui.theme.BrainTheme.colors
-                    val shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp)
+                    val shape = androidx.compose.foundation.shape.RoundedCornerShape(Radii.tile)
                     Column(Modifier.fillMaxWidth().clip(shape).background(c.s1).border(1.dp, c.line, shape).clickable { onOpen(a) }) {
                         // the preview strip: the artifact's kind (a live render would need the viewer's WebView)
                         Box(Modifier.fillMaxWidth().height(96.dp).background(c.s2).padding(horizontal = 16.dp, vertical = 14.dp)) {
                             Icon(artifactIcon(a.type), null, Modifier.size(34.dp).align(Alignment.Center), tint = c.t3)
                             io.github.enricof64.eri.ui.components.Overline(a.type, Modifier.align(Alignment.BottomStart))
-                            if (a.latestVersion > 1) Text("v${a.latestVersion}", style = io.github.enricof64.eri.ui.theme.BrainType.mono.copy(fontSize = 11.sp),
+                            if (a.latestVersion > 1) Text("v${a.latestVersion}", style = io.github.enricof64.eri.ui.theme.BrainType.mono.copy(fontSize = BrainFontSize.s11),
                                 color = c.t3, modifier = Modifier.align(Alignment.BottomEnd))
                         }
                         Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically,
@@ -293,7 +295,7 @@ fun ArtifactsPage(state: ArtifactLibraryState, onClose: () -> Unit, onRefresh: (
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                 Text(a.title.ifBlank { a.type }, style = io.github.enricof64.eri.ui.theme.BrainType.cardTitle, color = c.t1, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 val sub = listOfNotNull(a.conversationTitle?.takeIf { it.isNotBlank() }, relativeTime(a.updatedAt))
-                                Text(sub.joinToString(" · "), style = io.github.enricof64.eri.ui.theme.BrainType.meta.copy(fontSize = 12.sp), color = c.t3,
+                                Text(sub.joinToString(" · "), style = io.github.enricof64.eri.ui.theme.BrainType.meta.copy(fontSize = BrainFontSize.s12), color = c.t3,
                                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }

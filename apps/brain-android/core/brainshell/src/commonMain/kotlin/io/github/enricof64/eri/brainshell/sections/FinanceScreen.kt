@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.brainshell.sections
 
+import io.github.enricof64.eri.ui.theme.BrainFontSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -110,7 +111,7 @@ fun FinanceScreen(controller: FinanceController) {
 private fun NetWorthHero(f: Finance, period: FinancePeriod, onPeriod: (FinancePeriod) -> Unit) {
     val months = stringArrayResource(Res.array.sec_months_short)
     SectionCard(stringResource(Res.string.life_finance_net_worth), Icons.Rounded.ShowChart, BrainTheme.colors.aqua) {
-        Text(Money.eur(f.total), style = BrainType.bigNumber.copy(fontSize = 36.sp, lineHeight = 38.sp, letterSpacing = (-1.3).sp), color = BrainTheme.colors.t1)
+        Text(Money.eur(f.total), style = BrainType.bigNumber.copy(fontSize = BrainFontSize.s36, lineHeight = 38.sp, letterSpacing = (-1.3).sp), color = BrainTheme.colors.t1)
         Spacer(Modifier.height(Space.xs))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
             f.change30d?.let { c -> ChangePill(c.delta, c.pct, stringResource(Res.string.life_finance_30_days)) }

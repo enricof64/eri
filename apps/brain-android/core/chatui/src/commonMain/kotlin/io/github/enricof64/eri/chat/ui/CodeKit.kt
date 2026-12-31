@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chat.ui
 
+import io.github.enricof64.eri.ui.theme.Radii
+import io.github.enricof64.eri.ui.theme.BrainFontSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -56,7 +58,7 @@ fun ChoiceRow(selected: Boolean, title: String, detail: String, mono: Boolean = 
         Spacer(Modifier.width(Space.xs))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(title, style = if (mono) io.github.enricof64.eri.ui.theme.BrainType.mono.copy(fontSize = 14.sp, lineHeight = 18.sp) else io.github.enricof64.eri.ui.theme.BrainType.body,
+                Text(title, style = if (mono) io.github.enricof64.eri.ui.theme.BrainType.mono.copy(fontSize = BrainFontSize.s14, lineHeight = 18.sp) else io.github.enricof64.eri.ui.theme.BrainType.body,
                     color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f, fill = false))
                 if (loc != null) {
@@ -76,5 +78,5 @@ fun ChoiceRow(selected: Boolean, title: String, detail: String, mono: Boolean = 
 @Composable
 fun ErrorBox(text: String) {
     Text(text, style = io.github.enricof64.eri.ui.theme.BrainType.bodySmall, color = BrainTheme.colors.rose,
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(BrainTheme.colors.s2).padding(14.dp))
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(Radii.field)).background(BrainTheme.colors.s2).padding(14.dp))
 }

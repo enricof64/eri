@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.brainshell.work
 
+import io.github.enricof64.eri.ui.theme.Radii
 import io.github.enricof64.eri.ui.theme.assistantLabel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -78,8 +79,8 @@ fun WorkToday(
         // ERI's brief: a summary of the data on screen, the full answer one tap away
         item {
             Column(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(tint.copy(alpha = 0.10f))
-                    .border(1.dp, tint.copy(alpha = 0.25f), RoundedCornerShape(22.dp)).padding(horizontal = 18.dp, vertical = 16.dp),
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(Radii.card)).background(tint.copy(alpha = 0.10f))
+                    .border(1.dp, tint.copy(alpha = 0.25f), RoundedCornerShape(Radii.card)).padding(horizontal = 18.dp, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Overline(stringResource(Res.string.work_brief_label), color = tint)
@@ -168,7 +169,7 @@ fun WorkToday(
 fun LinkRow(title: String, meta: String, dot: androidx.compose.ui.graphics.Color, onClick: () -> Unit) {
     val c = BrainTheme.colors
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = onClick).padding(vertical = 10.dp),
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(Radii.iconTile)).clickable(role = Role.Button, onClick = onClick).padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chat.ui
 
+import io.github.enricof64.eri.ui.theme.BrainFontSize
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -109,7 +110,7 @@ fun ChatContextCard(context: ChatContext, condensing: Boolean, onCondense: (() -
     val color = c.contextColor(ChatContextRing.level(context))
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(title, style = BrainType.cardTitle.copy(fontSize = 15.sp), color = c.t1, modifier = Modifier.weight(1f))
+            Text(title, style = BrainType.cardTitle.copy(fontSize = BrainFontSize.s15), color = c.t1, modifier = Modifier.weight(1f))
             Text("$pctText %", style = BrainType.mono, color = c.t2)
         }
         val f = ChatContextRing.fraction(pct)
@@ -128,15 +129,15 @@ fun ChatContextCard(context: ChatContext, condensing: Boolean, onCondense: (() -
         }
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(stringResource(if (context.estimated) Res.string.chat_ctx_usage_estimated else Res.string.chat_ctx_usage, used, window, pctText),
-                style = BrainType.bodySmall.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium), color = c.t1)
+                style = BrainType.bodySmall.copy(fontSize = BrainFontSize.s13, fontWeight = FontWeight.Medium), color = c.t1)
             Text(if (context.auto) stringResource(Res.string.chat_ctx_auto, ChatContextRing.thresholdPercent(context.condenseAt))
-                else stringResource(Res.string.chat_ctx_auto_off), style = BrainType.bodySmall.copy(fontSize = 13.sp), color = c.t2)
+                else stringResource(Res.string.chat_ctx_auto_off), style = BrainType.bodySmall.copy(fontSize = BrainFontSize.s13), color = c.t2)
             if (context.condensations > 0) {
                 Text(pluralStringResource(Res.plurals.chat_ctx_condensations, context.condensations, context.condensations),
-                    style = BrainType.bodySmall.copy(fontSize = 13.sp), color = c.t2)
+                    style = BrainType.bodySmall.copy(fontSize = BrainFontSize.s13), color = c.t2)
             }
             // SPEC §197: what this chat has cost on API models — as the main model, a second opinion or an advisor
-            if (spend != null) Text(spend, style = BrainType.bodySmall.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium), color = c.t1)
+            if (spend != null) Text(spend, style = BrainType.bodySmall.copy(fontSize = BrainFontSize.s13, fontWeight = FontWeight.Medium), color = c.t1)
         }
         if (onCondense != null || condensing) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {

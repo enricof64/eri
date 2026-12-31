@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.notes.ui
 
+import io.github.enricof64.eri.ui.theme.Radii
+import io.github.enricof64.eri.ui.theme.BrainFontSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -122,7 +124,7 @@ fun NotesDrawerContent(
             Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = if (orb != null) Arrangement.spacedBy(10.dp) else Arrangement.Start) {
                 orb?.invoke()
-                Text(title ?: stringResource(Res.string.app_title), style = BrainType.cardTitle.copy(fontSize = 18.sp, letterSpacing = (-0.3).sp), color = c.t1)
+                Text(title ?: stringResource(Res.string.app_title), style = BrainType.cardTitle.copy(fontSize = BrainFontSize.s18, letterSpacing = (-0.3).sp), color = c.t1)
             }
             LazyColumn(Modifier.weight(1f).padding(horizontal = 10.dp)) {
                 item {
@@ -151,31 +153,31 @@ fun NotesDrawerContent(
                 }
                 item {
                     Row(
-                        Modifier.fillMaxWidth().height(46.dp).clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button, onClick = onNewFolder)
+                        Modifier.fillMaxWidth().height(46.dp).clip(RoundedCornerShape(Radii.row)).clickable(role = Role.Button, onClick = onNewFolder)
                             .padding(horizontal = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
                         Icon(Icons.Outlined.CreateNewFolder, null, tint = c.t3, modifier = Modifier.size(21.dp))
-                        Text(stringResource(Res.string.new_folder), style = BrainType.body.copy(fontSize = 14.5.sp, fontWeight = FontWeight.Medium), color = c.t3)
+                        Text(stringResource(Res.string.new_folder), style = BrainType.body.copy(fontSize = BrainFontSize.s14_5, fontWeight = FontWeight.Medium), color = c.t3)
                     }
                 }
             }
             Box(Modifier.fillMaxWidth().height(1.dp).background(c.line))
             Row(
                 Modifier.navigationBarsPadding().padding(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 18.dp).fillMaxWidth().height(48.dp)
-                    .clip(RoundedCornerShape(14.dp)).clickable(enabled = settings, role = Role.Button) { onPick(DrawerChoice.Settings) }.padding(horizontal = 14.dp),
+                    .clip(RoundedCornerShape(Radii.row)).clickable(enabled = settings, role = Role.Button) { onPick(DrawerChoice.Settings) }.padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 if (settings) {
                     Icon(Icons.Rounded.Settings, null, tint = c.t2, modifier = Modifier.size(21.dp))
-                    Text(stringResource(Res.string.settings), style = BrainType.body.copy(fontSize = 14.5.sp, fontWeight = FontWeight.Medium), color = c.t1, modifier = Modifier.weight(1f))
+                    Text(stringResource(Res.string.settings), style = BrainType.body.copy(fontSize = BrainFontSize.s14_5, fontWeight = FontWeight.Medium), color = c.t1, modifier = Modifier.weight(1f))
                 } else Spacer(Modifier.weight(1f))
                 val (dot, label) = syncDot(status, online)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Box(Modifier.size(6.dp).clip(CircleShape).background(dot))
-                    Text(label, style = BrainType.mono.copy(fontSize = 11.sp), color = c.t3)
+                    Text(label, style = BrainType.mono.copy(fontSize = BrainFontSize.s11), color = c.t3)
                 }
             }
         }
@@ -208,7 +210,7 @@ private fun DrawerRow(
 ) {
     val c = BrainTheme.colors
     Row(
-        Modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(14.dp))
+        Modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(Radii.row))
             .background(if (active) c.s2 else Color.Transparent)
             .clickable(role = Role.Tab, onClick = onClick)
             .semantics { selected = active }
@@ -217,9 +219,9 @@ private fun DrawerRow(
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Icon(if (active) activeIcon else icon, null, tint = if (active) c.t1 else c.t2, modifier = Modifier.size(21.dp))
-        Text(label, style = BrainType.body.copy(fontSize = 14.5.sp, fontWeight = FontWeight.Medium), color = if (active) c.t1 else c.t2,
+        Text(label, style = BrainType.body.copy(fontSize = BrainFontSize.s14_5, fontWeight = FontWeight.Medium), color = if (active) c.t1 else c.t2,
             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        if (count != null) Text(count.toString(), style = BrainType.mono.copy(fontSize = 11.5.sp), color = if (active) c.t1 else c.t3)
+        if (count != null) Text(count.toString(), style = BrainType.mono.copy(fontSize = BrainFontSize.s11_5), color = if (active) c.t1 else c.t3)
     }
 }
 
@@ -280,7 +282,7 @@ fun NotesListContent(
             item {
                 Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(title, style = BrainType.screenTitle, color = c.t1, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text(countLine(state.notes.size, status, offline), style = BrainType.bodySmall.copy(fontSize = 13.5.sp), color = c.t2)
+                    Text(countLine(state.notes.size, status, offline), style = BrainType.bodySmall.copy(fontSize = BrainFontSize.s13_5), color = c.t2)
                 }
             }
             item {
@@ -366,7 +368,7 @@ private fun NoteCardV2(n: LocalNote, selected: Boolean, showFolder: Boolean, now
     val untitled = stringResource(Res.string.untitled)
     val snippet = remember(n.content, n.title) { snippetOf(n) }
     val progress = remember(n.content) { Checklists.progress(n.content) }
-    val shape = RoundedCornerShape(20.dp)
+    val shape = RoundedCornerShape(Radii.tile)
     Column(
         modifier.fillMaxWidth().clip(shape).background(if (selected) c.s2 else c.s1)
             .border(1.dp, if (selected) c.line2 else c.line, shape)
@@ -374,16 +376,16 @@ private fun NoteCardV2(n: LocalNote, selected: Boolean, showFolder: Boolean, now
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(n.title.ifBlank { untitled }, style = BrainType.cardTitle.copy(fontSize = 15.5.sp * scale, lineHeight = 20.sp * scale, letterSpacing = (-0.2).sp),
+            Text(n.title.ifBlank { untitled }, style = BrainType.cardTitle.copy(fontSize = BrainFontSize.s15_5 * scale, lineHeight = 20.sp * scale, letterSpacing = (-0.2).sp),
                 color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             if (n.favorite) Icon(Icons.Rounded.Star, stringResource(Res.string.favorites), tint = c.amber, modifier = Modifier.size(17.dp))
         }
         if (snippet.isNotBlank()) {
-            Text(snippet, style = BrainType.bodySmall.copy(fontSize = 13.5.sp * scale, lineHeight = 19.6.sp * scale), color = c.t2,
+            Text(snippet, style = BrainType.bodySmall.copy(fontSize = BrainFontSize.s13_5 * scale, lineHeight = 19.6.sp * scale), color = c.t2,
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(NotePeriods.cardDate(n.modified, now, dates, stringResource(Res.string.age_now), justNowSeconds), style = BrainType.mono.copy(fontSize = 11.5.sp), color = c.t3, maxLines = 1)
+            Text(NotePeriods.cardDate(n.modified, now, dates, stringResource(Res.string.age_now), justNowSeconds), style = BrainType.mono.copy(fontSize = BrainFontSize.s11_5), color = c.t3, maxLines = 1)
             if (showFolder && n.category.isNotEmpty()) MiniChip(n.category.substringAfterLast('/'), Icons.Rounded.Folder, mono = false)
             progress?.let { (d, t) -> MiniChip("$d/$t", Icons.Rounded.CheckBox, mono = true) }
             Spacer(Modifier.weight(1f))
@@ -406,7 +408,7 @@ private fun MiniChip(text: String, icon: ImageVector, mono: Boolean, tint: Color
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Icon(icon, null, tint = tint, modifier = Modifier.size(14.dp))
-        Text(text, style = (if (mono) BrainType.mono else BrainType.label).copy(fontSize = 11.5.sp, lineHeight = 12.sp), color = tint,
+        Text(text, style = (if (mono) BrainType.mono else BrainType.label).copy(fontSize = BrainFontSize.s11_5, lineHeight = 12.sp), color = tint,
             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 140.dp))
     }
 }

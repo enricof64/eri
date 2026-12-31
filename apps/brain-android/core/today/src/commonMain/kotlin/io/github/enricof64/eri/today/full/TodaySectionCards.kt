@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.today.full
 
+import io.github.enricof64.eri.ui.theme.Radii
+import io.github.enricof64.eri.ui.theme.BrainFontSize
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -93,14 +95,14 @@ private fun EventRow(e: CalendarEvent, formats: TodayDayFormats) {
     Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         Column(Modifier.width(58.dp)) {
             val day = if (today) null else formats.relativeDay(e.start).uppercase()
-            day?.let { Text(it, style = BrainType.mono.copy(fontSize = 11.5.sp, lineHeight = 15.5.sp), color = c.t3) }
+            day?.let { Text(it, style = BrainType.mono.copy(fontSize = BrainFontSize.s11_5, lineHeight = 15.5.sp), color = c.t3) }
             Text(
                 if (e.allDay) stringResource(Res.string.card_all_day) else formats.time(e.start),
-                style = BrainType.mono.copy(fontSize = 11.5.sp, lineHeight = 15.5.sp),
+                style = BrainType.mono.copy(fontSize = BrainFontSize.s11_5, lineHeight = 15.5.sp),
                 color = if (today) c.t1 else c.t3,
             )
         }
-        Box(Modifier.width(2.dp).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(CalendarColors.color(e.calendar, c)))
+        Box(Modifier.width(2.dp).fillMaxHeight().clip(RoundedCornerShape(Radii.bar)).background(CalendarColors.color(e.calendar, c)))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(e.summary.ifBlank { stringResource(Res.string.card_untitled) }, style = BrainType.body.copy(fontWeight = FontWeight.Medium, lineHeight = 19.5.sp), color = c.t1, maxLines = 2, overflow = TextOverflow.Ellipsis)
             val meta = listOfNotNull(e.calendar?.takeIf { it.isNotBlank() }, e.location?.takeIf { it.isNotBlank() })
@@ -151,7 +153,7 @@ private fun TaskCheckRow(task: BrainTask, checked: Boolean, formats: TodayDayFor
     val fill by animateColorAsState(if (checked) c.t1 else Color.Transparent, tween(200), label = "check")
     val stateLabel = stringResource(if (checked) Res.string.card_task_done else Res.string.card_task_todo)
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(Radii.chip))
             .clickable(role = Role.Checkbox, onClick = onToggle)
             .semantics { stateDescription = stateLabel }
             .padding(vertical = 7.dp),

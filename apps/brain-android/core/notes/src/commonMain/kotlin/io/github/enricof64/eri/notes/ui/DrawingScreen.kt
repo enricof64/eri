@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.notes.ui
 
+import io.github.enricof64.eri.ui.theme.Radii
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -272,7 +273,7 @@ private fun InkSheet(
     val onStylusNow by rememberUpdatedState(onStylus)
     // the finished strokes, drawn once per change into a bitmap; the live stroke on top each frame
     val layer: ImageBitmap = remember(rev, scale, editor.height) { renderInkSheet(editor.doc(), scale) }
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(Radii.iconTile)
     val sheetLabel = stringResource(Res.string.drawing_sheet)
 
     Canvas(

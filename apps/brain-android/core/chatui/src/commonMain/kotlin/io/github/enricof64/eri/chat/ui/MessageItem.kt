@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chat.ui
 
+import io.github.enricof64.eri.ui.theme.Radii
+import io.github.enricof64.eri.ui.theme.BrainFontSize
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -200,7 +202,7 @@ private fun UserMessage(m: UiMessage, actions: MessageActions, assistantName: St
             }
             MessageAttachments(m.attachments, actions, maxBubble, alignEnd = true, stateKey = m.id)
             if (m.text.isNotEmpty() || m.replyTo != null) {
-                Box(Modifier.widthIn(max = maxBubble).clip(RoundedCornerShape(20.dp, 20.dp, 6.dp, 20.dp)).background(c.s2)) {
+                Box(Modifier.widthIn(max = maxBubble).clip(RoundedCornerShape(Radii.bubble, Radii.bubble, Radii.bubbleTail, Radii.bubble)).background(c.s2)) {
                     Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         m.replyTo?.let { q -> ReplyQuoteBlock(q, assistantName, onOpenQuote) }
                         if (m.text.isNotEmpty()) SelectionContainer {
@@ -259,14 +261,14 @@ private fun AssistantMessage(
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             val link = messageOrbLink(m, orbLink)
             EriOrb(Modifier.orbLinkSemantics(link), size = 26.dp, mode = messageOrbMode(m), style = OrbStyle.Avatar, onDevice = link.onDevice)
-            Text(assistantName, style = BrainType.cardTitle.copy(fontSize = 13.5.sp), color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            Text(assistantName, style = BrainType.cardTitle.copy(fontSize = BrainFontSize.s13_5), color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false))
             val meta = when {
                 m.offline -> stringResource(Res.string.meta_offline)
                 reasoned -> stringResource(Res.string.meta_reasoned)
                 else -> null
             }
-            meta?.let { Text(it, style = BrainType.mono.copy(fontSize = 11.sp), color = c.t3, maxLines = 1) }
+            meta?.let { Text(it, style = BrainType.mono.copy(fontSize = BrainFontSize.s11), color = c.t3, maxLines = 1) }
         }
         m.replyTo?.let { q -> ReplyQuoteBlock(q, assistantName, onOpenQuote) }
         // SPEC §666: a file ERI sent back shows like one the person sent
@@ -333,7 +335,7 @@ private fun AssistantMessage(
         m.paid?.let { p ->
             p.cost?.let { cost ->
                 Text(listOfNotNull(stringResource(Res.string.model_turn_cost, moneyText(cost, p.currency)), p.model).joinToString(" · "),
-                    style = BrainType.mono.copy(fontSize = 11.sp), color = c.t3)
+                    style = BrainType.mono.copy(fontSize = BrainFontSize.s11), color = c.t3)
             }
         }
         if (!m.streaming && !m.isError && m.text.isNotEmpty()) {
@@ -415,8 +417,8 @@ fun SharedFileCard(f: io.github.enricof64.eri.chat.conversation.SharedFile,
     val what = listOf(f.name, StepTimeline.bytes(f.size)).filter { it.isNotBlank() }.joinToString(" · ")
     val label = stringResource(Res.string.code_shared_file, what)
     Row(
-        Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
-            .border(1.dp, c.s2, androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+        Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(Radii.iconTile))
+            .border(1.dp, c.s2, androidx.compose.foundation.shape.RoundedCornerShape(Radii.iconTile))
             .padding(horizontal = 12.dp, vertical = 8.dp)
             .semantics(mergeDescendants = true) { contentDescription = label },
         verticalAlignment = Alignment.CenterVertically,
@@ -445,8 +447,8 @@ fun CodeTaskCard(t: io.github.enricof64.eri.chat.conversation.CodeTask, onOpen: 
     val sub = listOfNotNull(t.task.takeIf { it.isNotBlank() }, mode).joinToString(" · ")
     val warn = t.state in setOf("failed", "denied", "expired", "cancelled")
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-            .border(1.dp, c.s2, RoundedCornerShape(12.dp))
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(Radii.iconTile))
+            .border(1.dp, c.s2, RoundedCornerShape(Radii.iconTile))
             .padding(horizontal = 12.dp, vertical = 8.dp)
             .semantics(mergeDescendants = true) { contentDescription = head },
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -518,7 +520,7 @@ private fun Typing(status: String) {
     val t = rememberInfiniteTransition(label = "typing")
     val c = BrainTheme.colors
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 2.dp)) {
-        Text(status, style = BrainType.bodySmall.copy(fontSize = 13.5.sp), color = c.t3,
+        Text(status, style = BrainType.bodySmall.copy(fontSize = BrainFontSize.s13_5), color = c.t3,
             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
         Spacer(Modifier.width(Space.sm))
         repeat(3) { i ->

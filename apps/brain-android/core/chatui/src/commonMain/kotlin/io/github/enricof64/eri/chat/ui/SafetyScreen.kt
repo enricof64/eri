@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chat.ui
 
+import io.github.enricof64.eri.ui.theme.Radii
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -77,7 +78,7 @@ private fun CheckRow(label: String, on: Boolean, enabled: Boolean, onChange: (Bo
 @Composable
 private fun SafetySection(title: String, content: @Composable () -> Unit) {
     val c = BrainTheme.colors
-    Column(Modifier.fillMaxWidth().background(c.s1, RoundedCornerShape(16.dp)).border(1.dp, c.line, RoundedCornerShape(16.dp)).padding(14.dp),
+    Column(Modifier.fillMaxWidth().background(c.s1, RoundedCornerShape(Radii.field)).border(1.dp, c.line, RoundedCornerShape(Radii.field)).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(title, style = BrainType.body, color = c.t1)
         content()
@@ -106,7 +107,7 @@ fun SafetyScreen(state: SafetyUiState, actions: SafetyActions, modifier: Modifie
                 SafetySection(stringResource(Res.string.safety_hosts)) {
                     Text(stringResource(Res.string.safety_hosts_note), style = BrainType.bodySmall, color = c.t3)
                     BasicTextField(hosts, { hosts = it }, textStyle = BrainType.body.copy(color = c.t1), cursorBrush = SolidColor(c.t1),
-                        modifier = Modifier.fillMaxWidth().background(c.s2, RoundedCornerShape(10.dp)).padding(10.dp))
+                        modifier = Modifier.fillMaxWidth().background(c.s2, RoundedCornerShape(Radii.chip)).padding(10.dp))
                     BrainButton(stringResource(Res.string.safety_save), { actions.onSaveHosts(hosts) }, enabled = !state.busy)
                 }
                 SafetySection(stringResource(Res.string.safety_tools)) {

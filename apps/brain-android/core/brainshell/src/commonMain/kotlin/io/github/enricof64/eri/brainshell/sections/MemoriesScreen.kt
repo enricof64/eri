@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.brainshell.sections
 
+import io.github.enricof64.eri.ui.theme.BrainFontSize
 import io.github.enricof64.eri.ui.theme.assistantLabel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -177,7 +178,7 @@ private fun MemoriesList(
                 Text(stringResource(Res.string.sec_memories_title), style = BrainType.screenTitle, color = c.t1)
                 Text(
                     count?.let { pluralStringResource(Res.plurals.mem_count, it, it) + if (it >= ui.query.limit) "+" else "" } ?: stringResource(Res.string.mem_subtitle),
-                    style = BrainType.bodySmall.copy(fontSize = 13.5.sp), color = c.t2,
+                    style = BrainType.bodySmall.copy(fontSize = BrainFontSize.s13_5), color = c.t2,
                 )
             }
             var text by rememberSaveable { mutableStateOf(ui.query.text) }
@@ -234,7 +235,7 @@ private fun MemoryRow(m: MemoryItem, selected: Boolean, dayLabel: ((String) -> S
     val c = BrainTheme.colors
     Column(Modifier.fillMaxWidth().background(if (selected) c.s2 else Color.Transparent).clickable(onClick = onClick)) {
         Column(Modifier.padding(horizontal = 20.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(m.memory, style = BrainType.body.copy(fontSize = 15.5.sp, lineHeight = 22.sp), color = c.t1, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            Text(m.memory, style = BrainType.body.copy(fontSize = BrainFontSize.s15_5, lineHeight = 22.sp), color = c.t1, maxLines = 3, overflow = TextOverflow.Ellipsis)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 val date = (m.validFrom ?: m.updatedAt ?: m.createdAt)?.let { dayLabel?.invoke(it) ?: shortDate(it.take(10)) }
                 m.category?.let {

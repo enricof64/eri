@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chat.artifacts
 
+import io.github.enricof64.eri.ui.theme.Radii
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -82,7 +83,7 @@ fun ArtifactCard(ref: ArtifactRef, selected: Boolean, onOpen: (ArtifactRef) -> U
     val scheme = MaterialTheme.colorScheme
     Surface(
         onClick = { onOpen(ref) },
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(Radii.tile),
         color = io.github.enricof64.eri.ui.theme.BrainTheme.colors.s1,
         border = BorderStroke(1.dp, if (selected) io.github.enricof64.eri.ui.theme.BrainTheme.colors.t1 else io.github.enricof64.eri.ui.theme.BrainTheme.colors.line),
         modifier = modifier.widthIn(max = 420.dp).fillMaxWidth(),

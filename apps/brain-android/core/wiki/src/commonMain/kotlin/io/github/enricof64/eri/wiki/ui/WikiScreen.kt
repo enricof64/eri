@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.wiki.ui
 
+import io.github.enricof64.eri.ui.theme.Radii
+import androidx.compose.foundation.shape.CircleShape
 import io.github.enricof64.eri.ui.theme.assistantLabel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -261,12 +263,12 @@ private fun WikiTopBar(host: WikiHost, controller: WikiController, s: WikiState,
 @Composable
 private fun ReadEditToggle(editing: Boolean, onRead: () -> Unit, onEdit: () -> Unit) {
     val c = BrainTheme.colors
-    Row(Modifier.padding(horizontal = 4.dp).clip(RoundedCornerShape(50)).background(c.s2).padding(2.dp)) {
+    Row(Modifier.padding(horizontal = 4.dp).clip(CircleShape).background(c.s2).padding(2.dp)) {
         listOf(false to stringResource(Res.string.wiki_read), true to stringResource(Res.string.wiki_edit)).forEach { (isEdit, label) ->
             val on = isEdit == editing
             Text(
                 label, style = BrainType.meta, color = if (on) c.bg else c.t2,
-                modifier = Modifier.clip(RoundedCornerShape(50)).background(if (on) c.t1 else androidx.compose.ui.graphics.Color.Transparent)
+                modifier = Modifier.clip(CircleShape).background(if (on) c.t1 else androidx.compose.ui.graphics.Color.Transparent)
                     .clickable { if (!on) { if (isEdit) onEdit() else onRead() } }.padding(horizontal = 12.dp, vertical = 6.dp),
             )
         }
@@ -278,7 +280,7 @@ private fun ReadOnlyLabel(siyuan: Boolean) {
     val c = BrainTheme.colors
     Text(
         stringResource(if (siyuan) Res.string.wiki_readonly_siyuan else Res.string.wiki_readonly), style = BrainType.meta, color = c.t3,
-        modifier = Modifier.padding(horizontal = 8.dp).clip(RoundedCornerShape(50)).background(c.s2).padding(horizontal = 10.dp, vertical = 5.dp),
+        modifier = Modifier.padding(horizontal = 8.dp).clip(CircleShape).background(c.s2).padding(horizontal = 10.dp, vertical = 5.dp),
     )
 }
 
@@ -539,7 +541,7 @@ private fun PageScreen(host: WikiHost, s: WikiState, controller: WikiController)
                     kids.forEach { r ->
                         val n = r.node
                         Row(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { if (n.id != null) controller.openPage(n.id) else controller.toggleFolder(r.key) }
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(Radii.chip)).clickable { if (n.id != null) controller.openPage(n.id) else controller.toggleFolder(r.key) }
                                 .padding(start = (4 + r.depth * 18).dp, top = 10.dp, bottom = 10.dp, end = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {

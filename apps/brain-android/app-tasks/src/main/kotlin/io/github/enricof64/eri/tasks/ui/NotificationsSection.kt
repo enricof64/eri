@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.tasks.ui
 
+import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.tasks.screens.accent
 import android.Manifest
 import android.app.Activity
@@ -34,7 +35,6 @@ import io.github.enricof64.eri.tasks.push.TasksNotifier
 import io.github.enricof64.eri.tasks.push.TasksPushChannel
 import io.github.enricof64.eri.tasks.push.TasksPushManager
 import io.github.enricof64.eri.ui.components.SectionCard
-import io.github.enricof64.eri.ui.theme.BrainColors
 import io.github.enricof64.eri.ui.theme.Space
 
 /**
@@ -57,7 +57,7 @@ fun NotificationsSection() {
         denied = !granted
         if (granted) enable()
     }
-    SectionCard(title = stringResource(R.string.notif_settings_title), icon = Icons.Rounded.Notifications, accent = BrainColors.Aqua) {
+    SectionCard(title = stringResource(R.string.notif_settings_title), icon = Icons.Rounded.Notifications, accent = BrainTheme.colors.aqua) {
         Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {

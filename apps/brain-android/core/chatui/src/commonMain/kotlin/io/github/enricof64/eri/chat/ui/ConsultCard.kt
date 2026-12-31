@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chat.ui
 
+import io.github.enricof64.eri.ui.theme.BrainFontSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -101,15 +102,15 @@ fun ConsultCard(step: ChatStep, key: String) {
             Avatar(model.agent)
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                Text(title, style = BrainType.bodySmall.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium), color = tint,
+                Text(title, style = BrainType.bodySmall.copy(fontSize = BrainFontSize.s13, fontWeight = FontWeight.Medium), color = tint,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(status, style = BrainType.mono.copy(fontSize = 11.sp), color = c.t3, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                Text(status, style = BrainType.mono.copy(fontSize = BrainFontSize.s11), color = c.t3, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     fontStyle = if (running) FontStyle.Italic else FontStyle.Normal)
                 if (model.question.isNotEmpty()) {
-                    Text(model.question, style = BrainType.bodySmall.copy(fontSize = 12.sp), color = c.t1, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    Text(model.question, style = BrainType.bodySmall.copy(fontSize = BrainFontSize.s12), color = c.t1, maxLines = 3, overflow = TextOverflow.Ellipsis)
                 }
                 if (model.answerHead.isNotEmpty()) {
-                    Text(model.answerHead, style = BrainType.bodySmall.copy(fontSize = 12.sp), color = c.t1, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(model.answerHead, style = BrainType.bodySmall.copy(fontSize = BrainFontSize.s12), color = c.t1, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 model.why?.let { WhyLine(it) }
             }
@@ -120,10 +121,10 @@ fun ConsultCard(step: ChatStep, key: String) {
             StateChip(model.state)
             Spacer(Modifier.width(6.dp))
             val ms = StepTimeline.duration(model.elapsedMs)
-            if (ms.isNotEmpty()) Text(ms, style = BrainType.mono.copy(fontSize = 11.sp), color = c.t3)
+            if (ms.isNotEmpty()) Text(ms, style = BrainType.mono.copy(fontSize = BrainFontSize.s11), color = c.t3)
             if (model.canOpen) {
                 Spacer(Modifier.width(8.dp))
-                Text(stringResource(Res.string.consult_card_open), style = BrainType.bodySmall.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium),
+                Text(stringResource(Res.string.consult_card_open), style = BrainType.bodySmall.copy(fontSize = BrainFontSize.s12, fontWeight = FontWeight.Medium),
                     color = c.t1, modifier = Modifier.clip(MaterialTheme.shapes.small).clickable(role = Role.Button) { panel = true }
                         .padding(horizontal = 6.dp, vertical = 4.dp))
             }
@@ -153,7 +154,7 @@ private fun WhyLine(why: ConsultCardModel.Why) {
         ConsultCardModel.Why.KEYWORD -> Res.string.consult_why_keyword
         ConsultCardModel.Why.MODEL_CHOICE -> Res.string.consult_why_model_choice
         ConsultCardModel.Why.USER_PICKED -> Res.string.consult_why_user_picked
-    }), style = BrainType.bodySmall.copy(fontSize = 11.sp), color = BrainTheme.colors.t3, fontStyle = FontStyle.Italic)
+    }), style = BrainType.bodySmall.copy(fontSize = BrainFontSize.s11), color = BrainTheme.colors.t3, fontStyle = FontStyle.Italic)
 }
 
 @Composable
@@ -170,7 +171,7 @@ private fun StateChip(state: ConsultCardModel.State) {
         .padding(horizontal = 8.dp, vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(7.dp).clip(CircleShape).background(tint))
         Spacer(Modifier.width(5.dp))
-        Text(word, style = BrainType.bodySmall.copy(fontSize = 11.sp), color = c.t2, maxLines = 1)
+        Text(word, style = BrainType.bodySmall.copy(fontSize = BrainFontSize.s11), color = c.t2, maxLines = 1)
     }
 }
 
@@ -196,9 +197,9 @@ fun ConsultGroupHeader(steps: List<ChatStep>) {
         verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(8.dp).clip(CircleShape).background(stateColor(g.state, c)))
         Spacer(Modifier.width(8.dp))
-        Text(head, style = BrainType.bodySmall.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium), color = c.t2)
+        Text(head, style = BrainType.bodySmall.copy(fontSize = BrainFontSize.s13, fontWeight = FontWeight.Medium), color = c.t2)
         Spacer(Modifier.width(8.dp))
-        Text(parts.joinToString(" · "), style = BrainType.mono.copy(fontSize = 11.sp), color = c.t3, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(parts.joinToString(" · "), style = BrainType.mono.copy(fontSize = BrainFontSize.s11), color = c.t3, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -207,7 +208,7 @@ private fun Avatar(name: String) {
     val c = BrainTheme.colors
     Box(Modifier.size(26.dp).clip(CircleShape).background(c.s3), contentAlignment = Alignment.Center) {
         Text(name.trim().removePrefix("ERI ").trim().take(1).uppercase().ifEmpty { "?" },
-            style = BrainType.bodySmall.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold), color = c.t1)
+            style = BrainType.bodySmall.copy(fontSize = BrainFontSize.s12, fontWeight = FontWeight.SemiBold), color = c.t1)
     }
 }
 
@@ -225,7 +226,7 @@ internal fun ConsultCallLine(s: ChatStep, full: Boolean = false) {
         StepTimeline.duration(s.ms).ifEmpty { null },
         s.error,
     )
-    Text(parts.joinToString(" · "), style = BrainType.mono.copy(fontWeight = FontWeight.Normal, fontSize = 11.5.sp, lineHeight = 16.sp),
+    Text(parts.joinToString(" · "), style = BrainType.mono.copy(fontWeight = FontWeight.Normal, fontSize = BrainFontSize.s11_5, lineHeight = 16.sp),
         color = if (s.status == "error") c.rose else c.t3, maxLines = if (full) Int.MAX_VALUE else 2,
         overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(vertical = 1.dp))
 }
@@ -242,16 +243,16 @@ private fun ConsultPanel(model: ConsultCardModel, onDismiss: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Avatar(model.agent)
                 Spacer(Modifier.width(10.dp))
-                Text(model.agent, style = BrainType.bodySmall.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold), color = c.t1,
+                Text(model.agent, style = BrainType.bodySmall.copy(fontSize = BrainFontSize.s15, fontWeight = FontWeight.SemiBold), color = c.t1,
                     modifier = Modifier.weight(1f))
                 val ms = StepTimeline.duration(model.elapsedMs)
-                if (ms.isNotEmpty()) Text(ms, style = BrainType.mono.copy(fontSize = 11.sp), color = c.t3)
+                if (ms.isNotEmpty()) Text(ms, style = BrainType.mono.copy(fontSize = BrainFontSize.s11), color = c.t3)
             }
             model.why?.let { WhyLine(it) }
             Text(stringResource(Res.string.consult_panel_thinking), style = BrainType.overline, color = c.t3)
             SelectionContainer {
                 Text(model.think.ifEmpty { stringResource(Res.string.consult_panel_no_thought) },
-                    style = BrainType.mono.copy(fontWeight = FontWeight.Normal, fontSize = 12.sp, lineHeight = 17.sp),
+                    style = BrainType.mono.copy(fontWeight = FontWeight.Normal, fontSize = BrainFontSize.s12, lineHeight = 17.sp),
                     color = if (model.think.isEmpty()) c.t3 else c.t2)
             }
             if (model.calls.isNotEmpty()) {

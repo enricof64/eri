@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.assist
 
+import io.github.enricof64.eri.ui.theme.Radii
 import io.github.enricof64.eri.ui.theme.assistantLabel
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -879,7 +880,7 @@ private fun ChatBubble(line: ChatLine) {
             fontStyle = if (line.secondary) FontStyle.Italic else FontStyle.Normal,
             color = if (line.secondary || line.fromUser) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
             // redesign v1: the user's bubble is s2 (20/20/6/20), ERI's reply is plain text
-            modifier = if (line.fromUser) Modifier.clip(RoundedCornerShape(20.dp, 20.dp, 6.dp, 20.dp))
+            modifier = if (line.fromUser) Modifier.clip(RoundedCornerShape(Radii.bubble, Radii.bubble, Radii.bubbleTail, Radii.bubble))
                 .background(BrainTheme.colors.s2)
                 .padding(horizontal = 14.dp, vertical = 10.dp)
             else Modifier.padding(vertical = Space.xs),
