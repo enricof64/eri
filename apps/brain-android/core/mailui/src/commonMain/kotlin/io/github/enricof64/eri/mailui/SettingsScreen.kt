@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.mailui
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
 import io.github.enricof64.eri.ui.components.BrainTopBar
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -78,7 +80,7 @@ internal fun SettingsScreen(env: MailAppEnv, session: MailSession, inbox: InboxS
 
 @Composable
 private fun Section(title: String) {
-    Text(title, style = BrainType.label, color = BrainTheme.colors.t2, modifier = Modifier.padding(top = Space.lg, bottom = Space.xs))
+    Text(title, style = BrainType.label, color = BrainTheme.colors.t2, modifier = Modifier.padding(top = Space.lg, bottom = Space.xs).semantics { heading() })
 }
 
 /** The lock toggle and the idle time. Only drawn while unlocked (the whole gate is), so a locked app cannot be switched off. */

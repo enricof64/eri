@@ -151,6 +151,7 @@ private fun Pairing(env: FinanceAppEnv, onDemo: () -> Unit) {
     var invite by remember { mutableStateOf<ProfileInvite?>(null) }
     val toast = rememberToaster()
     val notShared = stringResource(Res.string.eri_profile_not_shared)
+    val cameraDenied = stringResource(Res.string.qr_camera_denied)
     // the same-key share the other ERI apps use: ERI Brain asks the person before it hands the sign-in over; null when it is not installed
     val importProfile = rememberProfileImporter(env.sharingPackage) { shared -> if (shared != null) invite = shared else toast(notShared) }
     val scan = rememberQrScanner { r ->
@@ -159,7 +160,7 @@ private fun Pairing(env: FinanceAppEnv, onDemo: () -> Unit) {
                 is InviteParse.Ok -> invite = p.invite
                 is InviteParse.Invalid -> toast(p.reason)
             }
-            QrScanResult.CameraDenied -> toast("Camera")
+            QrScanResult.CameraDenied -> toast(cameraDenied)
             QrScanResult.Cancelled -> Unit
         }
     }

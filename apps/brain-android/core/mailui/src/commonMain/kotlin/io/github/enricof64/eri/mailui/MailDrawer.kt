@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.mailui
 
+import androidx.compose.ui.semantics.heading
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -160,7 +161,7 @@ private fun AccountBlock(box: MailboxInfo, state: InboxState, onSelect: (MailSel
 
 @Composable
 private fun SectionLabel(text: String) {
-    Text(text, style = BrainType.label, color = BrainTheme.colors.t3, modifier = Modifier.padding(start = Space.margin, top = Space.lg, bottom = Space.xs))
+    Text(text, style = BrainType.label, color = BrainTheme.colors.t3, modifier = Modifier.padding(start = Space.margin, top = Space.lg, bottom = Space.xs).semantics { heading() })
 }
 
 /** A 48 dp tall target: a big, calm row (icon or avatar, a name, an optional count). */
@@ -203,7 +204,7 @@ private fun FolderRow(f: FolderInfo, label: String, depth: Int, selected: Boolea
         Icon(icon, null, tint = colors.t2, modifier = Modifier.size(20.dp))
         Text(name, style = BrainType.bodySmall.copy(fontWeight = if (selected || count > 0) FontWeight.SemiBold else FontWeight.Normal), color = colors.t1, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         if (count > 0) Text(count.toString(), style = BrainType.label, color = colors.t2)
-        if (hasChildren) IconButton(onClick = onToggle, modifier = Modifier.size(40.dp)) {
+        if (hasChildren) IconButton(onClick = onToggle) {
             Icon(if (collapsed) Icons.Rounded.ExpandMore else Icons.Rounded.ExpandLess, stringResource(if (collapsed) Res.string.folder_expand else Res.string.folder_collapse), tint = colors.t2)
         }
     }

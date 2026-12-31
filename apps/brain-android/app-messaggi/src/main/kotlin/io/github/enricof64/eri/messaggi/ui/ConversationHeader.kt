@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -116,7 +117,7 @@ internal fun ChatHeader(
             )
             if (subtitle != null) {
                 Text(
-                    subtitle, style = BrainType.mono.copy(fontSize = 10.5.sp), color = c.t3,
+                    subtitle, style = BrainType.caption, color = c.t3,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -209,7 +210,7 @@ internal fun FoldChatHeader(
 ) {
     val c = BrainTheme.colors
     Row(
-        Modifier.fillMaxWidth().statusBarsPadding().height(72.dp).padding(horizontal = 16.dp),
+        Modifier.fillMaxWidth().statusBarsPadding().heightIn(min = 72.dp).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -223,7 +224,7 @@ internal fun FoldChatHeader(
             )
             if (subtitle != null) {
                 Text(
-                    subtitle, style = BrainType.mono.copy(fontSize = 10.5.sp), color = c.t3,
+                    subtitle, style = BrainType.caption, color = c.t3,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }

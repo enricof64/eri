@@ -213,7 +213,7 @@ private fun RecipientField(
 ) {
     val c = BrainTheme.colors
     Row(
-        modifier.fillMaxWidth().height(50.dp).clip(RoundedCornerShape(Radii.pill)).background(c.s2).padding(horizontal = 16.dp),
+        modifier.fillMaxWidth().heightIn(min = 50.dp).clip(RoundedCornerShape(Radii.pill)).background(c.s2).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {

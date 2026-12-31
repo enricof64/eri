@@ -17,6 +17,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -117,6 +118,9 @@ private fun tagLabel(tag: String): String? = when (tag) {
     else -> null
 }
 
+/** From this font scale an account row stacks its amount under the name. */
+private const val STACKED_AMOUNT_FONT_SCALE = 1.3f
+
 @Composable
 private fun AccountRow(a: AccountSummary, style: NumberStyle, onOpen: (AccountSummary) -> Unit) {
     val c = BrainTheme.colors
@@ -124,6 +128,8 @@ private fun AccountRow(a: AccountSummary, style: NumberStyle, onOpen: (AccountSu
     val opens = a.kind == "investment" || a.kind == "bank"
     val open = stringResource(Res.string.account_open, a.name)
     val date = rememberFriendlyDate()
+    val stacked = LocalDensity.current.fontScale > STACKED_AMOUNT_FONT_SCALE
+    val money = FinanceFormat.money(a.value, a.currency, style)
     val mod = Modifier.fillMaxWidth().let {
         if (opens) it.clickable(onClickLabel = open) { onOpen(a) }.semantics { role = Role.Button } else it
     }.padding(vertical = Space.md)
@@ -134,7 +140,9 @@ private fun AccountRow(a: AccountSummary, style: NumberStyle, onOpen: (AccountSu
             Text(a.name, style = BrainType.body, color = c.t1, maxLines = 2, overflow = TextOverflow.Ellipsis)
             val sub = (listOf(kindLabel(a.kind)) + a.tags.mapNotNull { tagLabel(it) } + listOfNotNull(a.asOf?.let { stringResource(Res.string.as_of, date(it)) })).joinToString(" · ")
             if (sub.isNotEmpty()) Text(sub, style = BrainType.meta, color = c.t3, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            // at large text sizes the amount drops under the name instead of squeezing the name column toward nothing
+            if (stacked) Text(money, style = BrainType.amount, color = c.t1, maxLines = 1)
         }
-        Text(FinanceFormat.money(a.value, a.currency, style), style = BrainType.body, color = c.t1, maxLines = 1)
+        if (!stacked) Text(money, style = BrainType.amount, color = c.t1, maxLines = 1)
     }
 }

@@ -71,6 +71,7 @@ import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 import io.github.enricof64.eri.ui.theme.Elevation
 import io.github.enricof64.eri.ui.theme.Radii
+import io.github.enricof64.eri.ui.theme.TouchTarget
 
 // Shared components of design system v1 (DESIGN.md «Components to share»).
 // Monochrome: colour only from data (dots, rings, sparklines) and the orb.
@@ -88,6 +89,7 @@ fun BrainCard(
     onClick: (() -> Unit)? = null,
     padding: PaddingValues = PaddingValues(horizontal = 18.dp, vertical = 16.dp),
     tone: CardTone = CardTone.Default,
+    onClickLabel: String? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val c = BrainTheme.colors
@@ -98,7 +100,7 @@ fun BrainCard(
         modifier.fillMaxWidth()
             .then(if (tone == CardTone.Raised) Modifier.shadow(Elevation.e2, shape, clip = false) else Modifier)
             .clip(shape).background(fill).border(1.dp, border, shape)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .then(if (onClick != null) Modifier.clickable(onClickLabel = onClickLabel, role = Role.Button, onClick = onClick) else Modifier)
             .padding(padding),
         content = content,
     )
@@ -188,9 +190,11 @@ fun BrainChip(
 /** Segmented control: s2 track, pill; the active thumb is s1 with a soft shadow. */
 @Composable
 fun BrainSegmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier,
-                   height: Dp = 40.dp, enabled: Boolean = true) {
+                   height: Dp = TouchTarget.min, enabled: Boolean = true) {
     val c = BrainTheme.colors
-    BoxWithConstraints(modifier.fillMaxWidth().height(height).clip(CircleShape).background(c.s2).padding(4.dp)) {
+    // 48 dp minimum target; the track grows with the font scale so a label is never clipped
+    val scaled = maxOf(height, (14f * LocalDensity.current.fontScale + 20f).dp)
+    BoxWithConstraints(modifier.fillMaxWidth().height(scaled).clip(CircleShape).background(c.s2).padding(4.dp)) {
         val n = options.size.coerceAtLeast(1)
         val w = maxWidth / n
         val x by animateDpAsState(w * selected.coerceIn(0, n - 1), tween(220), label = "thumb")

@@ -266,7 +266,7 @@ private fun RecipientField(
             values.forEach { a ->
                 Row(Modifier.clip(RoundedCornerShape(16.dp)).background(colors.s3).padding(start = Space.md), verticalAlignment = Alignment.CenterVertically) {
                     Text(a, style = BrainType.bodySmall, color = colors.t1)
-                    IconButton(onClick = { onRemove(a) }, modifier = Modifier.size(40.dp)) { Icon(Icons.Rounded.Close, stringResource(Res.string.action_dismiss) + " " + a, tint = colors.t2, modifier = Modifier.size(16.dp)) }
+                    IconButton(onClick = { onRemove(a) }) { Icon(Icons.Rounded.Close, stringResource(Res.string.action_dismiss) + " " + a, tint = colors.t2, modifier = Modifier.size(16.dp)) }
                 }
             }
         }

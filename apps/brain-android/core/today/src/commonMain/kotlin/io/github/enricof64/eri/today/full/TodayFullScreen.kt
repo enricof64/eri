@@ -121,6 +121,7 @@ fun TodayFullScreen(
                     ErrorState(
                         stringResource(if (state.auth) Res.string.today_error_auth_title else Res.string.today_error_title), state.message,
                         icon = if (state.auth) Icons.Rounded.LockPerson else Icons.Rounded.ErrorOutline,
+                        actionLabel = stringResource(Res.string.today_error_retry),
                         onAction = onRefresh,
                         modifier = Modifier.widthIn(max = 480.dp),
                     )

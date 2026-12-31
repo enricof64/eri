@@ -148,7 +148,7 @@ fun ErrorState(
     message: String,
     modifier: Modifier = Modifier,
     icon: ImageVector = Icons.Rounded.CloudOff,
-    actionLabel: String = "Riprova",
+    actionLabel: String,
     onAction: (() -> Unit)? = null,
 ) = BrainErrorState(
     kind = BrainErrorKind.Server, title = title, modifier = modifier, body = message, icon = icon,
