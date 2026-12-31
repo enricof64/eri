@@ -368,7 +368,7 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Uni
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton({ scope.launch { if (!ctl.back()) ctl.closeAll() } }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.back)) }
             Column(Modifier.weight(1f)) {
-                Text(crumb.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(crumb.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
                 if (crumb.path.isNotEmpty()) Text(crumb.path, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             // the trash is for those who can restore from it: the entry point of a reader stays hidden
@@ -653,8 +653,8 @@ private fun PreviewScreen(env: FilesEnv, req: PreviewRequest, close: () -> Unit)
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize().screenInsets()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(close) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.close)) }
-                Text(current?.name.orEmpty(), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                IconButton(close) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.back)) }
+                Text(current?.name.orEmpty(), Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 // the preview closes first: it would show the old content after the editor
                 if (current != null && officeMode != null) TextButton({ close(); office?.open?.invoke(OfficeRequest(req.space, current, officeMode)) }) {
                     Text(stringResource(if (officeMode == io.github.enricof64.eri.files.EditMode.EDIT) Res.string.office_edit else Res.string.office_view))

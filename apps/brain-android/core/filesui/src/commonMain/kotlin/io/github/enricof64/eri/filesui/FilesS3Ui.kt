@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.filesui
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -81,7 +83,7 @@ internal fun FolderPickerContent(picker: FolderPicker, confirm: String, onBack: 
             IconButton({ scope.launch { if (!picker.up()) onBack() } }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.back)) }
             Text(
                 dest?.let { if (it.path.isEmpty()) it.title else it.path } ?: stringResource(Res.string.picker_choose_space),
-                style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).semantics { heading() },
             )
         }
         note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
@@ -158,7 +160,7 @@ internal fun TrashScreen(env: FilesEnv, space: String, role: SpaceRole, onClose:
             Column(Modifier.fillMaxSize().screenInsets()) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.back)) }
-                    Text(stringResource(Res.string.trash_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                    Text(stringResource(Res.string.trash_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).semantics { heading() })
                     val has = (listing as? TrashController.Listing.Ready)?.entries?.isNotEmpty() == true
                     if (canEmpty && has) TextButton({ confirm = TrashConfirm.Empty }) { Text(stringResource(Res.string.trash_empty_action)) }
                 }
@@ -227,7 +229,7 @@ internal fun FolderShareDialog(env: FilesEnv, space: String, folder: FileItem, o
             Column(Modifier.fillMaxSize().screenInsets()) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.back)) }
-                    Text(stringResource(Res.string.share_folder_title, folder.name), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(stringResource(Res.string.share_folder_title, folder.name), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
                 }
                 Text(stringResource(Res.string.share_folder_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp))
                 when (val s = sheet) {

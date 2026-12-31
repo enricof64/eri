@@ -219,8 +219,11 @@ A person creates a call link in an app or the dashboard; a guest opens it in a b
 | `VIDEO_CALL_WORKER` | `1` | The sweeper that closes the rooms of expired calls and deletes old rows. Only `0`, `false` or `no` turn it off; it never starts while the feature is off. |
 | `VIDEO_CALL_TICK_S` | `30` | Seconds between two sweeps. |
 | `VIDEO_CALL_RETENTION_DAYS` | `7` | Days an ended call's row stays before it is deleted. |
-| `VIDEO_CALLS_RECORDING_ENABLED` | `0` (off) | The host's record button (`POST /v1/calls/video/{id}/recording`). Needs the recorder participant, which is not shipped yet: while there is none the button answers 503 and nothing is ever shown as recording. See [video-call-recording.md](../../dev/video-call-recording.md). |
-| `VIDEO_CALL_RECORDING_KEEP_DAYS` | `7` | Days the raw audio of a recorded call is kept before it is purged (used by the recorder, slice 2). 1 to 90. |
+| `VIDEO_CALLS_RECORDING_ENABLED` | `0` (off) | The host's record button (`POST /v1/calls/video/{id}/recording`). Needs a recorder (the hidden participant of the recorder image, installed with `recorder.install`): while none is installed the button answers 503 and nothing is ever shown as recording. See [video-call-recording.md](../../dev/video-call-recording.md). |
+| `VIDEO_CALL_RECORDING_KEEP_DAYS` | `7` | Days the raw audio of a recorded call is kept before it is purged (the sweeper deletes the files and the names that went with them; the note and the contact entry stay). 1 to 90. |
+| `VIDEO_CALL_RECORDING_DIR` | `/data/video_recordings` | Where the recorder writes the audio, one folder per recording. Only files inside it are ever read or deleted. |
+| `VIDEO_CALL_NOTE_CATEGORY` | `Calls` | The Notes folder the finished call's note goes to. |
+| `VIDEO_CALL_RECORDING_ATTEMPTS` | `3` | Times the processing of one recording is tried (5 minutes apart, then 10, ...) before it is marked failed. 1 to 10. |
 
 Compose-only variables of `docker-compose.video.yml`: `LIVEKIT_CONFIG_FILE` (config file, default `./install/video-livekit.yaml`), `LIVEKIT_SIGNAL_BIND` (default `127.0.0.1:7880`), `LIVEKIT_MEDIA_BIND` (address the media ports 7881/tcp and 7882/udp are bound to, default `127.0.0.1`: nothing is reachable from outside until you set it), `LIVEKIT_MEM_LIMIT` (`512m`), `LIVEKIT_CPUS` (`2`).
 
