@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import io.github.enricof64.eri.ui.components.brainAnimateItem
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -505,7 +506,9 @@ fun ConversationPane(
                 }
                 extras?.listHead?.invoke(this)
                 itemsIndexed(rows, key = { _, m -> m.listKey }) { i, m ->
-                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    // a new bubble fades in lightly and the rest slide into place; nothing moves under reduce-motion
+                    val animate = if (reduceMotion) Modifier else brainAnimateItem()
+                    Column(Modifier.fillMaxWidth().then(animate), horizontalAlignment = Alignment.CenterHorizontally) {
                         Box(Modifier.widthIn(max = 820.dp)) {
                             val replyOk = extras == null && model.online && actions.message.onReply != null &&
                                 io.github.enricof64.eri.chat.conversation.ReplyQuote.canReply(s, m, editing = model.editing != null)
@@ -549,7 +552,8 @@ fun ConversationPane(
                 }
                 approvalRows.forEach { row ->
                     item(key = row.key) {
-                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                        val animate = if (reduceMotion) Modifier else brainAnimateItem()
+                        Box(Modifier.fillMaxWidth().then(animate), contentAlignment = Alignment.TopCenter) {
                             Box(Modifier.widthIn(max = 820.dp)) {
                                 when (row) {
                                     is io.github.enricof64.eri.chat.conversation.ApprovalRow.Single -> {
