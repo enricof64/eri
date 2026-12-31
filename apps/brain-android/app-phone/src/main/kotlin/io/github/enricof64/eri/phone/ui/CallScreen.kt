@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -300,7 +302,7 @@ fun CallScreen(
                 sims.forEach { sim ->
                     Text(io.github.enricof64.eri.phone.domain.SimPicker.short(sim).ifBlank { sim.label }, style = BrainType.body, color = c.t1,
                         textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().clip(CircleShape).background(c.s2)
-                            .clickable { actions.selectAccount(p.id, sim.id) }.padding(vertical = 14.dp))
+                            .clickable(role = Role.Button) { actions.selectAccount(p.id, sim.id) }.padding(vertical = 14.dp))
                 }
             }
             Spacer(Modifier.weight(1f))
@@ -389,9 +391,9 @@ fun CallScreen(
                         visibleLabel = if (recording) Recents.duration(recSeconds) else stringResource(R.string.ctl_record),
                     ) { if (canRecord || recording) actions.record() else actions.recorderHelp() }
                     when {
-                        acts.merge -> Control(Icons.AutoMirrored.Rounded.CallMerge, stringResource(Res.string.ctl_merge), false) { actions.merge(p.id) }
-                        acts.swap && held != null -> Control(Icons.Rounded.SwapCalls, stringResource(Res.string.ctl_swap), false) { actions.swap(p.id, held.id) }
-                        else -> Control(Icons.Rounded.AddIcCall, stringResource(Res.string.ctl_add), false, dim = !acts.addCall) { if (acts.addCall) actions.addCall() }
+                        acts.merge -> Control(Icons.AutoMirrored.Rounded.CallMerge, stringResource(Res.string.ctl_merge), false, toggle = false) { actions.merge(p.id) }
+                        acts.swap && held != null -> Control(Icons.Rounded.SwapCalls, stringResource(Res.string.ctl_swap), false, toggle = false) { actions.swap(p.id, held.id) }
+                        else -> Control(Icons.Rounded.AddIcCall, stringResource(Res.string.ctl_add), false, dim = !acts.addCall, toggle = false) { if (acts.addCall) actions.addCall() }
                     }
                 }
                 if (!p.emergency) actions.inviteVideo?.let { invite ->
@@ -413,12 +415,14 @@ fun CallScreen(
                     val defaults = listOf(stringResource(Res.string.reply_busy), stringResource(Res.string.reply_later), stringResource(Res.string.reply_driving))
                     replyTexts.ifEmpty { defaults }.forEach { text ->
                         Text(text, style = BrainType.bodySmall, color = c.t1, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
-                            .background(c.s2).clickable { actions.rejectWithMessage(p.id, text) }.padding(horizontal = 14.dp, vertical = 10.dp))
+                            .background(c.s2).clickable(role = Role.Button) { actions.rejectWithMessage(p.id, text) }
+                            .heightIn(min = io.github.enricof64.eri.ui.theme.TouchTarget.min).wrapContentHeight(Alignment.CenterVertically).padding(horizontal = 14.dp, vertical = 10.dp))
                     }
                 }
             }
             Text(stringResource(Res.string.reject_with_message), style = BrainType.label, color = c.t2,
-                modifier = Modifier.clip(CircleShape).clickable { replies = !replies }.padding(horizontal = 14.dp, vertical = 8.dp))
+                modifier = Modifier.clip(CircleShape).clickable(role = Role.Button) { replies = !replies }
+                    .heightIn(min = io.github.enricof64.eri.ui.theme.TouchTarget.min).wrapContentHeight(Alignment.CenterVertically).padding(horizontal = 14.dp, vertical = 8.dp))
             // §189.30: swipe right to answer, left to decline (TalkBack: two actions)
             SwipeToAnswer(onAnswer = { actions.answer(p.id) }, onDecline = { actions.reject(p.id) },
                 modifier = Modifier.padding(bottom = 30.dp, top = 8.dp), pulse = { ring.floatValue })
@@ -517,31 +521,34 @@ private fun routeName(r: AudioRoute, a: AudioUi): String = when (r) {
 }
 
 @Composable
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 private fun Banner(text: String, actions: @Composable () -> Unit) {
     val c = BrainTheme.colors
-    Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(c.s2)
-        .padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Icon(Icons.Rounded.PhoneInTalk, null, tint = c.t2, modifier = Modifier.size(18.dp))
-        Text(text, style = BrainType.bodySmall, color = c.t1, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        actions()
+    // the text on top, the actions below and wrapping: three 48 dp targets do not fit beside it on a phone
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(c.s2)
+        .padding(horizontal = 14.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(Icons.Rounded.PhoneInTalk, null, tint = c.t2, modifier = Modifier.size(18.dp))
+            Text(text, style = BrainType.bodySmall, color = c.t1, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) { actions() }
     }
 }
 
+/** A pill action of the call banners: at least 48 dp tall (time-critical), announced as a button. */
 @Composable
 private fun SmallAction(label: String, onClick: () -> Unit) {
     val c = BrainTheme.colors
-    Text(label, style = BrainType.label, color = c.bg, modifier = Modifier.clip(CircleShape).background(c.t1).clickable(onClick = onClick)
-        .padding(horizontal = 12.dp, vertical = 6.dp))
+    Box(Modifier.heightIn(min = io.github.enricof64.eri.ui.theme.TouchTarget.min).clip(CircleShape).background(c.t1)
+        .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
+        Text(label, style = BrainType.label, color = c.bg)
+    }
 }
 
 /** DESIGN.md §3: End call — a 76dp circle with NO label (icon only, the contentDescription carries the name). */
 @Composable
-private fun RoundButton(icon: ImageVector, label: String, color: androidx.compose.ui.graphics.Color, onClick: () -> Unit) {
-    val c = BrainTheme.colors
-    Box(Modifier.size(76.dp).clip(CircleShape).background(color).clickable(role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
-        Icon(icon, label, tint = c.bg, modifier = Modifier.size(34.dp))
-    }
-}
+private fun RoundButton(icon: ImageVector, label: String, color: androidx.compose.ui.graphics.Color, onClick: () -> Unit) =
+    io.github.enricof64.eri.ui.components.BrainCallButton(io.github.enricof64.eri.ui.components.CallButtonKind.End, label, onClick)
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 private fun Modifier.combinedOrb(onLong: () -> Unit): Modifier =

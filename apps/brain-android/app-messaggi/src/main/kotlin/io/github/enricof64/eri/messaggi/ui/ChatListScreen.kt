@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.messaggi.ui
 
+import io.github.enricof64.eri.ui.components.brainAnimateItem
 import io.github.enricof64.eri.ui.components.asHeading
 import io.github.enricof64.eri.ui.components.BrainTopBar
 import io.github.enricof64.eri.ui.components.AccountMenuItem
 import io.github.enricof64.eri.ui.components.BrainAccountMenu
-import io.github.enricof64.eri.ui.components.brainAnimateItem
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi

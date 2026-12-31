@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.mailui
 
-import io.github.enricof64.eri.ui.components.AccountMenuItem
-import io.github.enricof64.eri.ui.components.BrainAccountMenu
-import io.github.enricof64.eri.ui.components.BrainTopBar
 import io.github.enricof64.eri.ui.components.BrainAction
 import io.github.enricof64.eri.ui.components.BrainEmptyState
 import io.github.enricof64.eri.ui.components.BrainLoading
 import io.github.enricof64.eri.ui.components.BrainLoadingKind
 import io.github.enricof64.eri.ui.components.brainAnimateItem
 import androidx.compose.material.icons.rounded.Inbox
+import io.github.enricof64.eri.ui.components.AccountMenuItem
+import io.github.enricof64.eri.ui.components.BrainAccountMenu
+import io.github.enricof64.eri.ui.components.BrainTopBar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable

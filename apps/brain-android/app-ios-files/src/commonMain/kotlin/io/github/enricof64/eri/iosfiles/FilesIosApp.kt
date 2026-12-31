@@ -70,6 +70,10 @@ class FilesAppEnv(
     val text: FilesAppTexts = FilesAppTexts.English,
     /** Files other apps shared to ERI Files (the share extension's inbox); null = none (no App Group in this build). */
     val shares: io.github.enricof64.eri.filesui.SharedFilesSource? = null,
+    /** True once a tapped link (a notification of an offered share, `eri-files://invitations`) asks for the invitations inbox; see [invitationLinkSeen]. */
+    val invitationLink: kotlinx.coroutines.flow.StateFlow<Boolean> = kotlinx.coroutines.flow.MutableStateFlow(false),
+    /** The screen took the link: it is cleared, so a later switch of profile does not open the inbox again. */
+    val invitationLinkSeen: () -> Unit = {},
 )
 
 /** The words of the shell around the shared screens (the screens themselves are Compose resources, en + it). */
@@ -128,7 +132,11 @@ fun FilesIosApp(env: FilesAppEnv) {
                 adding -> Pairing(env, tryDemo = null, paste = { pasting = true }, back = { adding = false }, firstProfile = false)
                 else -> {
                     val filesEnv = remember(active.id, active.serverUrl, active.filesUrl) { env.envFor(active) { adding = true }!! }
-                    io.github.enricof64.eri.filesui.IncomingSharesGate(env.shares, filesEnv) { FilesRoot(filesEnv, env.devOpen) }
+                    // the inbox opens once per link, for the profile that is active when it is seen
+                    val link by env.invitationLink.collectAsState()
+                    var inbox by remember(active.id) { mutableStateOf(false) }
+                    LaunchedEffect(link) { if (link) { inbox = true; env.invitationLinkSeen() } }
+                    io.github.enricof64.eri.filesui.IncomingSharesGate(env.shares, filesEnv) { FilesRoot(filesEnv, env.devOpen, openInvitations = inbox) }
                 }
             }
         }

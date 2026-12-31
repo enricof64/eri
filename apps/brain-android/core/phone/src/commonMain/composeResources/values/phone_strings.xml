@@ -246,6 +246,8 @@
     <string name="use_second_brain_profile">Use the ERI Brain profile</string>
     <string name="video">Video</string>
     <string name="video_soon">Video (soon)</string>
+    <string name="video_start">Start video call</string>
+    <string name="video_invite_number">Invite to video call</string>
     <string name="voip_apps">Per app</string>
     <string name="voip_ask">Ask</string>
     <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->

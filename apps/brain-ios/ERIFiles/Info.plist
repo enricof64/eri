@@ -28,5 +28,28 @@
 		<string>en</string>
 		<string>it</string>
 	</array>
+	<!-- Spec 1016.4: ERI Files answers eri-files://invitations (the `brain` scheme belongs to ERI Brain). -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>io.github.enricof64.eri.files.ios.link</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>eri-files</string>
+			</array>
+		</dict>
+	</array>
+	<!-- Spec 1016.4: the upload queue (processing, with network) and the invitation check (app refresh) run in the background. Info.plist keys, not capabilities: no portal change. -->
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>io.github.enricof64.eri.files.ios.upload</string>
+		<string>io.github.enricof64.eri.files.ios.invitations</string>
+	</array>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>processing</string>
+		<string>fetch</string>
+	</array>
 </dict>
 </plist>
