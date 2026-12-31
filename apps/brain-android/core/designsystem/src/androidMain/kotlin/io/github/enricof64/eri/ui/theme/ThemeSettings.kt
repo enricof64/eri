@@ -6,7 +6,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -54,16 +56,21 @@ object ThemeSettings {
     /** The wire value of the current choice. */
     fun wire(context: Context): String = (mode(context).value ?: ThemeMode.SYSTEM).name.lowercase()
 
+    private fun store(context: Context) = ThemeModeStore(object : ThemeStorage {
+        private val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        override fun get() = prefs.getString(KEY, null)
+        override fun put(value: String) { prefs.edit().putString(KEY, value).apply() }
+    })
+
     private fun write(context: Context, mode: ThemeMode) {
-        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, mode.name).apply()
+        store(context).write(mode)
         _mode.value = mode
     }
 
-    private fun read(context: Context): ThemeMode =
-        parse(context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null))
+    private fun read(context: Context): ThemeMode = store(context).read()
 
     /** Unknown or missing → [ThemeMode.SYSTEM]. */
-    fun parse(raw: String?): ThemeMode = ThemeMode.entries.firstOrNull { it.name == raw } ?: ThemeMode.SYSTEM
+    fun parse(raw: String?): ThemeMode = ThemeModeStore.parse(raw)
 }
 
 /**
@@ -87,5 +94,6 @@ fun BrainAppTheme(systemBars: Boolean = true, content: @Composable () -> Unit) {
             activity.enableEdgeToEdge(statusBarStyle = bar, navigationBarStyle = bar)
         }
     }
-    BrainTheme(mode, content = content)
+    val controller = remember(mode) { ThemeController(mode) { ThemeSettings.set(context, it) } }
+    CompositionLocalProvider(LocalThemeController provides controller) { BrainTheme(mode, content = content) }
 }

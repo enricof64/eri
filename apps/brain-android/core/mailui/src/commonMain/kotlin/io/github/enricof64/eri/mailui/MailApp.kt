@@ -55,24 +55,29 @@ import org.jetbrains.compose.resources.stringResource
  * «Try the demo» that needs no server. Everything below the gate reads through [MailSession].
  */
 @Composable
-fun MailApp(env: MailAppEnv) {
-    BrainTheme(ThemeMode.SYSTEM) {
-        var ready by remember { mutableStateOf(false) }
-        LaunchedEffect(Unit) { env.devPrepare(); ready = true }
-        if (!ready) return@BrainTheme
-        val lockState by env.appLock.state.collectAsState()
-        (lockState as? LockState.Locked)?.let { locked ->
-            LockScreen(env.appLock, locked.reason)
-            return@BrainTheme
-        }
-        var demo by rememberSaveable { mutableStateOf(env.startInDemo) }
-        val profiles by env.repository.profiles.state.collectAsState()
-        val active = profiles.active
-        when {
-            demo -> SessionHost(env, "demo", demo = true, onLeave = { demo = false })
-            active == null -> Pairing(env, onDemo = { demo = true })
-            else -> SessionHost(env, active.id, demo = false, onLeave = {})
-        }
+fun MailApp(env: MailAppEnv, ownTheme: Boolean = false) {
+    // Android: the host's BrainAppTheme already follows the system and the person's choice, so the app never forces a theme.
+    // A host without such a wrapper passes ownTheme = true to get the system theme from here.
+    if (ownTheme) BrainTheme(ThemeMode.SYSTEM) { MailGate(env) } else MailGate(env)
+}
+
+@Composable
+private fun MailGate(env: MailAppEnv) {
+    var ready by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { env.devPrepare(); ready = true }
+    if (!ready) return
+    val lockState by env.appLock.state.collectAsState()
+    (lockState as? LockState.Locked)?.let { locked ->
+        LockScreen(env.appLock, locked.reason)
+        return
+    }
+    var demo by rememberSaveable { mutableStateOf(env.startInDemo) }
+    val profiles by env.repository.profiles.state.collectAsState()
+    val active = profiles.active
+    when {
+        demo -> SessionHost(env, "demo", demo = true, onLeave = { demo = false })
+        active == null -> Pairing(env, onDemo = { demo = true })
+        else -> SessionHost(env, active.id, demo = false, onLeave = {})
     }
 }
 

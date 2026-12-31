@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.financeui
 
+import io.github.enricof64.eri.ui.components.BrainThemeSettingCard
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,6 +44,7 @@ import io.github.enricof64.eri.ui.components.accountInitials
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 import io.github.enricof64.eri.ui.theme.Space
+import org.jetbrains.compose.resources.stringArrayResource
 import org.jetbrains.compose.resources.stringResource
 
 /** What the avatar menu offers, in this order. Same shape as ERI Files: Settings and About, then the way out (the demo has no account to sign out of). */
@@ -115,6 +117,7 @@ internal fun FinanceSettingsScreen(lock: AppLockController, session: FinanceSess
                 Text(stringResource(Res.string.tx_entry), style = BrainType.cardTitle, color = BrainTheme.colors.t1)
                 Text(stringResource(Res.string.tx_entry_hint), style = BrainType.meta, color = BrainTheme.colors.t3)
             }
+            BrainThemeSettingCard(stringResource(Res.string.theme_title), stringResource(Res.string.theme_blurb), stringArrayResource(Res.array.theme_options), Modifier.padding(top = Space.sm))
             PrivacySettings(lock, screenshots)
             io.github.enricof64.eri.ui.account.LegalLinksRow()
           }

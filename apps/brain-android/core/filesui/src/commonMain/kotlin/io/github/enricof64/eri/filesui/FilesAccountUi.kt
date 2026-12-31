@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.filesui
 
+import io.github.enricof64.eri.ui.components.BrainThemeSettingCard
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -48,6 +49,7 @@ import io.github.enricof64.eri.filesui.resources.*
 import io.github.enricof64.eri.ui.components.BrainTopBar
 import io.github.enricof64.eri.ui.components.Avatar
 import io.github.enricof64.eri.ui.components.FileBrowserBackHandler
+import org.jetbrains.compose.resources.stringArrayResource
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -149,6 +151,7 @@ internal fun FilesSettingsScreen(env: FilesEnv, openServer: () -> Unit, openDevi
                     env.onExitDemo?.let { OutlinedButton(it, Modifier.padding(16.dp)) { Text(stringResource(Res.string.exit_demo)) } }
                 }
                 HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                BrainThemeSettingCard(stringResource(Res.string.theme_title), stringResource(Res.string.theme_blurb), stringArrayResource(Res.array.theme_options), Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
                 Text(stringResource(Res.string.settings_files), Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 ListItem(headlineContent = { Text(stringResource(Res.string.server_title)) }, leadingContent = { Icon(Icons.Rounded.Settings, null) }, modifier = Modifier.clickable(onClick = openServer))
                 if (hasInvitations) {

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.mailui
 
+import io.github.enricof64.eri.ui.components.BrainThemeSettingCard
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.heading
 import io.github.enricof64.eri.ui.components.BrainTopBar
@@ -35,6 +36,7 @@ import io.github.enricof64.eri.ui.components.BrainSegmented
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 import io.github.enricof64.eri.ui.theme.Space
+import org.jetbrains.compose.resources.stringArrayResource
 import org.jetbrains.compose.resources.stringResource
 
 /** Settings: which mailboxes can be organised, how much mail this phone keeps, the app lock, sign-out. Only reachable while unlocked. */
@@ -68,6 +70,7 @@ internal fun SettingsScreen(env: MailAppEnv, session: MailSession, inbox: InboxS
             Text(stringResource(Res.string.cache_stats, inbox.stats.conversations, inbox.stats.messages), style = BrainType.meta, color = colors.t2, modifier = Modifier.padding(top = Space.xs))
             OutlinedButton(onClick = c::clearCopy, modifier = Modifier.padding(top = Space.sm)) { Text(stringResource(Res.string.cache_clear)) }
             Text(stringResource(Res.string.cache_clear_hint), style = BrainType.meta, color = colors.t3, modifier = Modifier.padding(top = Space.xs))
+            BrainThemeSettingCard(stringResource(Res.string.theme_title), stringResource(Res.string.theme_blurb), stringArrayResource(Res.array.theme_options), Modifier.padding(top = Space.lg))
             if (!session.demo) env.alerts?.let { NewMailSettings(it) }
             PrivacySettings(env.appLock, env.screenshots)
             TextButton(onClick = onLeave, modifier = Modifier.padding(top = Space.lg)) {
