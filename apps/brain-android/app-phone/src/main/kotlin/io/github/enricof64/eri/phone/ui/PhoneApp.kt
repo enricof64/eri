@@ -123,6 +123,7 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
     val ui by vm.ui.collectAsStateWithLifecycle()
     val choices by vm.channels.collectAsStateWithLifecycle()
     val simChoices by app.sims.choices.collectAsStateWithLifecycle()
+    val confirmCall by app.callConfirm.on.collectAsStateWithLifecycle()
     val hits by vm.hits.collectAsStateWithLifecycle()
     val sims by vm.sims.collectAsStateWithLifecycle()
     val isDefault by vm.isDefault.collectAsStateWithLifecycle()
@@ -565,6 +566,7 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
                                         verdictOf = { n -> ChannelChoices.keyOf(n)?.let { lookups[it] } },
                                         blocked = if (vm.canBlock()) ({ n -> blockTick.let { vm.isBlocked(n) } }) else null,
                                         onBlock = { n, b -> setBlocked(n, b) },
+                                        confirmCall = confirmCall,
                                         simLabel = { id -> if (sims.size >= 2) sims.firstOrNull { it.id == id }?.let { io.github.enricof64.eri.phone.domain.SimPicker.short(it) } else null },
                                         wide = wide, selectedId = selectedRecentId, onSelect = { selectedRecentId = it })
                                 }
@@ -774,6 +776,7 @@ private fun EriScreen(
     val callsOn by app.assistantCalls.callsOn.collectAsStateWithLifecycle()
     val cardOn by app.assistantCalls.cardOn.collectAsStateWithLifecycle()
     val saver by app.assistantCalls.dataSaver.collectAsStateWithLifecycle()
+    val confirmCall by app.callConfirm.on.collectAsStateWithLifecycle()
     val noPush = stringResource(R.string.assistant_calls_no_push)
     val callsPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         (ctx as? android.app.Activity)?.let { act ->
@@ -843,6 +846,7 @@ private fun EriScreen(
         onAccountsShown = { writer.setShownKeys(it); refreshAccounts() },
         onSaveReplies = { app.replies.set(it) },
         onSpamChange = { app.spam.set(it) },
+        confirmCallOn = confirmCall, onConfirmCall = { app.callConfirm.set(it) },
         assistantCallsOn = callsOn, assistantCardOn = cardOn, dataSaver = saver.name.lowercase(),
         onAssistantCalls = { on ->
             app.assistantCalls.setCalls(on)

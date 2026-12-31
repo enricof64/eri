@@ -203,4 +203,8 @@
     <string name="perm_grant">Concedi</string>
     <string name="perm_open_settings">Apri impostazioni Android</string>
     <string name="perm_close">Chiudi</string>
+    <string name="confirm_call_title">Conferma prima di chiamare dai Recenti</string>
+    <string name="confirm_call_body">Toccando una chiamata recente compare per 2 secondi “Chiamo…” con Annulla prima che parta la chiamata. Spento: il tocco chiama subito.</string>
+    <string name="calling_chip">Chiamo %1$s…</string>
+    <string name="calling_undo">Annulla</string>
 </resources>

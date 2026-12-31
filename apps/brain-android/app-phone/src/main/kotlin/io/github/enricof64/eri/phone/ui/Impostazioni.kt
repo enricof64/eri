@@ -146,6 +146,9 @@ fun ImpostazioniScreen(
     dataSaver: String = "auto",
     onAssistantCalls: (Boolean) -> Unit = {},
     onAssistantCard: (Boolean) -> Unit = {},
+    /** «Confirm before calling from Recents»: a 2 s undo chip before the call starts. Off by default. */
+    confirmCallOn: Boolean = false,
+    onConfirmCall: (Boolean) -> Unit = {},
     onDataSaver: (String) -> Unit = {},
     /** Video-call defaults (link lifetime, E2EE, recording): the card is drawn only when the server offers video calls. */
     videoCapability: io.github.enricof64.eri.shared.video.VideoCapability = io.github.enricof64.eri.shared.video.VideoCapability.OFF,
@@ -228,6 +231,11 @@ fun ImpostazioniScreen(
                     icon = Icons.Rounded.GraphicEq, title = stringResource(R.string.assistant_calls_title, carLabel),
                     subtitle = stringResource(R.string.assistant_calls_body, carLabel),
                     checked = assistantCallsOn, onCheckedChange = onAssistantCalls, enabled = connected, divider = true,
+                )
+                ToggleRow(
+                    icon = Icons.Rounded.PhoneAndroid, title = stringResource(R.string.confirm_call_title),
+                    subtitle = stringResource(R.string.confirm_call_body),
+                    checked = confirmCallOn, onCheckedChange = onConfirmCall, divider = true,
                 )
                 ToggleRow(
                     icon = Icons.Rounded.PhoneAndroid, title = stringResource(R.string.assistant_card_title),
