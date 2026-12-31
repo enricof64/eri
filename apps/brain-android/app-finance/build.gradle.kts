@@ -82,6 +82,13 @@ dependencies {
     testImplementation(kotlin("test"))
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.robolectric)
+    // Reference screenshots on the JVM (see src/testDebug/.../parity); only run by ./gradlew :app-finance:recordParityShots.
+    testImplementation(libs.roborazzi)
+    testImplementation(libs.roborazzi.compose)
+    testImplementation(libs.compose.ui.test.junit4)
+    testImplementation(libs.ktor.client.mock)
 }
+
+apply(from = "../gradle/parity.gradle.kts")
 
 android.testOptions.unitTests.isIncludeAndroidResources = true

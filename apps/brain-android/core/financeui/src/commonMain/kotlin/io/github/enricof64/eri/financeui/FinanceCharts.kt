@@ -16,6 +16,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -32,7 +33,8 @@ import io.github.enricof64.eri.ui.theme.BrainTheme
 /** A line with a soft fill under it: [values] oldest first; a single value draws a dot. */
 @Composable
 internal fun LineChart(values: List<Double>, summary: String, color: Color, modifier: Modifier = Modifier, height: Dp = 120.dp) {
-    val ratios = ChartMath.lineRatios(values)
+    val hidden = LocalAmountsHidden.current
+    val ratios = ChartMath.lineRatios(values, hidden)
     Canvas(modifier.fillMaxWidth().height(height).semantics { contentDescription = summary }) {
         if (ratios.isEmpty()) return@Canvas
         val pad = 4.dp.toPx()
@@ -40,7 +42,7 @@ internal fun LineChart(values: List<Double>, summary: String, color: Color, modi
         val h = size.height - 2 * pad
         fun x(i: Int) = pad + if (ratios.size == 1) w / 2f else w * i / (ratios.size - 1)
         fun y(r: Float) = pad + h * (1f - r)
-        if (ratios.size == 1) {
+        if (ratios.size == 1 && !hidden) {
             drawCircle(color, 4.dp.toPx(), Offset(x(0), y(ratios[0])))
             return@Canvas
         }
@@ -51,6 +53,11 @@ internal fun LineChart(values: List<Double>, summary: String, color: Color, modi
             lineTo(x(0), size.height - pad)
             close()
         }
+        if (hidden) {
+            // amounts hidden: a flat dashed line, no fill and no end dot; the picture carries no figure and no trend
+            drawPath(line, color, style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 10f))))
+            return@Canvas
+        }
         drawPath(fill, color.copy(alpha = 0.14f))
         drawPath(line, color, style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round))
         drawCircle(color, 3.5.dp.toPx(), Offset(x(ratios.lastIndex), y(ratios.last())))
@@ -60,7 +67,10 @@ internal fun LineChart(values: List<Double>, summary: String, color: Color, modi
 /** Income and expenses side by side for each month, on one shared scale. */
 @Composable
 internal fun MonthBars(months: List<MonthFlow>, summary: String, incomeColor: Color, expenseColor: Color, modifier: Modifier = Modifier, height: Dp = 130.dp) {
+    val hidden = LocalAmountsHidden.current
     val ceil = ChartMath.niceCeil(months.maxOfOrNull { maxOf(it.income, it.expenses) } ?: 0.0)
+    val incomeH = ChartMath.barFractions(months.map { it.income }, ceil, hidden)
+    val expenseH = ChartMath.barFractions(months.map { it.expenses }, ceil, hidden)
     Canvas(modifier.fillMaxWidth().height(height).semantics { contentDescription = summary }) {
         if (months.isEmpty()) return@Canvas
         val slot = size.width / months.size
@@ -68,8 +78,8 @@ internal fun MonthBars(months: List<MonthFlow>, summary: String, incomeColor: Co
         val gap = 1.dp.toPx()
         months.forEachIndexed { i, m ->
             val cx = slot * i + slot / 2f
-            val hIn = (size.height * ChartMath.fraction(m.income, ceil)).coerceAtLeast(2.dp.toPx())
-            val hOut = (size.height * ChartMath.fraction(m.expenses, ceil)).coerceAtLeast(2.dp.toPx())
+            val hIn = (size.height * incomeH[i]).coerceAtLeast(2.dp.toPx())
+            val hOut = (size.height * expenseH[i]).coerceAtLeast(2.dp.toPx())
             drawRoundRect(incomeColor, Offset(cx - bar - gap, size.height - hIn), Size(bar, hIn), CornerRadius(3.dp.toPx()))
             drawRoundRect(expenseColor, Offset(cx + gap, size.height - hOut), Size(bar, hOut), CornerRadius(3.dp.toPx()))
         }
@@ -79,7 +89,7 @@ internal fun MonthBars(months: List<MonthFlow>, summary: String, incomeColor: Co
 /** A tiny trend line for a category (the last months); decorative, its figures are in the row text, so it is hidden from screen readers. */
 @Composable
 internal fun Sparkline(values: List<Double>, color: Color, modifier: Modifier = Modifier) {
-    val ratios = ChartMath.lineRatios(values)
+    val ratios = ChartMath.lineRatios(values, LocalAmountsHidden.current)
     Canvas(modifier.clearAndSetSemantics { }) {
         if (ratios.size < 2) return@Canvas
         val pad = 2.dp.toPx()

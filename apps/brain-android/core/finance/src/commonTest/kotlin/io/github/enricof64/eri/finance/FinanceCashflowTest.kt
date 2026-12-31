@@ -493,4 +493,19 @@ class FinanceCashflowTest {
         assertEquals("/v1/finance/view/cashflow/report", seen.single().url.encodedPath)
         assertEquals("24", seen.single().url.parameters["months"])
     }
+
+    @Test fun theForecastIsReadOnlyWhenTheCashViewAsksForIt() = runTest {
+        val src = object : FinanceSource {
+            val asked = mutableListOf<String>()
+            override suspend fun fetch(path: String, query: Map<String, String>): String { asked += path; return FinanceDemoSource().fetch(path, query) }
+        }
+        val c = CashflowController(FinanceRepository(src, "o", nowMs = { 0L }), this)
+        c.start(); advanceUntilIdle()
+        assertTrue(src.asked.none { it.startsWith("cashflow/forecast") }, "the month view never reads the forecast")
+        assertIs<FinanceLoad.Loading>(c.state.value.forecast)
+        c.wantForecast(); advanceUntilIdle()
+        assertTrue(src.asked.any { it.startsWith("cashflow/forecast") })
+        assertIs<FinanceLoad.Ready<Forecast>>(c.state.value.forecast)
+        c.stop()
+    }
 }

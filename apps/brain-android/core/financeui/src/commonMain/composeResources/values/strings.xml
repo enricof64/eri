@@ -95,6 +95,8 @@
     <string name="privacy_lock_hint">Asked when you open the app and after it has been in the background for a while. The phone limits wrong attempts.</string>
     <string name="privacy_screenshots_toggle">Allow screenshots</string>
     <string name="privacy_screenshots_hint">Screenshots and screen recordings may show private data. This choice applies to this app on this phone only.</string>
+    <string name="privacy_switcher_toggle">Blank the app switcher while amounts are hidden</string>
+    <string name="privacy_switcher_hint">When «Hide amounts» is on, the preview of this app in the recent-apps list is left blank. Off by default; it does not block screenshots.</string>
     <string name="privacy_idle_now">At once</string>
     <string name="privacy_idle_1m">1 min</string>
     <string name="privacy_idle_5m">5 min</string>

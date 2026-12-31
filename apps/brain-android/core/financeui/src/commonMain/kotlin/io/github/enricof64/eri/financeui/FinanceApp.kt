@@ -44,6 +44,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import io.github.enricof64.eri.finance.FinanceLoad
 import io.github.enricof64.eri.finance.FinanceSection
@@ -133,7 +134,7 @@ private fun LockScreen(lock: AppLockController, reason: LockReason) {
 
 /** Settings: the lock toggle and the idle time. Only drawn while unlocked (the whole gate is), so a locked app cannot be switched off. */
 @Composable
-internal fun PrivacySettings(lock: AppLockController, screenshots: io.github.enricof64.eri.ui.privacy.ScreenshotPolicy? = null) {
+internal fun PrivacySettings(lock: AppLockController, screenshots: io.github.enricof64.eri.ui.privacy.ScreenshotPolicy? = null, switcher: SwitcherPrivacy? = null) {
     val config by lock.config.collectAsState()
     Column(Modifier.fillMaxWidth().padding(top = Space.md)) {
         Text(stringResource(Res.string.privacy_title), style = BrainType.label, color = BrainTheme.colors.t2)
@@ -157,6 +158,14 @@ internal fun PrivacySettings(lock: AppLockController, screenshots: io.github.enr
                 Switch(checked = allowed, onCheckedChange = screenshots::setAllowed)
             }
             Text(stringResource(Res.string.privacy_screenshots_hint), style = BrainType.meta, color = BrainTheme.colors.t3)
+        }
+        if (switcher != null) {
+            val on by switcher.enabled.collectAsState()
+            Row(Modifier.fillMaxWidth().padding(top = Space.md), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(Res.string.privacy_switcher_toggle), style = BrainType.body, color = BrainTheme.colors.t1, modifier = Modifier.weight(1f))
+                Switch(checked = on, onCheckedChange = switcher::setEnabled)
+            }
+            Text(stringResource(Res.string.privacy_switcher_hint), style = BrainType.meta, color = BrainTheme.colors.t3)
         }
     }
 }
@@ -279,13 +288,16 @@ private fun Shell(env: FinanceAppEnv, session: FinanceSession, account: FinanceA
         // wide screens: the content is a readable column (the bar below stays full width)
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = PhoneColumnMaxWidth).fillMaxSize()) {
+            // at a large system font the scope pill, the eye and the avatar leave no room for the title («ERI Fin…»): the pill moves to its own row below
+            val bigText = LocalDensity.current.fontScale >= LARGE_FONT_SCALE
             val controls: @Composable RowScope.() -> Unit = {
-                if (open == null && sections.size > 1) ScopePill(sections, current, { scopeSel = it.name })
+                if (open == null && sections.size > 1 && !bigText) ScopePill(sections, current, { scopeSel = it.name })
                 HideAmountsButton(hidden, env.amounts::toggle)
                 FinanceProfileButton(account, session.demo, { settings = true }, { about = true }, onLeave)
             }
             if (open != null) BrainTopBar(stringResource(Res.string.accounts_title), onBack = session.portfolio::close, backLabel = stringResource(Res.string.back), actions = controls)
             else BrainTopBar(stringResource(Res.string.app_title), actions = controls)
+            if (open == null && sections.size > 1 && bigText) Row(Modifier.padding(horizontal = Space.xs)) { ScopePill(sections, current, { scopeSel = it.name }) }
             if (session.demo) Text(stringResource(Res.string.demo_banner), style = BrainType.meta, color = BrainTheme.colors.amber, modifier = Modifier.padding(horizontal = Space.margin, vertical = Space.xs))
             val lazy = Modifier.weight(1f).fillMaxWidth()
             when (body) {
@@ -310,11 +322,14 @@ private fun Shell(env: FinanceAppEnv, session: FinanceSession, account: FinanceA
     }
     // the page may ask for cards (sync, renew, remove) only where the server says it takes the app's writes; the demo answers them itself
     val writes = session.demo || ((loaded as? FinanceLoad.Ready)?.data?.supports(io.github.enricof64.eri.finance.FinanceCapability.APP_WRITES) == true)
-    if (settings) FinanceSettingsScreen(env.appLock, session, writes, env.screenshots, env.backHandler) { settings = false }
+    if (settings) FinanceSettingsScreen(env.appLock, session, writes, env.screenshots, env.switcher, env.backHandler) { settings = false }
     if (about) FinanceAboutDialog(env.version) { about = false }
     }
     }
 }
+
+/** From this system font scale the top bar gives the scope pill its own row. */
+private const val LARGE_FONT_SCALE = 1.3f
 
 private enum class ShellBody { LOADING, UNAVAILABLE, OFF, DETAIL, TABS }
 

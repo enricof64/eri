@@ -89,6 +89,14 @@ class PrefsAmountsStore(context: Context) : io.github.enricof64.eri.financeui.Am
         set(v) { prefs.edit().putBoolean("hide_amounts", v).apply() }
 }
 
+/** «Blank the app switcher while amounts are hidden» in the same private file. Off by default. Not secret, not backed up. */
+class PrefsSwitcherSettings(context: Context) : io.github.enricof64.eri.financeui.SwitcherSettings {
+    private val prefs: SharedPreferences = context.getSharedPreferences("finance_privacy", Context.MODE_PRIVATE)
+    override var enabled: Boolean
+        get() = prefs.getBoolean("blank_switcher", io.github.enricof64.eri.financeui.SwitcherPrivacy.DEFAULT_ENABLED)
+        set(v) { prefs.edit().putBoolean("blank_switcher", v).apply() }
+}
+
 /** The foreground activity the prompt attaches to; weak, so a destroyed activity is never kept. */
 class ForegroundActivity {
     private var ref = WeakReference<FragmentActivity>(null)
