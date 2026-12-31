@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.ui.components
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -29,6 +31,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -40,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
+import io.github.enricof64.eri.ui.theme.Dur
 import io.github.enricof64.eri.ui.theme.Space
 
 /**
@@ -95,14 +100,19 @@ fun BrainTopBar(
     backLabel: String = "",
     subtitle: String? = null,
     leading: (@Composable () -> Unit)? = null,
+    collapsed: Boolean = false,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     val c = BrainTheme.colors
-    BrainTopBarFrame(modifier, onBack, backLabel, actions) {
+    // a root screen whose list has scrolled under the bar: the big title shrinks to the pushed-screen size and a hairline fades in
+    val line by animateFloatAsState(if (collapsed) 1f else 0f, tween(BrainMotion.ms(Dur.FAST, rememberReduceMotion())), label = "topBarLine")
+    val lineColor = c.line
+    val bar = modifier.drawBehind { if (line > 0f) drawLine(lineColor.copy(alpha = line), Offset(0f, size.height - 0.5f), Offset(size.width, size.height - 0.5f), strokeWidth = 1f) }
+    BrainTopBarFrame(bar, onBack, backLabel, actions) {
         leading?.invoke()
         Column(Modifier.weight(1f).padding(start = if (onBack == null && leading == null) Space.margin - Space.xs else Space.xs, end = Space.xs)) {
             Text(
-                title, style = if (onBack == null) BrainType.screenTitle else BrainTopBarTitle, color = c.t1,
+                title, style = if (onBack == null && !collapsed) BrainType.screenTitle else BrainTopBarTitle, color = c.t1,
                 maxLines = if (onBack == null) 1 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.asHeading(),
             )
             if (subtitle != null) Text(subtitle, style = BrainType.meta, color = c.t3, maxLines = 1, overflow = TextOverflow.Ellipsis)

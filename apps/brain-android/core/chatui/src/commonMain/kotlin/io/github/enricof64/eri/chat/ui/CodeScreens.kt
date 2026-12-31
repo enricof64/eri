@@ -748,7 +748,7 @@ private fun SourceStep(f: NewSessionForm, vm: CodeViewModel) {
     }
     f.costNotes.forEach { n ->
         Text(n.ifBlank { stringResource(Res.string.code_model_paid_note) }, style = MaterialTheme.typography.bodySmall,
-            color = BrainColors.Amber, modifier = Modifier.padding(top = Space.xs))
+            color = BrainTheme.colors.amber, modifier = Modifier.padding(top = Space.xs))
     }
     Spacer(Modifier.height(Space.md))
     Button(onClick = vm::create, enabled = f.canCreate, modifier = Modifier.fillMaxWidth().height(50.dp)) {
@@ -853,7 +853,7 @@ fun CodeHeader(o: OpenSession, vm: CodeViewModel, fold: CodeFoldUi) {
             Text(codeModelText(s.modelInfo, s.model) ?: (s.repo ?: s.path).orEmpty(), style = CodeMonoSmall, color = c.t3, maxLines = 1,
                 overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             if (o.active && !o.connected && !o.loading) {
-                Text(stringResource(Res.string.code_reconnecting), style = MaterialTheme.typography.labelSmall, color = BrainColors.Amber, maxLines = 1)
+                Text(stringResource(Res.string.code_reconnecting), style = MaterialTheme.typography.labelSmall, color = BrainTheme.colors.amber, maxLines = 1)
             }
             // what waits behind the fold, in one glance: the changed files
             val n = o.live.files.size
@@ -1050,8 +1050,8 @@ fun OutcomeLine(t: CodeTurn) {
     }
     val color = when {
         o == "aborted" -> BrainTheme.colors.t2
-        o == "loop" || o == "budget" || o == "interrupted" || o == "cap" -> BrainColors.Amber
-        else -> BrainColors.Rose
+        o == "loop" || o == "budget" || o == "interrupted" || o == "cap" -> BrainTheme.colors.amber
+        else -> BrainTheme.colors.rose
     }
     // P3: a known `error_code` says what happened better than the outcome and the raw error
     val known = io.github.enricof64.eri.chat.code.CodeErrors.kindOf(t.errorCode)?.let { stringResource(codeErrorRes(it)) }
@@ -1068,7 +1068,7 @@ private fun TerminalPane(terms: List<TerminalOut>, onFold: (() -> Unit)? = null)
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { open = !open }.heightIn(min = 40.dp).padding(horizontal = Space.lg),
             verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Rounded.Terminal, null, Modifier.size(16.dp), tint = BrainColors.Aqua)
+            Icon(Icons.Rounded.Terminal, null, Modifier.size(16.dp), tint = BrainTheme.colors.aqua)
             Spacer(Modifier.width(Space.sm))
             Text("$ " + (last.command ?: "bash"), style = MaterialTheme.typography.labelMedium, fontFamily = io.github.enricof64.eri.ui.theme.BrainFonts.GeistMono,
                 color = BrainTheme.colors.t2, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
@@ -1083,7 +1083,7 @@ private fun TerminalPane(terms: List<TerminalOut>, onFold: (() -> Unit)? = null)
             Column(Modifier.fillMaxWidth().heightIn(max = 240.dp).verticalScroll(scroll).padding(horizontal = Space.lg, vertical = Space.xs)) {
                 terms.takeLast(6).forEach { t ->
                     Text("$ " + (t.command ?: "bash"), style = MaterialTheme.typography.bodySmall, fontFamily = io.github.enricof64.eri.ui.theme.BrainFonts.GeistMono,
-                        color = BrainColors.Aqua)
+                        color = BrainTheme.colors.aqua)
                     Text(t.text.trimEnd().ifEmpty { "…" }, style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 16.sp),
                         fontFamily = io.github.enricof64.eri.ui.theme.BrainFonts.GeistMono, color = BrainTheme.colors.t1, modifier = Modifier.padding(bottom = Space.sm))
                 }
@@ -1120,7 +1120,7 @@ private fun SessionInfo(o: OpenSession) {
     Column(Modifier.fillMaxWidth().padding(horizontal = Space.lg).padding(bottom = Space.xs)) {
         auto?.let { AutoUsageLine(it) }
         budget?.let { BudgetBar(it) }
-        cost?.let { Text(costText(it), style = MaterialTheme.typography.labelSmall, color = BrainColors.Amber, maxLines = 1) }
+        cost?.let { Text(costText(it), style = MaterialTheme.typography.labelSmall, color = BrainTheme.colors.amber, maxLines = 1) }
         if (parked) ParkedNote()
     }
 }
@@ -1146,7 +1146,7 @@ private fun ApprovalCard(o: OpenSession, key: String, vm: CodeViewModel) {
     Surface(shape = MaterialTheme.shapes.large, color = BrainTheme.colors.amberDeep,
         modifier = Modifier.fillMaxWidth().padding(vertical = Space.xs).border(1.dp, BrainTheme.colors.amberContainer, MaterialTheme.shapes.large)) {
         Column(Modifier.padding(Space.md)) {
-            Text(title, style = MaterialTheme.typography.titleSmall, color = BrainColors.Amber)
+            Text(title, style = MaterialTheme.typography.titleSmall, color = BrainTheme.colors.amber)
             p?.args?.takeIf { it.isNotBlank() }?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, fontFamily = io.github.enricof64.eri.ui.theme.BrainFonts.GeistMono, color = BrainTheme.colors.t1,
                     modifier = Modifier.padding(top = Space.xs).horizontalScroll(rememberScrollState()))
@@ -1208,7 +1208,7 @@ private fun approvalStatus(status: String): String = when (status) {
 
 @Composable
 private fun CheckCard(ok: Boolean?, rc: Int?, output: String) {
-    val color = when (ok) { true -> BrainColors.Aqua; false -> BrainColors.Rose; null -> BrainTheme.colors.t2 }
+    val color = when (ok) { true -> BrainTheme.colors.aqua; false -> BrainTheme.colors.rose; null -> BrainTheme.colors.t2 }
     var open by rememberSaveable { mutableStateOf(ok == false) }
     Column(Modifier.fillMaxWidth().padding(vertical = Space.xs).clip(MaterialTheme.shapes.medium)
         .background(MaterialTheme.colorScheme.surfaceContainer).clickable { open = !open }.padding(Space.md)) {
@@ -1293,7 +1293,7 @@ fun ChangesPane(o: OpenSession, vm: CodeViewModel) {
                         else stringResource(Res.string.code_run_check_none), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 o.live.check?.let { c -> CheckCard(c.ok, c.rc, c.output) }
-                if (d.truncated) Text(stringResource(Res.string.code_diff_truncated), style = MaterialTheme.typography.bodySmall, color = BrainColors.Amber)
+                if (d.truncated) Text(stringResource(Res.string.code_diff_truncated), style = MaterialTheme.typography.bodySmall, color = BrainTheme.colors.amber)
                 d.error?.let { ErrorBox(it) }
             }
             if (d.loading && d.files.isEmpty()) item { Box(Modifier.fillMaxWidth().padding(Space.xl), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
@@ -1382,7 +1382,7 @@ private fun forgeName(id: String) = when (id) { "github" -> "GitHub"; "forgejo" 
 @Composable
 private fun DiffFileCard(f: DiffFile) {
     var open by rememberSaveable(f.path) { mutableStateOf(f.lines.size <= 80) }
-    val statusColor = when (f.status) { "added" -> BrainColors.Aqua; "deleted" -> BrainColors.Rose; "renamed" -> BrainColors.Lilac; else -> BrainColors.Amber }
+    val statusColor = when (f.status) { "added" -> BrainTheme.colors.aqua; "deleted" -> BrainTheme.colors.rose; "renamed" -> BrainTheme.colors.lilac; else -> BrainTheme.colors.amber }
     Column(Modifier.fillMaxWidth().padding(vertical = Space.xs).clip(MaterialTheme.shapes.medium)
         .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.medium)) {
         Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer).clickable(role = Role.Button) { open = !open }
@@ -1394,9 +1394,9 @@ private fun DiffFileCard(f: DiffFile) {
             Spacer(Modifier.width(Space.sm))
             Text(f.path, style = MaterialTheme.typography.bodySmall, fontFamily = io.github.enricof64.eri.ui.theme.BrainFonts.GeistMono, maxLines = 1,
                 overflow = TextOverflow.StartEllipsis, modifier = Modifier.weight(1f))
-            Text("+${f.added}", style = MaterialTheme.typography.labelSmall, color = BrainColors.Aqua, fontFamily = io.github.enricof64.eri.ui.theme.BrainFonts.GeistMono)
+            Text("+${f.added}", style = MaterialTheme.typography.labelSmall, color = BrainTheme.colors.aqua, fontFamily = io.github.enricof64.eri.ui.theme.BrainFonts.GeistMono)
             Spacer(Modifier.width(Space.xs))
-            Text("−${f.removed}", style = MaterialTheme.typography.labelSmall, color = BrainColors.Rose, fontFamily = io.github.enricof64.eri.ui.theme.BrainFonts.GeistMono)
+            Text("−${f.removed}", style = MaterialTheme.typography.labelSmall, color = BrainTheme.colors.rose, fontFamily = io.github.enricof64.eri.ui.theme.BrainFonts.GeistMono)
         }
         if (open) {
             if (f.binary) Text(stringResource(Res.string.code_diff_binary), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(Space.md))
@@ -1405,7 +1405,7 @@ private fun DiffFileCard(f: DiffFile) {
                     val (bg, fg) = when (l.kind) {
                         DiffKind.ADD -> Color(0xFF12301F) to Color(0xFFB5F0C9)
                         DiffKind.DEL -> Color(0xFF3A1717) to Color(0xFFFFC2BD)
-                        DiffKind.HUNK -> Color(0xFF1B2030) to BrainColors.Lilac
+                        DiffKind.HUNK -> Color(0xFF1B2030) to BrainTheme.colors.lilac
                         DiffKind.META -> Color.Transparent to BrainTheme.colors.t3
                         DiffKind.CONTEXT -> Color.Transparent to BrainTheme.colors.t2
                     }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.mailui
 
+import io.github.enricof64.eri.ui.theme.Radii
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -47,7 +48,7 @@ internal fun UnsubscribePanel(ctl: UnsubscribeController, mailbox: String, messa
         return
     }
     var late by remember(messageId) { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().padding(top = Space.sm).clip(RoundedCornerShape(16.dp)).background(colors.s2).padding(Space.md), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+    Column(Modifier.fillMaxWidth().padding(top = Space.sm).clip(RoundedCornerShape(Radii.field)).background(colors.s2).padding(Space.md), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
         when (st) {
             UnsubState.Loading, UnsubState.Working -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                 CircularProgressIndicator(color = colors.t2, strokeWidth = 2.dp, modifier = Modifier.size(18.dp)); Text(stringResource(Res.string.unsub_working), style = BrainType.meta, color = colors.t2)
