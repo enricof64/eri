@@ -209,6 +209,19 @@ fun OfflineVoiceCard(modifier: Modifier = Modifier) {
                 }
             }
             if (settings.wakeWord) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(io.github.enricof64.eri.R.string.wake_pocket_title), style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            stringResource(io.github.enricof64.eri.R.string.wake_pocket_text),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    // The running service reads this setting live: no restart needed.
+                    Switch(checked = settings.pocketPause, onCheckedChange = { v -> voice.update { it.copy(pocketPause = v) } })
+                }
+            }
+            if (settings.wakeWord) {
                 // User-initiated only: nothing is requested until the person taps.
                 val ignoring = remember(refresh) { WakeWordLiveness.isIgnoringBatteryOptimizations(ctx) }
                 Text(
