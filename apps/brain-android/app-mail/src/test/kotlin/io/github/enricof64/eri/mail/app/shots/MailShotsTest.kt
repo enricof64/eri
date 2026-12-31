@@ -49,13 +49,17 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * Reference screenshots of the screens over the demo data (invented mail), in English and Italian, light and dark, at a phone's size.
- * Written only when `MAIL_SHOTS_DIR` is set (`MAIL_SHOTS_DIR=/some/dir ./gradlew :app-mail:testDebugUnitTest --tests '*MailShotsTest'`);
+ * Written only when `MAIL_SHOTS_DIR` is set (`MAIL_SHOTS_DIR=/some/dir [MAIL_SHOTS_FONT_SCALE=2.0] ./gradlew :app-mail:testDebugUnitTest --tests '*MailShotsTest'`);
  * otherwise every test is skipped. Output: `$MAIL_SHOTS_DIR/mail/<state>-<light|dark>-<lang>.png`. Used to compare Android with the iOS simulator.
  */
 @RunWith(ParameterizedRobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w402dp-h874dp-xxhdpi")
 class MailShotsTest(private val lang: String, private val dark: Boolean) {
+    /** Optional system font scale (`MAIL_SHOTS_FONT_SCALE=2.0`): same shots, files get a `-fs2.0` suffix. */
+    private val fontScale: Float? = System.getenv("MAIL_SHOTS_FONT_SCALE")?.toFloatOrNull()
+    private val fsSuffix: String = fontScale?.let { "-fs$it" } ?: ""
+
     companion object {
         @JvmStatic @ParameterizedRobolectricTestRunner.Parameters(name = "{0}-{1}")
         fun params() = listOf("en", "it").flatMap { l -> listOf(false, true).map { d -> arrayOf<Any>(l, d) } }
@@ -85,6 +89,7 @@ class MailShotsTest(private val lang: String, private val dark: Boolean) {
         System.setProperty("roborazzi.test.record", "true")
         java.util.Locale.setDefault(java.util.Locale.forLanguageTag(lang))
         RuntimeEnvironment.setQualifiers("+$lang-${if (dark) "night" else "notnight"}")
+        fontScale?.let { RuntimeEnvironment.setFontScale(it) }
         return d!!
     }
 
@@ -101,7 +106,7 @@ class MailShotsTest(private val lang: String, private val dark: Boolean) {
         await { session.controller.inbox.value.items.isNotEmpty() }
         before()
         rule.waitForIdle()
-        rule.onRoot().captureRoboImage("$out/mail/$state-${if (dark) "dark" else "light"}-$lang.png", roborazziOptions = RoborazziOptions(recordOptions = RoborazziOptions.RecordOptions(resizeScale = 0.5)))
+        rule.onRoot().captureRoboImage("$out/mail/$state-${if (dark) "dark" else "light"}-$lang$fsSuffix.png", roborazziOptions = RoborazziOptions(recordOptions = RoborazziOptions.RecordOptions(resizeScale = 0.5)))
     }
 
     @Test fun inbox() = shoot("inbox")
@@ -117,6 +122,6 @@ class MailShotsTest(private val lang: String, private val dark: Boolean) {
         val out = System.getenv("MAIL_SHOTS_DIR")
         rule.setContent { BrainTheme(if (dark) ThemeMode.DARK else ThemeMode.LIGHT) { LockScreen(AppLockController.off(), LockReason.START) } }
         rule.waitForIdle()
-        rule.onRoot().captureRoboImage("$out/mail/lock-${if (dark) "dark" else "light"}-$lang.png", roborazziOptions = RoborazziOptions(recordOptions = RoborazziOptions.RecordOptions(resizeScale = 0.5)))
+        rule.onRoot().captureRoboImage("$out/mail/lock-${if (dark) "dark" else "light"}-$lang$fsSuffix.png", roborazziOptions = RoborazziOptions(recordOptions = RoborazziOptions.RecordOptions(resizeScale = 0.5)))
     }
 }

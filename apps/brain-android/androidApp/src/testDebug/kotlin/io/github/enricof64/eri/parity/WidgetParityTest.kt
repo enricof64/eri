@@ -74,7 +74,7 @@ class WidgetParityTest(private val lang: String, private val dark: Boolean) {
         view.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
         view.layout(0, 0, w, h)
         view.captureRoboImage(
-            "${Parity.dir()}/brain/widget-$state-${if (dark) "dark" else "light"}-$lang.png",
+            "${Parity.dir()}/brain/widget-$state-${if (dark) "dark" else "light"}-$lang${Parity.fsSuffix()}.png",
             roborazziOptions = RoborazziOptions(recordOptions = RoborazziOptions.RecordOptions(resizeScale = 0.5)),
         )
     }

@@ -6,6 +6,11 @@ name: android-parity-shots
 
 on:
   workflow_dispatch:
+    inputs:
+      font_scale:
+        description: "System font scale for the run (e.g. 2.0 to check large-font layouts); empty = default 1.0"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -43,7 +48,9 @@ jobs:
       - name: Render
         working-directory: apps/brain-android
         # shellcheck disable=SC2086  # GRADLE_CMD is "flock <lock> ./gradlew": split on purpose
-        run: $GRADLE_CMD recordParityShots --no-daemon --max-workers=4 -Pparity.out="$RUNNER_TEMP/parity"
+        env:
+          FONT_SCALE: ${{ inputs.font_scale }}
+        run: $GRADLE_CMD recordParityShots --no-daemon --max-workers=4 -Pparity.out="$RUNNER_TEMP/parity" ${FONT_SCALE:+-Pparity.fontScale="$FONT_SCALE"}
 
       - name: Upload
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
