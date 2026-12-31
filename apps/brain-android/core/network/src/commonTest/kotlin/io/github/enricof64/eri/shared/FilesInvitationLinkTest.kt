@@ -20,3 +20,24 @@ class FilesInvitationLinkTest {
         assertIs<BrainRoute.Unknown>(BrainRoute.parse("brain://files"))
     }
 }
+
+class FilesLinkSchemeTest {
+    @Test fun bothSchemesOpenTheInbox() {
+        assertEquals(true, io.github.enricof64.eri.shared.nav.FilesLink.isInvitations("brain://files/invitations?id=7"))
+        assertEquals(true, io.github.enricof64.eri.shared.nav.FilesLink.isInvitations("eri-files://invitations?id=7"))
+        assertEquals(true, io.github.enricof64.eri.shared.nav.FilesLink.isInvitations("ERI-FILES://invitations"))
+    }
+
+    @Test fun otherLinksAreNotTheInbox() {
+        assertEquals(false, io.github.enricof64.eri.shared.nav.FilesLink.isInvitations(null))
+        assertEquals(false, io.github.enricof64.eri.shared.nav.FilesLink.isInvitations("eri-files://devices"))
+        assertEquals(false, io.github.enricof64.eri.shared.nav.FilesLink.isInvitations("brain://today"))
+        assertEquals(false, io.github.enricof64.eri.shared.nav.FilesLink.isInvitations("https://example.org/invitations"))
+    }
+
+    @Test fun theNotificationLinkCarriesOnlyANumber() {
+        assertEquals("brain://files/invitations?id=42", io.github.enricof64.eri.shared.nav.FilesLink.invitationsLink(42))
+        assertEquals("brain://files/invitations", io.github.enricof64.eri.shared.nav.FilesLink.invitationsLink(null))
+        assertEquals("brain://files/invitations", io.github.enricof64.eri.shared.nav.FilesLink.invitationsLink(-1))
+    }
+}

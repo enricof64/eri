@@ -15,4 +15,10 @@
     <string name="search_known">%1$d elementi si possono cercare senza connessione</string>
     <string name="search_phone_only">Nessuna connessione: mostro ciò che il telefono ricorda</string>
     <string name="search_empty_offline">Niente nella copia su questo telefono. Collegati per cercare ovunque.</string>
+    <string name="pdf_search">Cerca nel documento</string>
+    <string name="pdf_search_hint">Cerca il testo</string>
+    <string name="pdf_search_none">Nessuna corrispondenza. Una pagina scansionata non ha testo da cercare.</string>
+    <string name="pdf_search_count">%1$d di %2$d</string>
+    <string name="pdf_search_prev">Precedente</string>
+    <string name="pdf_search_next">Successivo</string>
 </resources>
