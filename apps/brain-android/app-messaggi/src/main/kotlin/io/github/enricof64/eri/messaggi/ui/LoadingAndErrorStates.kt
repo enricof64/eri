@@ -48,6 +48,7 @@ import io.github.enricof64.eri.ui.components.BrainLoadingKind
 import io.github.enricof64.eri.ui.components.reducedMotion
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
+import io.github.enricof64.eri.ui.theme.Radii
 import io.github.enricof64.eri.ui.theme.ThemeMode
 import io.github.enricof64.eri.messaggi.resources.*
 import org.jetbrains.compose.resources.stringResource
@@ -67,7 +68,7 @@ internal fun ChatListSkeleton(rows: Int = 7, modifier: Modifier = Modifier.fillM
 @Composable
 internal fun SyncErrorBanner(detail: String, onRetry: () -> Unit, modifier: Modifier = Modifier) {
     val c = BrainTheme.colors
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(Radii.banner)
     Column(
         modifier.fillMaxWidth().clip(shape).background(c.s1).border(1.dp, c.rose, shape).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -110,7 +111,7 @@ internal fun EmptyChatsState(
     Box(modifier.padding(32.dp), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Box(
-                Modifier.size(88.dp).clip(RoundedCornerShape(30.dp))
+                Modifier.size(88.dp).clip(RoundedCornerShape(Radii.sheet))
                     .background(Brush.linearGradient(listOf(c.aqua.copy(alpha = 0.35f), c.lilac.copy(alpha = 0.35f)))),
                 contentAlignment = Alignment.Center,
             ) { Icon(Icons.Rounded.Forum, contentDescription = null, tint = c.t1, modifier = Modifier.size(36.dp)) }
@@ -138,7 +139,7 @@ internal fun TypingBubble(modifier: Modifier = Modifier) {
     }
     Row(
         modifier.padding(start = 12.dp, top = 4.dp, bottom = 4.dp).semantics { contentDescription = typingCd }
-            .clip(RoundedCornerShape(topStart = 6.dp, topEnd = 20.dp, bottomEnd = 20.dp, bottomStart = 6.dp)).background(c.s1)
+            .clip(RoundedCornerShape(topStart = Radii.bubbleTail, topEnd = Radii.bubble, bottomEnd = Radii.bubble, bottomStart = Radii.bubbleTail)).background(c.s1)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -158,7 +159,7 @@ internal fun GifSendingBubble(roomId: String, onCancel: () -> Unit, modifier: Mo
     val fg = tone?.fg(c.isDark) ?: c.bg
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.End) {
         Row(
-            modifier.clip(RoundedCornerShape(topStart = 20.dp, topEnd = 6.dp, bottomEnd = 6.dp, bottomStart = 20.dp)).background(bg)
+            modifier.clip(RoundedCornerShape(topStart = Radii.bubble, topEnd = Radii.bubbleTail, bottomEnd = Radii.bubbleTail, bottomStart = Radii.bubble)).background(bg)
                 .padding(start = 14.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {

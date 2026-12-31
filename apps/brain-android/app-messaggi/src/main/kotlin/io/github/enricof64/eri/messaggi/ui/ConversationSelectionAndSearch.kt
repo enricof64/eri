@@ -51,6 +51,7 @@ import io.github.enricof64.eri.messaggi.domain.SearchScope
 import io.github.enricof64.eri.messaggi.domain.searchMatchRanges
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
+import io.github.enricof64.eri.ui.theme.Radii
 import org.jetbrains.compose.resources.stringResource
 import io.github.enricof64.eri.messaggi.resources.*
 
@@ -73,7 +74,7 @@ internal fun SelectionBar(
         IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, contentDescription = stringResource(Res.string.selection_close_cd), tint = c.t1) }
         Text(
             stringResource(Res.string.selection_count, count), color = c.t1,
-            style = BrainType.body.copy(fontSize = 16.sp, fontWeight = FontWeight.SemiBold), modifier = Modifier.weight(1f),
+            style = BrainType.listTitleUnread, modifier = Modifier.weight(1f),
         )
         IconButton(onClick = onCopy, enabled = canCopyShare) {
             Icon(Icons.Rounded.ContentCopy, contentDescription = stringResource(Res.string.copy_action), tint = if (canCopyShare) c.t1 else c.t3)
@@ -125,7 +126,7 @@ internal fun ConversationSearchBar(
                 Icon(Icons.Rounded.Close, contentDescription = stringResource(Res.string.search_close_cd), tint = c.t1)
             }
             Box(
-                Modifier.weight(1f).heightIn(min = 44.dp).clip(RoundedCornerShape(22.dp)).background(c.s2).padding(horizontal = 14.dp),
+                Modifier.weight(1f).heightIn(min = 44.dp).clip(RoundedCornerShape(Radii.card)).background(c.s2).padding(horizontal = 14.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
                 if (query.isEmpty()) Text(stringResource(Res.string.search_hint), color = c.t3, style = BrainType.body)

@@ -278,7 +278,7 @@ private fun OverlayContent(
         if (pill != null) {
             Log.i(
                 BrainVoiceInteractionService.TAG,
-                "pillola show#$showId: ${safe.describe()} frame=${frameNow?.describe()} keyboard=$keyboard appear=${appear.currentState}/${appear.targetState} " +
+                "pillola show#$showId: ${safe.describe()} frame=${frameNow?.describe()} keyboard=$keyboard appear=${appear.currentState}/${appear.targetState} " + // i18n-ok: diagnostic log text, not shown to the user
                     "pill=${pill?.let { "[${it.left.toInt()},${it.top.toInt()}][${it.right.toInt()},${it.bottom.toInt()}]" }} " +
                     "screenshot=${screenshot?.let { "${it.width}x${it.height}" }} density=${density.density}",
             )
@@ -301,7 +301,7 @@ private fun OverlayContent(
         if ((outside || underBars) && !atTop) {
             Log.w(
                 BrainVoiceInteractionService.TAG,
-                "pillola fuori dalla finestra ${windowW}x$windowH (sotto le barre=$underBars): $r → ancorata in alto " +
+                "pillola fuori dalla finestra ${windowW}x$windowH (sotto le barre=$underBars): $r → ancorata in alto " + // i18n-ok: diagnostic log text, not shown to the user
                     "(${safe.describe()} frame=${f?.describe()})",
             )
             rescueTop = true
@@ -660,7 +660,7 @@ private data class BarLine(val text: String, val secondary: Boolean = false, val
 
 /** SPEC §91: what is being said, tentative; the line has room for two rows, so the newest words win. */
 private fun tentativeLine(partial: String): BarLine =
-    BarLine("«${if (partial.length > 90) "…" + partial.takeLast(90).trimStart() else partial}»", secondary = true, quote = true, tentative = true)
+    BarLine("«${if (partial.length > 90) "…" + partial.takeLast(90).trimStart() else partial}»", secondary = true, quote = true, tentative = true) // i18n-ok: diagnostic log text, not shown to the user
 
 @Composable
 private fun barLine(s: VoiceState, testWav: Boolean): BarLine {
@@ -714,12 +714,12 @@ private fun ExpandedBody(
         Spacer(Modifier.height(Space.md))
     }
     if (state.transcript.isNotBlank()) {
-        Text("Tu", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(stringResource(R.string.overlay_you), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(state.transcript, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(Space.md))
     } else if (state.partialTranscript.isNotBlank()) {
         // SPEC §91: tentative, replaced by the transcript
-        Text("Tu", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(stringResource(R.string.overlay_you), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(
             state.partialTranscript, style = MaterialTheme.typography.bodyMedium, fontStyle = FontStyle.Italic,
             color = BrainTheme.colors.t3,
@@ -730,8 +730,8 @@ private fun ExpandedBody(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(assistantLabel(), style = io.github.enricof64.eri.ui.theme.BrainType.overline, color = BrainTheme.colors.t3, modifier = Modifier.weight(1f))
             // P4: livello del routing accanto al tempo della voce («L0» = regole sul telefono).
-            val tierLabel = state.tier?.let { "L$it" + if (state.offline) " offline" else "" }
-            val voiceLabel = state.latency?.speechEndToFirstAudioMs?.let { "voce in ${"%.1f".format(it / 1000.0)} s" }
+            val tierLabel = state.tier?.let { if (state.offline) stringResource(R.string.overlay_tier_offline, it) else "L$it" }
+            val voiceLabel = state.latency?.speechEndToFirstAudioMs?.let { stringResource(R.string.overlay_voice_latency, "%.1f".format(it / 1000.0)) }
             listOfNotNull(voiceLabel, tierLabel).takeIf { it.isNotEmpty() }?.joinToString(" · ")?.let {
                 Text(
                     it,
@@ -924,8 +924,8 @@ private class SafeArea(
     val bottom: Dp, val room: Dp, val screenH: Int, val serviceH: Int,
     val windowTop: Int, val windowH: Int, val ime: Int, val nav: Int, val top: Int,
 ) {
-    fun describe() = "window=${windowH}@$windowTop display=$screenH servizio=$serviceH ime=$ime nav=$nav status=$top " +
-        "bottom=$bottom room=$room"
+    fun describe() = "window=${windowH}@$windowTop display=$screenH servizio=$serviceH ime=$ime nav=$nav status=$top " + // i18n-ok: diagnostic log text, not shown to the user
+        "bottom=$bottom room=$room" // i18n-ok: diagnostic log text, not shown to the user
 }
 
 /**

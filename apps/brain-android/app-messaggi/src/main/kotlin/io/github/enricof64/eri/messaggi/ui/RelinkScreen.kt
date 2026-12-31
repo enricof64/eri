@@ -79,9 +79,9 @@ fun RelinkScreen(vm: RelinkViewModel, onClose: (relinked: Boolean) -> Unit) {
             is RelinkUi.Emoji -> Column(
                 Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text(s.emoji, fontSize = 120.sp, textAlign = TextAlign.Center)
+                Text(s.emoji, fontSize = GlyphSize.relinkEmoji, textAlign = TextAlign.Center)
                 Text(
-                    stringResource(Res.string.relink_emoji_instruction), style = BrainType.screenTitle.copy(fontSize = 20.sp), color = c.t1,
+                    stringResource(Res.string.relink_emoji_instruction), style = BrainType.topBarTitle, color = c.t1,
                     textAlign = TextAlign.Center, modifier = Modifier.padding(top = 16.dp),
                 )
                 Text(
@@ -92,7 +92,7 @@ fun RelinkScreen(vm: RelinkViewModel, onClose: (relinked: Boolean) -> Unit) {
             RelinkUi.Done -> Column(
                 Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text(stringResource(Res.string.relink_done), style = BrainType.screenTitle.copy(fontSize = 20.sp), color = c.t1, textAlign = TextAlign.Center)
+                Text(stringResource(Res.string.relink_done), style = BrainType.topBarTitle, color = c.t1, textAlign = TextAlign.Center)
                 BrainButton(stringResource(Res.string.relink_close), { onClose(true) }, modifier = Modifier.padding(top = 20.dp))
             }
             is RelinkUi.Failed -> Column(

@@ -171,7 +171,7 @@ class AssistLockActivity : ComponentActivity() {
 
     private val userPresent = object : BroadcastReceiver() {
         override fun onReceive(c: Context?, i: Intent?) {
-            if (i?.action == Intent.ACTION_USER_PRESENT) handOver("telefono sbloccato", heard.ifBlank { null }?.takeIf { answer.isEmpty() || unlockNeeded() })
+            if (i?.action == Intent.ACTION_USER_PRESENT) handOver("telefono sbloccato", heard.ifBlank { null }?.takeIf { answer.isEmpty() || unlockNeeded() }) // i18n-ok: diagnostic log text, not shown to the user
         }
     }
 
@@ -183,7 +183,7 @@ class AssistLockActivity : ComponentActivity() {
         log("aperto (da=${intent.getStringExtra(EXTRA_SOURCE)}) display=${displayId()} bloccato=${locked()}")
         if (!locked()) {
             // Arrivati qui a telefono già sbloccato: niente pannello ridotto, l'Assist vero.
-            handOver("telefono già sbloccato", null)
+            handOver("telefono già sbloccato", null) // i18n-ok: diagnostic log text, not shown to the user
             return
         }
         ContextCompat.registerReceiver(this, userPresent, IntentFilter(Intent.ACTION_USER_PRESENT), ContextCompat.RECEIVER_NOT_EXPORTED)
@@ -200,7 +200,7 @@ class AssistLockActivity : ComponentActivity() {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 while (true) {
                     delay(700)
-                    if (!locked()) handOver("blocco sparito", heard.ifBlank { null }?.takeIf { answer.isEmpty() || unlockNeeded() })
+                    if (!locked()) handOver("blocco sparito", heard.ifBlank { null }?.takeIf { answer.isEmpty() || unlockNeeded() }) // i18n-ok: diagnostic log text, not shown to the user
                 }
             }
         }
@@ -215,7 +215,7 @@ class AssistLockActivity : ComponentActivity() {
     // Pieghevoli: chiudere/aprire passa dallo schermo interno a quello esterno senza ricreare l'attività.
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        log("configurazione cambiata: display=${displayId()} ${newConfig.screenWidthDp}x${newConfig.screenHeightDp}dp")
+        log("configurazione cambiata: display=${displayId()} ${newConfig.screenWidthDp}x${newConfig.screenHeightDp}dp") // i18n-ok: diagnostic log text, not shown to the user
     }
 
     override fun onDestroy() {
@@ -244,7 +244,7 @@ class AssistLockActivity : ComponentActivity() {
             listening = true
             status = getString(io.github.enricof64.eri.R.string.lock_listening)
             val text = runCatching { captureAndTranscribe() }
-                .onFailure { log("ascolto fallito: ${it.message}") }
+                .onFailure { log("ascolto fallito: ${it.message}") } // i18n-ok: diagnostic log text, not shown to the user
                 .getOrNull()
             listening = false
             busy = false
@@ -310,7 +310,7 @@ class AssistLockActivity : ComponentActivity() {
         answeredHere = false
         if (!spoken) ownerVoice = false
         val turn = KeyguardAssist.classify(text)
-        log("domanda col telefono bloccato: tipo=${turn::class.simpleName}${(turn as? LockedTurn.NeedsUnlock)?.let { " (${it.why})" } ?: ""}")
+        log("domanda col telefono bloccato: tipo=${turn::class.simpleName}${(turn as? LockedTurn.NeedsUnlock)?.let { " (${it.why})" } ?: ""}") // i18n-ok: diagnostic log text, not shown to the user
         lifecycleScope.launch {
             when (turn) {
                 LockedTurn.Empty -> status = getString(io.github.enricof64.eri.R.string.lock_not_understood)
@@ -422,28 +422,28 @@ class AssistLockActivity : ComponentActivity() {
         if (unlockAsked) return
         val km = getSystemService(KeyguardManager::class.java)
         if (km == null || !km.isKeyguardLocked) {
-            handOver("già sbloccato", question)
+            handOver("già sbloccato", question) // i18n-ok: diagnostic log text, not shown to the user
             return
         }
         unlockAsked = true
-        log("chiedo lo sblocco (domanda in sospeso=${question != null})")
+        log("chiedo lo sblocco (domanda in sospeso=${question != null})") // i18n-ok: diagnostic log text, not shown to the user
         km.requestDismissKeyguard(
             this,
             object : KeyguardManager.KeyguardDismissCallback() {
                 override fun onDismissSucceeded() {
                     unlockAsked = false
-                    handOver("sblocco riuscito", question)
+                    handOver("sblocco riuscito", question) // i18n-ok: diagnostic log text, not shown to the user
                 }
 
                 override fun onDismissCancelled() {
                     unlockAsked = false
-                    log("sblocco annullato dall'utente: resto sopra il blocco")
+                    log("sblocco annullato dall'utente: resto sopra il blocco") // i18n-ok: diagnostic log text, not shown to the user
                     status = getString(io.github.enricof64.eri.R.string.lock_unlock_cancelled)
                 }
 
                 override fun onDismissError() {
                     unlockAsked = false
-                    log("sblocco: errore del sistema")
+                    log("sblocco: errore del sistema") // i18n-ok: diagnostic log text, not shown to the user
                     status = getString(io.github.enricof64.eri.R.string.lock_unlock_failed)
                 }
             },
@@ -457,7 +457,7 @@ class AssistLockActivity : ComponentActivity() {
         listenJob?.cancel()
         stopSpeaking()
         busy = false
-        log("$why: passo all'Assist completo (domanda=${question != null})")
+        log("$why: passo all'Assist completo (domanda=${question != null})") // i18n-ok: diagnostic log text, not shown to the user
         pendingQuestion = question
         if (!contentShown) { completeHandOver(); return }
         // The orb and the card glide into the classic pill (SPEC §850.5); the Panel calls completeHandOver() when done.
@@ -628,7 +628,7 @@ class AssistLockActivity : ComponentActivity() {
                             Icon(Icons.AutoMirrored.Rounded.Send, stringResource(io.github.enricof64.eri.R.string.lock_send))
                         }
                     }
-                    TextButton(onClick = { log("chiuso dall'utente"); finish() }, modifier = Modifier.testTag("lock_close")) {
+                    TextButton(onClick = { log("chiuso dall'utente"); finish() }, modifier = Modifier.testTag("lock_close")) { // i18n-ok: diagnostic log text, not shown to the user
                         Text(stringResource(io.github.enricof64.eri.R.string.lock_close), color = c.t2)
                     }
                 }

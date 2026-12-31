@@ -109,6 +109,8 @@ import io.github.enricof64.eri.messaggi.domain.findSearchMatches
 import io.github.enricof64.eri.messaggi.domain.shouldLoadMoreForSearch
 import io.github.enricof64.eri.messaggi.domain.stepSearchMatch
 import io.github.enricof64.eri.ui.components.reducedMotion
+import io.github.enricof64.eri.ui.components.brainAnimateItem
+import io.github.enricof64.eri.ui.components.rememberBrainHaptics
 import io.github.enricof64.eri.messaggi.domain.ReplyTarget
 import io.github.enricof64.eri.messaggi.domain.canReplyTo
 import io.github.enricof64.eri.messaggi.domain.resolveReplyQuote
@@ -118,6 +120,7 @@ import io.github.enricof64.eri.ui.video.VideoInviteDialogs
 import io.github.enricof64.eri.ui.video.VideoInviteMode
 import io.github.enricof64.eri.ui.video.VideoInviteRequest
 import io.github.enricof64.eri.ui.theme.BrainType
+import io.github.enricof64.eri.ui.theme.Radii
 import java.io.File
 import java.time.Instant
 import java.time.ZoneId
@@ -513,6 +516,7 @@ fun ConversationScreen(
     // Message flashed after tapping a quote (scroll-to-original); cleared after ~1.5 s.
     var highlightedEventId by remember { mutableStateOf<String?>(null) }
     val reduceMotion = reducedMotion()
+    val haptics = rememberBrainHaptics()
     // Which of the header orb's three actions is currently showing its own card/dialog (DESIGN.md
     // §3's "Call button, then orb 32" — see [ChatHeader]'s own doc). `null` = the menu itself is
     // closed/nothing is showing. Local to this screen, not hoisted to the ViewModel: it is pure
@@ -901,6 +905,8 @@ fun ConversationScreen(
                             val canEdit = editable && myUserId != null && msg.sender == myUserId &&
                                 msg.msgtype == "m.text" && (System.currentTimeMillis() - msg.timestampMillis) < EDIT_MAX_AGE_MILLIS
                             val replyQuote = msg.replyToEventId?.let { resolveReplyQuote(messages, it) }
+                            val arriving = !reduceMotion && isFreshArrival(msg.timestampMillis, System.currentTimeMillis())
+                            Box(Modifier.fillMaxWidth().then(brainAnimateItem()).riseOnArrival(arriving)) {
                             MessageBubble(
                                 msg, showSenderName = isGroup,
                                 groupPosition = groupPositions[msg.eventId] ?: BubbleGroupPosition.Alone,
@@ -959,8 +965,9 @@ fun ConversationScreen(
                                 onSummarizeVoice = { onSummarizeVoice(msg) },
                                 onSummarizeText = { onSummarizeText(msg.eventId, msg.body) },
                                 reactionsEnabled = reactionsEnabled,
-                                onToggleReaction = { key -> onToggleReaction(msg, key) },
+                                onToggleReaction = { key -> haptics.tick(); onToggleReaction(msg, key) },
                             )
+                            }
                         }
                     }
                 }
@@ -1368,7 +1375,7 @@ fun ConversationScreen(
             Box(
                 // The camera button inside the pill is a full 48 dp target now, so the pill's own vertical
                 // padding moves to the text box and the start padding shrinks by the button's inner margin.
-                Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).background(c.s2)
+                Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(Radii.pill)).background(c.s2)
                     .padding(start = 2.dp, end = 14.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
@@ -1403,6 +1410,7 @@ fun ConversationScreen(
                 ComposerCircleButton(
                     onClick = {
                         if (sending || uploadingMedia) return@ComposerCircleButton
+                        haptics.confirm()
                         val editing = editingMessage
                         val nativeChannel = nativeSmsChannel
                         when {

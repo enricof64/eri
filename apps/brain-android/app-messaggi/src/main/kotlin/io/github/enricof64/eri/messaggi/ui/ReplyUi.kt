@@ -56,6 +56,7 @@ import io.github.enricof64.eri.messaggi.domain.swipeReplyTriggered
 import io.github.enricof64.eri.ui.components.reducedMotion
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
+import io.github.enricof64.eri.ui.theme.Radii
 import kotlin.math.roundToInt
 import org.jetbrains.compose.resources.stringResource
 import io.github.enricof64.eri.messaggi.resources.*
@@ -102,7 +103,7 @@ internal fun SwipeToReplyBox(enabled: Boolean, onReply: () -> Unit, modifier: Mo
         val progress = (shown / (thresholdPx * 0.8f)).coerceIn(0f, 1f)
         Box(
             Modifier.align(Alignment.CenterStart).padding(start = 12.dp).size(32.dp).alpha(progress)
-                .clip(RoundedCornerShape(16.dp)).background(c.s2),
+                .clip(RoundedCornerShape(Radii.field)).background(c.s2),
             contentAlignment = Alignment.Center,
         ) {
             Icon(Icons.AutoMirrored.Rounded.Reply, contentDescription = null, tint = c.t2, modifier = Modifier.size(18.dp))
@@ -119,7 +120,7 @@ internal fun replyQuoteSenderLabel(msg: ChatMessage): String =
  * sender, two lines of the original. Tapping a found quote calls [onClick] (scroll + highlight). */
 @Composable
 internal fun ReplyQuoteBlock(quote: ReplyQuote, fg: Color, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val shape = RoundedCornerShape(8.dp)
+    val shape = RoundedCornerShape(Radii.thumb)
     val base = modifier.padding(bottom = 6.dp).clip(shape).background(fg.copy(alpha = 0.10f))
     when (quote) {
         is ReplyQuote.Found -> Row(base.clickable(role = Role.Button, onClick = onClick).heightIn(min = 48.dp).height(IntrinsicSize.Min)) {
@@ -144,7 +145,7 @@ internal fun ReplyQuoteBlock(quote: ReplyQuote, fg: Color, onClick: () -> Unit, 
 internal fun ReplyComposerChip(quote: ReplyQuote, onCancel: () -> Unit, modifier: Modifier = Modifier) {
     val c = BrainTheme.colors
     Row(
-        modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp).clip(RoundedCornerShape(12.dp)).background(c.s1),
+        modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp).clip(RoundedCornerShape(Radii.iconTile)).background(c.s1),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.padding(start = 0.dp).width(3.dp).heightIn(min = 40.dp).background(c.t2))

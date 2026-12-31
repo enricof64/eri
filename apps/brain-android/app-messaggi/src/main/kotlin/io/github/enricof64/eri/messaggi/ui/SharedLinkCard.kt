@@ -38,6 +38,7 @@ import io.github.enricof64.eri.messaggi.data.ImageThumbnailLoader
 import io.github.enricof64.eri.messaggi.domain.SharedLink
 import io.github.enricof64.eri.messaggi.resources.*
 import io.github.enricof64.eri.ui.theme.BrainType
+import io.github.enricof64.eri.ui.theme.Radii
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -55,7 +56,7 @@ internal fun SharedLinkCard(link: SharedLink, thumbnails: ImageThumbnailLoader, 
         }
     }
     val open = { openLinkTap(link.url) }
-    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(fg.copy(alpha = 0.08f)).clickable(onClick = open)) {
+    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(Radii.field)).background(fg.copy(alpha = 0.08f)).clickable(onClick = open)) {
         if (link.imageMxc != null) {
             Box(Modifier.fillMaxWidth().height(180.dp).background(fg.copy(alpha = 0.06f))) {
                 image?.let { Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().height(180.dp)) }

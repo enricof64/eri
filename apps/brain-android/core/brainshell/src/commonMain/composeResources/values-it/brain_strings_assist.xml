@@ -44,4 +44,6 @@
     <string name="assist_typing_reasoning">Ci sto pensando bene…</string>
     <string name="assist_typing_search">Cerco nelle memorie…</string>
     <string name="assist_write">Scrivi a %1$s…</string>
+    <string name="assist_send">Invia</string>
+    <string name="assist_reasoned">RAGIONATO</string>
 </resources>

@@ -52,6 +52,7 @@ import io.github.enricof64.eri.shared.model.SuggestionDto
 import io.github.enricof64.eri.shared.net.BrainApiException
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
+import io.github.enricof64.eri.ui.theme.Radii
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -326,7 +327,7 @@ internal fun CalendarPickerField(choices: CalendarChoices, calendar: String, hin
     }
     val cur = choices.usable.firstOrNull { it.name == calendar } ?: choices.usable.first()
     Box {
-        OutlinedButton(onClick = { menu = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp), shape = RoundedCornerShape(14.dp)) {
+        OutlinedButton(onClick = { menu = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp), shape = RoundedCornerShape(Radii.field)) {
             CalendarRow(cur, showAccount = true, Modifier.weight(1f))
             Text("▾")
         }

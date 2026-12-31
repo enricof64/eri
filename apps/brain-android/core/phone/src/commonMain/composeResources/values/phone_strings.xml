@@ -363,4 +363,7 @@
     <string name="card_rel_neighbour">A neighbour</string>
     <string name="card_rel_acquaintance">An acquaintance</string>
     <string name="card_rel_other">Related to you</string>
+    <string name="recents_call_action">Call %1$s</string>
+    <string name="recents_more_actions">More actions</string>
+    <string name="contacts_scrubber">Jump to letter</string>
 </resources>

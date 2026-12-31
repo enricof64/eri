@@ -197,7 +197,7 @@ class BrainAssistSession(context: Context) :
     }
 
     override fun onCreateContentView(): View = try {
-        createContent().also { contentViewCreated = true; log("sessione: vista del pannello creata") }
+        createContent().also { contentViewCreated = true; log("sessione: vista del pannello creata") } // i18n-ok: diagnostic log text, not shown to the user
     } catch (e: Exception) {
         Log.e(BrainVoiceInteractionService.TAG, "sessione: onCreateContentView fallito", e)
         handler.post { endSession(AssistEndReason.ERROR, "onCreateContentView: ${e.message}") }
@@ -235,7 +235,7 @@ class BrainAssistSession(context: Context) :
         composeHost?.cancel()
         val host = SessionRecomposer { blocked ->
             if (blocked) Log.w(BrainVoiceInteractionService.TAG, "show#$showId frame clock: vsync bloccato (Choreographer in background), frame a timer")
-            else log("show#$showId frame clock: vsync tornato")
+            else log("show#$showId frame clock: vsync tornato") // i18n-ok: diagnostic log text, not shown to the user
         }.also { composeHost = it }
         return ComposeView(context).apply {
             attachOwners(this)
@@ -305,7 +305,7 @@ class BrainAssistSession(context: Context) :
         val since = SystemClock.elapsedRealtime() - shownAt
         Log.w(
             BrainVoiceInteractionService.TAG,
-            "show#$id composizione non partita dopo ${since}ms → ricreo la ComposeView " +
+            "show#$id composizione non partita dopo ${since}ms → ricreo la ComposeView " + // i18n-ok: diagnostic log text, not shown to the user
                 "(lifecycle=${lifecycle.currentState} frame a timer=${composeHost?.clock?.timerFrames} " +
                 "recomposer=${composeHost?.recomposer?.currentState?.value})",
         )
@@ -337,7 +337,7 @@ class BrainAssistSession(context: Context) :
         if (f != frame) frame = f
         if (!layoutReady && guard.shown && PillLayout.ready(f, SystemClock.elapsedRealtime() - shownAt)) {
             layoutReady = true
-            log("show#$showId layout pronto ($why) dopo ${SystemClock.elapsedRealtime() - shownAt}ms: ${f.describe()}")
+            log("show#$showId layout pronto ($why) dopo ${SystemClock.elapsedRealtime() - shownAt}ms: ${f.describe()}") // i18n-ok: diagnostic log text, not shown to the user
         }
     }
 
@@ -348,7 +348,7 @@ class BrainAssistSession(context: Context) :
             controller?.session?.let { s -> if (s.state.value.pendingAction != null) s.resolveConfirmation(false) }
             endSession(AssistEndReason.TOUCH_OUTSIDE, "dopo ${since}ms")
         } else {
-            log("show#$showId touch_fuori ignorato: dopo ${since}ms pillola visibile=$pillVisible")
+            log("show#$showId touch_fuori ignorato: dopo ${since}ms pillola visibile=$pillVisible") // i18n-ok: diagnostic log text, not shown to the user
         }
     }
 
@@ -371,7 +371,7 @@ class BrainAssistSession(context: Context) :
     private fun closeStaleSession(where: String) {
         val old = live.get()?.takeIf { it !== this && !it.destroyed } ?: return
         Log.w(BrainVoiceInteractionService.TAG, "sessione ($where): la precedente (show#${old.showId}) è ancora agganciata → finish()")
-        old.releaseAll("sostituita da una sessione nuova")
+        old.releaseAll("sostituita da una sessione nuova") // i18n-ok: diagnostic log text, not shown to the user
         old.finishRequested = true
         runCatching { old.finish() }.onFailure { Log.w(BrainVoiceInteractionService.TAG, "finish() della precedente fallito: ${it.message}") }
     }
@@ -392,7 +392,7 @@ class BrainAssistSession(context: Context) :
         finishRequested = false
         lockedShow = keyguardLocked()
         runCatching { setUiEnabled(!lockedShow) }
-        log("prepara show#${showId + 1}: bloccato=$lockedShow ui=${!lockedShow} flags=$showFlags")
+        log("prepara show#${showId + 1}: bloccato=$lockedShow ui=${!lockedShow} flags=$showFlags") // i18n-ok: diagnostic log text, not shown to the user
     }
 
     override fun onShow(args: Bundle?, showFlags: Int) {
@@ -401,7 +401,7 @@ class BrainAssistSession(context: Context) :
         if (guard.shown && endingReason == null && controller != null && !lockedShow) {
             // A second side-key press while the Assist is open: it must keep the
             // panel open, never close it nor restart it.
-            log("show#$showId tasto_ripetuto: già aperta, resta aperta (layout pronto=$layoutReady)")
+            log("show#$showId tasto_ripetuto: già aperta, resta aperta (layout pronto=$layoutReady)") // i18n-ok: diagnostic log text, not shown to the user
             guard.onActivity(SystemClock.elapsedRealtime())
             updateFrame("tasto_ripetuto")
             return
@@ -424,13 +424,13 @@ class BrainAssistSession(context: Context) :
         window.window?.let { w ->
             val d = w.decorView
             log(
-                "show#$showId flags=$showFlags finestra=${d.width}x${d.height} display=${d.display?.displayId} " +
+                "show#$showId flags=$showFlags finestra=${d.width}x${d.height} display=${d.display?.displayId} " + // i18n-ok: diagnostic log text, not shown to the user
                     "rotazione=${d.display?.rotation} controller=${if (controller != null) "riusato" else "nuovo"}",
             )
         }
         val pm = context.getSystemService(PowerManager::class.java)
         if (pm != null && !pm.isInteractive) {
-            endSession(AssistEndReason.SCREEN_OFF, "schermo già spento all'apertura")
+            endSession(AssistEndReason.SCREEN_OFF, "schermo già spento all'apertura") // i18n-ok: diagnostic log text, not shown to the user
             return
         }
         if (lockedShow || keyguardLocked()) {
@@ -439,7 +439,7 @@ class BrainAssistSession(context: Context) :
             return
         }
         pillProfile = PillRequest.take(SystemClock.elapsedRealtime())
-        pillProfile?.let { log("show#$showId profilo ${it.profile} (numero=${it.number != null})") }
+        pillProfile?.let { log("show#$showId profilo ${it.profile} (numero=${it.number != null})") } // i18n-ok: diagnostic log text, not shown to the user
         // Una sessione aperta per riprendere una domanda fatta sopra il blocco.
         val pending = BrainVoiceInteractionService.takePendingQuestion()
         watch()
@@ -453,7 +453,7 @@ class BrainAssistSession(context: Context) :
         ).also { controller = it }
         c.refreshPermission()
         if (pending != null) {
-            log("show#$showId riprendo la domanda fatta col telefono bloccato (${pending.length} caratteri)")
+            log("show#$showId riprendo la domanda fatta col telefono bloccato (${pending.length} caratteri)") // i18n-ok: diagnostic log text, not shown to the user
             c.start(listen = false)
             c.session.sendText(pending)
         } else {
@@ -464,9 +464,9 @@ class BrainAssistSession(context: Context) :
         // then once per frame for a moment, then at the zero-insets deadline.
         updateFrame("show")
         contentRoot?.post { updateFrame("frame") }
-        handler.postDelayed({ updateFrame("attesa insets") }, PillLayout.ZERO_INSETS_WAIT_MS + 50)
+        handler.postDelayed({ updateFrame("attesa insets") }, PillLayout.ZERO_INSETS_WAIT_MS + 50) // i18n-ok: diagnostic log text, not shown to the user
         // Il modello locale (se acceso e scaricato) si tiene caldo: serve subito se il server non risponde.
-        runCatching { context.container.localModels.keepWarm("assist show#$showId") }
+        runCatching { context.container.localModels.keepWarm("assist show#$showId") } // i18n-ok: diagnostic log text, not shown to the user
         val id = showId
         handler.postDelayed({ healComposition(id) }, PILL_HEAL_MS)
         handler.postDelayed({ judgePill(id, hidden = false) }, PILL_CHECK_MS)
@@ -481,12 +481,12 @@ class BrainAssistSession(context: Context) :
         val intent = AssistLockActivity.intent(context, why)
         val viaSession = runCatching { startAssistantActivity(intent) }
         if (viaSession.isSuccess) {
-            log("$why: pannello sopra il blocco aperto (startAssistantActivity)")
+            log("$why: pannello sopra il blocco aperto (startAssistantActivity)") // i18n-ok: diagnostic log text, not shown to the user
             return
         }
         Log.w(BrainVoiceInteractionService.TAG, "$why: startAssistantActivity fallito (${viaSession.exceptionOrNull()?.message}), provo startActivity")
         runCatching { context.startActivity(intent) }
-            .onSuccess { log("$why: pannello sopra il blocco aperto (startActivity)") }
+            .onSuccess { log("$why: pannello sopra il blocco aperto (startActivity)") } // i18n-ok: diagnostic log text, not shown to the user
             .onFailure { Log.w(BrainVoiceInteractionService.TAG, "$why: pannello sopra il blocco NON aperto: ${it.message}") }
     }
 
@@ -507,13 +507,13 @@ class BrainAssistSession(context: Context) :
         displayListener = object : DisplayManager.DisplayListener {
             override fun onDisplayAdded(displayId: Int) = Unit
             override fun onDisplayRemoved(displayId: Int) {
-                if (displayId == window.window?.decorView?.display?.displayId) endSession(AssistEndReason.DISPLAY_OFF, "display $displayId rimosso")
+                if (displayId == window.window?.decorView?.display?.displayId) endSession(AssistEndReason.DISPLAY_OFF, "display $displayId rimosso") // i18n-ok: diagnostic log text, not shown to the user
             }
             override fun onDisplayChanged(displayId: Int) {
                 val d = window.window?.decorView?.display ?: return
                 if (d.displayId != displayId) return
                 if (d.state == Display.STATE_OFF || d.state == Display.STATE_DOZE || d.state == Display.STATE_DOZE_SUSPEND) {
-                    endSession(AssistEndReason.DISPLAY_OFF, "display $displayId stato=${d.state}")
+                    endSession(AssistEndReason.DISPLAY_OFF, "display $displayId stato=${d.state}") // i18n-ok: diagnostic log text, not shown to the user
                 }
             }
         }.also { l -> runCatching { dm?.registerDisplayListener(l, handler) } }
@@ -575,7 +575,7 @@ class BrainAssistSession(context: Context) :
     private fun endSession(reason: AssistEndReason, detail: String = "") {
         if (endingReason != null || destroyed) return
         endingReason = reason
-        log("show#$showId chiusura motivo=${reason.code}${if (detail.isNotEmpty()) " ($detail)" else ""} finish=true")
+        log("show#$showId chiusura motivo=${reason.code}${if (detail.isNotEmpty()) " ($detail)" else ""} finish=true") // i18n-ok: diagnostic log text, not shown to the user
         runCatching { hide() }.onFailure { Log.w(BrainVoiceInteractionService.TAG, "hide() fallito: ${it.message}") }
         if (!finishRequested && !destroyed) {
             finishRequested = true
@@ -586,7 +586,7 @@ class BrainAssistSession(context: Context) :
     private fun onPillResult(id: Int, shown: Boolean) {
         if (shown) {
             renderedShowId = id
-            if (pillJudgedShowId >= id) log("pillola show#$id comparsa in ritardo (dopo ${SystemClock.elapsedRealtime() - shownAt} ms)")
+            if (pillJudgedShowId >= id) log("pillola show#$id comparsa in ritardo (dopo ${SystemClock.elapsedRealtime() - shownAt} ms)") // i18n-ok: diagnostic log text, not shown to the user
         }
         judgePill(id, hidden = false, measuredNothing = !shown)
     }
@@ -620,13 +620,13 @@ class BrainAssistSession(context: Context) :
         )
         Log.w(
             BrainVoiceInteractionService.TAG,
-            "pillola NON mostrata: show#$id motivo=${PillDiagnosis.reason(facts)} " +
-                "dopo=${since}ms chiusura=${endingReason?.code} $facts",
+            "pillola NON mostrata: show#$id motivo=${PillDiagnosis.reason(facts)} " + // i18n-ok: diagnostic log text, not shown to the user
+                "dopo=${since}ms chiusura=${endingReason?.code} $facts", // i18n-ok: diagnostic log text, not shown to the user
         )
     }
 
     override fun onLockscreenShown() {
-        log("show#$showId: schermata di blocco comparsa")
+        log("show#$showId: schermata di blocco comparsa") // i18n-ok: diagnostic log text, not shown to the user
         endSession(AssistEndReason.KEYGUARD)
     }
 
@@ -646,7 +646,7 @@ class BrainAssistSession(context: Context) :
         )
         val decision = AssistHidePolicy.decide(facts)
         log(
-            "show#$showId nascosta motivo=${endingReason?.code ?: AssistEndReason.SYSTEM_CODE} hiddenBeforeRender=${!rendered} " +
+            "show#$showId nascosta motivo=${endingReason?.code ?: AssistEndReason.SYSTEM_CODE} hiddenBeforeRender=${!rendered} " + // i18n-ok: diagnostic log text, not shown to the user
                 "display=${d?.display?.displayId ?: "nessuno"} bloccato=${facts.keyguardLocked} dopo=${facts.msSinceShow}ms " +
                 "→ finish=${decision.finish} seguito=${decision.followUp} (${decision.why})",
         )
@@ -658,7 +658,7 @@ class BrainAssistSession(context: Context) :
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
         super.onHide()
         when (decision.followUp) {
-            HideFollowUp.LOCK_PANEL -> openLockPanel("show#$showId nascosta da bloccato")
+            HideFollowUp.LOCK_PANEL -> openLockPanel("show#$showId nascosta da bloccato") // i18n-ok: diagnostic log text, not shown to the user
             HideFollowUp.RESHOW -> BrainVoiceInteractionService.reshowAfterSystemHide("show#$showId")
             HideFollowUp.NONE -> Unit
         }
@@ -675,7 +675,7 @@ class BrainAssistSession(context: Context) :
     /** Microfono, WebSocket, occhi e guardie: tutto giù. Idempotente. */
     private fun releaseAll(why: String) {
         unwatch()
-        if (controller != null || vision != null) log("show#$showId rilascio controller/visione ($why)")
+        if (controller != null || vision != null) log("show#$showId rilascio controller/visione ($why)") // i18n-ok: diagnostic log text, not shown to the user
         runCatching { controller?.close() }
         controller = null
         screenshot = null
@@ -757,7 +757,7 @@ class BrainAssistSession(context: Context) :
     }
 
     override fun onDestroy() {
-        log("sessione: distrutta (ultimo show#$showId)")
+        log("sessione: distrutta (ultimo show#$showId)") // i18n-ok: diagnostic log text, not shown to the user
         destroyed = true
         io.github.enricof64.eri.push.BrainFocus.pillShown(false)
         handler.removeCallbacksAndMessages(null)
@@ -787,5 +787,5 @@ class BrainAssistSession(context: Context) :
     }
 
     /** Diagnostica per il servizio: show corrente e se la finestra è visibile. */
-    fun describe(): String = "show#$showId visibile=${runCatching { windowVisible() }.getOrDefault(false)} chiusura=${endingReason?.code}"
+    fun describe(): String = "show#$showId visibile=${runCatching { windowVisible() }.getOrDefault(false)} chiusura=${endingReason?.code}" // i18n-ok: diagnostic log text, not shown to the user
 }

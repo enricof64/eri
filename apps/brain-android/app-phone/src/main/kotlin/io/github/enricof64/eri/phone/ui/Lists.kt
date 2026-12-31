@@ -67,6 +67,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -77,7 +79,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -299,6 +304,11 @@ private fun RecentRow(
     // DESIGN.md §3 "unknown numbers": driven by the existing lookup verdict, only for numbers with no cached name
     val spam = g.first.name == null && (verdict == "spam" || verdict == "likely_spam")
     var menu by remember { mutableStateOf(false) }
+    // TalkBack: a tap dials at once and the long-press menu is invisible, so both are announced
+    val callLabel = if (wide) null else stringResource(Res.string.recents_call_action, g.title)
+    val moreLabel = stringResource(Res.string.recents_more_actions)
+    val deleteText = stringResource(Res.string.delete_call)
+    val detailsText = stringResource(Res.string.details)
     val swipe = rememberSwipeToDismissBoxState(confirmValueChange = { v ->
         if (v == SwipeToDismissBoxValue.EndToStart) { onSwipeDelete(); true } else false
     })
@@ -327,7 +337,13 @@ private fun RecentRow(
             }
             Row(
                 Modifier.fillMaxWidth()
-                    .combinedClickable(onClick = { if (wide) onSelect() else onCall() }, onLongClick = { menu = true })
+                    .semantics {
+                        customActions = listOf(
+                            CustomAccessibilityAction(detailsText) { onOpen(); true },
+                            CustomAccessibilityAction(deleteText) { onDelete(); true },
+                        )
+                    }
+                    .combinedClickable(onClickLabel = callLabel, onLongClickLabel = moreLabel, onClick = { if (wide) onSelect() else onCall() }, onLongClick = { menu = true })
                     .heightIn(min = 56.dp).padding(horizontal = 20.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
@@ -337,7 +353,7 @@ private fun RecentRow(
                         Text(g.title, style = BrainType.body.copy(fontWeight = FontWeight.Medium, fontSize = 15.sp),
                             color = if (missed) c.rose else c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                         // mono "×2", not "(2)" — DESIGN.md §3
-                        if (g.count > 1) Text("×${g.count}", style = BrainType.mono.copy(fontSize = 11.5.sp), color = c.t3)
+                        if (g.count > 1) Text("×${g.count}", style = BrainType.caption, color = c.t3)
                     }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Icon(kindIcon(g.first.kind), null, tint = kindColor(g.first.kind, c), modifier = Modifier.size(14.dp))
@@ -354,9 +370,9 @@ private fun RecentRow(
                             // today — WhatsApp calls don't reach CallLog and there is no country/region
                             // helper (PhoneNumbers.kt deliberately skips libphonenumber). Not wired; see PR.
                         }
-                        Text(meta, style = BrainType.mono.copy(fontSize = 11.5.sp), color = c.t3, maxLines = if (g.first.source != null) 2 else 1, overflow = TextOverflow.Ellipsis)
+                        Text(meta, style = BrainType.listMeta, color = c.t3, maxLines = if (g.first.source != null) 2 else 1, overflow = TextOverflow.Ellipsis)
                     }
-                    if (spam) Text(stringResource(Res.string.screen_likely_spam), style = BrainType.mono.copy(fontSize = 11.5.sp), color = c.rose)
+                    if (spam) Text(stringResource(Res.string.screen_likely_spam), style = BrainType.caption, color = c.rose)
                 }
                 Box(Modifier.size(44.dp).clip(CircleShape).clickable { onOpen() }, contentAlignment = Alignment.Center) {
                     Icon(Icons.Outlined.Info, stringResource(Res.string.details), tint = c.t2, modifier = Modifier.size(20.dp))
@@ -436,7 +452,11 @@ fun ContactsScreen(
     Column(Modifier.fillMaxSize()) {
         BrainSearchField(q, { q = it }, stringResource(Res.string.search_contacts), Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
         // Same trim as RecentsScreen above: no floating pill under the Fold's list pane any more.
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = if (wide) 40.dp else 140.dp)) {
+        val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+        val scrubScope = rememberCoroutineScope()
+        val showScrub = grouped && ContactScrub.worthShowing(buckets.size)
+        Box(Modifier.fillMaxSize()) {
+        LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = if (wide) 40.dp else 140.dp)) {
             buckets.forEach { bucket ->
                 if (grouped) item(key = "l-${bucket.letter}") {
                     Overline(bucket.letter, Modifier.padding(start = 4.dp, top = 14.dp, bottom = 6.dp))
@@ -462,6 +482,10 @@ fun ContactsScreen(
             // already blank before this PR, with no message — keep that, don't invent one).
             if (shown.isEmpty() && q.isNotBlank()) item { Text(stringResource(Res.string.no_contacts_found), style = BrainType.bodySmall, color = c.t3,
                 modifier = Modifier.fillMaxWidth().padding(40.dp), textAlign = TextAlign.Center) }
+        }
+        // each letter group is two list items (header + card): jump to the header
+        if (showScrub) ContactScrubber(buckets.map { it.letter }, { i -> scrubScope.launch { listState.scrollToItem(i * 2) } },
+            Modifier.fillMaxSize().padding(vertical = 24.dp))
         }
     }
 }
@@ -773,9 +797,9 @@ private fun PhoneNavRailItem(
 ) {
     val c = BrainTheme.colors
     Column(
-        Modifier.size(68.dp, 60.dp).clip(RoundedCornerShape(16.dp))
+        Modifier.width(68.dp).heightIn(min = 60.dp).clip(RoundedCornerShape(16.dp))
             .then(if (selected) Modifier.background(c.s2) else Modifier)
-            .clickable(onClick = onClick).padding(vertical = 6.dp),
+            .clickable(role = Role.Tab, onClick = onClick).semantics { this.selected = selected }.padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         Box {
@@ -849,7 +873,8 @@ private fun PhoneNavItem(
 ) {
     val c = BrainTheme.colors
     Column(
-        modifier.clip(RoundedCornerShape(16.dp)).clickable { onClick() }.padding(vertical = 6.dp),
+        modifier.clip(RoundedCornerShape(16.dp)).heightIn(min = 48.dp)
+            .clickable(role = Role.Tab, onClick = onClick).semantics { this.selected = selected }.padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         Box {
