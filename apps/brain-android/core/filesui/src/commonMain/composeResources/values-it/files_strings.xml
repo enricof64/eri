@@ -281,4 +281,9 @@
     <string name="spaces_none_hint">Questo server non ha ancora uno spazio per te. Controlla le impostazioni del server o chiedi a un amministratore.</string>
     <string name="loading_desc">Caricamento in corso</string>
     <string name="error_details">Dettagli</string>
+    <string name="view_grid">Vista a griglia</string>
+    <string name="view_list">Vista a elenco</string>
+    <string name="pin_badge">Disponibile offline</string>
+    <string name="pane_empty_title">Seleziona un file</string>
+    <string name="pane_empty_body">L'anteprima si apre qui.</string>
 </resources>
