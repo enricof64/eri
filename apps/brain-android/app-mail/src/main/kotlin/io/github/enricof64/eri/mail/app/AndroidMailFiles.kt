@@ -71,7 +71,9 @@ fun MailHtmlView(html: String, modifier: Modifier) {
                 loadWithOverviewMode = true; useWideViewPort = true
             }
             setBackgroundColor(android.graphics.Color.WHITE)
+            // the caller gives no fixed height: when the page is laid out the view asks for its content height
             webViewClient = object : WebViewClient() {
+                override fun onPageFinished(view: WebView, url: String?) { view.requestLayout() }
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
                 override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse =
                     WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))

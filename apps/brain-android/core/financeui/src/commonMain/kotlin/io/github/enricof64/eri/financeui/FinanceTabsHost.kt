@@ -44,12 +44,13 @@ private fun tabLabel(tab: FinanceTab, budgetOn: Boolean): String = stringResourc
  * replaces one screen without touching the others; the list of tabs comes from the server's capabilities ([visibleTabs]).
  */
 @Composable
-internal fun TabsHost(session: FinanceSession, status: FinanceStatus?, scope: FinanceSection, onOpenAccount: (AccountSummary) -> Unit,
+internal fun TabsHost(session: FinanceSession, status: FinanceStatus?, scope: FinanceSection, dest: FinanceDest, onOpenAccount: (AccountSummary) -> Unit,
     backHandler: @Composable (enabled: Boolean, onBack: () -> Unit) -> Unit = { _, _ -> }) {
-    val tabs = visibleTabs(status, scope, demo = session.demo)
+    // the bottom bar picks the destination; the tabs inside it (at most one segmented control) are what is left of the old tab strip
+    val tabs = FinanceNav.tabsOf(dest, visibleTabs(status, scope, demo = session.demo)).ifEmpty { listOf(visibleTabs(status, scope, demo = session.demo).first()) }
     // the cash-flow layer is on (or the demo): the Cashflow tab becomes Budget, with Flows kept inside it. Off: the tab is the existing Flows screen, unchanged.
     val budgetOn = cashTabMode(status, scope, session.demo) == CashTabMode.BUDGET
-    var sel by rememberSaveable(scope.name) { mutableStateOf(tabs.first().name) }
+    var sel by rememberSaveable(scope.name, dest.name) { mutableStateOf(tabs.first().name) }
     val current = tabs.firstOrNull { it.name == sel } ?: tabs.first()
     Column(verticalArrangement = Arrangement.spacedBy(Space.cardGap)) {
         if (tabs.size > 1) Segmented(tabs, current, { tabLabel(it, budgetOn) }, { sel = it.name }, Modifier.fillMaxWidth())

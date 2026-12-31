@@ -89,7 +89,7 @@ private fun ForecastCard(f: Forecast, days: Int, cur: String, style: NumberStyle
             Text(stringResource(Res.string.bg_cash_title), style = BrainType.cardTitle, color = c.t1, modifier = Modifier.weight(1f))
             Text(stringResource(Res.string.bg_estimate), style = BrainType.meta, color = c.t3)
         }
-        Segmented(listOf(30, 60, 90), days, { stringResource(Res.string.bg_days, it) }, onDays, Modifier.fillMaxWidth().padding(vertical = Space.sm))
+        ChipChoice(listOf(30, 60, 90), days, { stringResource(Res.string.bg_days, it) }, onDays, Modifier.padding(vertical = Space.xs))
         val facts = pool?.let { BudgetMath.facts(it) }
         if (pool == null || facts == null) {
             Text(stringResource(Res.string.not_available), style = BrainType.bodySmall, color = c.t2)
@@ -109,7 +109,7 @@ private fun ForecastCard(f: Forecast, days: Int, cur: String, style: NumberStyle
         }
         Legend(band)
         WarningLine(pool, ::date)
-        Text(stringResource(Res.string.bg_lowest, date(facts.lowestDate), money(facts.lowestCents)), style = BrainType.body, color = c.t1, modifier = Modifier.padding(top = Space.sm))
+        Text(stringResource(Res.string.bg_lowest, date(facts.lowestDate), money(facts.lowestCents)), style = BrainType.amount, color = c.t1, modifier = Modifier.padding(top = Space.sm))
         facts.worstCents?.let { Text(stringResource(Res.string.bg_lowest_worst, money(it)), style = BrainType.bodySmall, color = c.t2) }
         pool.firstBelowBuffer?.let {
             Text(stringResource(Res.string.bg_first_below, date(it.date), ChartMath.percent(BudgetMath.bpRatio(it.probabilityBp), style)), style = BrainType.meta, color = c.t3)

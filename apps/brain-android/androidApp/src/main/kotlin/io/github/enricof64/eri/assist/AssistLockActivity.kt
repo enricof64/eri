@@ -559,7 +559,7 @@ class AssistLockActivity : ComponentActivity() {
                         Text(
                             status,
                             style = if (heard.isEmpty()) MaterialTheme.typography.titleLarge else MaterialTheme.typography.bodyLarge,
-                            color = if (heard.isEmpty()) c.t2 else BrainColors.Amber, textAlign = TextAlign.Center,
+                            color = if (heard.isEmpty()) c.t2 else BrainTheme.colors.amber, textAlign = TextAlign.Center,
                             modifier = Modifier.fillMaxWidth().testTag("lock_status").semantics { liveRegion = LiveRegionMode.Polite },
                         )
                     }

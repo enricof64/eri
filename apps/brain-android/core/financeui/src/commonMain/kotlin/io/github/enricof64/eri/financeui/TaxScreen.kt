@@ -145,7 +145,7 @@ private fun EstimateCard(t: TaxEstimate) {
     val balance = t.balance ?: return
     BrainCard {
         Text(stringResource(Res.string.tx_estimate), style = BrainType.overline, color = c.t3)
-        Text(money(liability.expected), style = BrainType.bigNumber, color = c.t1, modifier = Modifier.padding(top = Space.xs))
+        Text(money(liability.expected), style = BrainType.amountHero, color = c.t1, modifier = Modifier.padding(top = Space.xs))
         Text(stringResource(Res.string.tx_liability), style = BrainType.meta, color = c.t3)
         Text(rangeText(liability, cur), style = BrainType.meta, color = c.t3)
         val owed = balance.expected > 0

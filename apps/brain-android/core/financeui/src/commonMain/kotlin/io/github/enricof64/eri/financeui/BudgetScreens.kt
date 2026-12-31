@@ -270,7 +270,7 @@ private fun CategoriesCard(cat: Categories, style: NumberStyle, open: String?, o
             return@BrainCard
         }
         Text(stringResource(Res.string.sp_total), style = BrainType.overline, color = c.t3, modifier = Modifier.padding(top = Space.sm))
-        Text(FinanceFormat.money(cat.total, cur, style), style = BrainType.bigNumber, color = c.t1)
+        Text(FinanceFormat.money(cat.total, cur, style), style = BrainType.amountHero, color = c.t1)
         Text(stringResource(Res.string.sp_vs_prev, FinanceFormat.money(cat.previousTotal, cur, style)), style = BrainType.meta, color = c.t3)
         val widths = ChartMath.relativeWidths(cat.categories.map { it.amount })
         cat.categories.forEachIndexed { i, row ->
@@ -334,7 +334,7 @@ private fun CategoryMovementsCard(category: String, drill: FinanceLoad<List<Fina
                             Text(t.merchant.ifBlank { t.description }, style = BrainType.body, color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(listOf(date(t.date), t.accountName).filter { it.isNotBlank() }.joinToString(" · "), style = BrainType.meta, color = c.t3, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        Text(FinanceFormat.signed(t.amount, cur, style), style = BrainType.body, color = c.t1, maxLines = 1)
+                        Text(FinanceFormat.signed(t.amount, cur, style), style = BrainType.amount, color = c.t1, maxLines = 1)
                     }
                 }
             }

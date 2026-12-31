@@ -118,7 +118,7 @@ private fun SubscriptionsContent(s: Subscriptions, cur: String, style: NumberSty
     val date = rememberFriendlyDate()
     BrainCard {
         Text(stringResource(Res.string.pl_subs_title), style = BrainType.cardTitle, color = c.t1)
-        Text(stringResource(Res.string.pl_subs_yearly, FinanceFormat.money(s.yearlyTotal, cur, style, cents = true)), style = BrainType.body, color = c.t1, modifier = Modifier.padding(top = Space.sm))
+        Text(stringResource(Res.string.pl_subs_yearly, FinanceFormat.money(s.yearlyTotal, cur, style, cents = true)), style = BrainType.amount, color = c.t1, modifier = Modifier.padding(top = Space.sm))
         if (s.items.any { it.isShared }) Text(stringResource(Res.string.pl_subs_shared_note), style = BrainType.meta, color = c.t3)
         Text(stringResource(Res.string.pl_subs_note), style = BrainType.meta, color = c.t3)
     }
@@ -203,7 +203,7 @@ private fun RankRow(it: SubscriptionItem, width: Float, cur: String, style: Numb
     Column(Modifier.fillMaxWidth().padding(top = Space.sm)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(it.name, style = BrainType.body, color = c.t1, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(FinanceFormat.money(it.yearly, cur, style, cents = true), style = BrainType.body, color = c.t1, maxLines = 1)
+            Text(FinanceFormat.money(it.yearly, cur, style, cents = true), style = BrainType.amount, color = c.t1, maxLines = 1)
         }
         ShareBar(width, c.aqua, Modifier.padding(vertical = Space.xs))
         Text(

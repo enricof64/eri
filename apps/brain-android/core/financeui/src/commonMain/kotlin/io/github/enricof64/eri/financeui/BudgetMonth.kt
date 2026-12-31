@@ -97,7 +97,7 @@ private fun HeroCard(s: Spendable, cur: String, style: NumberStyle) {
         }
         val left = u.safeToSpendCents
         Row(Modifier.padding(top = Space.xs), verticalAlignment = Alignment.Bottom) {
-            Text(FinanceFormat.money(left.centsToUnits(), cur, style), style = BrainType.bigNumber, color = if (u.shortfall) c.rose else c.t1, modifier = Modifier.weight(1f))
+            Text(FinanceFormat.money(left.centsToUnits(), cur, style), style = BrainType.amountHero, color = if (u.shortfall) c.rose else c.t1, modifier = Modifier.weight(1f))
             val a = u.dailyAllowanceCents
             if (a != null && !u.shortfall) Column(horizontalAlignment = Alignment.End) {
                 Text(FinanceFormat.money(a.centsToUnits(), cur, style), style = BrainType.cardTitle, color = c.amber)
@@ -168,7 +168,7 @@ private fun AllocationCard(e: EnvelopesStatus, cur: String, style: NumberStyle) 
             if (i > 0) HorizontalDivider(color = c.line)
             Row(Modifier.fillMaxWidth().padding(vertical = Space.sm), verticalAlignment = Alignment.CenterVertically) {
                 Text(r.name, style = BrainType.body, color = c.t1, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(r.target?.let { FinanceFormat.money(it, cur, style) } ?: stringResource(Res.string.not_available), style = BrainType.body, color = c.t1)
+                Text(r.target?.let { FinanceFormat.money(it, cur, style) } ?: stringResource(Res.string.not_available), style = BrainType.amount, color = c.t1)
             }
         }
         if (flexible.size > 3) {

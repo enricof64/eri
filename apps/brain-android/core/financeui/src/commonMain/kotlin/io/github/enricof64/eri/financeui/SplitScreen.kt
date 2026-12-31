@@ -98,7 +98,7 @@ private fun SplitContent(s: HouseholdSplit, style: NumberStyle) {
         buckets.forEachIndexed { i, (bucket, amount) ->
             Row(Modifier.fillMaxWidth().padding(top = Space.sm), verticalAlignment = Alignment.CenterVertically) {
                 Text(bucket, style = BrainType.body, color = c.t1, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(FinanceFormat.money(amount, cur, style, cents = true), style = BrainType.body, color = c.t1, maxLines = 1)
+                Text(FinanceFormat.money(amount, cur, style, cents = true), style = BrainType.amount, color = c.t1, maxLines = 1)
             }
             ShareBar(widths[i], c.aqua, Modifier.padding(top = Space.xs))
         }
@@ -113,7 +113,7 @@ private fun SplitContent(s: HouseholdSplit, style: NumberStyle) {
                     Text(listOf(e.bucket, e.note).filter { it.isNotBlank() }.joinToString(" · "), style = BrainType.body, color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(date(e.day) + " · " + e.paidBy, style = BrainType.meta, color = c.t3)
                 }
-                Text(FinanceFormat.money(e.amount, cur, style, cents = true), style = BrainType.body, color = c.t1, maxLines = 1)
+                Text(FinanceFormat.money(e.amount, cur, style, cents = true), style = BrainType.amount, color = c.t1, maxLines = 1)
             }
         }
     }
