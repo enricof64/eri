@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.filesui
 
+import androidx.compose.foundation.shape.RoundedCornerShape
+import io.github.enricof64.eri.ui.theme.Radii
+import io.github.enricof64.eri.ui.theme.BrainTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -79,7 +82,7 @@ internal fun InfoSheet(env: FilesEnv, space: String, entry: Entry, role: SpaceRo
     var tagError by remember(entry.item.id) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val canTag = FilesGate.allowed(FilesAction.RENAME, env.backend.capabilities, role)
-    ModalBottomSheet(onClose) {
+    ModalBottomSheet(onClose, shape = RoundedCornerShape(topStart = Radii.sheet, topEnd = Radii.sheet), containerColor = BrainTheme.colors.s1) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(stringResource(Res.string.info_title), style = BrainType.topBarTitle)
             val d = data
@@ -94,14 +97,14 @@ internal fun InfoSheet(env: FilesEnv, space: String, entry: Entry, role: SpaceRo
             item.lockedBy?.takeIf { it.owner.isNotEmpty() }?.let { Row2(stringResource(Res.string.info_locked), it.owner) }
             if (d == null) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
             d?.members?.let { m ->
-                Text(stringResource(Res.string.info_shared_with), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 12.dp))
+                Text(stringResource(Res.string.info_shared_with), style = BrainType.label, modifier = Modifier.padding(top = 12.dp))
                 if (m.isEmpty()) Text(stringResource(Res.string.info_shared_nobody))
                 for (p in m) Row2(p.member, stringResource(when (SpaceRole.parse(p.role)) { SpaceRole.OWNER -> Res.string.info_role_owner; SpaceRole.WRITE -> Res.string.info_role_write; SpaceRole.READ -> Res.string.info_role_read }))
             }
             if (!item.isDir && d != null) {
-                Text(stringResource(Res.string.info_document_section), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 12.dp))
+                Text(stringResource(Res.string.info_document_section), style = BrainType.label, modifier = Modifier.padding(top = 12.dp))
                 val doc = (saved ?: item).doc
-                if (doc == null) Text(stringResource(Res.string.info_doc_none), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (doc == null) Text(stringResource(Res.string.info_doc_none), color = BrainTheme.colors.t2)
                 else {
                     doc.title?.takeIf { it.isNotBlank() }?.let { Row2(stringResource(Res.string.info_doc_title), it) }
                     doc.docType?.takeIf { it.isNotBlank() }?.let { Row2(stringResource(Res.string.info_doc_type), it) }
@@ -112,17 +115,17 @@ internal fun InfoSheet(env: FilesEnv, space: String, entry: Entry, role: SpaceRo
                     if (doc.tags.isNotEmpty()) Row2(stringResource(Res.string.info_doc_tags), doc.tags.joinToString(", "))
                     for (dl in doc.deadlines) Row2(stringResource(Res.string.info_doc_deadlines), listOf(dl.due, dl.kind, dl.description).filter { it.isNotBlank() }.joinToString(" · "))
                     doc.summary?.takeIf { it.isNotBlank() }?.let {
-                        Text(stringResource(Res.string.info_doc_summary), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
-                        SelectionContainer { Text(it, style = MaterialTheme.typography.bodyMedium) }
+                        Text(stringResource(Res.string.info_doc_summary), style = BrainType.meta, color = BrainTheme.colors.t2, modifier = Modifier.padding(top = 4.dp))
+                        SelectionContainer { Text(it, style = BrainType.body) }
                         // written by the server's local model, never by a person and never by a cloud model: said plainly
-                        if (doc.source != "person") Text(stringResource(Res.string.info_doc_ai_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (doc.source != "person") Text(stringResource(Res.string.info_doc_ai_note), style = BrainType.bodySmall, color = BrainTheme.colors.t2)
                     }
                 }
                 if (canTag) {
                     if (!editing) TextButton({ tagText = DocTags.format(doc?.tags.orEmpty()); tagError = false; editing = true }, Modifier.heightIn(min = 48.dp)) { Text(stringResource(Res.string.info_tags_edit)) }
                     else {
-                        OutlinedTextField(tagText, { tagText = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(Res.string.info_tags_hint)) }, singleLine = true, isError = tagError)
-                        if (tagError) Text(stringResource(Res.string.info_tags_failed), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                        OutlinedTextField(tagText, { tagText = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(Res.string.info_tags_hint)) }, singleLine = true, isError = tagError, shape = RoundedCornerShape(Radii.field))
+                        if (tagError) Text(stringResource(Res.string.info_tags_failed), color = MaterialTheme.colorScheme.error, style = BrainType.bodySmall)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             TextButton({ editing = false }, Modifier.heightIn(min = 48.dp)) { Text(stringResource(Res.string.dialog_cancel)) }
                             Button({
@@ -143,7 +146,7 @@ internal fun InfoSheet(env: FilesEnv, space: String, entry: Entry, role: SpaceRo
 @Composable
 private fun Row2(k: String, v: String) {
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(k, Modifier.widthIn(min = 96.dp, max = 140.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        SelectionContainer { Text(v, style = MaterialTheme.typography.bodyMedium) }
+        Text(k, Modifier.widthIn(min = 96.dp, max = 140.dp), style = BrainType.meta, color = BrainTheme.colors.t2)
+        SelectionContainer { Text(v, style = BrainType.body) }
     }
 }

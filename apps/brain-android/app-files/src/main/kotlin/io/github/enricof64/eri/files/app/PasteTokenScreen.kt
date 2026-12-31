@@ -13,6 +13,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
+import io.github.enricof64.eri.ui.components.BrainTopBar
+import io.github.enricof64.eri.ui.theme.BrainTheme
+import io.github.enricof64.eri.ui.theme.BrainType
+import io.github.enricof64.eri.ui.theme.Radii
+import io.github.enricof64.eri.ui.theme.Space
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -45,11 +51,12 @@ internal fun PasteTokenScreen(app: FilesContainer, back: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<FilesTokenSignIn.Result?>(null) }
     val scope = rememberCoroutineScope()
-    Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(stringResource(R.string.paste_title), style = MaterialTheme.typography.titleLarge)
-        Text(stringResource(R.string.paste_intro), style = MaterialTheme.typography.bodyMedium)
-        OutlinedTextField(address, { address = it; result = null }, singleLine = true, label = { Text(stringResource(R.string.paste_address)) }, modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
-        OutlinedTextField(token, { token = it; result = null }, singleLine = true, label = { Text(stringResource(R.string.paste_token)) }, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+    Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+    BrainTopBar(stringResource(R.string.paste_title), onBack = back, backLabel = stringResource(R.string.paste_back))
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Space.margin, vertical = Space.md), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(stringResource(R.string.paste_intro), style = BrainType.body, color = BrainTheme.colors.t2)
+        OutlinedTextField(address, { address = it; result = null }, singleLine = true, label = { Text(stringResource(R.string.paste_address)) }, shape = RoundedCornerShape(Radii.field), modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
+        OutlinedTextField(token, { token = it; result = null }, singleLine = true, label = { Text(stringResource(R.string.paste_token)) }, visualTransformation = PasswordVisualTransformation(), shape = RoundedCornerShape(Radii.field), modifier = Modifier.fillMaxWidth())
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         result?.let { r ->
             val text = when (r) {
@@ -66,7 +73,7 @@ internal fun PasteTokenScreen(app: FilesContainer, back: () -> Unit) {
                     },
                 )
             }
-            text?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            text?.let { Text(it, style = BrainType.bodySmall, color = MaterialTheme.colorScheme.error) }
         }
         Button(onClick = {
             scope.launch {
@@ -78,5 +85,6 @@ internal fun PasteTokenScreen(app: FilesContainer, back: () -> Unit) {
             }
         }, enabled = !busy && address.isNotBlank() && token.isNotBlank()) { Text(stringResource(R.string.paste_save)) }
         OutlinedButton(back) { Text(stringResource(R.string.paste_back)) }
+    }
     }
 }

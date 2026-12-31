@@ -10,6 +10,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.onAllNodesWithText
 import io.github.enricof64.eri.files.FakeBackend
 import io.github.enricof64.eri.files.FilesRepository
@@ -35,6 +38,8 @@ class FilesRootTest {
         return FilesEnv(fake, FilesRepository(fake, "alice", MemoryFilesCache(), now = { 1_800_000_000_000L }), pins, NoLocalFiles, { 1_800_000_000_000L }, demo = true)
     }
 
+    private fun hasTextMatching(r: Regex) = SemanticsMatcher("text matches $r") { n -> n.config.getOrNull(SemanticsProperties.Text)?.any { r.matches(it.text) } == true }
+
     private fun show(e: FilesEnv) = rule.setContent { BrainTheme { FilesRoot(e) } }
 
     @Test fun spacesThenFolderAndTheDemoBanner() {
@@ -59,6 +64,20 @@ class FilesRootTest {
         rule.onAllNodesWithContentDescription("Keep on this phone")[0].performClick()
         rule.waitForIdle()
         assertEquals(1, pins.all().size)
+    }
+
+    @Test fun thePreviewHeaderSaysWhereTheFileStandsInItsGroup() {
+        show(env())
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("alice").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("alice").performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("Notes").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Notes").performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("shopping.md").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("shopping.md").performClick()
+        rule.waitUntil(5_000) { rule.onAllNodes(hasTextMatching(Regex("\\d+ of \\d+ files")), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        // the preview keeps its actions in the overflow menu (Share joins them on the bar where the platform can share files)
+        rule.onAllNodesWithContentDescription("More actions").let { it[it.fetchSemanticsNodes().size - 1] }.performClick()
+        rule.onNodeWithText("Keep on this phone").assertIsDisplayed()
     }
 
     @Test fun searchFindsByName() {

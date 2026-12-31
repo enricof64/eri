@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.filesui
 
+import io.github.enricof64.eri.ui.components.BrainLoading
+import io.github.enricof64.eri.ui.components.BrainTopBar
+import io.github.enricof64.eri.ui.theme.BrainTheme
+import io.github.enricof64.eri.ui.theme.BrainType
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -158,18 +162,13 @@ internal fun OfficeEditorScreen(env: FilesEnv, req: OfficeRequest, onClose: (sav
 
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize().screenInsets()) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(::back) { Icon(Icons.Rounded.Close, stringResource(Res.string.close)) }
-                Column(Modifier.weight(1f)) {
-                    Text(req.item.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (!editing) Text(stringResource(Res.string.office_view_only), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
+            BrainTopBar(
+                req.item.name, onBack = ::back, backLabel = stringResource(Res.string.close),
+                subtitle = if (editing) null else stringResource(Res.string.office_view_only),
+            )
             if (leaving) { Banner(stringResource(Res.string.office_saving)); LinearProgressIndicator(Modifier.fillMaxWidth()) }
             when (val s = st) {
-                EditState.Opening -> Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    LinearProgressIndicator(Modifier.fillMaxWidth()); Text(stringResource(Res.string.office_opening))
-                }
+                EditState.Opening -> BrainLoading(stringResource(Res.string.office_opening), rows = 2)
                 is EditState.Failed -> EditorProblem(env, req, stringResource(problemText(s.problem)), s.problem != OfficeEditing.Problem.UNSUPPORTED_TYPE && s.problem != OfficeEditing.Problem.TOO_LARGE && s.problem != OfficeEditing.Problem.NOT_ALLOWED,
                     { ctl.start() }) { leave() }
                 is EditState.Ready -> {
@@ -199,7 +198,7 @@ internal fun OfficeEditorScreen(env: FilesEnv, req: OfficeRequest, onClose: (sav
 private fun EditorProblem(env: FilesEnv, req: OfficeRequest, text: String, canRetry: Boolean, onRetry: () -> Unit, onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(text, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyLarge)
+        Text(text, color = MaterialTheme.colorScheme.error, style = BrainType.reading)
         if (canRetry) Button(onRetry) { Text(stringResource(Res.string.retry)) }
         // the same path as "Open with" of the details card: a local copy, then the system chooser
         if (env.local !== NoLocalFiles) OutlinedButton({
