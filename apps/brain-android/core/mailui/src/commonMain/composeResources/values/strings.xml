@@ -607,4 +607,7 @@
     <string name="audit_spam_spam">Looks like spam</string>
     <string name="audit_spam_suspect">Suspicious</string>
     <string name="audit_spam_unverified">Not verified</string>
+    <string name="thread_message_count">%1$d messages</string>
+    <string name="thread_original_body">View original</string>
+    <string name="thread_dark_body">Adapt to dark theme</string>
 </resources>
