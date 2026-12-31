@@ -49,6 +49,8 @@ import androidx.compose.material.icons.rounded.MicOff
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PhoneInTalk
 import androidx.compose.material.icons.rounded.SwapCalls
+import androidx.compose.material.icons.rounded.Videocam
+import io.github.enricof64.eri.phone.domain.InCallGrid
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -396,12 +398,19 @@ fun CallScreen(
                         else -> Control(Icons.Rounded.AddIcCall, stringResource(Res.string.ctl_add), false, dim = !acts.addCall, toggle = false) { if (acts.addCall) actions.addCall() }
                     }
                 }
-                if (!p.emergency) actions.inviteVideo?.let { invite ->
-                    SmallAction(io.github.enricof64.eri.ui.video.videoInviteLabel(), invite)
+                val invite = actions.inviteVideo
+                if (invite != null && InCallGrid.showVideo(true, p.emergency)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                        // same chip as its neighbours; the full action name stays the accessible one, the caption is short
+                        Control(Icons.Rounded.Videocam, io.github.enricof64.eri.ui.video.videoInviteLabel(), false, toggle = false,
+                            visibleLabel = stringResource(R.string.ctl_video), onClick = invite)
+                    }
                 }
-                if (!acts.record || recorder != RecorderAvailability.READY) {
-                    if (!recording && !p.emergency) Text(stringResource(recorderReason(recorder)), style = BrainType.meta.copy(fontSize = 11.5.sp), color = c.t3,
-                        textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                if (InCallGrid.showRecorderNote(acts.record && recorder == RecorderAvailability.READY, recording, p.emergency)) {
+                    io.github.enricof64.eri.ui.components.BrainBanner(
+                        io.github.enricof64.eri.ui.components.BrainTone.Warn, stringResource(recorderReason(recorder)),
+                        action = io.github.enricof64.eri.ui.components.BrainAction(stringResource(R.string.rec_fix_action)) { actions.recorderHelp() },
+                    )
                 }
             }
         }

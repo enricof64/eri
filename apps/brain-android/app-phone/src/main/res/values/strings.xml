@@ -27,6 +27,8 @@
     <string name="phase_hold">On hold</string>
     <!-- DESIGN.md §3: the status pill's ACTIVE text, "<this> · m:ss", shown upper-case. -->
     <string name="ctl_record">Record</string>
+    <string name="ctl_video">Video</string>
+    <string name="rec_fix_action">Set up</string>
     <string name="ctl_record_stop">Stop</string>
     <string name="eri_connected">Connected: the Brain\'s card, «Call with» synced and the after-call actions are on.</string>
     <!-- eri-ok: module name (Phone/Finance/Messaggi/Archive keep ERI) -->
