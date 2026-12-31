@@ -5,7 +5,9 @@
 `video_lobby`   waiting guests (a display name the host needs in order to decide); deleted with the call's retention.
 `video_audit`   one row per event: owner, call, event code, time. Counts only: no names, no addresses.
 `video_recordings`  one row per recording the HOST started (state `recording` -> `stopped` -> `processing` -> `done`|`failed`);
-                holds ids and times only, never audio or text (those live in the `calls` raw stores, slice 2).
+                holds ids, times and error CODES only; never text. Its audio is on disk under `VIDEO_CALL_RECORDING_DIR`.
+`video_tracks`  one row per captured audio file of a recording (identity, the display name the guest typed, path, offset); the name and
+                the path are emptied when the audio is purged, which is also when the file goes.
 `video_meta`    the global kill switch.
 """
 from __future__ import annotations
@@ -37,8 +39,15 @@ _SCHEMA = [
   id TEXT PRIMARY KEY, call_id TEXT NOT NULL, state TEXT NOT NULL, started REAL NOT NULL, stopped REAL,
   audio_purge_at REAL, tracks INTEGER NOT NULL DEFAULT 0)""",
     "CREATE INDEX IF NOT EXISTS video_recordings_call ON video_recordings (call_id, state)",
+    """CREATE TABLE IF NOT EXISTS video_tracks (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, recording_id TEXT NOT NULL, identity TEXT NOT NULL DEFAULT '', name TEXT NOT NULL DEFAULT '',
+  path TEXT NOT NULL DEFAULT '', offset_s REAL NOT NULL DEFAULT 0, duration_s REAL NOT NULL DEFAULT 0, purged INTEGER NOT NULL DEFAULT 0)""",
+    "CREATE INDEX IF NOT EXISTS video_tracks_rec ON video_tracks (recording_id, purged)",
     "CREATE TABLE IF NOT EXISTS video_meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)",
 ]
+# columns added to `video_recordings` after the first release (a database from before gets them on its next open)
+_REC_COLUMNS = (("error", "TEXT"), ("attempts", "INTEGER NOT NULL DEFAULT 0"), ("not_before", "REAL NOT NULL DEFAULT 0"),
+                ("note_id", "TEXT"), ("crm", "TEXT"))
 _LOCK = threading.Lock()
 
 
@@ -49,6 +58,10 @@ def _db() -> sqlite3.Connection:
     c.row_factory = sqlite3.Row
     for ddl in _SCHEMA:
         c.execute(ddl)
+    have = {r["name"] for r in c.execute("PRAGMA table_info(video_recordings)").fetchall()}
+    for name, ddl in _REC_COLUMNS:
+        if name not in have:
+            c.execute(f"ALTER TABLE video_recordings ADD COLUMN {name} {ddl}")
     return c
 
 
