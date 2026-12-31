@@ -7,6 +7,15 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material3.Icon
+import androidx.compose.ui.Alignment
+import io.github.enricof64.eri.ui.components.rememberBrainHaptics
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -53,6 +62,7 @@ import org.jetbrains.compose.resources.decodeToImageBitmap
  * to click outlined ([loadImage]) and may offer «Consenti … per questa
  * sessione» (a second Approve, after the same unlock).
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun InlineApprovalCard(
     card: ApprovalCard,
@@ -70,6 +80,9 @@ fun InlineApprovalCard(
         }
     }
     val pending = ApprovalLogic.canDecide(card.status, card.expiresMillis, now)
+    val haptics = rememberBrainHaptics()
+    // the window the person had when the card first appeared: the ring shows how much of it is left
+    val windowMs = androidx.compose.runtime.remember(card.id) { (card.expiresMillis - now).coerceAtLeast(0L) }
     val title = card.title.ifBlank { card.text }
     val unlockTitle = stringResource(Res.string.code_unlock_title, title)
     val unlockSub = stringResource(Res.string.approval_unlock_subtitle, assistantLabel())
@@ -104,15 +117,27 @@ fun InlineApprovalCard(
             Spacer(Modifier.height(Space.sm))
             when {
                 pending && card.canApprove && onDecide != null -> {
-                    Text(stringResource(Res.string.approval_card_expires, ApprovalLogic.countdown(card.expiresMillis, now)),
-                        style = MaterialTheme.typography.bodySmall, color = BrainTheme.colors.t2)
-                    Row(horizontalArrangement = Arrangement.spacedBy(Space.sm), modifier = Modifier.padding(top = Space.xs)) {
-                        Button(enabled = !sending && card.actionable(now), onClick = {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+                        ApprovalCountdownRing(card.expiresMillis - now, windowMs)
+                        Text(stringResource(Res.string.approval_card_expires, ApprovalLogic.countdown(card.expiresMillis, now)),
+                            style = MaterialTheme.typography.bodySmall, color = BrainTheme.colors.t2)
+                    }
+                    // wraps on a narrow screen or a large font instead of clipping
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalArrangement = Arrangement.spacedBy(Space.xs),
+                        modifier = Modifier.padding(top = Space.xs)) {
+                        Button(enabled = !sending && card.actionable(now), modifier = Modifier.heightIn(min = 48.dp), onClick = {
                             unlockThen(unlockTitle, unlockSub, noLock) {
+                                haptics.confirm()
                                 onDecide(true, false)
                             }
-                        }) { Text(stringResource(Res.string.code_approve)) }
-                        OutlinedButton(enabled = !sending && card.actionable(now), onClick = { onDecide(false, false) }) {
+                        }) {
+                            // the lock glyph says the unlock comes next
+                            Icon(Icons.Rounded.Lock, null, Modifier.size(16.dp))
+                            Spacer(Modifier.width(Space.xs))
+                            Text(stringResource(Res.string.code_approve))
+                        }
+                        OutlinedButton(enabled = !sending && card.actionable(now), modifier = Modifier.heightIn(min = 48.dp),
+                            onClick = { haptics.reject(); onDecide(false, false) }) {
                             Text(stringResource(Res.string.code_deny))
                         }
                     }

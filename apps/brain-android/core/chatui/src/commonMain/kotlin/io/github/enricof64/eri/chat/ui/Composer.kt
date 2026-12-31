@@ -95,6 +95,13 @@ import io.github.enricof64.eri.ui.theme.BrainColors
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 import io.github.enricof64.eri.ui.components.EriOrb
+import io.github.enricof64.eri.ui.components.rememberBrainHaptics
+import io.github.enricof64.eri.ui.components.rememberReduceMotion
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import io.github.enricof64.eri.ui.components.OrbMode
 import io.github.enricof64.eri.ui.components.OrbStyle
 import androidx.compose.foundation.border
@@ -270,6 +277,7 @@ fun Composer(
     val deepOffered = !imageOn && !compact && showDeepSearch && offlineLabel == null
 
     val filesReady = attachmentLoads.allReady(attachments)
+    val haptics = rememberBrainHaptics()
     fun submit() {
         if (blocked || !filesReady) return
         // an armed second opinion runs on send (it works on the chat's last turns); what was typed goes as its question; the paid confirmation follows
@@ -437,7 +445,7 @@ fun Composer(
                         contentAlignment = Alignment.Center,
                     ) { EriOrb(size = 44.dp, mode = orbMode, style = OrbStyle.ComposerButton, onDevice = orbLink.onDevice) }
                 }
-                PrimaryAction.SEND -> if (primary.enabled && filesReady) RoundAction(Icons.Rounded.ArrowUpward, stringResource(Res.string.send), onClick = { submit() })
+                PrimaryAction.SEND -> if (primary.enabled && filesReady) RoundAction(Icons.Rounded.ArrowUpward, stringResource(Res.string.send), onClick = { haptics.confirm(); submit() })
                     else RoundAction(Icons.Rounded.ArrowUpward, stringResource(Res.string.send), onClick = {}, enabled = false)
             }
         }
@@ -459,6 +467,7 @@ fun Composer(
 @Composable
 private fun RoundAction(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit, enabled: Boolean = true) {
     val c = BrainTheme.colors
+    val reduce = rememberReduceMotion()
     Box(
         Modifier.size(48.dp).clip(CircleShape)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
@@ -466,7 +475,10 @@ private fun RoundAction(icon: androidx.compose.ui.graphics.vector.ImageVector, l
         contentAlignment = Alignment.Center,
     ) {
         Box(Modifier.size(40.dp).clip(CircleShape).background(if (enabled) c.t1 else c.s2), contentAlignment = Alignment.Center) {
-            Icon(icon, null, Modifier.size(21.dp), tint = if (enabled) c.bg else c.t3)
+            // send morphs into stop (and back) with a short cross-fade; nothing moves under reduce-motion
+            AnimatedContent(icon, transitionSpec = { fadeIn(tween(if (reduce) 0 else 140)) togetherWith fadeOut(tween(if (reduce) 0 else 100)) }, label = "primaryIcon") { shown ->
+                Icon(shown, null, Modifier.size(21.dp), tint = if (enabled) c.bg else c.t3)
+            }
         }
     }
 }
@@ -563,7 +575,7 @@ internal fun ModelSelector(models: List<CodeModelInfo>, selected: String?, local
             if (tag != null) ModelTag(tag)
             if (mark != null) {
                 Spacer(Modifier.width(6.dp))
-                Box(Modifier.size(6.dp).clip(CircleShape).background(if (thinkingState == ModelThinking.OFF) c.t3 else BrainColors.Amber))
+                Box(Modifier.size(6.dp).clip(CircleShape).background(if (thinkingState == ModelThinking.OFF) c.t3 else BrainTheme.colors.amber))
                 Spacer(Modifier.width(4.dp))
                 Text(mark, style = BrainType.label.copy(fontSize = 11.sp), color = c.t2, maxLines = 1)
             }

@@ -380,7 +380,7 @@ fun CodeLiveSlimLine(a: CodeActivity?, command: String?, onOpen: () -> Unit, mod
                 modifier = Modifier.weight(1f, fill = cmd == null))
             if (cmd != null) {
                 if (live != null) Text("  ", style = CodeMonoSmall)
-                Icon(Icons.Rounded.Terminal, null, Modifier.size(13.dp), tint = BrainColors.Aqua)
+                Icon(Icons.Rounded.Terminal, null, Modifier.size(13.dp), tint = BrainTheme.colors.aqua)
                 Spacer(Modifier.width(4.dp))
                 Text(cmd, style = CodeMonoSmall, color = c.t2, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f))
