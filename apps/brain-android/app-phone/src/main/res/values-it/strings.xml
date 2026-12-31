@@ -24,6 +24,8 @@
     <string name="phase_hold">In attesa</string>
     <!-- DESIGN.md §3: testo ATTIVO della pillola di stato, "<questo> · m:ss", mostrato in maiuscolo. -->
     <string name="ctl_record">Registra</string>
+    <string name="ctl_video">Video</string>
+    <string name="rec_fix_action">Imposta</string>
     <string name="ctl_record_stop">Ferma</string>
     <string name="eri_connected">Collegato: scheda del Brain, «Chiama con» sincronizzato e azioni dopo la chiamata attivi.</string>
     <string name="eri_not_connected">Non collegato. Il telefono funziona lo stesso; ERI aggiunge cosa sa di chi chiami.</string>
