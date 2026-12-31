@@ -71,7 +71,7 @@ internal fun AllocationEditorCard(a: MonthAllocation, cur: String, style: Number
         if (a.overCents > 0 && pool != null) {
             val plan = a.reduceChoice()
             Column(Modifier.fillMaxWidth().padding(top = Space.sm), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
-                Text(stringResource(Res.string.bg_al_banner, money(a.overCents)), style = BrainType.body, color = c.rose)
+                Text(stringResource(Res.string.bg_al_banner, money(a.overCents)), style = BrainType.amount, color = c.rose)
                 Text(stringResource(Res.string.bg_al_banner_note), style = BrainType.meta, color = c.t3)
                 if (plan != null && plan.preview.isNotEmpty()) {
                     Text(stringResource(Res.string.bg_al_plan), style = BrainType.overline, color = c.t3)
@@ -105,7 +105,7 @@ internal fun AllocationEditorCard(a: MonthAllocation, cur: String, style: Number
                     Text(r.name, style = BrainType.body, color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(stringResource(Res.string.bg_al_spent, money(r.spentCents)), style = BrainType.meta, color = c.t3)
                 }
-                Text(money(r.targetCents), style = BrainType.body, color = c.t1)
+                Text(money(r.targetCents), style = BrainType.amount, color = c.t1)
             }
         }
         if (canEdit && a.flexible.isNotEmpty()) BrainButton(stringResource(Res.string.bg_al_edit), { editing = true }, filled = false, height = 34.dp)

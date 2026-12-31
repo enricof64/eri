@@ -128,7 +128,7 @@ private fun MovementLine(day: String, merchant: String, cents: Long?, currency: 
     val style = rememberNumberStyle()
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(merchant.ifBlank { stringResource(Res.string.cls_unknown_merchant) }, style = BrainType.body, color = c.t1, modifier = Modifier.weight(1f))
-        cents?.let { Text(FinanceFormat.money(it.centsToUnits(), currency, style, cents = it % 100L != 0L), style = BrainType.body, color = c.t2) }
+        cents?.let { Text(FinanceFormat.money(it.centsToUnits(), currency, style, cents = it % 100L != 0L), style = BrainType.amount, color = c.t2) }
     }
     CategoriesText.day(day).takeIf { it.isNotEmpty() }?.let { Text(it, style = BrainType.meta, color = c.t3) }
 }

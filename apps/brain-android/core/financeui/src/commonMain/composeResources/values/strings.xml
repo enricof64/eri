@@ -228,4 +228,7 @@
     <string name="movers_title">Movers</string>
     <string name="movers_best">Best</string>
     <string name="movers_worst">Worst</string>
+    <string name="scope_pill_desc">Switch between personal and family view</string>
+    <string name="amounts_hide">Hide amounts</string>
+    <string name="amounts_show">Show amounts</string>
 </resources>

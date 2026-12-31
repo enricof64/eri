@@ -4,15 +4,27 @@ package io.github.enricof64.eri.financeui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccountBalance
+import androidx.compose.material.icons.rounded.Dashboard
+import androidx.compose.material.icons.rounded.PieChart
+import androidx.compose.material.icons.rounded.Timeline
+import androidx.compose.runtime.CompositionLocalProvider
+import io.github.enricof64.eri.finance.visibleTabs
+import io.github.enricof64.eri.ui.components.BrainTabBar
+import io.github.enricof64.eri.ui.components.NavSlot
+import io.github.enricof64.eri.ui.theme.PhoneColumnMaxWidth
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedButton
@@ -67,24 +79,29 @@ import org.jetbrains.compose.resources.stringResource
  * a visible «Try the demo» that needs no server. Everything below the gate reads through [FinanceSession].
  */
 @Composable
-fun FinanceApp(env: FinanceAppEnv, maxContentWidth: androidx.compose.ui.unit.Dp = androidx.compose.ui.unit.Dp.Unspecified) {
-    BrainTheme(ThemeMode.SYSTEM, maxContentWidth = maxContentWidth) {
-        var ready by remember { mutableStateOf(false) }
-        LaunchedEffect(Unit) { env.devPrepare(); ready = true }
-        if (!ready) return@BrainTheme
-        val lockState by env.appLock.state.collectAsState()
-        (lockState as? LockState.Locked)?.let { locked ->
-            LockScreen(env.appLock, locked.reason)
-            return@BrainTheme
-        }
-        var demo by rememberSaveable { mutableStateOf(env.startInDemo) }
-        val profiles by env.repository.profiles.state.collectAsState()
-        val active = profiles.active
-        when {
-            demo -> SessionHost(env, "demo", demo = true, onLeave = { demo = false })
-            active == null -> Pairing(env, onDemo = { demo = true })
-            else -> SessionHost(env, active.id, demo = false, onLeave = {})
-        }
+fun FinanceApp(env: FinanceAppEnv, maxContentWidth: androidx.compose.ui.unit.Dp = androidx.compose.ui.unit.Dp.Unspecified, ownTheme: Boolean = false) {
+    // Android: the host's BrainAppTheme already follows the system (and the person's choice), so the app never forces a theme.
+    // iOS has no such wrapper and passes ownTheme = true to get the system theme from here.
+    if (ownTheme) BrainTheme(ThemeMode.SYSTEM, maxContentWidth = maxContentWidth) { FinanceGate(env) } else FinanceGate(env)
+}
+
+@Composable
+private fun FinanceGate(env: FinanceAppEnv) {
+    var ready by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { env.devPrepare(); ready = true }
+    if (!ready) return
+    val lockState by env.appLock.state.collectAsState()
+    (lockState as? LockState.Locked)?.let { locked ->
+        LockScreen(env.appLock, locked.reason)
+        return
+    }
+    var demo by rememberSaveable { mutableStateOf(env.startInDemo) }
+    val profiles by env.repository.profiles.state.collectAsState()
+    val active = profiles.active
+    when {
+        demo -> SessionHost(env, "demo", demo = true, onLeave = { demo = false })
+        active == null -> Pairing(env, onDemo = { demo = true })
+        else -> SessionHost(env, active.id, demo = false, onLeave = {})
     }
 }
 
@@ -238,6 +255,7 @@ private fun Shell(env: FinanceAppEnv, session: FinanceSession, account: FinanceA
     }
     val detail by session.portfolio.state.collectAsState()
     val open = detail.detail
+    val hidden by env.amounts.hidden.collectAsState()
     env.backHandler(settings) { settings = false }
     env.backHandler(open != null && !settings) { session.portfolio.close() }
     val loaded = status
@@ -245,23 +263,49 @@ private fun Shell(env: FinanceAppEnv, session: FinanceSession, account: FinanceA
     val sections = visibleSections((loaded as? FinanceLoad.Ready)?.data, demo = session.demo)
     var scopeSel by rememberSaveable { mutableStateOf(FinanceSection.HOME.name) }
     val current = FinanceSection.entries.firstOrNull { it.name == scopeSel }?.takeIf { it in sections } ?: FinanceSection.HOME
+    val tabs = visibleTabs((loaded as? FinanceLoad.Ready)?.data, current, demo = session.demo)
+    var destSel by rememberSaveable { mutableStateOf(FinanceDest.OVERVIEW.name) }
+    val dest = FinanceNav.resolve(destSel, tabs)
+    val body = when {
+        loaded is FinanceLoad.Loading && !session.demo -> ShellBody.LOADING
+        loaded is FinanceLoad.Unavailable && !session.demo -> ShellBody.UNAVAILABLE
+        loaded is FinanceLoad.Ready && !session.demo && !loaded.data.isOn -> ShellBody.OFF
+        open != null -> ShellBody.DETAIL
+        else -> ShellBody.TABS
+    }
+    CompositionLocalProvider(LocalAmountsHidden provides hidden) {
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-        BrainTopBar(stringResource(Res.string.app_title), actions = { FinanceProfileButton(account, session.demo, { settings = true }, { about = true }, onLeave) })
-        Column(Modifier.fillMaxWidth().padding(start = Space.margin, end = Space.margin, bottom = Space.sm)) {
-            if (session.demo) Text(stringResource(Res.string.demo_banner), style = BrainType.meta, color = BrainTheme.colors.amber, modifier = Modifier.padding(top = Space.xs))
-            if (sections.size > 1 && open == null) {
-                Segmented(sections, current, { if (it == FinanceSection.HOME) stringResource(Res.string.scope_personal) else stringResource(Res.string.scope_family) }, { scopeSel = it.name }, Modifier.fillMaxWidth().padding(top = Space.sm))
+        // wide screens: the content is a readable column (the bar below stays full width)
+        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+        Column(Modifier.widthIn(max = PhoneColumnMaxWidth).fillMaxSize()) {
+            val controls: @Composable RowScope.() -> Unit = {
+                if (open == null && sections.size > 1) ScopePill(sections, current, { scopeSel = it.name })
+                HideAmountsButton(hidden, env.amounts::toggle)
+                FinanceProfileButton(account, session.demo, { settings = true }, { about = true }, onLeave)
+            }
+            if (open != null) BrainTopBar(stringResource(Res.string.accounts_title), onBack = session.portfolio::close, backLabel = stringResource(Res.string.back), actions = controls)
+            else BrainTopBar(stringResource(Res.string.app_title), actions = controls)
+            if (session.demo) Text(stringResource(Res.string.demo_banner), style = BrainType.meta, color = BrainTheme.colors.amber, modifier = Modifier.padding(horizontal = Space.margin, vertical = Space.xs))
+            val lazy = Modifier.weight(1f).fillMaxWidth()
+            when (body) {
+                ShellBody.DETAIL -> DetailScreen(session, open!!, lazy)
+                else -> LazyColumn(lazy, verticalArrangement = Arrangement.spacedBy(Space.cardGap), contentPadding = PaddingValues(horizontal = Space.margin, vertical = Space.sm)) {
+                    item {
+                        when (body) {
+                            ShellBody.LOADING -> LoadingSkeleton()
+                            ShellBody.UNAVAILABLE -> StateCard((loaded as FinanceLoad.Unavailable).reason, onRetry = { reload++ })
+                            ShellBody.OFF -> StateCard((loaded as FinanceLoad.Ready<FinanceStatus>).data.offReason(), onRetry = { reload++ })
+                            else -> TabsHost(session, (loaded as? FinanceLoad.Ready)?.data, current, dest, session.portfolio::open, env.backHandler)
+                        }
+                    }
+                }
             }
         }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = Space.margin, vertical = Space.sm), verticalArrangement = Arrangement.spacedBy(Space.cardGap)) {
-            when {
-                loaded is FinanceLoad.Loading && !session.demo -> LoadingSkeleton()
-                loaded is FinanceLoad.Unavailable && !session.demo -> StateCard(loaded.reason, onRetry = { reload++ })
-                loaded is FinanceLoad.Ready && !session.demo && !loaded.data.isOn -> StateCard(loaded.data.offReason(), onRetry = { reload++ })
-                open != null -> DetailScreen(session, open)
-                else -> TabsHost(session, (loaded as? FinanceLoad.Ready)?.data, current, session.portfolio::open, env.backHandler)
-            }
+        }
+        if (body == ShellBody.TABS && FinanceNav.barVisible(tabs)) {
+            val on = FinanceNav.destinations(tabs)
+            BrainTabBar(on.map { navSlot(it) }, on.indexOf(dest), { destSel = on[it].name })
         }
     }
     // the page may ask for cards (sync, renew, remove) only where the server says it takes the app's writes; the demo answers them itself
@@ -269,4 +313,15 @@ private fun Shell(env: FinanceAppEnv, session: FinanceSession, account: FinanceA
     if (settings) FinanceSettingsScreen(env.appLock, session, writes, env.screenshots, env.backHandler) { settings = false }
     if (about) FinanceAboutDialog(env.version) { about = false }
     }
+    }
+}
+
+private enum class ShellBody { LOADING, UNAVAILABLE, OFF, DETAIL, TABS }
+
+@Composable
+private fun navSlot(d: FinanceDest): NavSlot = when (d) {
+    FinanceDest.OVERVIEW -> NavSlot(stringResource(Res.string.tab_overview), Icons.Rounded.Dashboard)
+    FinanceDest.BUDGET -> NavSlot(stringResource(Res.string.bg_tab_budget), Icons.Rounded.PieChart)
+    FinanceDest.PLAN -> NavSlot(stringResource(Res.string.tab_plan), Icons.Rounded.Timeline)
+    FinanceDest.ASSETS -> NavSlot(stringResource(Res.string.tab_beni), Icons.Rounded.AccountBalance)
 }

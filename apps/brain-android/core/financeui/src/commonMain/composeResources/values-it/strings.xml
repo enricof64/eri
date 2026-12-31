@@ -207,4 +207,7 @@
     <string name="movers_title">Variazioni</string>
     <string name="movers_best">Migliori</string>
     <string name="movers_worst">Peggiori</string>
+    <string name="scope_pill_desc">Passa dalla vista personale a quella di famiglia</string>
+    <string name="amounts_hide">Nascondi gli importi</string>
+    <string name="amounts_show">Mostra gli importi</string>
 </resources>
