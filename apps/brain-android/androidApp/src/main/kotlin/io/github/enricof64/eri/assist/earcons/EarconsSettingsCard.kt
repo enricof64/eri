@@ -2,6 +2,8 @@
 package io.github.enricof64.eri.assist.earcons
 
 import androidx.compose.foundation.layout.Arrangement
+import io.github.enricof64.eri.R
+import androidx.compose.ui.res.stringResource
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -33,10 +35,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.enricof64.eri.container
+import io.github.enricof64.eri.shared.profile.assistantSentenceName
 import io.github.enricof64.eri.shared.assist.EarconsView
 import io.github.enricof64.eri.shared.assist.voice.Earcon
 import io.github.enricof64.eri.shared.assist.voice.EarconPicker
@@ -63,7 +67,9 @@ private val LABELS = mapOf(
 @Composable
 fun EarconsSettingsCard(activeProfileId: String?) {
     val ctx = LocalContext.current
+    val res = LocalResources.current
     val store = remember { EarconStore.get(ctx) }
+    val assistant = remember { runCatching { ctx.container.profiles.assistantSentenceName() }.getOrDefault("ERI") }
     val rev by store.changes.collectAsStateWithLifecycle()
     val profiles by ctx.container.profiles.state.collectAsStateWithLifecycle()
     val profile = profiles.active
@@ -114,7 +120,7 @@ fun EarconsSettingsCard(activeProfileId: String?) {
         scope.launch(Dispatchers.IO) {
             val file = File(store.dir(id), f.file)
             val ms = if (file.isFile) player.play(file, volume) else null
-            if (ms == null) withContext(Dispatchers.Main) { problem = "File non ancora scaricato: riprova fra poco" }
+            if (ms == null) withContext(Dispatchers.Main) { problem = res.getString(R.string.earcon_not_ready) }
         }
     }
 
@@ -131,10 +137,9 @@ fun EarconsSettingsCard(activeProfileId: String?) {
                 Icon(Icons.Rounded.RecordVoiceOver, null, tint = BrainTheme.colors.t2, modifier = Modifier.size(28.dp))
                 Spacer(Modifier.width(Space.lg))
                 Column(Modifier.weight(1f)) {
-                    Text("Segnali vocali dell'assistente", style = MaterialTheme.typography.titleSmall)
+                    Text(stringResource(R.string.earcon_title), style = MaterialTheme.typography.titleSmall)
                     Text(
-                        "Brevi frasi quando la pillola si apre, riceve una richiesta, finisce o incontra un errore. " +
-                            "Mai mentre parli o mentre ERI risponde; si sentono quando si sente la voce di ERI, anche col telefono silenzioso.",
+                        stringResource(R.string.earcon_sub, assistant),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -142,13 +147,13 @@ fun EarconsSettingsCard(activeProfileId: String?) {
                 Switch(checked = v.enabled, enabled = !busy, onCheckedChange = ::toggle)
             }
             if (pack.name.isNotBlank()) {
-                Text("Pacchetto: ${pack.name}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.earcon_pack, pack.name), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Silenzia i segnali in Non disturbare", style = MaterialTheme.typography.bodyMedium)
+                    Text(stringResource(R.string.earcon_dnd_title), style = MaterialTheme.typography.bodyMedium)
                     Text(
-                        "Con «Non disturbare» attivo la pillola tace; le risposte di ERI restano come sono.",
+                        stringResource(R.string.earcon_dnd_sub, assistant),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }

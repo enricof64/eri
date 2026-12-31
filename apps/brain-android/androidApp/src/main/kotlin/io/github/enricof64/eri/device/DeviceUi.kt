@@ -2,6 +2,8 @@
 package io.github.enricof64.eri.device
 
 import android.content.Context
+import io.github.enricof64.eri.R
+import androidx.compose.ui.res.stringResource
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -39,6 +41,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.enricof64.eri.assist.location.LocationSharePrefs
 import io.github.enricof64.eri.container
+import io.github.enricof64.eri.shared.profile.assistantSentenceName
 import io.github.enricof64.eri.shared.assist.ExecutedAction
 import io.github.enricof64.eri.shared.device.ConfirmEdits
 import io.github.enricof64.eri.shared.device.DeviceErrors
@@ -76,9 +79,11 @@ private fun Context.defaultRequest(p: DevicePermission, reopenAssist: Boolean) {
  */
 @Composable
 fun ConfirmBody(action: DeviceAction, onEdit: ((JsonObject) -> Unit)? = LocalDeviceUiHooks.current?.editPendingAction) {
+    val ctx = LocalContext.current
+    val assistant = remember { runCatching { ctx.container.profiles.assistantSentenceName() }.getOrDefault("ERI") }
     Column {
         Text(
-            action.confirmText ?: "ERI vuole eseguire «${action.name}» sul telefono.",
+            action.confirmText ?: stringResource(R.string.devui_confirm_default, assistant, action.name),
             style = MaterialTheme.typography.bodyLarge,
         )
         val editable = ConfirmEdits.editableValue(action)
@@ -89,7 +94,7 @@ fun ConfirmBody(action: DeviceAction, onEdit: ((JsonObject) -> Unit)? = LocalDev
                 OutlinedTextField(
                     value = text,
                     onValueChange = { text = it; onEdit(ConfirmEdits.withEdit(action, it)) },
-                    label = { Text("Testo") },
+                    label = { Text(stringResource(R.string.devui_text)) },
                     minLines = 2,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -141,6 +146,7 @@ fun PermissionChipFor(action: ExecutedAction?, modifier: Modifier = Modifier) {
 fun PhoneToolsSettingsCard(modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
     val store = remember { PlacesStore(ctx) }
+    val assistant = remember { runCatching { ctx.container.profiles.assistantSentenceName() }.getOrDefault("ERI") }
     var places by remember { mutableStateOf(store.all()) }
     var refresh by remember { mutableIntStateOf(0) }
     LifecycleResumeEffect(Unit) { refresh++; onPauseOrDispose { } }
@@ -153,9 +159,9 @@ fun PhoneToolsSettingsCard(modifier: Modifier = Modifier) {
                 Icon(Icons.Rounded.Place, null, tint = BrainTheme.colors.t2, modifier = Modifier.size(28.dp))
                 Spacer(Modifier.width(Space.lg))
                 Column(Modifier.weight(1f)) {
-                    Text("ERI sul telefono", style = MaterialTheme.typography.titleSmall)
+                    Text(stringResource(R.string.devui_title, assistant), style = MaterialTheme.typography.titleSmall)
                     Text(
-                        "Luoghi per «portami a casa». I permessi (rubrica, SMS…) si chiedono al primo uso.",
+                        stringResource(R.string.devui_places_sub),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -166,7 +172,7 @@ fun PhoneToolsSettingsCard(modifier: Modifier = Modifier) {
                     value = address,
                     onValueChange = { v -> places = places + (key to v); store.save(places) },
                     label = { Text(key.replaceFirstChar { it.uppercase() }) },
-                    placeholder = { Text("Indirizzo") },
+                    placeholder = { Text(stringResource(R.string.devui_address)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().padding(bottom = Space.sm),
                 )
@@ -177,10 +183,10 @@ fun PhoneToolsSettingsCard(modifier: Modifier = Modifier) {
                 val granted = remember(refresh) { DevicePermissions.granted(ctx, p) }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(
-                        p.label + if (granted) " · attivo" else "",
+                        if (granted) stringResource(R.string.devui_active, p.label) else p.label,
                         style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f),
                     )
-                    if (!granted) OutlinedButton(onClick = { ctx.defaultRequest(p, reopenAssist = false) }) { Text("Attiva") }
+                    if (!granted) OutlinedButton(onClick = { ctx.defaultRequest(p, reopenAssist = false) }) { Text(stringResource(R.string.devui_enable)) }
                 }
             }
         }
@@ -195,18 +201,19 @@ fun PhoneToolsSettingsCard(modifier: Modifier = Modifier) {
 private fun LocationShareRow(refresh: Int) {
     val ctx = LocalContext.current
     val prefs = remember { LocationSharePrefs(ctx) }
+    val assistant = remember { runCatching { ctx.container.profiles.assistantSentenceName() }.getOrDefault("ERI") }
     val profiles by ctx.container.profiles.state.collectAsStateWithLifecycle()
     val profileId = profiles.active?.id
     var on by remember(profileId) { mutableStateOf(prefs.enabled(profileId)) }
     val granted = remember(refresh) { DevicePermissions.granted(ctx, DevicePermission.LOCATION) }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text("Condividi la posizione con ERI quando serve", style = MaterialTheme.typography.bodyMedium)
+            Text(stringResource(R.string.devui_share_title, assistant), style = MaterialTheme.typography.bodyMedium)
             Text(
                 when {
-                    !on -> "Spenta: meteo e «qui vicino» useranno l'ultimo GPS o casa."
-                    granted -> "Solo mentre usi ERI e solo per la risposta: il server non la conserva."
-                    else -> "Android chiederà il permesso la prima volta che serve."
+                    !on -> stringResource(R.string.devui_share_off)
+                    granted -> stringResource(R.string.devui_share_granted, assistant)
+                    else -> stringResource(R.string.devui_share_ask)
                 },
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

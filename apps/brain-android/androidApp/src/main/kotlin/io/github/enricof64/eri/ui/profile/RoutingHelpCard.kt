@@ -34,7 +34,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import io.github.enricof64.eri.container
+import io.github.enricof64.eri.shared.profile.assistantSentenceName
 import androidx.compose.ui.unit.dp
 import io.github.enricof64.eri.R
 import androidx.compose.ui.window.Dialog
@@ -56,6 +59,7 @@ import io.github.enricof64.eri.brainshell.resources.*
  */
 @Composable
 fun RoutingHelpCard(modifier: Modifier = Modifier) {
+    val assistant = assistantName()
     var open by remember { mutableStateOf(false) }
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainer, shape = MaterialTheme.shapes.large,
@@ -65,14 +69,14 @@ fun RoutingHelpCard(modifier: Modifier = Modifier) {
             Icon(Icons.Rounded.Psychology, null, tint = BrainTheme.colors.t2, modifier = Modifier.size(28.dp))
             Spacer(Modifier.width(Space.lg))
             Column(Modifier.weight(1f)) {
-                Text("Come ragiona ERI", style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(R.string.routing_card_title, assistant), style = MaterialTheme.typography.titleSmall)
                 Text(
-                    "Di solito risponde veloce, senza ragionare. Di' «pensaci bene» per farla ragionare.",
+                    stringResource(R.string.routing_card_sub),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             Spacer(Modifier.width(Space.md))
-            OutlinedButton(onClick = { open = true }) { Text("Leggi") }
+            OutlinedButton(onClick = { open = true }) { Text(stringResource(R.string.routing_card_read)) }
         }
     }
     if (open) RoutingHelpScreen { open = false }
@@ -88,46 +92,47 @@ private fun tierColor(t: Tier): Color = when (t) {
 
 @Composable
 private fun RoutingHelpScreen(onDismiss: () -> Unit) {
+    val assistant = assistantName()
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
                 Row(Modifier.fillMaxWidth().padding(start = Space.xl, end = Space.sm, top = Space.sm), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Come ragiona ERI", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                    IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, "Chiudi") }
+                    Text(stringResource(R.string.routing_card_title, assistant), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                    IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, stringResource(R.string.routing_close)) }
                 }
                 Column(
                     Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Space.lg, vertical = Space.md),
                     verticalArrangement = Arrangement.spacedBy(Space.md),
                 ) {
-                    Body("ERI sceglie da sola il livello più basso che basta. Il ragionamento è il più lento: lo usa solo se glielo chiedi.")
+                    Body(stringResource(R.string.routing_intro, assistant))
 
-                    Section("I quattro livelli")
+                    Section(stringResource(R.string.routing_sec_levels))
                     RoutingHelp.levels.forEach { LevelCard(it) }
 
-                    Section("Come farla ragionare")
+                    Section(stringResource(R.string.routing_sec_howto))
                     HelpCard {
-                        Body("Basta una di queste parole nella frase, in qualunque punto. Funzionano ovunque: voce, pillola dell'Assist, chat e WhatsApp.")
+                        Body(stringResource(R.string.routing_howto_words))
                         Phrases(RoutingHelp.phrasesEverywhere, BrainTheme.colors.lilac)
                         Spacer(Modifier.height(Space.sm))
-                        Body("Solo nella chat scritta (anche in francese e inglese):")
+                        Body(stringResource(R.string.routing_howto_chat_only))
                         Phrases(RoutingHelp.phrasesChatOnly, MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(Modifier.height(Space.sm))
-                        Body("Nella chat c'è anche il tasto «Ragiona» (nell'Assist accanto a «Nuova», in ERI Chat sopra il campo di testo): vale per tutti i messaggi finché resta acceso. In ERI Chat vale anche per gli agenti ed è ricordato per ogni conversazione.")
+                        Body(stringResource(R.string.routing_howto_button))
                         Spacer(Modifier.height(Space.sm))
-                        Body("Come lo riconosci: sotto la risposta compare la pillola «L3 ragiona» (nell'Assist «voce in X s · L3»), la firma diventa «ERI · ragionato».")
+                        Body(stringResource(R.string.routing_howto_recognise, assistant))
                     }
 
-                    Section("Non ragiona mai")
+                    Section(stringResource(R.string.routing_sec_never))
                     HelpCard {
-                        Body("I comandi del telefono li esegue una regola, senza modello, anche se chiedi di ragionare o il tasto «Ragiona» è acceso:")
+                        Body(stringResource(R.string.routing_never_phone))
                         Phrases(RoutingHelp.neverThinks, BrainTheme.colors.aqua)
                         Spacer(Modifier.height(Space.sm))
                         Body(stringResource(Res.string.routing_help_spells))
                         Spacer(Modifier.height(Space.sm))
-                        Body("Luci, termostato e casa passano dal cloud veloce (livello 2): niente ragionamento, a meno che tu non lo chieda.")
+                        Body(stringResource(R.string.routing_never_home))
                     }
 
-                    Section("Canali e modalità")
+                    Section(stringResource(R.string.routing_sec_channels))
                     HelpCard {
                         RoutingHelp.notes.forEachIndexed { i, (title, text) ->
                             if (i > 0) HorizontalDivider(Modifier.padding(vertical = Space.sm), color = MaterialTheme.colorScheme.outlineVariant)
@@ -136,7 +141,7 @@ private fun RoutingHelpScreen(onDismiss: () -> Unit) {
                         }
                     }
 
-                    Body("«Ragiona sempre» per la voce non c'è ancora: il server non accetta la scelta del modello nei turni a voce.")
+                    Body(stringResource(R.string.routing_no_voice_always))
                     Spacer(Modifier.height(Space.lg))
                 }
             }
@@ -158,12 +163,18 @@ private fun LevelCard(l: RoutingHelp.Level) {
         Body(l.whenUsed)
         Spacer(Modifier.height(Space.xs))
         if (l.examplesWithoutServer) {
-            Text("Esempi, quando il server non c'è:", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.routing_examples_offline), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         l.examples.forEach {
             Text("«$it»", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
+}
+
+@Composable
+private fun assistantName(): String {
+    val ctx = LocalContext.current
+    return remember { runCatching { ctx.container.profiles.assistantSentenceName() }.getOrDefault("ERI") }
 }
 
 @Composable
