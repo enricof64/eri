@@ -236,7 +236,7 @@
     <string name="vision_dismiss_hint">Chiudi l\'avviso</string>
     <string name="vision_flip_camera">Cambia fotocamera</string>
     <string name="vision_close_camera">Chiudi la fotocamera</string>
-    <string name="assist_camera_denied_toast">Senza fotocamera ERI non può vedere: si attiva da Impostazioni → App → ERI Brain → Permessi.</string>
+    <string name="assist_camera_denied_toast">Senza fotocamera %1$s non può vedere: si attiva da Impostazioni → App → ERI Brain → Permessi.</string>
     <string name="caller_window_title">Scheda chiamante</string>
     <string name="caller_created">Contatto creato: %1$s</string>
     <string name="caller_not_created">Non creato: %1$s</string>

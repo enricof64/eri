@@ -245,7 +245,7 @@
     <string name="vision_dismiss_hint">Dismiss the notice</string>
     <string name="vision_flip_camera">Switch camera</string>
     <string name="vision_close_camera">Close the camera</string>
-    <string name="assist_camera_denied_toast">Without the camera ERI cannot see: enable it in Settings → Apps → ERI Brain → Permissions.</string>
+    <string name="assist_camera_denied_toast">Without the camera %1$s cannot see: enable it in Settings → Apps → ERI Brain → Permissions.</string>
     <string name="caller_window_title">Caller card</string>
     <string name="caller_created">Contact created: %1$s</string>
     <string name="caller_not_created">Not created: %1$s</string>

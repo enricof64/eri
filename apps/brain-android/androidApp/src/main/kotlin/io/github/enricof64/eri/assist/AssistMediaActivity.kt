@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.assist
 
+import io.github.enricof64.eri.container
+import io.github.enricof64.eri.shared.profile.assistantSentenceName
 import android.Manifest
 import io.github.enricof64.eri.R
 import android.content.Context
@@ -52,7 +54,7 @@ class AssistMediaActivity : ComponentActivity() {
 
     private val askCamera = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (!granted) {
-            Toast.makeText(this, getString(R.string.assist_camera_denied_toast), Toast.LENGTH_LONG).show()
+            Toast.makeText(this, getString(R.string.assist_camera_denied_toast, container.profiles.assistantSentenceName()), Toast.LENGTH_LONG).show()
             done(false)
         } else afterCameraGranted()
     }
