@@ -13,12 +13,22 @@
     <string name="trash_confirm">Spostare %1$s nel cestino? Potrai ripristinarlo dal cestino.</string>
     <string name="write_unknown">Non so dire se è stato fatto. Controlla la cartella, oppure controlla di nuovo.</string>
     <string name="write_check_again">Controlla di nuovo</string>
-    <string name="upload_waiting">In attesa di caricare</string>
-    <string name="upload_running">Caricamento, %1$d per cento</string>
     <string name="upload_needs_you">Serve il tuo intervento</string>
     <string name="upload_in_doubt">Verifico che sia arrivato</string>
     <string name="upload_dismiss">Chiudi</string>
     <string name="upload_cancel">Annulla il caricamento</string>
+    <plurals name="upload_running_n">
+        <item quantity="one">Caricamento di %1$d file, %2$d per cento</item>
+        <item quantity="other">Caricamento di %1$d file, %2$d per cento</item>
+    </plurals>
+    <plurals name="upload_waiting_n">
+        <item quantity="one">%1$d file in attesa di caricare</item>
+        <item quantity="other">%1$d file in attesa di caricare</item>
+    </plurals>
+    <plurals name="preview_position">
+        <item quantity="one">%1$d di %2$d file</item>
+        <item quantity="other">%1$d di %2$d file</item>
+    </plurals>
     <!-- error_files_*: generated from i18n/src/it/errors.json (error.files.*); FilesUiTextsTest keeps them in step. -->
     <string name="tab_files">File</string>
     <string name="tab_search">Cerca</string>

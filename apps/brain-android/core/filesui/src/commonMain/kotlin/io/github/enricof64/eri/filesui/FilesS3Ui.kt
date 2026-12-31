@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.filesui
 
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.foundation.shape.RoundedCornerShape
+import io.github.enricof64.eri.ui.theme.Radii
+import io.github.enricof64.eri.ui.components.BrainEmptyState
+import io.github.enricof64.eri.ui.theme.BrainTheme
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.foundation.clickable
@@ -85,7 +90,7 @@ internal fun FolderPickerContent(picker: FolderPicker, confirm: String, onBack: 
             dest?.let { if (it.path.isEmpty()) it.title else it.path } ?: stringResource(Res.string.picker_choose_space),
             onBack = { scope.launch { if (!picker.up()) onBack() } }, backLabel = stringResource(Res.string.back),
         )
-        note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
+        note?.let { Text(it, style = BrainType.bodySmall, color = BrainTheme.colors.t2, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
         if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
         state.error?.let { ErrorBox(it) { scope.launch { picker.refresh() } } }
         Column(Modifier.weight(1f)) {
@@ -93,12 +98,12 @@ internal fun FolderPickerContent(picker: FolderPicker, confirm: String, onBack: 
                 SpaceChoiceList(picker.writable, null, inbox = false, selected = null, onPick = { c -> c.space?.let { sp -> scope.launch { picker.openSpace(sp) } } })
             } else {
                 val folders = picker.folders
-                if (!state.loading && state.error == null && folders.isEmpty()) Text(stringResource(Res.string.picker_no_folders), Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (!state.loading && state.error == null && folders.isEmpty()) Text(stringResource(Res.string.picker_no_folders), Modifier.padding(24.dp), color = BrainTheme.colors.t2)
                 LazyColumn {
                     items(folders, key = { it.item.id }) { e ->
                         val off = picker.isDisabled(e)
                         ListItem(
-                            headlineContent = { Text(e.item.name, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (off) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface) },
+                            headlineContent = { Text(e.item.name, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (off) BrainTheme.colors.t2 else MaterialTheme.colorScheme.onSurface) },
                             supportingContent = if (off) ({ Text(stringResource(Res.string.picker_disabled_hint)) }) else null,
                             leadingContent = { Icon(Icons.Rounded.Folder, null) },
                             modifier = Modifier.clickable(enabled = !off) { scope.launch { picker.open(e) } },
@@ -121,7 +126,7 @@ internal fun MoveDialog(env: FilesEnv, space: String, item: FileItem, fromPath: 
     Dialog(onDismiss, FullScreen) {
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.screenInsets()) {
-                Text(stringResource(Res.string.move_title, item.name), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp))
+                BrainTopBar(stringResource(Res.string.move_title, item.name), onBack = onDismiss, backLabel = stringResource(Res.string.back))
                 FolderPickerContent(picker, stringResource(Res.string.move_here), onDismiss, onChosen)
             }
         }
@@ -166,11 +171,11 @@ internal fun TrashScreen(env: FilesEnv, space: String, role: SpaceRole, onClose:
                     null -> LinearProgressIndicator(Modifier.fillMaxWidth())
                     is TrashController.Listing.Failed -> ErrorBox(l.error) { reload++ }
                     is TrashController.Listing.Ready -> {
-                        if (l.entries.isEmpty()) Text(stringResource(Res.string.trash_empty_state), Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (l.entries.isEmpty()) BrainEmptyState(Icons.Rounded.Delete, stringResource(Res.string.trash_empty_state))
                         LazyColumn(Modifier.weight(1f)) {
                             items(l.entries, key = { it.id }) { e -> TrashRow(e, canRestore, canPurge, { run { ctl.restore(e) } }, { confirm = TrashConfirm.One(e) }) }
                         }
-                        if (l.entries.isNotEmpty() && !canPurge) Text(stringResource(Res.string.trash_kept_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
+                        if (l.entries.isNotEmpty() && !canPurge) Text(stringResource(Res.string.trash_kept_note), style = BrainType.bodySmall, color = BrainTheme.colors.t2, modifier = Modifier.padding(16.dp))
                     }
                 }
             }
@@ -225,7 +230,7 @@ internal fun FolderShareDialog(env: FilesEnv, space: String, folder: FileItem, o
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().screenInsets()) {
                 BrainTopBar(stringResource(Res.string.share_folder_title, folder.name), onBack = onClose, backLabel = stringResource(Res.string.back))
-                Text(stringResource(Res.string.share_folder_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp))
+                Text(stringResource(Res.string.share_folder_note), style = BrainType.bodySmall, color = BrainTheme.colors.t2, modifier = Modifier.padding(horizontal = 16.dp))
                 when (val s = sheet) {
                     null -> LinearProgressIndicator(Modifier.fillMaxWidth())
                     is FolderSharingController.Sheet.Failed -> ErrorBox(s.error) { reload++ }
@@ -240,12 +245,12 @@ internal fun FolderShareDialog(env: FilesEnv, space: String, folder: FileItem, o
                         }
                     })
                 }
-                message?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp)) }
-                note?.let { Text(it, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp)) }
-                failure?.let { Text(stringResource(errorTextResource(it)), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp)) }
+                message?.let { Text(it, color = MaterialTheme.colorScheme.error, style = BrainType.bodySmall, modifier = Modifier.padding(horizontal = 16.dp)) }
+                note?.let { Text(it, color = MaterialTheme.colorScheme.primary, style = BrainType.bodySmall, modifier = Modifier.padding(horizontal = 16.dp)) }
+                failure?.let { Text(stringResource(errorTextResource(it)), color = MaterialTheme.colorScheme.error, style = BrainType.bodySmall, modifier = Modifier.padding(horizontal = 16.dp)) }
                 val ready = (sheet as? FolderSharingController.Sheet.Ready)?.members
                 if (ready != null) Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(who, { who = it }, singleLine = true, label = { Text(stringResource(Res.string.share_folder_person)) }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(who, { who = it }, singleLine = true, label = { Text(stringResource(Res.string.share_folder_person)) }, shape = RoundedCornerShape(Radii.field), modifier = Modifier.fillMaxWidth())
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         FilterChip(role == SpaceRole.READ, { role = SpaceRole.READ }, { Text(stringResource(Res.string.role_read)) })
                         FilterChip(role == SpaceRole.WRITE, { role = SpaceRole.WRITE }, { Text(stringResource(Res.string.role_write)) })
@@ -271,8 +276,8 @@ internal fun FolderShareDialog(env: FilesEnv, space: String, folder: FileItem, o
 @Composable
 private fun SheetBody(m: FolderMembers, onRevoke: (String) -> Unit) {
     LazyColumn(Modifier.fillMaxWidth()) {
-        item { Text(stringResource(Res.string.share_folder_direct), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(16.dp)) }
-        if (m.members.isEmpty()) item { Text(stringResource(Res.string.share_folder_nobody), Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        item { Text(stringResource(Res.string.share_folder_direct), style = BrainType.cardTitle, modifier = Modifier.padding(16.dp)) }
+        if (m.members.isEmpty()) item { Text(stringResource(Res.string.share_folder_nobody), Modifier.padding(horizontal = 16.dp), color = BrainTheme.colors.t2) }
         items(m.members, key = { "d-" + it.member }) { g ->
             ListItem(
                 headlineContent = { Text(g.member) },
@@ -280,7 +285,7 @@ private fun SheetBody(m: FolderMembers, onRevoke: (String) -> Unit) {
                 trailingContent = { TextButton({ onRevoke(g.member) }) { Text(stringResource(Res.string.share_folder_remove)) } },
             )
         }
-        if (m.inherited.isNotEmpty()) item { Text(stringResource(Res.string.share_folder_inherited), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(16.dp)) }
+        if (m.inherited.isNotEmpty()) item { Text(stringResource(Res.string.share_folder_inherited), style = BrainType.cardTitle, modifier = Modifier.padding(16.dp)) }
         items(m.inherited, key = { "i-" + it.member + "-" + it.role + "-" + (it.viaFolderName ?: "space") }) { g ->
             val via = if (g.viaSpace) stringResource(Res.string.share_folder_via_space) else stringResource(Res.string.share_folder_via_folder, g.viaFolderName.orEmpty())
             ListItem(headlineContent = { Text(g.member) }, supportingContent = { Text(roleLabel(g.spaceRole) + " · " + via) })
@@ -310,7 +315,7 @@ fun ShareToFilesScreen(env: FilesEnv, files: List<IncomingFile>, onFinished: () 
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().screenInsets()) {
             Text(stringResource(Res.string.share_in_title), style = BrainType.topBarTitle, modifier = Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp))
-            Text(stringResource(Res.string.share_in_count, files.size), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp))
+            Text(stringResource(Res.string.share_in_count, files.size), style = BrainType.bodySmall, color = BrainTheme.colors.t2, modifier = Modifier.padding(horizontal = 16.dp))
             if (files.isEmpty()) { Text(stringResource(Res.string.share_in_none), Modifier.padding(24.dp)); TextButton(onFinished, Modifier.padding(8.dp)) { Text(stringResource(Res.string.close)) }; return@Column }
             val done = if (sent) (message ?: startedText) else message
             if (done != null) {

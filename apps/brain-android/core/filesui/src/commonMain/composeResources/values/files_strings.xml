@@ -13,12 +13,22 @@
     <string name="trash_confirm">Move %1$s to the trash? You can restore it from the trash.</string>
     <string name="write_unknown">Could not confirm whether this was done. Check the folder, or check again.</string>
     <string name="write_check_again">Check again</string>
-    <string name="upload_waiting">Waiting to upload</string>
-    <string name="upload_running">Uploading, %1$d percent</string>
     <string name="upload_needs_you">Needs your attention</string>
     <string name="upload_in_doubt">Checking that it arrived</string>
     <string name="upload_dismiss">Dismiss</string>
     <string name="upload_cancel">Cancel upload</string>
+    <plurals name="upload_running_n">
+        <item quantity="one">Uploading %1$d file, %2$d percent</item>
+        <item quantity="other">Uploading %1$d files, %2$d percent</item>
+    </plurals>
+    <plurals name="upload_waiting_n">
+        <item quantity="one">%1$d file waiting to upload</item>
+        <item quantity="other">%1$d files waiting to upload</item>
+    </plurals>
+    <plurals name="preview_position">
+        <item quantity="one">%1$d of %2$d file</item>
+        <item quantity="other">%1$d of %2$d files</item>
+    </plurals>
     <!-- error_files_*: generated from i18n/src/en/errors.json (error.files.*); FilesUiTextsTest keeps them in step. -->
     <string name="tab_files">Files</string>
     <string name="tab_search">Search</string>

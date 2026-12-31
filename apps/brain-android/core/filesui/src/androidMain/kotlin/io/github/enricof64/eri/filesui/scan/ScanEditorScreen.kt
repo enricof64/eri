@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.filesui.scan
 
+import androidx.compose.foundation.shape.RoundedCornerShape
+import io.github.enricof64.eri.ui.theme.Radii
+import io.github.enricof64.eri.ui.components.BrainTopBar
+import io.github.enricof64.eri.ui.theme.BrainTheme
+import io.github.enricof64.eri.ui.theme.BrainType
 import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -85,7 +90,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.enricof64.eri.filesui.resources.Res
 import io.github.enricof64.eri.filesui.resources.docscan_add
 import io.github.enricof64.eri.filesui.resources.docscan_auto_edges
@@ -137,12 +141,11 @@ internal fun ScanEditorScreen(
     var look by rememberSaveable { mutableStateOf(false) }
     val i = selected.coerceIn(0, (session.pages.size - 1).coerceAtLeast(0))
     val page = session.pages.getOrNull(i)
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            TextButton(onClose) { Icon(Icons.Rounded.Close, null); Text(stringResource(Res.string.docscan_close)) }
-            Text(stringResource(Res.string.docscan_page_n, i + 1, session.pages.size), style = MaterialTheme.typography.titleMedium)
-            Button(onDone, enabled = page != null) { Icon(Icons.Rounded.Check, null); Text(stringResource(Res.string.docscan_done)) }
-        }
+    Column(Modifier.fillMaxSize().background(BrainTheme.colors.bg)) {
+        BrainTopBar(
+            stringResource(Res.string.docscan_page_n, i + 1, session.pages.size), onBack = onClose, backLabel = stringResource(Res.string.docscan_close),
+            actions = { Button(onDone, enabled = page != null) { Icon(Icons.Rounded.Check, null); Text(stringResource(Res.string.docscan_done)) } },
+        )
         Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(!look, { look = false }, { Text(stringResource(Res.string.docscan_tab_crop)) })
             FilterChip(look, { look = true }, { Text(stringResource(Res.string.docscan_tab_look)) })
@@ -154,7 +157,7 @@ internal fun ScanEditorScreen(
         }
         if (page != null) {
             if (!look) {
-                if (page.needsCheck) Text(stringResource(Res.string.docscan_check_corners), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 12.dp))
+                if (page.needsCheck) Text(stringResource(Res.string.docscan_check_corners), color = MaterialTheme.colorScheme.error, style = BrainType.bodySmall, modifier = Modifier.padding(horizontal = 12.dp))
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton({
                         scope.launch {
@@ -186,12 +189,12 @@ internal fun ScanEditorScreen(
             itemsIndexed(session.pages, key = { _, p -> p.file }) { n, p ->
                 val thumb by produceState<Bitmap?>(null, p.file, p.quarterTurns) { value = withContext(Dispatchers.IO) { ScanBitmaps.loadUpright(store.file(p).absolutePath, p.quarterTurns, 160) } }
                 val label = stringResource(Res.string.docscan_thumb, n + 1)
-                Box(Modifier.size(width = 56.dp, height = 72.dp).border(if (n == i) 3.dp else 1.dp, if (n == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline).clickable(onClickLabel = label) { onSelect(n) }) {
+                Box(Modifier.size(width = 56.dp, height = 72.dp).clip(RoundedCornerShape(Radii.thumb)).border(if (n == i) 3.dp else 1.dp, if (n == i) BrainTheme.colors.t1 else BrainTheme.colors.line2, RoundedCornerShape(Radii.thumb)).clickable(onClickLabel = label) { onSelect(n) }) {
                     thumb?.let { Image(it.asImageBitmap(), label, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
                 }
             }
             item {
-                Box(Modifier.size(width = 56.dp, height = 72.dp).border(1.dp, MaterialTheme.colorScheme.outline).clickable(onClickLabel = stringResource(Res.string.docscan_add)) { onAdd() }, contentAlignment = Alignment.Center) {
+                Box(Modifier.size(width = 56.dp, height = 72.dp).clip(RoundedCornerShape(Radii.thumb)).border(1.dp, BrainTheme.colors.line2, RoundedCornerShape(Radii.thumb)).clickable(onClickLabel = stringResource(Res.string.docscan_add)) { onAdd() }, contentAlignment = Alignment.Center) {
                     Icon(Icons.Rounded.Add, stringResource(Res.string.docscan_add))
                 }
             }
@@ -208,8 +211,8 @@ private fun Act(icon: ImageVector, label: String, enabled: Boolean = true, onCli
         Modifier.width(64.dp).clickable(enabled = enabled, onClickLabel = label, onClick = onClick).padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Icon(icon, null, tint = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline)
-        Text(label, fontSize = 12.sp, color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline, maxLines = 1)
+        Icon(icon, null, tint = if (enabled) BrainTheme.colors.t1 else BrainTheme.colors.t3)
+        Text(label, style = BrainType.label, color = if (enabled) BrainTheme.colors.t1 else BrainTheme.colors.t3, maxLines = 1)
     }
 }
 

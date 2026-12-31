@@ -20,6 +20,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,6 +58,7 @@ import org.jetbrains.compose.resources.stringResource
 /** «Cassa e anno»: the projected cash with its range and lowest day, what is coming up (with the approve actions), the reserves and the detected yearly costs. */
 @Composable
 internal fun CashScreen(session: FinanceSession, ui: CashflowUi, editable: Boolean) {
+    LaunchedEffect(session) { session.cashflow.wantForecast() }
     val style = rememberNumberStyle()
     val cur = rememberBudgetCurrency(session)
     Column(verticalArrangement = Arrangement.spacedBy(Space.cardGap)) {

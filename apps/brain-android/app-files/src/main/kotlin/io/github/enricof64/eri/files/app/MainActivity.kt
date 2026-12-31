@@ -25,7 +25,13 @@ import kotlinx.coroutines.launch
 import io.github.enricof64.eri.shared.profile.Profile
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.TextButton
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.ui.Alignment
+import io.github.enricof64.eri.ui.components.BrainAction
+import io.github.enricof64.eri.ui.components.BrainEmptyState
+import io.github.enricof64.eri.ui.theme.BrainType
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -137,9 +143,8 @@ private fun FilesApp(app: FilesContainer, share: Intent?, invitations: Boolean, 
 private fun SendTo(app: FilesContainer, intent: Intent, active: io.github.enricof64.eri.shared.profile.Profile?, onDone: () -> Unit) {
     val env = remember(active?.id, active?.serverUrl, active?.filesUrl) { active?.let { app.envFor(it) } }
     if (env == null) {
-        Column(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp), verticalArrangement = Arrangement.Center) {
-            Text(stringResource(R.string.share_sign_in), style = MaterialTheme.typography.bodyLarge)
-            Button(onDone, Modifier.padding(top = 16.dp)) { Text(stringResource(R.string.share_close)) }
+        Column(Modifier.fillMaxSize().safeDrawingPadding(), verticalArrangement = Arrangement.Center) {
+            BrainEmptyState(Icons.Rounded.Folder, stringResource(R.string.share_sign_in), primary = BrainAction(stringResource(R.string.share_close), onDone))
         }
         return
     }
@@ -184,13 +189,13 @@ private fun Onboarding(app: FilesContainer, firstProfile: Boolean, back: (() -> 
         extraAction = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
                 HorizontalDivider()
-                Text(stringResource(R.string.other_ways), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
+                Text(stringResource(R.string.other_ways), style = BrainType.cardTitle, color = BrainTheme.colors.t1, modifier = Modifier.padding(top = 8.dp))
                 if (canImport) {
                     OutlinedButton({ importProfile.launch(Unit) }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.use_eri_profile)) }
-                    Text(stringResource(R.string.use_eri_profile_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(R.string.use_eri_profile_hint), style = BrainType.bodySmall, color = BrainTheme.colors.t2)
                 }
                 OutlinedButton({ paste = true }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.paste_open)) }
-                Text(stringResource(R.string.paste_open_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.paste_open_hint), style = BrainType.bodySmall, color = BrainTheme.colors.t2)
             }
         },
     )
@@ -199,10 +204,12 @@ private fun Onboarding(app: FilesContainer, firstProfile: Boolean, back: (() -> 
 /** A profile whose files server cannot be worked out: connect with a token, sign out of it, or look at the demo. Never only the demo. */
 @Composable
 private fun Message(text: String, connect: () -> Unit, tryDemo: () -> Unit, signOut: () -> Unit) {
-    Column(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp), verticalArrangement = Arrangement.Center) {
-        Text(text, style = MaterialTheme.typography.bodyLarge)
-        Button(connect, Modifier.padding(top = 16.dp).fillMaxWidth()) { Text(stringResource(R.string.paste_open)) }
-        OutlinedButton(signOut, Modifier.padding(top = 8.dp).fillMaxWidth()) { Text(stringResource(R.string.files_sign_out)) }
-        OutlinedButton(tryDemo, Modifier.padding(top = 8.dp).fillMaxWidth()) { Text(stringResource(R.string.use_demo)) }
+    Column(Modifier.fillMaxSize().safeDrawingPadding(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        BrainEmptyState(
+            Icons.Rounded.Folder, text,
+            primary = BrainAction(stringResource(R.string.paste_open), connect),
+            secondary = BrainAction(stringResource(R.string.files_sign_out), signOut),
+        )
+        TextButton(tryDemo) { Text(stringResource(R.string.use_demo)) }
     }
 }

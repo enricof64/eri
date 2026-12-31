@@ -43,6 +43,14 @@ object ComposerVoice {
      */
     fun micVisible(showDictation: Boolean): Boolean = showDictation
 
+    /** Length of the mic/send morph of the primary button; 0 under reduce-motion (the button still swaps, nothing travels). */
+    const val MORPH_MS = 160
+    fun morphMs(reduce: Boolean): Int = if (reduce) 0 else MORPH_MS
+
+    /** A light tick when the primary button swaps between voice chat and send (the stop swap is not a tick: the send already confirmed). */
+    fun morphTick(from: PrimaryAction, to: PrimaryAction): Boolean =
+        from != to && from != PrimaryAction.STOP && to != PrimaryAction.STOP
+
     /** Code: the running session's stop and the resume win while the field is empty; then dictation. */
     fun code(text: String, active: Boolean, canResume: Boolean): CodeComposerAction = when {
         text.isNotBlank() -> CodeComposerAction.SEND

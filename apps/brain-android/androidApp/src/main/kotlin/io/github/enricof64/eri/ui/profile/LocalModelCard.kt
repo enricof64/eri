@@ -2,6 +2,8 @@
 package io.github.enricof64.eri.ui.profile
 
 import android.widget.Toast
+import io.github.enricof64.eri.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -32,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.enricof64.eri.container
@@ -53,6 +56,7 @@ private fun gb(bytes: Long) = "%.1f GB".format(bytes / 1_000_000_000.0)
 @Composable
 fun LocalModelCard(modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
+    val res = LocalResources.current
     val manager = ctx.container.localModels
     val ui by manager.state.collectAsStateWithLifecycle()
     var licenseFor by remember { mutableStateOf<LocalModelOption?>(null) }
@@ -69,10 +73,9 @@ fun LocalModelCard(modifier: Modifier = Modifier) {
                 Icon(Icons.Rounded.Memory, null, tint = BrainTheme.colors.t2, modifier = Modifier.size(28.dp))
                 Spacer(Modifier.width(Space.lg))
                 Column(Modifier.weight(1f)) {
-                    Text("Modello sul telefono", style = MaterialTheme.typography.titleSmall)
+                    Text(stringResource(R.string.lmodel_title), style = MaterialTheme.typography.titleSmall)
                     Text(
-                        "Risponde ai comandi del telefono e a domande semplici senza server, e sempre quando sei offline. " +
-                            "Timer, sveglia, torcia, volume, musica e app funzionano anche senza modello.",
+                        stringResource(R.string.lmodel_sub),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -97,19 +100,19 @@ fun LocalModelCard(modifier: Modifier = Modifier) {
                 Row(horizontalArrangement = Arrangement.spacedBy(Space.sm), modifier = Modifier.padding(start = 48.dp, bottom = Space.sm)) {
                     val busy = ui.downloading == o.file.id
                     when {
-                        busy -> OutlinedButton(onClick = { manager.cancel() }) { Text("Pausa") }
+                        busy -> OutlinedButton(onClick = { manager.cancel() }) { Text(stringResource(R.string.lmodel_pause)) }
                         st is ModelFileState.Ready -> {
                             OutlinedButton(onClick = {
                                 manager.verify(o) { ok ->
                                     android.os.Handler(android.os.Looper.getMainLooper()).post {
-                                        Toast.makeText(ctx, if (ok) "SHA-256 corretto" else "File corrotto: cancellato", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(ctx, res.getString(if (ok) R.string.lmodel_sha_ok else R.string.lmodel_sha_bad), Toast.LENGTH_SHORT).show()
                                     }
                                 }
-                            }) { Text("Verifica") }
-                            TextButton(onClick = { manager.delete(o) }) { Text("Elimina") }
+                            }) { Text(stringResource(R.string.lmodel_verify)) }
+                            TextButton(onClick = { manager.delete(o) }) { Text(stringResource(R.string.lmodel_delete)) }
                         }
                         else -> {
-                            val label = if (st is ModelFileState.Partial || (st is ModelFileState.Failed && st.resumeFrom > 0)) "Riprendi" else "Scarica"
+                            val label = if (st is ModelFileState.Partial || (st is ModelFileState.Failed && st.resumeFrom > 0)) stringResource(R.string.lmodel_resume) else stringResource(R.string.lmodel_download)
                             OutlinedButton(
                                 enabled = ui.downloading == null,
                                 onClick = {
@@ -117,25 +120,25 @@ fun LocalModelCard(modifier: Modifier = Modifier) {
                                     if (o.file.id in ui.accepted) manager.download(o) else licenseFor = o
                                 },
                             ) { Text(label) }
-                            if (st is ModelFileState.Partial || st is ModelFileState.Failed) TextButton(onClick = { manager.delete(o) }) { Text("Elimina") }
+                            if (st is ModelFileState.Partial || st is ModelFileState.Failed) TextButton(onClick = { manager.delete(o) }) { Text(stringResource(R.string.lmodel_delete)) }
                         }
                     }
                 }
             }
             Text(
-                "Spazio libero: ${gb(free)}",
+                stringResource(R.string.lmodel_free, gb(free)),
                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(Space.sm))
-            SettingSwitch("Scarica solo con Wi-Fi", ui.wifiOnly, manager::setWifiOnly)
-            SettingSwitch("Usa il modello sul telefono", ui.enabled, manager::setEnabled)
+            SettingSwitch(stringResource(R.string.lmodel_wifi_only), ui.wifiOnly, manager::setWifiOnly)
+            SettingSwitch(stringResource(R.string.lmodel_use), ui.enabled, manager::setEnabled)
             SettingSwitch(
-                "Modalità privata (tutto sul telefono, anche online)", ui.privateMode, manager::setPrivateMode,
+                stringResource(R.string.lmodel_private), ui.privateMode, manager::setPrivateMode,
                 enabled = manager.readyPath() != null || ui.privateMode,
             )
             manager.model.backend?.let { b ->
                 Text(
-                    "Ultimo uso: $b, caricamento ${manager.model.lastLoadMs ?: "—"} ms, risposta ${manager.model.lastGenerateMs ?: "—"} ms",
+                    stringResource(R.string.lmodel_last_use, b, manager.model.lastLoadMs ?: "—", manager.model.lastGenerateMs ?: "—"),
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -145,13 +148,13 @@ fun LocalModelCard(modifier: Modifier = Modifier) {
     licenseFor?.let { o ->
         AlertDialog(
             onDismissRequest = { licenseFor = null },
-            title = { Text("Licenza di ${o.title}") },
+            title = { Text(stringResource(R.string.lmodel_license_title, o.title)) },
             text = {
                 Column {
                     Text(LocalModelCatalog.licenseNotice(o))
                     Spacer(Modifier.height(Space.sm))
-                    Text("Fonte: ${o.sourceUrl}", style = MaterialTheme.typography.bodySmall)
-                    Text("RAM durante l'uso: circa ${o.ramHintMb} MB.", style = MaterialTheme.typography.bodySmall)
+                    Text(stringResource(R.string.lmodel_source, o.sourceUrl), style = MaterialTheme.typography.bodySmall)
+                    Text(stringResource(R.string.lmodel_ram, o.ramHintMb), style = MaterialTheme.typography.bodySmall)
                 }
             },
             confirmButton = {
@@ -159,9 +162,9 @@ fun LocalModelCard(modifier: Modifier = Modifier) {
                     android.util.Log.i("BrainLocal", "UI: licenza accettata, scarico ${o.file.id}")
                     // Il download parte nello scope dell'app (DownloadCenter), non in quello del dialogo che si chiude qui.
                     manager.acceptLicense(o.file.id); manager.download(o); licenseFor = null
-                }) { Text("Accetta e scarica") }
+                }) { Text(stringResource(R.string.lmodel_accept)) }
             },
-            dismissButton = { TextButton(onClick = { licenseFor = null }) { Text("Annulla") } },
+            dismissButton = { TextButton(onClick = { licenseFor = null }) { Text(stringResource(R.string.lmodel_cancel)) } },
         )
     }
 }
@@ -174,14 +177,15 @@ private fun SettingSwitch(label: String, checked: Boolean, onChange: (Boolean) -
     }
 }
 
+@Composable
 private fun describe(st: ModelFileState): String = when (st) {
-    ModelFileState.Absent -> "Non scaricato"
-    is ModelFileState.Partial -> "Interrotto a ${gb(st.bytes)} di ${gb(st.total)}"
-    is ModelFileState.Downloading -> "Scaricamento ${(st.fraction * 100).toInt()}% (${gb(st.bytes)} di ${gb(st.total)}) — continua anche fuori dall'app"
-    is ModelFileState.Waiting -> "${gb(st.bytes)} di ${gb(st.total)} · ${st.message}"
-    ModelFileState.Verifying -> "Verifica SHA-256…"
-    is ModelFileState.Ready -> "Pronto sul telefono"
-    is ModelFileState.Failed -> "Errore: ${st.message}"
+    ModelFileState.Absent -> stringResource(R.string.lmodel_st_absent)
+    is ModelFileState.Partial -> stringResource(R.string.lmodel_st_partial, gb(st.bytes), gb(st.total))
+    is ModelFileState.Downloading -> stringResource(R.string.lmodel_st_downloading, (st.fraction * 100).toInt(), gb(st.bytes), gb(st.total))
+    is ModelFileState.Waiting -> stringResource(R.string.lmodel_st_waiting, gb(st.bytes), gb(st.total), st.message)
+    ModelFileState.Verifying -> stringResource(R.string.lmodel_st_verifying)
+    is ModelFileState.Ready -> stringResource(R.string.lmodel_st_ready)
+    is ModelFileState.Failed -> stringResource(R.string.lmodel_st_failed, st.message)
 }
 
 @Composable

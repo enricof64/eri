@@ -93,7 +93,7 @@ internal fun FinanceProfileButton(account: FinanceAccount, demo: Boolean, openSe
 
 /** Settings, full screen over the shell: the app lock (privacy). */
 @Composable
-internal fun FinanceSettingsScreen(lock: AppLockController, session: FinanceSession, writes: Boolean, screenshots: io.github.enricof64.eri.ui.privacy.ScreenshotPolicy?, backHandler: @Composable (enabled: Boolean, onBack: () -> Unit) -> Unit, close: () -> Unit) {
+internal fun FinanceSettingsScreen(lock: AppLockController, session: FinanceSession, writes: Boolean, screenshots: io.github.enricof64.eri.ui.privacy.ScreenshotPolicy?, switcher: SwitcherPrivacy?, backHandler: @Composable (enabled: Boolean, onBack: () -> Unit) -> Unit, close: () -> Unit) {
     var connections by remember { mutableStateOf(false) }
     var categories by remember { mutableStateOf(false) }
     var taxes by remember { mutableStateOf(false) }
@@ -118,7 +118,7 @@ internal fun FinanceSettingsScreen(lock: AppLockController, session: FinanceSess
                 Text(stringResource(Res.string.tx_entry_hint), style = BrainType.meta, color = BrainTheme.colors.t3)
             }
             BrainThemeSettingCard(stringResource(Res.string.theme_title), stringResource(Res.string.theme_blurb), stringArrayResource(Res.array.theme_options), Modifier.padding(top = Space.sm))
-            PrivacySettings(lock, screenshots)
+            PrivacySettings(lock, screenshots, switcher)
             io.github.enricof64.eri.ui.account.LegalLinksRow()
           }
         }

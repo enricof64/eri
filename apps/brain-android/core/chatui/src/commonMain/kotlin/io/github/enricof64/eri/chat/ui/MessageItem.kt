@@ -303,6 +303,7 @@ private fun AssistantMessage(
                 StreamingCaret(m.streaming)
             }
         }
+        AnswerReadyAnnouncer(m.streaming, hasText = m.text.isNotEmpty(), isError = m.isError, assistantName = assistantName)
         // SPEC §137: the files ERI Code's agent shared, as cards (not hidden in the steps pill)
         StepTimeline.sharedFiles(m.steps).forEach { f -> SharedFileCard(f, actions.onDownloadShared) }
         // SPEC §144: an ERI Code session started from the chat — its state, «Apri sessione», the PR
