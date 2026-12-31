@@ -120,11 +120,16 @@ fun VoiceChatBar(
         BarButton(Icons.Rounded.Stop, stringResource(Res.string.voice_chat_stop), onStop,
             enabled = phase == VoicePhase.THINKING || phase == VoicePhase.SPEAKING)
         val end = stringResource(Res.string.voice_chat_end)
+        // 48 dp hit box around the 40 dp circle; the icon takes the screen colour (>= 4.5:1 on rose in both themes)
         Box(
-            Modifier.padding(start = 2.dp).size(40.dp).clip(CircleShape).background(c.rose)
+            Modifier.padding(start = 2.dp).size(48.dp).clip(CircleShape)
                 .clickable(role = Role.Button, onClick = onEnd).semantics { contentDescription = end },
             contentAlignment = Alignment.Center,
-        ) { Icon(Icons.Rounded.CallEnd, null, Modifier.size(20.dp), tint = androidx.compose.ui.graphics.Color(0xFF1A0A08)) }
+        ) {
+            Box(Modifier.size(40.dp).clip(CircleShape).background(c.rose), contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.CallEnd, null, Modifier.size(20.dp), tint = c.bg)
+            }
+        }
     }
 }
 

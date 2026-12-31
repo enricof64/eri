@@ -103,7 +103,7 @@ fun CliSessionRow(s: CodeSession, onOpen: () -> Unit, modifier: Modifier = Modif
 internal fun CliChip(text: String) {
     val c = BrainTheme.colors
     Text(
-        text, style = BrainType.mono.copy(fontSize = 10.5.sp, lineHeight = 18.sp), color = c.lilac, maxLines = 1,
+        text, style = BrainType.mono.copy(fontSize = 11.sp, lineHeight = 18.sp), color = c.lilac, maxLines = 1,
         modifier = Modifier.height(18.dp).clip(RoundedCornerShape(5.dp)).background(c.s2).padding(horizontal = 6.dp),
     )
 }

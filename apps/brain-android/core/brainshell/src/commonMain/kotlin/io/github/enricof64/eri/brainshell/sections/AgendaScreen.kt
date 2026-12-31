@@ -260,7 +260,7 @@ private fun DayView(day: Long, today: Long, events: List<CalendarEvent>, n: Name
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
-                    Text(n.weekdaysShort[i].take(3).uppercase(), style = BrainType.overline.copy(fontSize = 10.sp), color = if (sel) c.bg else c.t3)
+                    Text(n.weekdaysShort[i].take(3).uppercase(), style = BrainType.overline.copy(fontSize = 11.sp), color = if (sel) c.bg else c.t3)
                     Text("${AgendaMath.ymd(d).third}", style = BrainType.cardTitle.copy(fontSize = 17.sp), color = if (sel) c.bg else c.t1)
                     Box(Modifier.padding(top = 4.dp).size(4.dp).clip(CircleShape).background(if (!has) Color.Transparent else if (sel) c.bg else c.t2))
                 }
@@ -320,7 +320,7 @@ private fun WeekView(day: Long, today: Long, events: List<CalendarEvent>, n: Nam
             days.forEachIndexed { i, d ->
                 val isToday = d == today
                 Column(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable { onOpenDay(d) }.padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(n.narrow[i], style = BrainType.overline.copy(fontSize = 10.sp), color = c.t3)
+                    Text(n.narrow[i], style = BrainType.overline.copy(fontSize = 11.sp), color = c.t3)
                     Box(Modifier.size(24.dp).clip(CircleShape).background(if (isToday) c.t1 else Color.Transparent), contentAlignment = Alignment.Center) {
                         Text("${AgendaMath.ymd(d).third}", style = BrainType.label.copy(fontWeight = FontWeight.SemiBold), color = if (isToday) c.bg else c.t1)
                     }
@@ -329,11 +329,11 @@ private fun WeekView(day: Long, today: Long, events: List<CalendarEvent>, n: Nam
         }
         val allDay = days.map { d -> AgendaMath.eventsOn(events, d).filter { it.allDay } }
         if (allDay.any { it.isNotEmpty() }) Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-            Text(stringResource(Res.string.ag_all_day_short), style = BrainType.mono.copy(fontSize = 9.sp), color = c.t3, modifier = Modifier.width(HOUR_COL).padding(top = 3.dp))
+            Text(stringResource(Res.string.ag_all_day_short), style = BrainType.mono.copy(fontSize = 11.sp), color = c.t3, modifier = Modifier.width(HOUR_COL).padding(top = 3.dp))
             allDay.forEach { list ->
                 Column(Modifier.weight(1f).padding(horizontal = 1.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     list.take(2).forEach { e -> MiniPill(e, onOpen) }
-                    if (list.size > 2) Text("+${list.size - 2}", style = BrainType.mono.copy(fontSize = 9.sp), color = c.t3)
+                    if (list.size > 2) Text("+${list.size - 2}", style = BrainType.mono.copy(fontSize = 11.sp), color = c.t3)
                 }
             }
         }
@@ -342,7 +342,7 @@ private fun WeekView(day: Long, today: Long, events: List<CalendarEvent>, n: Nam
         Row(Modifier.fillMaxWidth().height(HOUR * hours)) {
             Column(Modifier.width(HOUR_COL).fillMaxHeight()) {
                 (AgendaMath.H0 until AgendaMath.H1).forEach { h ->
-                    Text(h.toString().padStart(2, '0'), style = BrainType.mono.copy(fontSize = 10.sp), color = c.t3, modifier = Modifier.height(HOUR))
+                    Text(h.toString().padStart(2, '0'), style = BrainType.mono.copy(fontSize = 11.sp), color = c.t3, modifier = Modifier.height(HOUR))
                 }
             }
             days.forEach { d ->
@@ -363,8 +363,8 @@ private fun WeekView(day: Long, today: Long, events: List<CalendarEvent>, n: Nam
                             Row(Modifier.fillMaxSize()) {
                                 Box(Modifier.width(2.dp).fillMaxHeight().background(col))
                                 Column(Modifier.padding(horizontal = 3.dp, vertical = 2.dp)) {
-                                    Text(b.event.summary.ifBlank { "—" }, style = BrainType.label.copy(fontSize = 9.5.sp, lineHeight = 11.sp, fontWeight = FontWeight.SemiBold), color = c.t1, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                                    Text(AgendaMath.time(b.event.start), style = BrainType.mono.copy(fontSize = 8.5.sp), color = c.t2, maxLines = 1)
+                                    Text(b.event.summary.ifBlank { "—" }, style = BrainType.label.copy(fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold), color = c.t1, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                                    Text(AgendaMath.time(b.event.start), style = BrainType.mono.copy(fontSize = 11.sp), color = c.t2, maxLines = 1)
                                 }
                             }
                         }
@@ -383,7 +383,7 @@ private fun MiniPill(e: CalendarEvent, onOpen: ((CalendarEvent) -> Unit)?) {
     val c = BrainTheme.colors
     val col = calendarColor(e.calendar, c)
     Text(
-        e.summary.ifBlank { "—" }, style = BrainType.label.copy(fontSize = 9.5.sp, lineHeight = 12.sp), color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        e.summary.ifBlank { "—" }, style = BrainType.label.copy(fontSize = 11.sp, lineHeight = 14.sp), color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis,
         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).background(blockColor(col, c))
             .then(if (onOpen != null) Modifier.clickable { onOpen(e) } else Modifier)
             .padding(horizontal = 4.dp, vertical = 1.dp),
@@ -399,7 +399,7 @@ private fun MonthView(day: Long, today: Long, events: List<CalendarEvent>, n: Na
     val month = AgendaMath.ymd(day).second
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, bottom = 28.dp)) {
         Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-            n.narrow.forEach { Text(it, style = BrainType.overline.copy(fontSize = 10.sp), color = c.t3, textAlign = TextAlign.Center, modifier = Modifier.weight(1f)) }
+            n.narrow.forEach { Text(it, style = BrainType.overline.copy(fontSize = 11.sp), color = c.t3, textAlign = TextAlign.Center, modifier = Modifier.weight(1f)) }
         }
         cells.chunked(7).forEach { week ->
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
@@ -415,7 +415,7 @@ private fun MonthView(day: Long, today: Long, events: List<CalendarEvent>, n: Na
                             Text("${AgendaMath.ymd(d).third}", style = BrainType.label.copy(fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold), color = if (d == today) c.bg else c.t1)
                         }
                         list.take(2).forEach { MiniPill(it, null) }
-                        if (list.size > 2) Text("+${list.size - 2}", style = BrainType.mono.copy(fontSize = 9.sp), color = c.t3)
+                        if (list.size > 2) Text("+${list.size - 2}", style = BrainType.mono.copy(fontSize = 11.sp), color = c.t3)
                     }
                 }
             }

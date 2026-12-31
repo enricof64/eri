@@ -23,18 +23,6 @@ io/github/enricof64/eri/assist/AssistLockActivity.kt:telefono già sbloccato
 io/github/enricof64/eri/assist/AssistLockActivity.kt:telefono sbloccato
 io/github/enricof64/eri/assist/AssistMediaActivity.kt:Senza fotocamera ERI non può vedere: si attiva da Impostazioni → App → ERI Brain → Permessi.
 io/github/enricof64/eri/assist/AssistOverlayPanel.kt: + partial.takeLast(90).trimStart() else partial}»
-io/github/enricof64/eri/assist/AssistOverlayPanel.kt:Chiudi la tastiera
-io/github/enricof64/eri/assist/AssistOverlayPanel.kt:Ci penso…
-io/github/enricof64/eri/assist/AssistOverlayPanel.kt:Mi collego…
-io/github/enricof64/eri/assist/AssistOverlayPanel.kt:Qualcosa non va
-io/github/enricof64/eri/assist/AssistOverlayPanel.kt:Scrivi, o consenti il microfono
-io/github/enricof64/eri/assist/AssistOverlayPanel.kt:Scrivi, o tocca il microfono per parlare
-io/github/enricof64/eri/assist/AssistOverlayPanel.kt:Serve la tua conferma
-io/github/enricof64/eri/assist/AssistOverlayPanel.kt:Smetti di ascoltare
-io/github/enricof64/eri/assist/AssistOverlayPanel.kt:Ti ascolto: «sì», «no» o «cambia il testo in…»
-io/github/enricof64/eri/assist/AssistOverlayPanel.kt:Ti ascolto…
-io/github/enricof64/eri/assist/AssistOverlayPanel.kt:Ti ascolto… (WAV di prova)
-io/github/enricof64/eri/assist/AssistOverlayPanel.kt:Tocca il microfono o scrivi
 io/github/enricof64/eri/assist/AssistOverlayPanel.kt:bottom=$bottom room=$room
 io/github/enricof64/eri/assist/AssistOverlayPanel.kt:pillola fuori dalla finestra ${windowW}x$windowH (sotto le barre=$underBars): $r → ancorata in alto 
 io/github/enricof64/eri/assist/AssistOverlayPanel.kt:pillola show#$showId: ${safe.describe()} frame=${frameNow?.describe()} keyboard=$keyboard appear=${appear.currentState}/${appear.targetState} 
@@ -139,20 +127,6 @@ io/github/enricof64/eri/calls/CallerCard.kt:Oggi è il suo compleanno 🎂
 io/github/enricof64/eri/calls/CallerCard.kt:Scheda chiamante
 io/github/enricof64/eri/calls/CallerCard.kt:Stai chiamando 
 io/github/enricof64/eri/calls/CallerCard.kt:nessun profilo
-io/github/enricof64/eri/calls/CallerCardUi.kt: · $it anni
-io/github/enricof64/eri/calls/CallerCardUi.kt: — tra $bday giorni
-io/github/enricof64/eri/calls/CallerCardUi.kt:Apri nel Brain
-io/github/enricof64/eri/calls/CallerCardUi.kt:Chi è
-io/github/enricof64/eri/calls/CallerCardUi.kt:Crea contatto
-io/github/enricof64/eri/calls/CallerCardUi.kt:Il numero non compare nel Brain.
-io/github/enricof64/eri/calls/CallerCardUi.kt:L'ultima volta
-io/github/enricof64/eri/calls/CallerCardUi.kt:L'ultima volta: $it
-io/github/enricof64/eri/calls/CallerCardUi.kt:Nei documenti
-io/github/enricof64/eri/calls/CallerCardUi.kt:Non in rubrica
-io/github/enricof64/eri/calls/CallerCardUi.kt:Salva nei contatti
-io/github/enricof64/eri/calls/CallerCardUi.kt:Senza rete: solo il nome dalla rubrica sincronizzata.
-io/github/enricof64/eri/calls/CallerCardUi.kt:Stesso numero
-io/github/enricof64/eri/calls/CallerCardUi.kt:Task aperti
 io/github/enricof64/eri/calls/CallsCore.kt:Il server non ha ancora l'indice dei numeri
 io/github/enricof64/eri/calls/CallsSettingsCard.kt:(art. 226-1 del codice penale). Avvisa chi chiami o chi ti chiama e usa le registrazioni solo per te.\n\n
 io/github/enricof64/eri/calls/CallsSettingsCard.kt:(l'import delle registrazioni non cambia: segue ShizuCallRecorder, non il dialer).

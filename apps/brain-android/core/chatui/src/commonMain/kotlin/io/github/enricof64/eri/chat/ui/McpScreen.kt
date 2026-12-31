@@ -437,7 +437,7 @@ fun PageOverline(text: String) {
 fun KindTag(text: String) {
     val c = io.github.enricof64.eri.ui.theme.BrainTheme.colors
     Box(Modifier.height(18.dp).clip(RoundedCornerShape(5.dp)).background(c.s2).padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
-        Text(text, style = io.github.enricof64.eri.ui.theme.BrainType.mono.copy(fontSize = 10.sp, lineHeight = 12.sp), color = c.t2, maxLines = 1)
+        Text(text, style = io.github.enricof64.eri.ui.theme.BrainType.mono.copy(fontSize = 11.sp, lineHeight = 14.sp), color = c.t2, maxLines = 1)
     }
 }
 

@@ -2,6 +2,8 @@
 package io.github.enricof64.eri.calls
 
 import androidx.compose.animation.animateContentSize
+import androidx.compose.ui.res.stringResource
+import io.github.enricof64.eri.R
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -46,7 +48,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.enricof64.eri.shared.calls.CallDirection
 import io.github.enricof64.eri.ui.components.Avatar
-import io.github.enricof64.eri.ui.theme.BrainColors
 import io.github.enricof64.eri.ui.theme.Space
 import io.github.enricof64.eri.ui.today.ItFormat
 
@@ -93,36 +94,36 @@ fun CallerCardContent(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
                         if (s.direction == CallDirection.IN) Icons.AutoMirrored.Rounded.CallReceived else Icons.AutoMirrored.Rounded.CallMade,
-                        null, tint = BrainColors.Aqua, modifier = Modifier.size(14.dp),
+                        null, tint = BrainTheme.colors.aqua, modifier = Modifier.size(14.dp),
                     )
                     Spacer(Modifier.width(Space.xs))
                     Text(s.name ?: s.shownNumber, style = MaterialTheme.typography.titleMedium, color = BrainTheme.colors.t1,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 val sub = listOfNotNull(
-                    s.relation ?: if (!s.known && !s.loading) "Non in rubrica" else null,
+                    s.relation ?: if (!s.known && !s.loading) stringResource(R.string.caller_not_in_contacts) else null,
                     if (s.known) s.shownNumber else null,
                 ).joinToString(" · ")
                 if (sub.isNotBlank()) Text(sub, style = MaterialTheme.typography.bodySmall, color = BrainTheme.colors.t2, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 c?.lastTalk?.text?.takeIf { !s.expanded && it.isNotBlank() }?.let {
-                    Text("L'ultima volta: $it", style = MaterialTheme.typography.bodySmall, color = BrainColors.Amber, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(stringResource(R.string.caller_last_time_inline, it), style = MaterialTheme.typography.bodySmall, color = BrainTheme.colors.amber, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
             if (s.loading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = BrainTheme.colors.t3)
-            IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, "Chiudi", tint = BrainTheme.colors.t2) }
+            IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, stringResource(R.string.caller_close), tint = BrainTheme.colors.t2) }
         }
-        s.message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = BrainColors.Aqua, modifier = Modifier.padding(top = Space.xs)) }
+        s.message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = BrainTheme.colors.aqua, modifier = Modifier.padding(top = Space.xs)) }
         if (s.expanded) {
             Column(
                 Modifier.heightIn(max = maxH).verticalScroll(rememberScrollState()).padding(top = Space.sm),
                 verticalArrangement = Arrangement.spacedBy(Space.sm),
             ) {
-                if (s.offline) Hint("Senza rete: solo il nome dalla rubrica sincronizzata.")
+                if (s.offline) Hint(stringResource(R.string.caller_offline_hint))
                 if (c != null) KnownDetails(s) else UnknownDetails(s, onStartCreate, onCancelCreate, onCreate)
                 if (s.info?.candidates.orEmpty().size > 1) {
-                    Block("Stesso numero") { s.info?.candidates?.forEach { Line(it.name) } }
+                    Block(stringResource(R.string.caller_same_number)) { s.info?.candidates?.forEach { Line(it.name) } }
                 }
-                TextButton(onClick = onOpenApp) { Text("Apri nel Brain") }
+                TextButton(onClick = onOpenApp) { Text(stringResource(R.string.caller_open_brain)) }
             }
         }
     }
@@ -132,26 +133,26 @@ fun CallerCardContent(
 private fun KnownDetails(s: CardState) {
     val c = s.info?.contact ?: return
     c.lastTalk?.takeIf { !it.text.isNullOrBlank() }?.let { lt ->
-        Block("L'ultima volta" + (lt.date?.let { " · " + ItFormat.relativeDay(it) } ?: "")) { Line(lt.text.orEmpty()) }
+        Block(stringResource(R.string.caller_last_time) + (lt.date?.let { " · " + ItFormat.relativeDay(it) } ?: "")) { Line(lt.text.orEmpty()) }
     }
     val bday = c.birthdayInDays
     if (c.birthday != null) {
-        val whenTxt = when (bday) { null -> ""; 0 -> " — oggi! 🎂"; 1 -> " — domani"; else -> " — tra $bday giorni" }
-        Block("Compleanno") { Line(c.birthday.orEmpty().take(10) + (c.age?.let { " · $it anni" } ?: "") + whenTxt) }
+        val whenTxt = when (bday) { null -> ""; 0 -> " — " + stringResource(R.string.caller_bday_today); 1 -> " — " + stringResource(R.string.caller_bday_tomorrow); else -> " — " + stringResource(R.string.caller_bday_in_days, bday) }
+        Block(stringResource(R.string.caller_birthday)) { Line(c.birthday.orEmpty().take(10) + (c.age?.let { " · " + stringResource(R.string.caller_age_years, it) } ?: "") + whenTxt) }
     }
     listOfNotNull(c.description, listOfNotNull(c.job, c.company).joinToString(" · ").ifBlank { null })
-        .takeIf { it.isNotEmpty() }?.let { info -> Block("Chi è") { info.forEach { Line(it) } } }
-    if (c.tags.isNotEmpty()) Line(c.tags.joinToString(" · "), BrainColors.Lilac)
-    if (c.openTasks.isNotEmpty()) Block("Task aperti") {
+        .takeIf { it.isNotEmpty() }?.let { info -> Block(stringResource(R.string.caller_who)) { info.forEach { Line(it) } } }
+    if (c.tags.isNotEmpty()) Line(c.tags.joinToString(" · "), BrainTheme.colors.lilac)
+    if (c.openTasks.isNotEmpty()) Block(stringResource(R.string.caller_open_tasks)) {
         c.openTasks.forEach { t -> Line("• " + t.title + (t.dueDate?.let { " (" + ItFormat.relativeDay(it) + ")" } ?: "")) }
     }
-    if (c.reminders.isNotEmpty()) Block("Promemoria") {
+    if (c.reminders.isNotEmpty()) Block(stringResource(R.string.caller_reminders)) {
         c.reminders.forEach { r -> Line("• " + r.title.orEmpty() + (r.nextExpectedDate?.let { " — " + ItFormat.relativeDay(it) } ?: "")) }
     }
-    if (c.notes.isNotEmpty()) Block("Note (${c.notes.size})") {
+    if (c.notes.isNotEmpty()) Block(stringResource(R.string.caller_notes, c.notes.size)) {
         c.notes.forEach { n -> Line(clean(n.body) + (n.createdAt?.let { "  · " + ItFormat.relativeDay(it) } ?: "")) }
     }
-    if (c.activities.isNotEmpty()) Block("Interazioni (${c.activities.size})") {
+    if (c.activities.isNotEmpty()) Block(stringResource(R.string.caller_interactions, c.activities.size)) {
         c.activities.forEach { a ->
             Line(listOfNotNull(a.happenedAt?.take(10)?.let { ItFormat.relativeDay(it) }, a.summary, a.description?.let(::clean)?.ifBlank { null })
                 .joinToString(" — "))
@@ -162,21 +163,21 @@ private fun KnownDetails(s: CardState) {
 @Composable
 private fun UnknownDetails(s: CardState, onStartCreate: () -> Unit, onCancelCreate: () -> Unit, onCreate: (String, String) -> Unit) {
     val hits = s.info?.hits.orEmpty()
-    if (hits.isNotEmpty()) Block("Nei documenti") {
+    if (hits.isNotEmpty()) Block(stringResource(R.string.caller_in_documents)) {
         hits.forEach { h -> Line(listOfNotNull(h.title, h.snippet).joinToString(" — ")) }
-    } else if (!s.loading && !s.offline) Hint("Il numero non compare nel Brain.")
+    } else if (!s.loading && !s.offline) Hint(stringResource(R.string.caller_number_unknown))
     if (!s.creating) {
         TextButton(onClick = onStartCreate) {
-            Icon(Icons.Rounded.PersonAdd, null); Spacer(Modifier.width(Space.sm)); Text("Crea contatto")
+            Icon(Icons.Rounded.PersonAdd, null); Spacer(Modifier.width(Space.sm)); Text(stringResource(R.string.caller_create_contact))
         }
     } else {
         var first by remember { mutableStateOf("") }
         var last by remember { mutableStateOf("") }
-        OutlinedTextField(first, { first = it.take(60) }, singleLine = true, label = { Text("Nome") }, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(last, { last = it.take(60) }, singleLine = true, label = { Text("Cognome") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(first, { first = it.take(60) }, singleLine = true, label = { Text(stringResource(R.string.caller_first_name)) }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(last, { last = it.take(60) }, singleLine = true, label = { Text(stringResource(R.string.caller_last_name)) }, modifier = Modifier.fillMaxWidth())
         Row {
-            TextButton(onClick = onCancelCreate) { Text("Annulla") }
-            TextButton(onClick = { onCreate(first, last) }, enabled = first.isNotBlank() && !s.busy) { Text(if (s.busy) "Creo…" else "Salva nei contatti") }
+            TextButton(onClick = onCancelCreate) { Text(stringResource(R.string.overlay_cancel)) }
+            TextButton(onClick = { onCreate(first, last) }, enabled = first.isNotBlank() && !s.busy) { Text(stringResource(if (s.busy) R.string.caller_creating else R.string.caller_save_contact)) }
         }
     }
 }

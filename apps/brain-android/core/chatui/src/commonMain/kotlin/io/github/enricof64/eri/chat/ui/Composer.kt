@@ -455,16 +455,20 @@ fun Composer(
     }
 }
 
-/** The filled t1 round button of the composer (send, stop): 40 dp, bg icon. */
+/** The filled t1 round button of the composer (send, stop): 40 dp circle inside a 48 dp hit box, bg icon. */
 @Composable
 private fun RoundAction(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit, enabled: Boolean = true) {
     val c = BrainTheme.colors
     Box(
-        Modifier.size(40.dp).clip(CircleShape).background(if (enabled) c.t1 else c.s2)
+        Modifier.size(48.dp).clip(CircleShape)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
-    ) { Icon(icon, null, Modifier.size(21.dp), tint = if (enabled) c.bg else c.t3) }
+    ) {
+        Box(Modifier.size(40.dp).clip(CircleShape).background(if (enabled) c.t1 else c.s2), contentAlignment = Alignment.Center) {
+            Icon(icon, null, Modifier.size(21.dp), tint = if (enabled) c.bg else c.t3)
+        }
+    }
 }
 
 private val inputStyle = BrainType.body.copy(fontSize = 15.5.sp, lineHeight = 22.sp)
@@ -588,7 +592,7 @@ private fun AttachmentPreview(a: PendingAttachment, platform: ComposerPlatform, 
                 AttachmentLoad.FAILED -> Icon(Icons.Rounded.ErrorOutline, stringResource(Res.string.chat_attach_failed), Modifier.padding(horizontal = 4.dp).size(18.dp), tint = MaterialTheme.colorScheme.error)
                 else -> Unit
             }
-            IconButton(onClick = onRemove, modifier = Modifier.size(28.dp)) {
+            IconButton(onClick = onRemove, modifier = Modifier.size(48.dp)) { // 48 dp hit box around the 14 dp glyph
                 Icon(Icons.Rounded.Close, stringResource(Res.string.remove_attachment), Modifier.size(14.dp))
             }
         }

@@ -213,7 +213,7 @@ fun VoiceModeScreen(
                 Modifier.size(72.dp).clip(CircleShape).background(c.rose).clickable(role = Role.Button, onClick = onEnd)
                     .semantics { contentDescription = end },
                 contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Rounded.CallEnd, null, tint = Color(0xFF1A0A08), modifier = Modifier.size(30.dp)) }
+            ) { Icon(Icons.Rounded.CallEnd, null, tint = c.bg, modifier = Modifier.size(30.dp)) }
         }
     }
 }

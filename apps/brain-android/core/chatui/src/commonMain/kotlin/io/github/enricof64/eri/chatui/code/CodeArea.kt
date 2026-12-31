@@ -106,7 +106,7 @@ internal fun StatusChip(status: String) {
         CodeRules.Tone.BAD -> c.rose
     }
     Text(
-        label, style = BrainType.mono.copy(fontSize = 10.5.sp, lineHeight = 18.sp), color = fg, maxLines = 1,
+        label, style = BrainType.mono.copy(fontSize = 11.sp, lineHeight = 18.sp), color = fg, maxLines = 1,
         modifier = Modifier.height(18.dp).clip(RoundedCornerShape(5.dp)).background(c.s2).padding(horizontal = 6.dp),
     )
 }
