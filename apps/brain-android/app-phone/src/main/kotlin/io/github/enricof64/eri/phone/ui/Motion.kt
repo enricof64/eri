@@ -62,6 +62,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -232,6 +233,11 @@ fun SwipeToAnswer(onAnswer: () -> Unit, onDecline: () -> Unit, modifier: Modifie
         Box(Modifier.fillMaxWidth().height(thumb).clip(CircleShape).background(track))
         Icon(Icons.Rounded.CallEnd, null, tint = c.rose, modifier = Modifier.align(Alignment.CenterStart).padding(start = 20.dp).size(24.dp))
         Icon(Icons.Rounded.Call, null, tint = c.aqua, modifier = Modifier.align(Alignment.CenterEnd).padding(end = 20.dp).size(24.dp))
+        // the destinations are named in the track, not only colour-coded (the hint line below stays); the thumb hides them as it moves over
+        Text(decline, style = BrainType.caption, color = c.t2, maxLines = 1, softWrap = false,
+            modifier = Modifier.align(Alignment.CenterStart).padding(start = 50.dp).clearAndSetSemantics { })
+        Text(answer, style = BrainType.caption, color = c.t2, maxLines = 1, softWrap = false,
+            modifier = Modifier.align(Alignment.CenterEnd).padding(end = 50.dp).clearAndSetSemantics { })
         Text(hint, style = BrainType.meta, color = c.t3, maxLines = 1,
             modifier = Modifier.align(Alignment.BottomCenter).offset(y = 2.dp).padding(horizontal = 56.dp))
         val swell = if (reduce) 1f else 1f + 0.07f * pulse()
