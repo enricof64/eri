@@ -83,16 +83,16 @@ fun AttachMenuButton(
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }, modifier = Modifier.size(40.dp)) {
-            Icon(Icons.Rounded.AddPhotoAlternate, "Allega un'immagine")
+            Icon(Icons.Rounded.AddPhotoAlternate, stringResource(R.string.vision_attach))
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             DropdownMenuItem(
-                text = { Text("Dalla galleria") },
+                text = { Text(stringResource(R.string.vision_from_gallery)) },
                 leadingIcon = { Icon(Icons.Rounded.PhotoLibrary, null) },
                 onClick = { open = false; onGallery() },
             )
             DropdownMenuItem(
-                text = { Text("Scatta una foto") },
+                text = { Text(stringResource(R.string.vision_take_photo)) },
                 leadingIcon = { Icon(Icons.Rounded.PhotoCamera, null) },
                 onClick = { open = false; onPhoto() },
             )
@@ -113,7 +113,7 @@ fun AttachmentThumb(bitmap: Bitmap?, onRemove: () -> Unit, size: Int = 56) {
     Box(Modifier.size(size.dp)) {
         if (bitmap != null) {
             Image(
-                bitmap.asImageBitmap(), "Immagine da mandare",
+                bitmap.asImageBitmap(), stringResource(R.string.vision_image_to_send),
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp))
                     .border(1.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(12.dp)),
@@ -144,8 +144,8 @@ fun VisionStrip(vision: AssistVision) {
             Spacer(Modifier.width(Space.md))
         }
         val line = hint ?: when {
-            vision.pending != null -> "Parte con la prossima domanda"
-            vision.lookArmed -> "Guardo lo schermo alla prossima domanda"
+            vision.pending != null -> stringResource(R.string.vision_goes_next)
+            vision.lookArmed -> stringResource(R.string.vision_look_next)
             else -> null
         }
         line?.let {
@@ -178,7 +178,7 @@ fun CameraCard(vision: AssistVision, modifier: Modifier = Modifier) {
     val preview = remember { PreviewView(ctx).apply { implementationMode = PreviewView.ImplementationMode.COMPATIBLE; scaleType = PreviewView.ScaleType.FILL_CENTER } }
     LaunchedEffect(vision.cameraFront) {
         vision.camera.bind(owner, preview.surfaceProvider, vision.cameraFront) { err ->
-            vision.showHint("Fotocamera non disponibile: $err")
+            vision.showHint(ctx.getString(R.string.vision_camera_unavailable, err))
             vision.stopCamera()
         }
     }
@@ -197,7 +197,7 @@ fun CameraCard(vision: AssistVision, modifier: Modifier = Modifier) {
             SmallRoundButton(onClick = vision::stopCamera) { Icon(Icons.Rounded.Close, stringResource(R.string.vision_close_camera), tint = Color.White, modifier = Modifier.size(18.dp)) }
         }
         Text(
-            "Ogni domanda porta questa inquadratura",
+            stringResource(R.string.vision_every_question),
             style = MaterialTheme.typography.labelSmall, color = Color.White,
             modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                 .background(Color.Black.copy(alpha = 0.45f)).padding(horizontal = Space.sm, vertical = 4.dp),

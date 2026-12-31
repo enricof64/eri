@@ -2,6 +2,7 @@
 package io.github.enricof64.eri.ui.profile
 
 import androidx.compose.foundation.layout.Arrangement
+import io.github.enricof64.eri.R
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -43,6 +44,7 @@ import io.github.enricof64.eri.assist.voice.offline.WakeWordLiveness
 import io.github.enricof64.eri.assist.voice.offline.WakeWordStatus
 import io.github.enricof64.eri.shared.profile.assistantName
 import androidx.compose.ui.res.stringResource
+import io.github.enricof64.eri.shared.profile.assistantSentenceName
 import io.github.enricof64.eri.assist.voice.offline.WakeWordService
 import io.github.enricof64.eri.container
 import io.github.enricof64.eri.shared.assist.voice.offline.VoiceLang
@@ -75,6 +77,7 @@ fun OfflineVoiceCard(modifier: Modifier = Modifier) {
     LifecycleResumeEffect(Unit) { voice.refresh(); WakeWordStatus.restore(ctx); refresh++; onPauseOrDispose { } }
     val free = remember(refresh, packs) { voice.freeBytes() }
     val installed = VoicePacks.ALL.filter { packs[it.id] == PackStatus.Installed }
+    val assistant = remember(refresh) { runCatching { ctx.container.profiles.assistantSentenceName() }.getOrDefault("ERI") }
 
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainer, shape = MaterialTheme.shapes.large,
@@ -85,14 +88,14 @@ fun OfflineVoiceCard(modifier: Modifier = Modifier) {
                 Icon(Icons.Rounded.CloudOff, null, tint = BrainTheme.colors.t2, modifier = Modifier.size(28.dp))
                 Spacer(Modifier.width(Space.lg))
                 Column(Modifier.weight(1f)) {
-                    Text("Voce offline", style = MaterialTheme.typography.titleSmall)
+                    Text(stringResource(R.string.voff_title), style = MaterialTheme.typography.titleSmall)
                     val langs = VoiceLang.entries.filter { l -> installed.any { it.kind == VoicePack.Kind.TTS && l in it.langs } }
                     val stt = installed.any { it.kind == VoicePack.Kind.STT }
                     Text(
                         when {
-                            !stt -> "Senza rete ERI non ti sente: scarica la trascrizione (una volta, ~490 MB)."
-                            langs.isEmpty() -> "Trascrizione pronta; voce di sistema finché non scarichi una voce."
-                            else -> "Pronta senza rete: ${langs.joinToString(" · ") { it.code.uppercase() }}. L'audio resta sul telefono."
+                            !stt -> stringResource(R.string.voff_no_stt, assistant)
+                            langs.isEmpty() -> stringResource(R.string.voff_no_voice)
+                            else -> stringResource(R.string.voff_ready, langs.joinToString(" · ") { it.code.uppercase() })
                         },
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -100,46 +103,46 @@ fun OfflineVoiceCard(modifier: Modifier = Modifier) {
             }
 
             Spacer(Modifier.height(Space.md))
-            Text("Modalità", style = MaterialTheme.typography.labelLarge)
+            Text(stringResource(R.string.voff_mode), style = MaterialTheme.typography.labelLarge)
             Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                 FilterChip(
                     selected = settings.preference == VoicePreference.AUTO,
                     onClick = { voice.update { it.copy(preference = VoicePreference.AUTO) } },
-                    label = { Text("Automatica") },
+                    label = { Text(stringResource(R.string.voff_mode_auto)) },
                 )
                 FilterChip(
                     selected = settings.preference == VoicePreference.PRIVATE,
                     onClick = { voice.update { it.copy(preference = VoicePreference.PRIVATE) } },
-                    label = { Text("Privata") },
+                    label = { Text(stringResource(R.string.voff_mode_private)) },
                 )
             }
             Text(
                 if (settings.preference == VoicePreference.PRIVATE) {
-                    "Tutto sul telefono anche con la rete: niente ERI Brain, risposte solo locali."
+                    stringResource(R.string.voff_mode_private_note)
                 } else {
-                    "Server quando c'è; senza rete o con rete lenta passa al telefono e te lo dice."
+                    stringResource(R.string.voff_mode_auto_note)
                 },
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
             Spacer(Modifier.height(Space.md))
-            Text("Lingua della voce", style = MaterialTheme.typography.labelLarge)
+            Text(stringResource(R.string.voff_lang), style = MaterialTheme.typography.labelLarge)
             Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-                FilterChip(selected = settings.lang == null, onClick = { voice.update { it.copy(lang = null) } }, label = { Text("Telefono") })
+                FilterChip(selected = settings.lang == null, onClick = { voice.update { it.copy(lang = null) } }, label = { Text(stringResource(R.string.voff_lang_phone)) })
                 VoiceLang.entries.forEach { l ->
                     FilterChip(selected = settings.lang == l, onClick = { voice.update { it.copy(lang = l) } }, label = { Text(l.code.uppercase()) })
                 }
             }
             Text(
-                "Si risponde nella lingua della domanda quando si riconosce; altrimenti in questa.",
+                stringResource(R.string.voff_lang_note),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
             Spacer(Modifier.height(Space.md))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Solo Wi-Fi", style = MaterialTheme.typography.bodyMedium)
-                    Text("Spazio libero: ${mb(free)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(R.string.voff_wifi), style = MaterialTheme.typography.bodyMedium)
+                    Text(stringResource(R.string.voff_free, mb(free)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Switch(checked = settings.wifiOnly, onCheckedChange = { v -> voice.update { it.copy(wifiOnly = v) } })
             }
@@ -151,12 +154,12 @@ fun OfflineVoiceCard(modifier: Modifier = Modifier) {
             val wakeWord = voice.wakeWordSpec().label
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("“$wakeWord” per chiamare ERI", style = MaterialTheme.typography.bodyMedium)
+                    Text(stringResource(R.string.voff_wake_title, wakeWord, assistant), style = MaterialTheme.typography.bodyMedium)
                     Text(
                         when {
-                            !kwsReady -> "Scarica prima il pacchetto della parola di attivazione (18 MB)."
-                            !ctx.hasMicPermission() -> "Serve il permesso del microfono (concedilo parlando una volta con ERI)."
-                            else -> "Microfono sempre aperto, con notifica fissa; tutto resta sul telefono. Consuma batteria."
+                            !kwsReady -> stringResource(R.string.voff_wake_need_pack)
+                            !ctx.hasMicPermission() -> stringResource(R.string.voff_wake_need_mic, assistant)
+                            else -> stringResource(R.string.voff_wake_note)
                         },
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -239,7 +242,7 @@ fun OfflineVoiceCard(modifier: Modifier = Modifier) {
             }
             if (!WakeWordConfig.fixedByBuild) {
                 Spacer(Modifier.height(Space.sm))
-                Text("Parola di attivazione", style = MaterialTheme.typography.labelLarge)
+                Text(stringResource(R.string.voff_wake_phrase), style = MaterialTheme.typography.labelLarge)
                 Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                     VoicePacks.WAKE_WORDS.forEach { w ->
                         FilterChip(
@@ -268,19 +271,19 @@ fun OfflineVoiceCard(modifier: Modifier = Modifier) {
                 OutlinedButton(enabled = !testing, onClick = {
                     testing = true
                     scope.launch {
-                        testResult = runCatching { VoiceSelfTest.speak(voice, voice.voiceLang()) }.getOrElse { "Errore: ${it.message}" }
+                        testResult = runCatching { VoiceSelfTest.speak(voice, voice.voiceLang()) }.getOrElse { ctx.getString(R.string.voff_error, it.message) }
                         testing = false
                     }
-                }) { Text("Prova la voce") }
+                }) { Text(stringResource(R.string.voff_test_voice)) }
                 if (VoiceSelfTest.testWav(ctx) != null) {
                     OutlinedButton(enabled = !testing, onClick = {
                         testing = true
-                        testResult = "Trascrivo…"
+                        testResult = ctx.getString(R.string.voff_transcribing)
                         scope.launch {
-                            testResult = runCatching { VoiceSelfTest.transcribe(ctx, voice) }.getOrElse { "Errore: ${it.message}" }
+                            testResult = runCatching { VoiceSelfTest.transcribe(ctx, voice) }.getOrElse { ctx.getString(R.string.voff_error, it.message) }
                             testing = false
                         }
-                    }) { Text("Prova la trascrizione") }
+                    }) { Text(stringResource(R.string.voff_test_stt)) }
                 }
             }
             testResult?.let { Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = Space.sm)) }
@@ -295,32 +298,32 @@ private fun PackRow(p: VoicePack, status: PackStatus, onDownload: () -> Unit, on
             Column(Modifier.weight(1f)) {
                 Text(p.title, style = MaterialTheme.typography.bodyMedium)
                 Text(
-                    "${mb(p.archiveBytes)} da scaricare, ${mb(p.installedBytes)} installato · ${p.license}",
+                    stringResource(R.string.voff_pack_sizes, mb(p.archiveBytes), mb(p.installedBytes), p.license),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             Spacer(Modifier.width(Space.sm))
             when (status) {
-                PackStatus.Installed -> TextButton(onClick = onDelete) { Text("Elimina") }
-                is PackStatus.Downloading, is PackStatus.Waiting, PackStatus.Verifying, is PackStatus.Extracting -> TextButton(onClick = onCancel) { Text("Pausa") }
-                else -> OutlinedButton(onClick = onDownload) { Text(if (status is PackStatus.Failed) "Riprova" else "Scarica") }
+                PackStatus.Installed -> TextButton(onClick = onDelete) { Text(stringResource(R.string.voff_delete)) }
+                is PackStatus.Downloading, is PackStatus.Waiting, PackStatus.Verifying, is PackStatus.Extracting -> TextButton(onClick = onCancel) { Text(stringResource(R.string.voff_pause)) }
+                else -> OutlinedButton(onClick = onDownload) { Text(if (status is PackStatus.Failed) stringResource(R.string.voff_retry) else stringResource(R.string.voff_download)) }
             }
         }
         when (status) {
             is PackStatus.Downloading -> {
                 LinearProgressIndicator(progress = { status.fraction }, modifier = Modifier.fillMaxWidth().padding(top = Space.xs))
-                Text("${mb(status.doneBytes)} di ${mb(p.archiveBytes)} · continua anche fuori dall'app (notifica)", style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(R.string.voff_progress_bg, mb(status.doneBytes), mb(p.archiveBytes)), style = MaterialTheme.typography.bodySmall)
             }
             is PackStatus.Waiting -> {
                 LinearProgressIndicator(progress = { status.fraction }, modifier = Modifier.fillMaxWidth().padding(top = Space.xs))
-                Text("${mb(status.doneBytes)} di ${mb(p.archiveBytes)} · ${status.message}", style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(R.string.voff_progress, mb(status.doneBytes), mb(p.archiveBytes), status.message), style = MaterialTheme.typography.bodySmall)
             }
-            PackStatus.Verifying -> Text("Verifico l'impronta SHA-256…", style = MaterialTheme.typography.bodySmall)
+            PackStatus.Verifying -> Text(stringResource(R.string.voff_verifying), style = MaterialTheme.typography.bodySmall)
             is PackStatus.Extracting -> {
                 LinearProgressIndicator(progress = { (status.bytes.toFloat() / p.installedBytes).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().padding(top = Space.xs))
-                Text("Scompatto… ${mb(status.bytes)}", style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(R.string.voff_extracting, mb(status.bytes)), style = MaterialTheme.typography.bodySmall)
             }
-            is PackStatus.Failed -> Text("Errore: ${status.message}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            is PackStatus.Failed -> Text(stringResource(R.string.voff_error, status.message), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             else -> Unit
         }
     }

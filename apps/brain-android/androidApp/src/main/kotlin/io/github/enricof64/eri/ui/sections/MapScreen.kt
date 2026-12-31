@@ -2,6 +2,8 @@
 package io.github.enricof64.eri.ui.sections
 
 import android.content.Context
+import io.github.enricof64.eri.R
+import androidx.compose.ui.res.stringResource
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -166,14 +168,14 @@ fun MapScreen() {
         val gridCols = if (maxWidth > 500.dp) 4 else 3
         if (wide) Row(Modifier.fillMaxSize()) {
             Column(Modifier.weight(0.58f).fillMaxHeight()) {
-                SectionHeader("Mappa", locationSubtitle(ui.current))
+                SectionHeader(stringResource(R.string.map_title), locationSubtitle(ui.current))
                 RangeChips(ui, vm)
                 MapPane(ui, vm, Modifier.fillMaxSize().padding(Space.md))
             }
             VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             PhotosPane(ui, vm, Modifier.weight(0.42f).fillMaxHeight(), columns = 3)
         } else Column(Modifier.fillMaxSize()) {
-            SectionHeader("Mappa e foto", locationSubtitle(ui.current))
+            SectionHeader(stringResource(R.string.map_title_photos), locationSubtitle(ui.current))
             RangeChips(ui, vm)
             MapPane(ui, vm, Modifier.fillMaxWidth().height(if (tall) 340.dp else 240.dp).padding(horizontal = Space.md))
             PhotosPane(ui, vm, Modifier.fillMaxSize(), columns = gridCols)
@@ -182,10 +184,11 @@ fun MapScreen() {
     ui.preview?.let { PhotoPreview(it, vm) }
 }
 
+@Composable
 private fun locationSubtitle(c: CurrentLocation?): String? = when {
     c == null -> null
-    !c.found -> "Nessuna posizione registrata"
-    else -> "Ultima posizione " + (c.ageHuman ?: "") + (c.place?.takeIf { it.isNotBlank() }?.let { " · $it" } ?: "")
+    !c.found -> stringResource(R.string.map_no_position)
+    else -> stringResource(R.string.map_last_position, c.ageHuman ?: "") + (c.place?.takeIf { it.isNotBlank() }?.let { " · $it" } ?: "")
 }
 
 @Composable
@@ -220,6 +223,7 @@ private fun MapPane(ui: MapUi, vm: MapViewModel, modifier: Modifier) {
     val ctx = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val trackColor = BrainTheme.colors.amber.toArgb()
+    val lastPositionTitle = stringResource(R.string.map_last_position_title, ui.current?.ageHuman ?: "")
     val map = remember {
         configureOsm(ctx)
         MapView(ctx).apply {
@@ -259,7 +263,7 @@ private fun MapPane(ui: MapUi, vm: MapViewModel, modifier: Modifier) {
                     m.overlays += Marker(m).apply {
                         position = GeoPoint(c.lat!!, c.lon!!)
                         setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
-                        title = "Ultima posizione — ${c.ageHuman ?: ""}"
+                        title = lastPositionTitle
                     }
                 }
                 (ui.photos as? Load.Ok)?.data?.photos?.filter { it.lat != null && it.lon != null }?.forEach { p ->
@@ -281,14 +285,14 @@ private fun MapPane(ui: MapUi, vm: MapViewModel, modifier: Modifier) {
                 }
                 m.invalidate()
             }
-            if (ui.track is Load.Loading) Text("Carico la traccia…", style = MaterialTheme.typography.labelMedium, modifier = Modifier.align(Alignment.TopCenter).padding(Space.sm))
+            if (ui.track is Load.Loading) Text(stringResource(R.string.map_loading_track), style = MaterialTheme.typography.labelMedium, modifier = Modifier.align(Alignment.TopCenter).padding(Space.sm))
             (ui.track as? Load.Ok)?.data?.takeIf { it.noSource }?.let {
-                Text("Nessuna sorgente GPS per questo profilo", style = MaterialTheme.typography.labelMedium, modifier = Modifier.align(Alignment.TopCenter).padding(Space.sm))
+                Text(stringResource(R.string.map_no_gps), style = MaterialTheme.typography.labelMedium, modifier = Modifier.align(Alignment.TopCenter).padding(Space.sm))
             }
             SmallFloatingActionButton(onClick = vm::recenter, modifier = Modifier.align(Alignment.BottomEnd).padding(Space.sm)) {
-                Icon(Icons.Rounded.MyLocation, "Centra")
+                Icon(Icons.Rounded.MyLocation, stringResource(R.string.map_recenter))
             }
-            Text("© OpenStreetMap contributors", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            Text("© OpenStreetMap contributors" /* i18n-ok: attribution */, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.align(Alignment.BottomStart).padding(Space.sm))
         }
     }
@@ -297,9 +301,9 @@ private fun MapPane(ui: MapUi, vm: MapViewModel, modifier: Modifier) {
 @Composable
 private fun PhotosPane(ui: MapUi, vm: MapViewModel, modifier: Modifier, columns: Int) {
     Column(modifier) {
-        Text("Giorni con foto", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(start = Space.gutter, top = Space.md, bottom = Space.xs))
+        Text(stringResource(R.string.map_photo_days), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(start = Space.gutter, top = Space.md, bottom = Space.xs))
         when (val d = ui.days) {
-            is Load.Ok -> if (d.data.isEmpty()) Text("Nessuna foto indicizzata", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = Space.gutter))
+            is Load.Ok -> if (d.data.isEmpty()) Text(stringResource(R.string.map_no_photos_indexed), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = Space.gutter))
             else LazyRow(contentPadding = PaddingValues(horizontal = Space.gutter), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                 items(d.data, key = { it.date }) { day ->
                     FilterChip(selected = day.date == ui.selectedDay, onClick = { vm.selectDay(if (day.date == ui.selectedDay) null else day.date) },
@@ -310,9 +314,9 @@ private fun PhotosPane(ui: MapUi, vm: MapViewModel, modifier: Modifier, columns:
             Load.Loading -> LoadingList(1)
         }
         val photos = ui.photos
-        if (photos == null) EmptyHint(Icons.Rounded.PhotoLibrary, "Scegli un giorno: vedrai le foto e il percorso di quel giorno")
+        if (photos == null) EmptyHint(Icons.Rounded.PhotoLibrary, stringResource(R.string.map_pick_day))
         else LoadBox(photos, onRetry = { vm.selectDay(ui.selectedDay) }) { p, _ ->
-            if (p.photos.isEmpty()) EmptyHint(Icons.Rounded.PhotoLibrary, "Nessuna foto in questo giorno")
+            if (p.photos.isEmpty()) EmptyHint(Icons.Rounded.PhotoLibrary, stringResource(R.string.map_no_photos_day))
             else LazyVerticalGrid(
                 GridCells.Fixed(columns), Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(Space.md), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -339,7 +343,7 @@ private fun PhotoPreview(p: Photo, vm: MapViewModel) {
                         style = MaterialTheme.typography.titleSmall)
                     if (p.people.isNotEmpty()) Text(p.people.joinToString(", "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     p.description?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
-                    if (p.isVideo) Text("Video: qui solo l'anteprima", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (p.isVideo) Text(stringResource(R.string.map_video_preview), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.width(1.dp))
                 }
             }

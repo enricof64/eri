@@ -2,6 +2,8 @@
 package io.github.enricof64.eri.ui.sections
 
 import androidx.compose.foundation.layout.Column
+import io.github.enricof64.eri.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -80,13 +82,13 @@ private fun ImportStatus(scanning: Boolean, onScan: () -> Unit) {
     val rev by s.changes.collectAsStateWithLifecycle()
     val text = remember(rev) {
         when {
-            !s.importEnabled -> "Import spento: attivalo da Profili → Chiamate."
-            s.treeUri == null -> "Scegli la cartella delle registrazioni da Profili → Chiamate."
+            !s.importEnabled -> ctx.getString(R.string.calls_imp_off)
+            s.treeUri == null -> ctx.getString(R.string.calls_imp_folder)
             else -> listOfNotNull(
-                s.lastScanAt.takeIf { it > 0 }?.let { "Ultimo controllo " + SimpleDateFormat("d MMM HH:mm", Locale.getDefault()).format(Date(it)) },
+                s.lastScanAt.takeIf { it > 0 }?.let { ctx.getString(R.string.calls_imp_last, SimpleDateFormat("d MMM HH:mm" /* i18n-ok: date pattern */, Locale.getDefault()).format(Date(it))) },
                 s.lastScanResult,
-                if (s.wifiOnly) "solo Wi-Fi" else null,
-            ).joinToString(" · ").ifBlank { "Mai controllato" }
+                if (s.wifiOnly) ctx.getString(R.string.calls_imp_wifi) else null,
+            ).joinToString(" · ").ifBlank { ctx.getString(R.string.calls_imp_never) }
         }
     }
     val warning = remember(rev) { s.recorderWarning }
@@ -95,7 +97,7 @@ private fun ImportStatus(scanning: Boolean, onScan: () -> Unit) {
             Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
             if (s.importEnabled && s.treeUri != null) {
                 if (scanning) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                else TextButton(onClick = onScan) { Text("Scansiona ora") }
+                else TextButton(onClick = onScan) { Text(stringResource(R.string.calls_imp_scan)) }
             }
         }
         warning?.let {

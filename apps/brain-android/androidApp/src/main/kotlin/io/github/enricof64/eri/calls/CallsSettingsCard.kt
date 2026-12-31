@@ -2,6 +2,8 @@
 package io.github.enricof64.eri.calls
 
 import android.Manifest
+import io.github.enricof64.eri.R
+import androidx.compose.ui.res.stringResource
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import android.content.Context
 import android.content.Intent
@@ -135,9 +137,9 @@ fun CallsSettingsCard(modifier: Modifier = Modifier) {
                 Icon(Icons.Rounded.Call, null, tint = BrainTheme.colors.t2, modifier = Modifier.size(28.dp))
                 Spacer(Modifier.width(Space.lg))
                 Column(Modifier.weight(1f)) {
-                    Text("Chiamate", style = MaterialTheme.typography.titleSmall)
+                    Text(stringResource(R.string.calls_set_title), style = MaterialTheme.typography.titleSmall)
                     Text(
-                        "Chi ti chiama, dal Brain; e le telefonate registrate riassunte sul contatto e nel diario.",
+                        stringResource(R.string.calls_set_subtitle),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -156,27 +158,25 @@ fun CallsSettingsCard(modifier: Modifier = Modifier) {
                             Spacer(Modifier.width(Space.md))
                             Column(Modifier.weight(1f)) {
                                 Text(
-                                    "La scheda chiamante la mostra ERI Phone", style = MaterialTheme.typography.bodyMedium,
+                                    stringResource(R.string.calls_set_phone_handles_title), style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                                 )
                                 Text(
-                                    "È il dialer predefinito: ha la sua scheda contatto nativa durante la chiamata. " +
-                                        "L'interruttore qui sotto resta come l'hai messo, ma senza effetto mentre dura così " +
-                                        "(l'import delle registrazioni non cambia: segue ShizuCallRecorder, non il dialer).",
+                                    stringResource(R.string.calls_set_phone_handles_body),
                                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer,
                                 )
                             }
                         }
                         EriTelefonoLink.intent(ctx, BuildConfig.PHONE_PACKAGE)?.let { intent ->
                             Row(Modifier.padding(start = Space.md, end = Space.md, bottom = Space.md), horizontalArrangement = Arrangement.End) {
-                                TextButton(onClick = { ctx.startActivity(intent) }) { Text("Apri ERI Phone") }
+                                TextButton(onClick = { ctx.startActivity(intent) }) { Text(stringResource(R.string.calls_set_open_phone)) }
                             }
                         }
                     }
                 }
             }
             Toggle(
-                "Scheda chiamante", "Contatto, note, task aperti sopra la chiamata", s.cardEnabled,
+                stringResource(R.string.calls_set_card_title), stringResource(R.string.calls_set_card_sub), s.cardEnabled,
                 enabled = !eriTelefonoHandles,
             ) { on ->
                 if (on) request(Pending.CARD) else { s.cardEnabled = false; CallerCard.hide(ctx); CallsWork.ensure(ctx) }
@@ -187,40 +187,41 @@ fun CallsSettingsCard(modifier: Modifier = Modifier) {
                 if (!eriTelefonoHandles) {
                     val overlay = remember(refresh) { Settings.canDrawOverlays(ctx) }
                     Status(
-                        if (overlay) "Sopra le altre app: consentito"
-                        else "Sopra le altre app: no — mostro una notifica al suo posto",
-                        if (overlay) null else ("Consenti" to { askOverlay = true }),
+                        if (overlay) stringResource(R.string.calls_set_overlay_yes)
+                        else stringResource(R.string.calls_set_overlay_no),
+                        if (overlay) null else (stringResource(R.string.calls_set_allow) to { askOverlay = true }),
                     )
                 }
                 // I permessi del telefono servono anche all'import: non gated su eriTelefonoHandles.
                 val perms = remember(refresh) { ctx.hasPhonePerms() }
-                if (!perms) Status("Permessi del telefono mancanti", "Concedi" to { rationale = Pending.CARD })
+                if (!perms) Status(stringResource(R.string.calls_set_perms_missing), stringResource(R.string.calls_set_grant) to { rationale = Pending.CARD })
             }
             // NON gated su eriTelefonoHandles: ShizuCallRecorder (quello di cui importa questo
             // toggle) registra per conto suo, a prescindere da quale app sia il dialer predefinito.
-            Toggle("Importa registrazioni", "Da ShizuCallRecorder: trascrizione e riassunto sul server", s.importEnabled) { on ->
+            Toggle(stringResource(R.string.calls_set_import_title), stringResource(R.string.calls_set_import_sub), s.importEnabled) { on ->
                 if (on) request(Pending.IMPORT) else { s.importEnabled = false; CallsWork.ensure(ctx) }
             }
             if (s.importEnabled || s.treeUri != null) {
-                val folder = s.treeUri?.let { Uri.decode(it).substringAfterLast(':').ifBlank { "cartella scelta" } } ?: "nessuna"
-                Status("Cartella: $folder", "Cambia" to { pickFolder.launch(INITIAL_TREE) })
-                Toggle("Solo Wi-Fi", "Carica l'audio solo in Wi-Fi (con la VPN accesa conta la rete vera)", s.wifiOnly) { s.wifiOnly = it }
+                val chosenLabel = stringResource(R.string.calls_set_folder_chosen)
+                val folder = s.treeUri?.let { Uri.decode(it).substringAfterLast(':').ifBlank { chosenLabel } } ?: stringResource(R.string.calls_set_folder_none)
+                Status(stringResource(R.string.calls_set_folder, folder), stringResource(R.string.calls_set_change) to { pickFolder.launch(INITIAL_TREE) })
+                Toggle(stringResource(R.string.calls_set_wifi_title), stringResource(R.string.calls_set_wifi_sub), s.wifiOnly) { s.wifiOnly = it }
                 s.lastScanResult?.let { Status(it, null) }
             }
             if (s.cardEnabled || s.importEnabled) {
-                val synced = s.indexSyncedAt.takeIf { it > 0 }?.let { SimpleDateFormat("d MMM HH:mm", androidx.compose.ui.text.intl.Locale.current.platformLocale).format(Date(it)) }
+                val synced = s.indexSyncedAt.takeIf { it > 0 }?.let { SimpleDateFormat("d MMM HH:mm" /* i18n-ok: date pattern */, androidx.compose.ui.text.intl.Locale.current.platformLocale).format(Date(it)) }
                 Status(
-                    (if (synced != null) "Rubrica: ${s.indexSize} numeri · $synced" else "Rubrica non ancora sincronizzata") +
+                    (if (synced != null) stringResource(R.string.calls_set_book_synced, s.indexSize, synced) else stringResource(R.string.calls_set_book_never)) +
                         (s.indexError?.let { " · $it" } ?: ""),
-                    (if (syncing) "…" else "Sincronizza") to {
+                    (if (syncing) "…" else stringResource(R.string.calls_set_sync)) to {
                         if (!syncing) { syncing = true; scope.launch { CallsCore.syncIndex(ctx); syncing = false } }
                     },
                 )
                 // Same rule as CallsCore.profile: the bound one, or the sole profile if never bound.
                 val bound = if (s.profileId != null) profiles.profiles.firstOrNull { it.id == s.profileId }
                 else profiles.profiles.singleOrNull()
-                if (bound != null) Status("Profilo: ${bound.name}", null)
-                else Status("Nessun profilo legato alle chiamate: spegni e riaccendi dal profilo giusto", null)
+                if (bound != null) Status(stringResource(R.string.calls_set_profile, bound.name), null)
+                else Status(stringResource(R.string.calls_set_no_profile), null)
             }
         }
     }
@@ -228,13 +229,9 @@ fun CallsSettingsCard(modifier: Modifier = Modifier) {
     rationale?.let { p ->
         AlertDialog(
             onDismissRequest = { rationale = null },
-            title = { Text("Stato delle chiamate") },
+            title = { Text(stringResource(R.string.calls_set_state_title)) },
             text = {
-                Text(
-                    "Per sapere quando squilla o finisce una chiamata, e con quale numero, ERI Brain chiede «Telefono» " +
-                        "e «Registro chiamate». Il numero resta sul telefono: la scheda lo cerca nella rubrica sincronizzata e, " +
-                        "se c'è rete, chiede i dettagli al tuo server. Il registro serve anche ad avvisarti se il registratore smette di registrare.",
-                )
+                Text(stringResource(R.string.calls_set_state_body))
             },
             confirmButton = {
                 TextButton(onClick = {
@@ -242,49 +239,44 @@ fun CallsSettingsCard(modifier: Modifier = Modifier) {
                     afterPerms = p
                     val extra = if (Build.VERSION.SDK_INT >= 33) arrayOf(Manifest.permission.POST_NOTIFICATIONS) else emptyArray()
                     askPerms.launch(PHONE_PERMS + extra)
-                }) { Text("Continua") }
+                }) { Text(stringResource(R.string.calls_set_continue)) }
             },
-            dismissButton = { TextButton(onClick = { rationale = null }) { Text("Non ora") } },
+            dismissButton = { TextButton(onClick = { rationale = null }) { Text(stringResource(R.string.calls_set_not_now)) } },
         )
     }
 
     if (askOverlay) {
         AlertDialog(
             onDismissRequest = { askOverlay = false },
-            title = { Text("Mostra sopra le altre app") },
-            text = { Text("La scheda appare sopra la schermata della chiamata. Senza questo permesso uso una notifica: funziona, ma è meno comoda.") },
+            title = { Text(stringResource(R.string.calls_set_overlay_title)) },
+            text = { Text(stringResource(R.string.calls_set_overlay_body)) },
             confirmButton = {
                 TextButton(onClick = {
                     askOverlay = false
                     runCatching {
                         ctx.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, "package:${ctx.packageName}".toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                     }
-                }) { Text("Apri impostazioni") }
+                }) { Text(stringResource(R.string.calls_set_open_settings)) }
             },
-            dismissButton = { TextButton(onClick = { askOverlay = false }) { Text("Uso la notifica") } },
+            dismissButton = { TextButton(onClick = { askOverlay = false }) { Text(stringResource(R.string.calls_set_use_notification)) } },
         )
     }
 
     if (legal) {
         AlertDialog(
             onDismissRequest = { legal = false },
-            title = { Text("Registrare le chiamate: attenzione") },
+            title = { Text(stringResource(R.string.calls_set_legal_title)) },
             text = {
-                Text(
-                    "In Francia registrare una conversazione privata senza il consenso dell'interlocutore è reato " +
-                        "(art. 226-1 del codice penale). Avvisa chi chiami o chi ti chiama e usa le registrazioni solo per te.\n\n" +
-                        "L'app non registra: legge i file di ShizuCallRecorder, li manda al tuo server per la trascrizione, " +
-                        "e il server cancella l'audio subito dopo (resta il testo). I contatti esclusi non vengono mai caricati.",
-                )
+                Text(stringResource(R.string.calls_set_legal_body))
             },
             confirmButton = {
                 TextButton(onClick = {
                     legal = false
                     s.legalAck = true
                     enable(Pending.IMPORT)
-                }) { Text("Ho capito, scegli la cartella") }
+                }) { Text(stringResource(R.string.calls_set_understood)) }
             },
-            dismissButton = { TextButton(onClick = { legal = false }) { Text("Annulla") } },
+            dismissButton = { TextButton(onClick = { legal = false }) { Text(stringResource(R.string.calls_set_cancel)) } },
         )
     }
 }
