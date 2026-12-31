@@ -2,6 +2,8 @@
 package io.github.enricof64.eri.assist
 
 import android.graphics.Bitmap
+import io.github.enricof64.eri.R
+import androidx.compose.ui.res.stringResource
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.Image
@@ -67,7 +69,7 @@ fun LookButton(armed: Boolean, onClick: () -> Unit) {
         colors = if (armed) IconButtonDefaults.iconButtonColors(containerColor = BrainTheme.colors.t1, contentColor = BrainTheme.colors.bg)
         else IconButtonDefaults.iconButtonColors(),
     ) {
-        Icon(Icons.Rounded.Visibility, if (armed) "Guardo lo schermo al prossimo turno" else "Guarda lo schermo")
+        Icon(Icons.Rounded.Visibility, stringResource(if (armed) R.string.vision_look_armed else R.string.vision_look))
     }
 }
 
@@ -158,7 +160,7 @@ fun VisionStrip(vision: AssistVision) {
             )
             if (hint != null) {
                 IconButton(onClick = { vision.showHint(null) }, modifier = Modifier.size(32.dp)) {
-                    Icon(Icons.Rounded.Close, "Chiudi l'avviso", modifier = Modifier.size(16.dp))
+                    Icon(Icons.Rounded.Close, stringResource(R.string.vision_dismiss_hint), modifier = Modifier.size(16.dp))
                 }
             }
         }
@@ -190,9 +192,9 @@ fun CameraCard(vision: AssistVision, modifier: Modifier = Modifier) {
     ) {
         AndroidView({ preview }, Modifier.fillMaxSize())
         Row(Modifier.align(Alignment.TopEnd).padding(4.dp)) {
-            SmallRoundButton(onClick = vision::flipCamera) { Icon(Icons.Rounded.Cameraswitch, "Cambia fotocamera", tint = Color.White, modifier = Modifier.size(18.dp)) }
+            SmallRoundButton(onClick = vision::flipCamera) { Icon(Icons.Rounded.Cameraswitch, stringResource(R.string.vision_flip_camera), tint = Color.White, modifier = Modifier.size(18.dp)) }
             Spacer(Modifier.width(4.dp))
-            SmallRoundButton(onClick = vision::stopCamera) { Icon(Icons.Rounded.Close, "Chiudi la fotocamera", tint = Color.White, modifier = Modifier.size(18.dp)) }
+            SmallRoundButton(onClick = vision::stopCamera) { Icon(Icons.Rounded.Close, stringResource(R.string.vision_close_camera), tint = Color.White, modifier = Modifier.size(18.dp)) }
         }
         Text(
             "Ogni domanda porta questa inquadratura",

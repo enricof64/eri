@@ -8,61 +8,9 @@ io/github/enricof64/eri/agenda/AgendaWork.kt:Rifiutato dal server (${e.code})
 io/github/enricof64/eri/agenda/AgendaWork.kt:Senza rete: riprovo
 io/github/enricof64/eri/agenda/AgendaWork.kt:Spento sul server: riaccendilo qui
 io/github/enricof64/eri/agenda/PhoneCalendars.kt:(senza titolo)
-io/github/enricof64/eri/assist/AssistLockActivity.kt:$why: passo all'Assist completo (domanda=${question != null})
-io/github/enricof64/eri/assist/AssistLockActivity.kt:ascolto fallito: ${it.message}
-io/github/enricof64/eri/assist/AssistLockActivity.kt:blocco sparito
-io/github/enricof64/eri/assist/AssistLockActivity.kt:chiedo lo sblocco (domanda in sospeso=${question != null})
-io/github/enricof64/eri/assist/AssistLockActivity.kt:chiuso dall'utente
-io/github/enricof64/eri/assist/AssistLockActivity.kt:configurazione cambiata: display=${displayId()} ${newConfig.screenWidthDp}x${newConfig.screenHeightDp}dp
-io/github/enricof64/eri/assist/AssistLockActivity.kt:domanda col telefono bloccato: tipo=${turn::class.simpleName}${(turn as? LockedTurn.NeedsUnlock)?.let { 
-io/github/enricof64/eri/assist/AssistLockActivity.kt:già sbloccato
-io/github/enricof64/eri/assist/AssistLockActivity.kt:sblocco annullato dall'utente: resto sopra il blocco
-io/github/enricof64/eri/assist/AssistLockActivity.kt:sblocco riuscito
-io/github/enricof64/eri/assist/AssistLockActivity.kt:sblocco: errore del sistema
-io/github/enricof64/eri/assist/AssistLockActivity.kt:telefono già sbloccato
-io/github/enricof64/eri/assist/AssistLockActivity.kt:telefono sbloccato
-io/github/enricof64/eri/assist/AssistMediaActivity.kt:Senza fotocamera ERI non può vedere: si attiva da Impostazioni → App → ERI Brain → Permessi.
-io/github/enricof64/eri/assist/AssistOverlayPanel.kt: + partial.takeLast(90).trimStart() else partial}»
-io/github/enricof64/eri/assist/AssistOverlayPanel.kt:bottom=$bottom room=$room
-io/github/enricof64/eri/assist/AssistOverlayPanel.kt:pillola fuori dalla finestra ${windowW}x$windowH (sotto le barre=$underBars): $r → ancorata in alto 
-io/github/enricof64/eri/assist/AssistOverlayPanel.kt:pillola show#$showId: ${safe.describe()} frame=${frameNow?.describe()} keyboard=$keyboard appear=${appear.currentState}/${appear.targetState} 
-io/github/enricof64/eri/assist/AssistOverlayPanel.kt:voce in ${
-io/github/enricof64/eri/assist/AssistOverlayPanel.kt:window=${windowH}@$windowTop display=$screenH servizio=$serviceH ime=$ime nav=$nav status=$top 
-io/github/enricof64/eri/assist/BrainAssistSession.kt:$why: pannello sopra il blocco aperto (startActivity)
-io/github/enricof64/eri/assist/BrainAssistSession.kt:$why: pannello sopra il blocco aperto (startAssistantActivity)
-io/github/enricof64/eri/assist/BrainAssistSession.kt:assist show#$showId
-io/github/enricof64/eri/assist/BrainAssistSession.kt:attesa insets
-io/github/enricof64/eri/assist/BrainAssistSession.kt:display $displayId rimosso
-io/github/enricof64/eri/assist/BrainAssistSession.kt:display $displayId stato=${d.state}
-io/github/enricof64/eri/assist/BrainAssistSession.kt:dopo=${since}ms chiusura=${endingReason?.code} $facts
-io/github/enricof64/eri/assist/BrainAssistSession.kt:pillola NON mostrata: show#$id motivo=${PillDiagnosis.reason(facts)} 
-io/github/enricof64/eri/assist/BrainAssistSession.kt:pillola show#$id comparsa in ritardo (dopo ${SystemClock.elapsedRealtime() - shownAt} ms)
-io/github/enricof64/eri/assist/BrainAssistSession.kt:prepara show#${showId + 1}: bloccato=$lockedShow ui=${!lockedShow} flags=$showFlags
-io/github/enricof64/eri/assist/BrainAssistSession.kt:schermo già spento all'apertura
-io/github/enricof64/eri/assist/BrainAssistSession.kt:sessione: distrutta (ultimo show#$showId)
-io/github/enricof64/eri/assist/BrainAssistSession.kt:sessione: vista del pannello creata
-io/github/enricof64/eri/assist/BrainAssistSession.kt:show#$id composizione non partita dopo ${since}ms → ricreo la ComposeView 
-io/github/enricof64/eri/assist/BrainAssistSession.kt:show#$showId chiusura motivo=${reason.code}${if (detail.isNotEmpty()) 
-io/github/enricof64/eri/assist/BrainAssistSession.kt:show#$showId flags=$showFlags finestra=${d.width}x${d.height} display=${d.display?.displayId} 
-io/github/enricof64/eri/assist/BrainAssistSession.kt:show#$showId frame clock: vsync tornato
-io/github/enricof64/eri/assist/BrainAssistSession.kt:show#$showId layout pronto ($why) dopo ${SystemClock.elapsedRealtime() - shownAt}ms: ${f.describe()}
-io/github/enricof64/eri/assist/BrainAssistSession.kt:show#$showId nascosta da bloccato
-io/github/enricof64/eri/assist/BrainAssistSession.kt:show#$showId nascosta motivo=${endingReason?.code ?: AssistEndReason.SYSTEM_CODE} hiddenBeforeRender=${!rendered} 
-io/github/enricof64/eri/assist/BrainAssistSession.kt:show#$showId profilo ${it.profile} (numero=${it.number != null})
-io/github/enricof64/eri/assist/BrainAssistSession.kt:show#$showId rilascio controller/visione ($why)
-io/github/enricof64/eri/assist/BrainAssistSession.kt:show#$showId riprendo la domanda fatta col telefono bloccato (${pending.length} caratteri)
-io/github/enricof64/eri/assist/BrainAssistSession.kt:show#$showId tasto_ripetuto: già aperta, resta aperta (layout pronto=$layoutReady)
-io/github/enricof64/eri/assist/BrainAssistSession.kt:show#$showId touch_fuori ignorato: dopo ${since}ms pillola visibile=$pillVisible
-io/github/enricof64/eri/assist/BrainAssistSession.kt:show#$showId visibile=${runCatching { windowVisible() }.getOrDefault(false)} chiusura=${endingReason?.code}
-io/github/enricof64/eri/assist/BrainAssistSession.kt:show#$showId: schermata di blocco comparsa
-io/github/enricof64/eri/assist/BrainAssistSession.kt:sostituita da una sessione nuova
 io/github/enricof64/eri/assist/VisionControls.kt:Allega un'immagine
-io/github/enricof64/eri/assist/VisionControls.kt:Cambia fotocamera
-io/github/enricof64/eri/assist/VisionControls.kt:Chiudi la fotocamera
 io/github/enricof64/eri/assist/VisionControls.kt:Dalla galleria
 io/github/enricof64/eri/assist/VisionControls.kt:Fotocamera non disponibile: $err
-io/github/enricof64/eri/assist/VisionControls.kt:Guarda lo schermo
-io/github/enricof64/eri/assist/VisionControls.kt:Guardo lo schermo al prossimo turno
 io/github/enricof64/eri/assist/VisionControls.kt:Guardo lo schermo alla prossima domanda
 io/github/enricof64/eri/assist/VisionControls.kt:Immagine da mandare
 io/github/enricof64/eri/assist/VisionControls.kt:Ogni domanda porta questa inquadratura
@@ -114,19 +62,6 @@ io/github/enricof64/eri/assist/voice/offline/WakeWordService.kt:Mi hai chiamato?
 io/github/enricof64/eri/calls/CallUndoReceiver.kt:Annullato: tolto dal contatto e dal diario.
 io/github/enricof64/eri/calls/CallUndoReceiver.kt:Non sono riuscito ad annullare: ${e.message ?: 
 io/github/enricof64/eri/calls/CallUndoReceiver.kt:}. Riprova dalla sezione Chiamate.
-io/github/enricof64/eri/calls/CallerCard.kt:Cerco nel Brain…
-io/github/enricof64/eri/calls/CallerCard.kt:Compleanno tra $it giorni
-io/github/enricof64/eri/calls/CallerCard.kt:Contatto creato: ${r.name ?: first}
-io/github/enricof64/eri/calls/CallerCard.kt:Da fare: 
-io/github/enricof64/eri/calls/CallerCard.kt:L'ultima volta: $it
-io/github/enricof64/eri/calls/CallerCard.kt:Nessun profilo
-io/github/enricof64/eri/calls/CallerCard.kt:Non creato: $msg
-io/github/enricof64/eri/calls/CallerCard.kt:Non in rubrica
-io/github/enricof64/eri/calls/CallerCard.kt:Non in rubrica · ${s.info.hits.size} documenti col numero
-io/github/enricof64/eri/calls/CallerCard.kt:Oggi è il suo compleanno 🎂
-io/github/enricof64/eri/calls/CallerCard.kt:Scheda chiamante
-io/github/enricof64/eri/calls/CallerCard.kt:Stai chiamando 
-io/github/enricof64/eri/calls/CallerCard.kt:nessun profilo
 io/github/enricof64/eri/calls/CallsCore.kt:Il server non ha ancora l'indice dei numeri
 io/github/enricof64/eri/calls/CallsSettingsCard.kt:(art. 226-1 del codice penale). Avvisa chi chiami o chi ti chiama e usa le registrazioni solo per te.\n\n
 io/github/enricof64/eri/calls/CallsSettingsCard.kt:(l'import delle registrazioni non cambia: segue ShizuCallRecorder, non il dialer).

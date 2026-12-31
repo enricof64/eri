@@ -237,4 +237,24 @@
     <string name="caller_last_name">Last name</string>
     <string name="caller_creating">Creating…</string>
     <string name="caller_save_contact">Save to contacts</string>
+    <string name="overlay_you">You</string>
+    <string name="overlay_tier_offline">L%1$d offline</string>
+    <string name="overlay_voice_latency">voice in %1$s s</string>
+    <string name="vision_look_armed">Looking at the screen on the next turn</string>
+    <string name="vision_look">Look at the screen</string>
+    <string name="vision_dismiss_hint">Dismiss the notice</string>
+    <string name="vision_flip_camera">Switch camera</string>
+    <string name="vision_close_camera">Close the camera</string>
+    <string name="assist_camera_denied_toast">Without the camera %1$s cannot see: enable it in Settings → Apps → ERI Brain → Permissions.</string>
+    <string name="caller_window_title">Caller card</string>
+    <string name="caller_created">Contact created: %1$s</string>
+    <string name="caller_not_created">Not created: %1$s</string>
+    <string name="caller_error_generic">error</string>
+    <string name="caller_notif_incoming">Call from %1$s</string>
+    <string name="caller_notif_outgoing">Calling %1$s</string>
+    <string name="caller_notif_todo">To do: %1$s</string>
+    <string name="caller_notif_bday_today">Today is their birthday 🎂</string>
+    <string name="caller_notif_bday_in_days">Birthday in %1$d days</string>
+    <string name="caller_notif_unknown_docs">Not in contacts · %1$d documents with the number</string>
+    <string name="caller_notif_searching">Searching Brain…</string>
 </resources>

@@ -124,7 +124,7 @@ object CallerCard {
 
     private suspend fun enrich(ctx: Context, number: String, overlay: Boolean) {
         val res = try {
-            val api = CallsCore.api(ctx) ?: throw BrainApiException(0, "no_profile", "nessun profilo")
+            val api = CallsCore.api(ctx) ?: throw BrainApiException(0, "no_profile", "no profile") // i18n-ok: internal error code message
             Result.success(api.caller(number, timeoutMs = ENRICH_TIMEOUT_MS))
         } catch (e: CancellationException) {
             throw e
@@ -164,7 +164,7 @@ object CallerCard {
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
             y = (72 * density).toInt()
             softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN
-            title = "Scheda chiamante"
+            title = ctx.getString(R.string.caller_window_title)
         }
         val o = OverlayOwner().also { it.start() }
         val v = ComposeView(ctx).apply {
@@ -218,22 +218,22 @@ object CallerCard {
         state.value = cur.copy(busy = true, message = null)
         ctx.container.appScope.launch {
             val msg = try {
-                val api = CallsCore.api(ctx) ?: throw BrainApiException(0, "no_profile", "Nessun profilo")
+                val api = CallsCore.api(ctx) ?: throw BrainApiException(0, "no_profile", "no profile") // i18n-ok: internal error code message
                 val r = api.createCallerContact(CallerContactCreate(PhoneNumbers.toE164(number) ?: number, first.trim(), last.trim().ifBlank { null }))
                 CallsCore.syncIndex(ctx)
                 val info = runCatching { api.caller(number, timeoutMs = ENRICH_TIMEOUT_MS) }.getOrNull()
                 main.post {
                     setFocusable(ctx, false)
                     state.value = state.value?.copy(info = info ?: state.value?.info, busy = false, creating = false,
-                        entries = CallsCore.index(ctx).lookup(number), message = "Contatto creato: ${r.name ?: first}")
+                        entries = CallsCore.index(ctx).lookup(number), message = ctx.getString(R.string.caller_created, r.name ?: first))
                 }
                 return@launch
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                (e as? BrainApiException)?.message ?: e.message ?: "errore"
+                (e as? BrainApiException)?.message ?: e.message ?: ctx.getString(R.string.caller_error_generic)
             }
-            main.post { state.value = state.value?.copy(busy = false, message = "Non creato: $msg") }
+            main.post { state.value = state.value?.copy(busy = false, message = ctx.getString(R.string.caller_not_created, msg)) }
         }
     }
 
@@ -248,19 +248,20 @@ object CallerCard {
     private fun notifyFallback(ctx: Context) {
         val s = state.value ?: return
         if (!Notifier.canNotify(ctx)) return
-        val title = (if (s.direction == CallDirection.IN) "Chiama " else "Stai chiamando ") + (s.name ?: s.shownNumber)
+        val who = s.name ?: s.shownNumber
+        val title = ctx.getString(if (s.direction == CallDirection.IN) R.string.caller_notif_incoming else R.string.caller_notif_outgoing, who)
         val c = s.info?.contact
         val lines = listOfNotNull(
             s.relation,
-            c?.lastTalk?.text?.let { "L'ultima volta: $it" },
-            c?.openTasks?.takeIf { it.isNotEmpty() }?.let { t -> "Da fare: " + t.joinToString("; ") { it.title } },
-            c?.birthdayInDays?.takeIf { it in 0..7 }?.let { if (it == 0) "Oggi è il suo compleanno 🎂" else "Compleanno tra $it giorni" },
-            if (!s.known) (if (s.info?.hits?.isNotEmpty() == true) "Non in rubrica · ${s.info.hits.size} documenti col numero" else "Non in rubrica") else null,
+            c?.lastTalk?.text?.let { ctx.getString(R.string.caller_last_time_inline, it) },
+            c?.openTasks?.takeIf { it.isNotEmpty() }?.let { t -> ctx.getString(R.string.caller_notif_todo, t.joinToString("; ") { it.title }) },
+            c?.birthdayInDays?.takeIf { it in 0..7 }?.let { if (it == 0) ctx.getString(R.string.caller_notif_bday_today) else ctx.getString(R.string.caller_notif_bday_in_days, it) },
+            if (!s.known) (if (s.info?.hits?.isNotEmpty() == true) ctx.getString(R.string.caller_notif_unknown_docs, s.info.hits.size) else ctx.getString(R.string.caller_not_in_contacts)) else null,
         )
         val link = "brain://caller?number=" + java.net.URLEncoder.encode(s.shownNumber, "UTF-8")
         val pi = PendingIntent.getActivity(ctx, NOTIF_ID, Notifier.openIntent(ctx, link),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val body = lines.joinToString("\n").ifBlank { if (s.loading) "Cerco nel Brain…" else "" }
+        val body = lines.joinToString("\n").ifBlank { if (s.loading) ctx.getString(R.string.caller_notif_searching) else "" }
         val n = NotificationCompat.Builder(ctx, CHANNEL_ID)
             .setSmallIcon(io.github.enricof64.eri.core.designsystem.R.drawable.ic_stat_eri_orb)
             .setContentTitle(title)
