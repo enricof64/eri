@@ -43,6 +43,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.enricof64.eri.ui.components.BrainButton
+import io.github.enricof64.eri.ui.components.BrainLoading
+import io.github.enricof64.eri.ui.components.BrainLoadingKind
 import io.github.enricof64.eri.ui.components.reducedMotion
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
@@ -55,38 +57,10 @@ import org.jetbrains.compose.resources.stringResource
 /** What «Riprova» does: provided once at the top of [MessaggiApp]. */
 val LocalRetrySync = androidx.compose.runtime.staticCompositionLocalOf<() -> Unit> { {} }
 
-/** One grey placeholder block; pulses softly unless the system asks for reduced motion. */
-@Composable
-private fun SkeletonBlock(modifier: Modifier, shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(7.dp)) {
-    val c = BrainTheme.colors
-    val alpha = if (reducedMotion()) {
-        0.7f
-    } else {
-        val t = rememberInfiniteTransition(label = "skeleton")
-        val a by t.animateFloat(0.45f, 0.9f, infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Reverse), label = "skeletonAlpha")
-        a
-    }
-    Box(modifier.alpha(alpha).clip(shape).background(c.s3))
-}
-
 /** Placeholder rows in the shape of the real ones, instead of a spinner while the first sync lands. */
 @Composable
 internal fun ChatListSkeleton(rows: Int = 7, modifier: Modifier = Modifier.fillMaxSize()) {
-    val loadingCd = stringResource(Res.string.loading_chats_cd)
-    Column(modifier.semantics { contentDescription = loadingCd }) {
-        repeat(rows) { i ->
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp).clearAndSetSemantics { },
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                SkeletonBlock(Modifier.size(48.dp), CircleShape)
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                    SkeletonBlock(Modifier.fillMaxWidth(if (i % 2 == 0) 0.45f else 0.35f).height(14.dp))
-                    SkeletonBlock(Modifier.fillMaxWidth(if (i % 3 == 0) 0.85f else 0.65f).height(12.dp))
-                }
-            }
-        }
-    }
+    BrainLoading(stringResource(Res.string.loading_chats_cd), modifier, BrainLoadingKind.List, rows)
 }
 
 /** A sync error as a banner with «Riprova»: says what happened, reassures, offers the action. [detail] is the raw cause. */

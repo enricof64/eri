@@ -50,6 +50,23 @@ object PageJump {
     fun current(firstVisible: Int, pageCount: Int): Int = if (pageCount <= 0) 0 else firstVisible.coerceIn(0, pageCount - 1) + 1
 }
 
+/** Search inside a PDF: the hits are the pages of the matches in reading order; next and previous wrap around. */
+object PdfSearch {
+    const val MAX_HITS = 500
+    /** A query shorter than this is not run (one letter matches half the document). */
+    const val MIN_QUERY = 2
+
+    fun runnable(query: String): Boolean = query.trim().length >= MIN_QUERY
+
+    /** The hit after [at] (-1 = none shown yet) in the direction asked; -1 when there are no hits. */
+    fun step(count: Int, at: Int, forward: Boolean): Int = when {
+        count <= 0 -> -1
+        at < 0 -> if (forward) 0 else count - 1
+        forward -> (at + 1) % count
+        else -> (at - 1 + count) % count
+    }
+}
+
 /** A page at a width: the unit the cache keeps. */
 data class PageKey(val page: Int, val width: Int)
 

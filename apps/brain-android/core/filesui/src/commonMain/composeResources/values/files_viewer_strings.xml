@@ -15,4 +15,10 @@
     <string name="search_known">%1$d items can be searched without a connection</string>
     <string name="search_phone_only">No connection: showing what this phone remembers</string>
     <string name="search_empty_offline">Nothing found in the copy on this phone. Connect to search everything.</string>
+    <string name="pdf_search">Search in this document</string>
+    <string name="pdf_search_hint">Find text</string>
+    <string name="pdf_search_none">No match. A scanned page has no text to search.</string>
+    <string name="pdf_search_count">%1$d of %2$d</string>
+    <string name="pdf_search_prev">Previous</string>
+    <string name="pdf_search_next">Next</string>
 </resources>

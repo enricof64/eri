@@ -9,13 +9,17 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import platform.CoreGraphics.CGSizeMake
+import platform.Foundation.NSCaseInsensitiveSearch
+import platform.Foundation.NSDiacriticInsensitiveSearch
 import platform.Foundation.NSURL
 import platform.PDFKit.PDFDocument
+import platform.PDFKit.PDFPage
+import platform.PDFKit.PDFSelection
 import platform.PDFKit.kPDFDisplayBoxMediaBox
 
 /**
  * The platform renderer of the iOS app behind [PdfEngine]: PDFKit (no dependency, nothing added to the app). The same level as
- * Android's `PdfRenderer`: pages as pictures, no selection, no search (docs/dev/eri-files-pdf-engines.md). A damaged file or an
+ * Android's `PdfRenderer`: pages as pictures, no selection; search through `findString` (spec 1016). A damaged file or an
  * encrypted one that is still locked opens as PdfOpenResult.Failed, so the screen shows the details card.
  */
 @OptIn(ExperimentalForeignApi::class)
@@ -38,6 +42,19 @@ object IosPdfEngine : PdfEngine {
                     val target = widthPx.coerceIn(1, 4096).toDouble()
                     val img = page.thumbnailOfSize(CGSizeMake(target, target * h / w), kPDFDisplayBoxMediaBox)
                     IosFiles.toBitmap(img, maxSide = 4096.0, whiteBackground = true) ?: error("cannot draw page $index")
+                }
+            }
+            override val canSearch get() = true
+            /** PDFKit's own text search (case and accent blind), one entry per match. A scan without a text layer finds nothing. Same lock as [render]: PDFDocument is not thread safe. */
+            override suspend fun search(query: String, limit: Int): List<Int> = lock.withLock {
+                withContext(Dispatchers.Default) {
+                    val out = ArrayList<Int>()
+                    for (m in doc.findString(query, NSCaseInsensitiveSearch or NSDiacriticInsensitiveSearch)) {
+                        val page = (m as? PDFSelection)?.pages?.firstOrNull() as? PDFPage ?: continue
+                        out += doc.indexForPage(page).toInt()
+                        if (out.size >= limit) break
+                    }
+                    out.sorted()
                 }
             }
             override fun close() = Unit

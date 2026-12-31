@@ -122,8 +122,9 @@ fun Pill(text: String, modifier: Modifier = Modifier, color: Color = MaterialThe
     }
 }
 
-/** Riflesso che scorre: segnaposto mentre si carica. */
+/** Riflesso che scorre: segnaposto mentre si carica. Sotto «riduci movimento» resta fermo (un riempimento fisso). */
 fun Modifier.shimmer(): Modifier = composed {
+    if (rememberReduceMotion()) return@composed background(MaterialTheme.colorScheme.surfaceContainerHigh)
     val t = rememberInfiniteTransition(label = "shimmer")
     val x by t.animateFloat(-1f, 2f, infiniteRepeatable(tween(1300, easing = LinearEasing)), label = "x")
     background(
@@ -140,6 +141,7 @@ fun SkeletonLine(widthFraction: Float, modifier: Modifier = Modifier, height: Dp
     Box(modifier.fillMaxWidth(widthFraction).height(height).clip(RoundedCornerShape(7.dp)).shimmer())
 }
 
+/** Kept for the existing callers: now the same look as [BrainErrorState]. New code calls [BrainErrorState] directly. */
 @Composable
 fun ErrorState(
     title: String,
@@ -148,31 +150,7 @@ fun ErrorState(
     icon: ImageVector = Icons.Rounded.CloudOff,
     actionLabel: String = "Riprova",
     onAction: (() -> Unit)? = null,
-) {
-    Column(
-        modifier.fillMaxWidth().padding(Space.xl),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Box(
-            Modifier.size(64.dp).clip(CircleShape).background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.6f)),
-            contentAlignment = Alignment.Center,
-        ) { Icon(icon, null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(30.dp)) }
-        Spacer(Modifier.height(Space.lg))
-        Text(title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(Space.sm))
-        Text(
-            message,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-        )
-        if (onAction != null) {
-            Spacer(Modifier.height(Space.xl))
-            FilledTonalButton(onClick = onAction) {
-                Icon(Icons.Rounded.Refresh, null, Modifier.size(18.dp))
-                Spacer(Modifier.width(Space.sm))
-                Text(actionLabel)
-            }
-        }
-    }
-}
+) = BrainErrorState(
+    kind = BrainErrorKind.Server, title = title, modifier = modifier, body = message, icon = icon,
+    retry = onAction?.let { BrainAction(actionLabel, it) },
+)

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,12 +21,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -47,6 +50,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import io.github.enricof64.eri.filesui.resources.*
@@ -72,6 +76,13 @@ interface PdfDocument {
      * [close] a call fails (it never crashes the process).
      */
     suspend fun render(index: Int, widthPx: Int): ImageBitmap
+    /** Whether [search] works: only an engine with a text layer (PDFKit on iOS). The search button is not offered otherwise. */
+    val canSearch: Boolean get() = false
+    /**
+     * The 0-based page of each match of [query], in reading order (a page with three matches appears three times), at most [limit].
+     * Empty when nothing matches or the engine cannot search. Serialised with [render] by the engine.
+     */
+    suspend fun search(query: String, limit: Int = PdfSearch.MAX_HITS): List<Int> = emptyList()
     /** Safe at any time, also while a page is being drawn: the document closes when that page is done. */
     fun close()
 }
@@ -102,6 +113,7 @@ private fun PdfPages(doc: PdfDocument, modifier: Modifier) {
     val ratios = remember(doc) { mutableStateMapOf<Int, Float>() }
     var lastRatio by remember(doc) { mutableFloatStateOf(1.414f) }
     var asking by remember { mutableStateOf(false) }
+    var searching by remember(doc) { mutableStateOf(false) }
     val current by remember(doc) { derivedStateOf { PageJump.current(listState.firstVisibleItemIndex, doc.pageCount) } }
 
     BoxWithConstraints(modifier.fillMaxSize()) {
@@ -139,6 +151,15 @@ private fun PdfPages(doc: PdfDocument, modifier: Modifier) {
                 label = { Text(stringResource(Res.string.pdf_page, current, doc.pageCount)) },
                 modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp),
             )
+            // only an engine with a text layer offers it; Android's renderer does not, so its screen is unchanged
+            if (doc.canSearch) {
+                if (searching) PdfSearchBar(doc, { page -> scope.launch { listState.scrollToItem(page) } }, { searching = false }, Modifier.align(Alignment.TopCenter))
+                else AssistChip(
+                    onClick = { searching = true },
+                    label = { Text(stringResource(Res.string.pdf_search)) },
+                    modifier = Modifier.align(Alignment.TopEnd).padding(12.dp),
+                )
+            }
         }
     }
     if (asking) PageJumpDialog(doc.pageCount, onDismiss = { asking = false }) { index ->
@@ -187,6 +208,55 @@ private fun PdfPage(
             stringResource(Res.string.pdf_page, i + 1, doc.pageCount), style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp),
         )
+    }
+}
+
+/** The search field of a PDF with a text layer: runs on the keyboard's search key, then steps through the matches, page by page. */
+@Composable
+private fun PdfSearchBar(doc: PdfDocument, goTo: (Int) -> Unit, close: () -> Unit, modifier: Modifier) {
+    var query by remember { mutableStateOf("") }
+    var hits by remember { mutableStateOf<List<Int>?>(null) }
+    var at by remember { mutableIntStateOf(-1) }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    fun run() {
+        if (busy || !PdfSearch.runnable(query)) return
+        scope.launch {
+            busy = true
+            val found = try { doc.search(query.trim()) } catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() }
+            busy = false
+            hits = found
+            at = PdfSearch.step(found.size, -1, true)
+            if (at >= 0) goTo(found[at])
+        }
+    }
+    fun move(forward: Boolean) {
+        val h = hits ?: return
+        at = PdfSearch.step(h.size, at, forward)
+        if (at >= 0) goTo(h[at])
+    }
+    Surface(modifier.padding(8.dp), shape = MaterialTheme.shapes.medium, tonalElevation = 3.dp, shadowElevation = 2.dp) {
+        Column(Modifier.padding(8.dp)) {
+            OutlinedTextField(
+                query, { query = it; hits = null; at = -1 }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                placeholder = { Text(stringResource(Res.string.pdf_search_hint)) },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { run() }),
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                val h = hits
+                val line = when {
+                    busy || h == null -> ""
+                    h.isEmpty() -> stringResource(Res.string.pdf_search_none)
+                    else -> stringResource(Res.string.pdf_search_count, at + 1, h.size)
+                }
+                Text(line, Modifier.weight(1f).padding(horizontal = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val any = !h.isNullOrEmpty()
+                TextButton({ move(false) }, enabled = any) { Text(stringResource(Res.string.pdf_search_prev)) }
+                TextButton({ move(true) }, enabled = any) { Text(stringResource(Res.string.pdf_search_next)) }
+                TextButton(close) { Text(stringResource(Res.string.close)) }
+            }
+        }
     }
 }
 
