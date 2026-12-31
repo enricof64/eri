@@ -283,4 +283,9 @@
     <string name="spaces_none_hint">This server has no space for you yet. Check the server settings or ask an administrator.</string>
     <string name="loading_desc">Loading</string>
     <string name="error_details">Details</string>
+    <string name="view_grid">Grid view</string>
+    <string name="view_list">List view</string>
+    <string name="pin_badge">Available offline</string>
+    <string name="pane_empty_title">Select a file</string>
+    <string name="pane_empty_body">Its preview opens here.</string>
 </resources>

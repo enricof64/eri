@@ -88,9 +88,9 @@ object FilesThumbs {
     internal val pdfLock = Mutex()
 }
 
-/** The small square at the left of a row: a thumbnail when there is one, the icon of its kind otherwise (also while it loads or if it fails). */
+/** The picture of a file when there is one (a server thumbnail or the first page of a small PDF); null while it loads or if it fails. */
 @Composable
-internal fun FileThumb(env: FilesEnv, space: String, item: FileItem, size: Dp = 40.dp) {
+internal fun rememberThumbBitmap(env: FilesEnv, space: String, item: FileItem): ImageBitmap? {
     val bmp by produceState<ImageBitmap?>(null, space, item.id, item.etag) {
         value = runCatching {
             when {
@@ -103,8 +103,15 @@ internal fun FileThumb(env: FilesEnv, space: String, item: FileItem, size: Dp = 
             }
         }.getOrNull()
     }
-    val b = bmp
-    Box(Modifier.size(size).clip(RoundedCornerShape(Radii.thumb)), contentAlignment = Alignment.Center) {
+    return bmp
+}
+
+/** The small square at the left of a row: a thumbnail when there is one, the icon of its kind otherwise (also while it loads or if it fails). */
+@Composable
+internal fun FileThumb(env: FilesEnv, space: String, item: FileItem, size: Dp = 40.dp) {
+    val b = rememberThumbBitmap(env, space, item)
+    // the picture that travels to the preview when the file is opened
+    Box(Modifier.size(size).sharedThumb(item.id).clip(RoundedCornerShape(Radii.thumb)), contentAlignment = Alignment.Center) {
         if (b != null) Image(b, null, Modifier.size(size), contentScale = ContentScale.Crop)
         else Icon(FilesThumbs.icon(FilesThumbs.glyph(item)), null, Modifier.size(28.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
