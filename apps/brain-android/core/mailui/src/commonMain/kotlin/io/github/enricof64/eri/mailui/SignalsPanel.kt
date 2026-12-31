@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.mailui
 
+import io.github.enricof64.eri.ui.theme.Radii
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -36,7 +37,7 @@ internal fun SignalsPanel(cards: SignalCards, mailbox: String, messageId: String
     val colors = BrainTheme.colors
     val warn = list.any { it.warn }
     Column(
-        Modifier.fillMaxWidth().padding(top = Space.sm).clip(RoundedCornerShape(16.dp)).background(colors.s2).padding(Space.md),
+        Modifier.fillMaxWidth().padding(top = Space.sm).clip(RoundedCornerShape(Radii.field)).background(colors.s2).padding(Space.md),
         verticalArrangement = Arrangement.spacedBy(Space.xs),
     ) {
         Text(stringResource(if (warn) Res.string.sig_title_warn else Res.string.sig_title), style = BrainType.cardTitle, color = if (warn) colors.amber else colors.t1)

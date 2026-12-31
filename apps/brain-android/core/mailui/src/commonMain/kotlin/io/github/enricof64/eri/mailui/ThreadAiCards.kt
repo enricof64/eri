@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.mailui
 
+import io.github.enricof64.eri.ui.theme.Radii
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -43,7 +44,7 @@ internal fun SummaryCard(ai: ThreadAiController) {
     val colors = BrainTheme.colors
     LaunchedEffect(ai) { ai.peek() }
     val s by ai.summary.collectAsState()
-    Column(Modifier.fillMaxWidth().padding(Space.margin).clip(RoundedCornerShape(16.dp)).background(colors.s2).padding(Space.md)) {
+    Column(Modifier.fillMaxWidth().padding(Space.margin).clip(RoundedCornerShape(Radii.field)).background(colors.s2).padding(Space.md)) {
         when (val st = s) {
             SummaryUi.Idle -> TextButton(onClick = { ai.summarize() }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(Res.string.assist_summarize), color = colors.t1) }
             SummaryUi.Loading -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.sm)) {

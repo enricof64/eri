@@ -291,6 +291,7 @@
     <string name="fb_never_notify">Never notify me for this sender</string>
     <string name="fb_block">Block this sender</string>
     <string name="fb_done">Thanks, the filter will learn from this.</string>
+    <string name="fb_server_managed">This mailbox is managed by the server: the filter cannot learn from here.</string>
     <string name="fb_failed">Could not tell the filter (%1$s).</string>
     <string name="policy_title">Notification filter</string>
     <string name="policy_hint">Decide which mail of this account is allowed to notify you. The server applies it.</string>

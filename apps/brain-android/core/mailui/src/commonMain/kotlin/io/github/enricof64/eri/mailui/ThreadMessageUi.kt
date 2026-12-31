@@ -196,7 +196,8 @@ internal fun MessageCard(
                         r == null -> CircularProgressIndicator(color = colors.t2, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
                         r.getOrNull() == null -> Text(stringResource(Res.string.thread_no_text), style = BrainType.bodySmall, color = colors.t3)
                         else -> Column {
-                            htmlHost(r.getOrNull()!!, Modifier.fillMaxWidth().height(480.dp))
+                            // the host sizes itself to the content (capped, so a huge newsletter scrolls inside instead of exceeding the texture limit)
+                            htmlHost(r.getOrNull()!!, Modifier.fillMaxWidth().heightIn(min = 48.dp, max = HTML_MAX_HEIGHT))
                             Text(stringResource(Res.string.thread_blocked), style = BrainType.meta, color = colors.t3, modifier = Modifier.padding(top = Space.xs))
                         }
                     }
@@ -293,7 +294,7 @@ internal fun AttachmentRow(a: AttachmentInfo, env: MailAppEnv, c: MailController
     Column(Modifier.fillMaxWidth().padding(vertical = Space.xs)) {
         thumb?.let { bmp ->
             Image(bmp, stringResource(Res.string.attachment_preview_of, a.name), contentScale = ContentScale.Fit,
-                modifier = Modifier.padding(bottom = Space.xs).heightIn(max = 180.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).clickable(enabled = files != null && !busy) { go(false) })
+                modifier = Modifier.padding(bottom = Space.xs).heightIn(max = 180.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(io.github.enricof64.eri.ui.theme.Radii.iconTile)).clickable(enabled = files != null && !busy) { go(false) })
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -340,3 +341,6 @@ private fun TranslateNotes(st: TranslateUi?, onOriginal: () -> Unit) {
         is TranslateUi.Failed -> Text(stringResource(Res.string.translate_failed, st.code), style = BrainType.meta, color = colors.rose)
     }
 }
+
+/** The tallest a formatted body grows before it scrolls inside itself. */
+private val HTML_MAX_HEIGHT = 6000.dp

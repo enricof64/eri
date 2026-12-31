@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.mailui
 
+import io.github.enricof64.eri.ui.theme.Radii
 import io.github.enricof64.eri.ui.components.BrainTopBar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -184,7 +185,7 @@ private fun AttachmentsSection(env: MailAppEnv, cc: io.github.enricof64.eri.mail
     val a = s.attachments
     val editing = s.phase == ComposePhase.EDITING
     if (picker == null && s.files.isEmpty() && s.originalFiles.isEmpty() && s.uploading.isEmpty()) return
-    Column(Modifier.fillMaxWidth().padding(top = Space.sm).clip(RoundedCornerShape(16.dp)).background(colors.s2).padding(Space.sm)) {
+    Column(Modifier.fillMaxWidth().padding(top = Space.sm).clip(RoundedCornerShape(Radii.field)).background(colors.s2).padding(Space.sm)) {
         Text(stringResource(Res.string.compose_attachments), style = BrainType.label, color = colors.t2)
         s.files.forEach { f ->
             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -245,7 +246,7 @@ private fun FromPicker(s: ComposeState, onPick: (io.github.enricof64.eri.mail.Fr
     val colors = BrainTheme.colors
     var open by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxWidth().padding(top = Space.xs)) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).clickable { open = true }.padding(horizontal = Space.xs), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(Radii.iconTile)).clickable { open = true }.padding(horizontal = Space.xs), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(Res.string.compose_from), style = BrainType.label, color = colors.t3, modifier = Modifier.padding(end = Space.md))
             Text(s.from, style = BrainType.body, color = colors.t1, modifier = Modifier.weight(1f))
         }
@@ -264,7 +265,7 @@ private fun RecipientField(
     Column(Modifier.fillMaxWidth().padding(top = Space.xs)) {
         if (values.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.xs), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
             values.forEach { a ->
-                Row(Modifier.clip(RoundedCornerShape(16.dp)).background(colors.s3).padding(start = Space.md), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.clip(RoundedCornerShape(Radii.field)).background(colors.s3).padding(start = Space.md), verticalAlignment = Alignment.CenterVertically) {
                     Text(a, style = BrainType.bodySmall, color = colors.t1)
                     IconButton(onClick = { onRemove(a) }, modifier = Modifier.size(40.dp)) { Icon(Icons.Rounded.Close, stringResource(Res.string.action_dismiss) + " " + a, tint = colors.t2, modifier = Modifier.size(16.dp)) }
                 }
@@ -308,7 +309,7 @@ private fun AssistBar(session: MailSession, assist: io.github.enricof64.eri.mail
     }
     val answering = s.mode == ComposeMode.REPLY || s.mode == ComposeMode.REPLY_ALL
     fun draftRequest(instr: String) = AssistRequest(s.mailbox, when (s.mode) { ComposeMode.REPLY -> AssistMode.REPLY; ComposeMode.REPLY_ALL -> AssistMode.REPLY_ALL; else -> AssistMode.NEW }, s.messageId.takeIf { answering }, instr, tone)
-    Column(Modifier.fillMaxWidth().padding(top = Space.sm).clip(RoundedCornerShape(16.dp)).background(colors.s2).padding(Space.sm)) {
+    Column(Modifier.fillMaxWidth().padding(top = Space.sm).clip(RoundedCornerShape(Radii.field)).background(colors.s2).padding(Space.sm)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
             OutlinedButton(onClick = { if (answering && s.threadId.isNotBlank()) sheet = true else dialog = true }, modifier = Modifier.heightIn(min = 48.dp), enabled = st !is AssistState.Loading) {
                 io.github.enricof64.eri.ui.components.EriOrb(size = 22.dp, animate = false); Text(stringResource(Res.string.assist_help_write), modifier = Modifier.padding(start = Space.xs))

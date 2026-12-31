@@ -6,6 +6,16 @@ import io.github.enricof64.eri.ui.components.BrainEmptyState
 import io.github.enricof64.eri.ui.components.BrainLoading
 import io.github.enricof64.eri.ui.components.BrainLoadingKind
 import io.github.enricof64.eri.ui.components.brainAnimateItem
+import io.github.enricof64.eri.ui.components.BrainMotion
+import io.github.enricof64.eri.ui.components.rememberBrainHaptics
+import io.github.enricof64.eri.ui.components.rememberReduceMotion
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.text.style.TextAlign
+import io.github.enricof64.eri.ui.theme.Dur
 import androidx.compose.material.icons.rounded.Inbox
 import io.github.enricof64.eri.ui.components.AccountMenuItem
 import io.github.enricof64.eri.ui.components.BrainAccountMenu
@@ -105,6 +115,8 @@ internal fun InboxScreen(
     var snoozeFor by remember { mutableStateOf<ConversationItem?>(null) }
     var showSnoozed by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
+    val haptics = rememberBrainHaptics()
+    val collapsed by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 8 } }
     // a new selection is a new list: start at the top, not where the old list was scrolled to
     LaunchedEffect(state.filter) { listState.scrollToItem(0) }
     // newer mail (or an undone archive) lands above the first row: when the person is at the top, show it
@@ -117,6 +129,7 @@ internal fun InboxScreen(
     Column(Modifier.fillMaxSize()) {
         if (state.selecting) SelectionBar(state, c, extras) else BrainTopBar(
             selectionTitle(state),
+            collapsed = collapsed,
             leading = if (wide) null else ({ IconButton(onClick = onMenu) { Icon(Icons.Rounded.Menu, stringResource(Res.string.drawer_open), tint = colors.t1) } }),
             actions = {
                 IconButton(onClick = onSearch) { Icon(Icons.Rounded.Search, stringResource(Res.string.action_search), tint = colors.t1) }
@@ -150,13 +163,14 @@ internal fun InboxScreen(
                     val picked = item.key in state.selected
                     val row: @Composable () -> Unit = {
                         ConversationRow(item, env, showAccount = state.persons.size > 1 && state.selection !is MailSelection.Folder, writable = writable, onOpen = { if (state.selecting) c.toggleSelected(item) else c.open(item) },
-                            onStar = { c.act(item, if (item.starred) MailOp.UNSTAR else MailOp.STAR) }, selected = picked, selecting = state.selecting, onLong = { c.toggleSelected(item) },
+                            onStar = { c.act(item, if (item.starred) MailOp.UNSTAR else MailOp.STAR) }, selected = picked, selecting = state.selecting, onLong = { if (!state.selecting) haptics.longPress(); c.toggleSelected(item) },
                             showFilter = state.features.mailFilter, labelNames = MailLabels.on(item, MailLabels.userLabels(state.folders[item.mailbox.id].orEmpty())).map { it.name.ifBlank { it.id } })
                     }
                     Box(brainAnimateItem()) {
                         if (state.selecting) row() else SwipeRow(
                             state.swipeRight, state.swipeLeft, item, writable,
-                            run = { a -> if (a == SwipeAction.SNOOZE) snoozeFor = item else c.swipe(item, a) }, content = row,
+                            run = { a -> haptics.confirm(); if (a == SwipeAction.SNOOZE) snoozeFor = item else c.swipe(item, a) }, content = row,
+                            onThreshold = haptics::tick,
                         )
                     }
                 }
@@ -226,8 +240,9 @@ private fun SelectionBar(state: InboxState, c: MailController, extras: MailExtra
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SwipeRow(right: SwipeAction, left: SwipeAction, item: ConversationItem, writable: Boolean, run: (SwipeAction) -> Unit, content: @Composable () -> Unit) {
+private fun SwipeRow(right: SwipeAction, left: SwipeAction, item: ConversationItem, writable: Boolean, run: (SwipeAction) -> Unit, onThreshold: () -> Unit, content: @Composable () -> Unit) {
     val colors = BrainTheme.colors
+    val reduce = rememberReduceMotion()
     fun ok(a: SwipeAction) = a != SwipeAction.NONE && (writable || a == SwipeAction.SNOOZE)
     val st = rememberSwipeToDismissBoxState(confirmValueChange = { v ->
         when (v) {
@@ -237,17 +252,27 @@ private fun SwipeRow(right: SwipeAction, left: SwipeAction, item: ConversationIt
         }
         false
     })
+    // one tick when the drag crosses the point of no return (and not again on the way back)
+    LaunchedEffect(st.targetValue) { if (st.targetValue != SwipeToDismissBoxValue.Settled) onThreshold() }
     SwipeToDismissBox(
         st, enableDismissFromStartToEnd = ok(right), enableDismissFromEndToStart = ok(left),
         backgroundContent = {
             val toEnd = st.dismissDirection == SwipeToDismissBoxValue.StartToEnd
             val a = if (toEnd) right else left
-            Box(Modifier.fillMaxSize().background(colors.s3).padding(horizontal = Space.lg), contentAlignment = if (toEnd) Alignment.CenterStart else Alignment.CenterEnd) {
+            val tone = MailPolish.toneOf(a)
+            val past = st.targetValue != SwipeToDismissBoxValue.Settled
+            val tint = tone?.let { colors.tone(it) } ?: colors.s3
+            // the tone at 20 % on the page colour; it deepens to 32 % once the swipe would go through
+            val fill by animateColorAsState(tint.copy(alpha = if (past) 0.32f else 0.2f).compositeOver(colors.bg), tween(BrainMotion.ms(Dur.FAST, reduce)), label = "trayFill")
+            Box(Modifier.fillMaxSize().background(fill).padding(horizontal = Space.lg), contentAlignment = if (toEnd) Alignment.CenterStart else Alignment.CenterEnd) {
                 val icon = when (a) {
                     SwipeAction.ARCHIVE -> Icons.Rounded.Archive; SwipeAction.TRASH -> Icons.Rounded.Delete; SwipeAction.READ -> if (item.isUnread) Icons.Rounded.MarkEmailRead else Icons.Rounded.MarkEmailUnread
                     SwipeAction.STAR -> Icons.Rounded.Star; SwipeAction.SNOOZE -> Icons.Rounded.Snooze; SwipeAction.NONE -> null
                 }
-                if (icon != null) Icon(icon, swipeLabel(a), tint = colors.t1)
+                if (icon != null) Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(icon, null, tint = colors.t1)
+                    Text(swipeLabel(a, item.isUnread).orEmpty(), style = BrainType.caption, color = colors.t1, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+                }
             }
         },
         content = { Box(Modifier.background(colors.bg)) { content() } },
@@ -266,24 +291,27 @@ internal fun ConversationRow(
     val noSubject = stringResource(Res.string.no_subject)
     val unreadWord = stringResource(Res.string.filter_unread)
     val who = MailFormat.senders(item.participants, item.from.display.ifBlank { unknown })
-    val weight = if (item.isUnread) FontWeight.SemiBold else FontWeight.Normal
+    val tints = listOf(colors.aqua, colors.rose, colors.lilac, colors.amber)
+    val tint = tints[MailPolish.tintIndex(item.from.addr.ifBlank { item.from.display }, tints.size)]
+    val titleStyle = if (item.isUnread) BrainType.listTitleUnread else BrainType.listTitle
+    val bodyStyle = if (item.isUnread) BrainType.bodySmall.copy(fontWeight = FontWeight.SemiBold) else BrainType.bodySmall
     val time = whenText(item.date, env.nowMs(), env.utcOffsetMinutes())
     Row(
         Modifier.fillMaxWidth().background(if (selected) colors.s3 else colors.bg).combinedClickable(onClick = onOpen, onLongClick = onLong).semantics { if (item.isUnread) stateDescription = unreadWord }.padding(horizontal = Space.margin, vertical = Space.sm),
         horizontalArrangement = Arrangement.spacedBy(Space.md), verticalAlignment = Alignment.Top,
     ) {
-        Box(Modifier.size(40.dp).clip(CircleShape).background(if (selected || item.isUnread) colors.t1 else colors.s3), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(40.dp).clip(CircleShape).background(if (selected) colors.t1 else tint.copy(alpha = 0.2f).compositeOver(colors.bg)), contentAlignment = Alignment.Center) {
             if (selected) Icon(Icons.Rounded.Check, stringResource(Res.string.select_all), tint = colors.bg)
-            else Text(MailFormat.initial(item.from.display), style = BrainType.cardTitle, color = if (item.isUnread) colors.bg else colors.t1)
+            else Text(MailFormat.initial(item.from.display), style = BrainType.cardTitle, color = colors.t1)
         }
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(who + if (item.count > 1) "  ${item.count}" else "", style = BrainType.cardTitle.copy(fontWeight = weight), color = colors.t1, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Text(who + if (item.count > 1) "  ${item.count}" else "", style = titleStyle, color = colors.t1, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 if (item.hasAtt) Icon(Icons.Rounded.AttachFile, stringResource(Res.string.attachment_label), tint = colors.t3, modifier = Modifier.size(18.dp))
-                Text(time, style = BrainType.meta, color = colors.t3, modifier = Modifier.padding(start = Space.xs))
+                Text(time, style = BrainType.caption, color = if (item.isUnread) colors.t1 else colors.t3, modifier = Modifier.padding(start = Space.xs))
             }
-            Text(MailText.clean(item.subject).ifBlank { noSubject }, style = BrainType.bodySmall.copy(fontWeight = weight), color = colors.t1, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(item.snippet, style = BrainType.meta, color = colors.t3, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(MailText.clean(item.subject).ifBlank { noSubject }, style = bodyStyle, color = colors.t1, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(item.snippet, style = BrainType.listMeta, color = colors.t3, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (showFilter) FilterChips(FilterLabels.of(item))
             LabelChips(labelNames)
             if (showAccount) Text(item.mailbox.label.ifBlank { item.mailbox.address }, style = BrainType.meta, color = colors.t3, maxLines = 1)
@@ -338,8 +366,8 @@ private fun SnoozedDialog(c: MailController, env: MailAppEnv, onClose: () -> Uni
 }
 
 @Composable
-private fun swipeLabel(a: SwipeAction): String? = when (a) {
+private fun swipeLabel(a: SwipeAction, unread: Boolean = false): String? = when (a) {
     SwipeAction.ARCHIVE -> stringResource(Res.string.action_archive); SwipeAction.TRASH -> stringResource(Res.string.action_trash)
-    SwipeAction.READ -> stringResource(Res.string.action_mark_read); SwipeAction.STAR -> stringResource(Res.string.action_star)
+    SwipeAction.READ -> stringResource(if (unread) Res.string.action_mark_read else Res.string.action_mark_unread); SwipeAction.STAR -> stringResource(Res.string.action_star)
     SwipeAction.SNOOZE -> stringResource(Res.string.action_snooze); SwipeAction.NONE -> null
 }

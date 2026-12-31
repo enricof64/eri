@@ -281,6 +281,7 @@
     <string name="fb_never_notify">Non avvisarmi mai per questo mittente</string>
     <string name="fb_block">Blocca questo mittente</string>
     <string name="fb_done">Grazie, il filtro ne terrà conto.</string>
+    <string name="fb_server_managed">Questa casella è gestita dal server: il filtro non può imparare da qui.</string>
     <string name="fb_failed">Non sono riuscito a dirlo al filtro (%1$s).</string>
     <string name="policy_title">Filtro delle notifiche</string>
     <string name="policy_hint">Decidi quale posta di questo account può avvisarti. Lo applica il server.</string>
