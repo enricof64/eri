@@ -43,6 +43,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -112,7 +113,7 @@ fun InlineApprovalCard(
             val decided = !pending
             val details = ApprovalSummary.details(card.result)
             val hasBody = card.agent.isNotBlank() || card.paramsText.isNotBlank() || card.imageId != null || details != null
-            var expanded by rememberSaveable(card.id) { mutableStateOf(false) }
+            var expanded by remember(card.id) { mutableStateOf(false) }
             val showBody = !ApprovalCollapse.collapsed(decided, expanded)
             val reduce = rememberReduceMotion()
             AnimatedVisibility(showBody, enter = expandVertically(tween(BrainMotion.ms(200, reduce))) + fadeIn(tween(BrainMotion.ms(200, reduce))),
