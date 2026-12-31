@@ -15,6 +15,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.material.icons.rounded.SimCard
 import androidx.compose.material.icons.rounded.Videocam
+import io.github.enricof64.eri.phone.domain.VideoKeypadAction
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.runtime.getValue
@@ -152,6 +153,8 @@ fun KeypadScreen(
     /** The assistant's name (cached `/v1/me`); typing it shows the pinned voice-call row. Null = no row (previews, tests). */
     assistantName: String? = null,
     onAssistant: () -> Unit = {},
+    /** Video calls: null = the server does not offer them (greyed placeholder). Called with the typed number (may be empty). */
+    onVideo: ((String) -> Unit)? = null,
 ) {
     val c = BrainTheme.colors
     val ctx = LocalContext.current
@@ -262,8 +265,14 @@ fun KeypadScreen(
             }
             Row(Modifier.fillMaxWidth().widthIn(max = 360.dp).height(92.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                // v2 (§189.7): video calls; the place is kept so the row never moves
-                SideButton(Icons.Rounded.Videocam, stringResource(Res.string.video_soon), enabled = false) {}
+                // SPEC §1018: video calls; the place is kept so the row never moves. Live only when the server offers them.
+                val videoAction = VideoKeypadAction.of(onVideo != null, number)
+                SideButton(Icons.Rounded.Videocam,
+                    stringResource(when (videoAction) {
+                        VideoKeypadAction.DISABLED -> Res.string.video_soon
+                        VideoKeypadAction.START -> Res.string.video_start
+                        VideoKeypadAction.INVITE -> Res.string.video_invite_number
+                    }), enabled = videoAction != VideoKeypadAction.DISABLED) { onVideo?.invoke(latest) }
                 OrbCallButton(stringResource(Res.string.call), enabled = number.isNotEmpty(), onLongClick = {
                     view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); onOrbLongPress()
                 }) {
