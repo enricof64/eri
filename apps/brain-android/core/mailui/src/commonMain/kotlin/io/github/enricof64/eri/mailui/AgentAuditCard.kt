@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.mailui
 
+import io.github.enricof64.eri.ui.theme.Radii
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -31,7 +32,7 @@ internal fun AgentAuditCard(a: AgentAudit, hidden: Boolean = false) {
     val colors = BrainTheme.colors
     val reason = AuditText.reason(a.shownReason)
     Column(
-        Modifier.fillMaxWidth().padding(horizontal = Space.margin, vertical = Space.xs).clip(RoundedCornerShape(12.dp)).background(colors.s2).padding(Space.md),
+        Modifier.fillMaxWidth().padding(horizontal = Space.margin, vertical = Space.xs).clip(RoundedCornerShape(Radii.iconTile)).background(colors.s2).padding(Space.md),
         verticalArrangement = Arrangement.spacedBy(Space.xs),
     ) {
         Text(stringResource(Res.string.audit_title) + if (a.needsYou) " · " + stringResource(Res.string.audit_needs_you) else "", style = BrainType.label, color = colors.t1)

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.mailui
 
+import io.github.enricof64.eri.ui.theme.Radii
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -41,7 +42,7 @@ internal fun MessageQueueBanner(entries: List<QueuedMessageOp>, onCancel: (Strin
                 QueueState.SENT -> stringResource(Res.string.queue_state_sent)
                 QueueState.FAILED -> stringResource(Res.string.queue_state_failed, e.code)
             }
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(colors.s2).padding(horizontal = Space.md, vertical = Space.xs), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(Radii.iconTile)).background(colors.s2).padding(horizontal = Space.md, vertical = Space.xs), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(Res.string.queue_line, stringResource(op), state), style = BrainType.meta,
                     color = if (e.state == QueueState.FAILED) colors.rose else colors.t1, modifier = Modifier.weight(1f))
                 when (e.state) {
