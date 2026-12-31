@@ -38,7 +38,8 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
-import io.github.enricof64.eri.ui.theme.BrainColors
+import io.github.enricof64.eri.ui.theme.BrainPalette
+import io.github.enricof64.eri.ui.theme.BrainTheme
 import kotlin.math.PI
 import kotlin.math.sin
 
@@ -71,6 +72,7 @@ fun EdgeGlow(
     modifier: Modifier = Modifier,
 ) {
     val view = LocalView.current
+    val palette = BrainTheme.colors
     val density = LocalDensity.current
     val animate = remember { systemAnimationsEnabled() }
     var radii by remember { mutableStateOf(FloatArray(4)) }
@@ -118,7 +120,7 @@ fun EdgeGlow(
 
     fun DrawScope.glow(soft: Boolean) {
         if (visible <= 0.001f && flash.value <= 0.001f) return
-        val st = style(mode, level, time, animate)
+        val st = style(mode, level, time, animate, palette)
         val rotation = if (animate) (time * st.speed) % 360f else 45f
         val path = perimeter(size, radii)
         val brush = sweep(st.colors, rotation)
@@ -133,7 +135,7 @@ fun EdgeGlow(
         }
         val f = flash.value
         if (f > 0.001f) {
-            drawPath(path, BrainColors.Aqua, alpha = (if (soft) 0.8f else 0.95f) * f,
+            drawPath(path, palette.aqua, alpha = (if (soft) 0.8f else 0.95f) * f,
                 style = Stroke(width = (if (soft) 34f else 4f) * px * (0.4f + 0.6f * f)))
         }
     }
@@ -154,21 +156,21 @@ private val CORNERS = intArrayOf(
 
 private data class GlowStyle(val intensity: Float, val speed: Float, val colors: List<Color>)
 
-private fun style(mode: GlowMode, level: Float, t: Float, animate: Boolean): GlowStyle = when (mode) {
+private fun style(mode: GlowMode, level: Float, t: Float, animate: Boolean, p: BrainPalette): GlowStyle = when (mode) {
     GlowMode.LISTENING -> GlowStyle(
         if (animate) 0.25f + 0.75f * level else 0.55f, 28f,
-        listOf(BrainColors.Amber, BrainColors.Aqua, BrainColors.Lilac, BrainColors.Amber),
+        listOf(p.amber, p.aqua, p.lilac, p.amber),
     )
     GlowMode.THINKING -> GlowStyle(
         if (animate) 0.55f + 0.15f * sin(t * 2f * PI.toFloat() * 0.8f) else 0.65f, 160f,
-        listOf(BrainColors.Lilac, BrainColors.Aqua, BrainColors.Lilac, BrainColors.Amber, BrainColors.Lilac),
+        listOf(p.lilac, p.aqua, p.lilac, p.amber, p.lilac),
     )
     GlowMode.SPEAKING -> GlowStyle(
         if (animate) 0.3f + 0.7f * level else 0.65f, 55f,
-        listOf(BrainColors.Amber, BrainColors.Lilac, BrainColors.Amber, BrainColors.Aqua, BrainColors.Amber),
+        listOf(p.amber, p.lilac, p.amber, p.aqua, p.amber),
     )
-    GlowMode.ERROR -> GlowStyle(0.45f, 0f, listOf(BrainColors.Rose, BrainColors.Amber, BrainColors.Rose))
-    GlowMode.OFF -> GlowStyle(0f, 0f, listOf(BrainColors.Amber, BrainColors.Amber))
+    GlowMode.ERROR -> GlowStyle(0.45f, 0f, listOf(p.rose, p.amber, p.rose))
+    GlowMode.OFF -> GlowStyle(0f, 0f, listOf(p.amber, p.amber))
 }
 
 /** Il perimetro dello schermo con i quattro raggi reali (tl, tr, br, bl). */

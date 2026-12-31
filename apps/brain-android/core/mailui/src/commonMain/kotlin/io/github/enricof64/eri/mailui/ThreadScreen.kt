@@ -145,6 +145,9 @@ internal fun ThreadScreen(
     val finance = remember(item.key, inbox.features.aiFinanceOrder) { if (inbox.features.aiFinanceOrder && box?.isAgent != true) io.github.enricof64.eri.mail.FinanceOrderSender(c.backend, scope, item.mailbox.id) else null }
     val queued = c.queued.collectAsState().value.filter { it.mailbox == item.mailbox.id && it.cid == item.cid }
     val spamSent = stringResource(Res.string.msg_spam_sent)
+    // the filter learns only from the person's own mailboxes; an assistant-owned one answers mail.unsupported, so it offers none of this
+    val teachFilter = box?.canTeachFilter != false
+    val managedByServer = stringResource(Res.string.fb_server_managed)
     val acts = MessageActions(
         reply = if (canSend) { mode, m -> startCompose(item.mailbox.id, mode, m.id) } else null,
         setStar = if (writable) { m, on -> c.actOnMessages(if (on) MailOp.STAR else MailOp.UNSTAR, listOf(m.id), onQueued = { msgNote = savedOffline }) { e -> msgNote = e?.let { "!" + it.code } } } else null,
@@ -152,8 +155,8 @@ internal fun ThreadScreen(
             val from = t.messages.indexOfFirst { it.id == m.id }
             c.actOnMessages(MailOp.UNREAD, t.messages.drop(maxOf(from, 0)).map { it.id }, onQueued = { msgNote = savedOffline }) { e -> msgNote = if (e == null) doneUnread else "!" + e.code }
         } else null,
-        reportSpam = if (inbox.features.mailFilter && writable) { m ->
-            scope.launch { msgNote = try { c.backend.filterFeedback(item.mailbox.id, m.id, FilterAction.SPAM); spamSent } catch (e: MailError) { "!" + e.code } }
+        reportSpam = if (inbox.features.mailFilter && writable && teachFilter) { m ->
+            scope.launch { msgNote = try { c.backend.filterFeedback(item.mailbox.id, m.id, FilterAction.SPAM); spamSent } catch (e: MailError) { if (e.code == MailPolish.UNSUPPORTED) managedByServer else "!" + e.code } }
         } else null,
         copy = { text -> clipboard.setText(AnnotatedString(text)) },
         translator = translator, phoneLang = env.phoneLanguage(), finance = finance,
@@ -178,7 +181,7 @@ internal fun ThreadScreen(
                 DropdownMenu(menu, { menu = false }) {
                     DropdownMenuItem({ Text(stringResource(Res.string.action_snooze)) }, onClick = { menu = false; snooze = true })
                     if (writable) DropdownMenuItem({ Text(stringResource(Res.string.folder_spam)) }, onClick = { menu = false; c.act(item, MailOp.SPAM); c.close() })
-                    if (inbox.features.mailFilter && last != null) FilterAction.entries.forEach { a ->
+                    if (inbox.features.mailFilter && teachFilter && last != null) FilterAction.entries.forEach { a ->
                         DropdownMenuItem({ Text(stringResource(feedbackText(a))) }, onClick = {
                             menu = false
                             scope.launch { filterNote = try { c.backend.filterFeedback(item.mailbox.id, last.id, a); "" } catch (e: MailError) { e.code } }
@@ -192,7 +195,7 @@ internal fun ThreadScreen(
                 Text(MailText.clean(item.subject).ifBlank { noSubject }, style = BrainType.cardTitle, color = colors.t1, maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.asHeading())
                 Row(Modifier.padding(top = Space.xs), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
                     if (item.inInbox) Text(stringResource(Res.string.folder_inbox), style = BrainType.label, color = colors.t2,
-                        modifier = Modifier.background(colors.s2, androidx.compose.foundation.shape.RoundedCornerShape(8.dp)).padding(horizontal = Space.xs, vertical = 2.dp))
+                        modifier = Modifier.background(colors.s2, androidx.compose.foundation.shape.RoundedCornerShape(io.github.enricof64.eri.ui.theme.Radii.thumb)).padding(horizontal = Space.xs, vertical = 2.dp))
                     Text(item.mailbox.label.ifBlank { item.mailbox.address }, style = BrainType.meta, color = colors.t3, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 }
             }
@@ -205,7 +208,7 @@ internal fun ThreadScreen(
         msgNote?.let { n -> Banner(if (n.startsWith("!")) stringResource(Res.string.msg_failed, n.drop(1)) else n, if (n.startsWith("!")) colors.rose else colors.aqua, actionLabel = stringResource(Res.string.action_dismiss), onAction = { msgNote = null }) }
         if (t.offline) Banner(stringResource(Res.string.thread_offline), colors.amber)
         MessageQueueBanner(queued, c::cancelQueued, c::retryQueued, c::dismissQueued)
-        filterNote?.let { Banner(if (it.isEmpty()) filterDone else stringResource(Res.string.fb_failed, it), if (it.isEmpty()) colors.aqua else colors.rose, actionLabel = stringResource(Res.string.action_dismiss), onAction = { filterNote = null }) }
+        filterNote?.let { Banner(if (it.isEmpty()) filterDone else if (it == MailPolish.UNSUPPORTED) managedByServer else stringResource(Res.string.fb_failed, it), if (it.isEmpty()) colors.aqua else colors.rose, actionLabel = stringResource(Res.string.action_dismiss), onAction = { filterNote = null }) }
         if (inbox.features.mailFilter) Box(Modifier.padding(horizontal = Space.margin)) { FilterChips(FilterLabels.of(item)) }
         t.error?.let { e -> if (t.messages.isEmpty()) Banner(stringResource(Res.string.thread_error), colors.rose, actionLabel = stringResource(Res.string.thread_retry), onAction = { c.open(item) }) }
         when {
