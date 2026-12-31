@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chat.ui
 
+import io.github.enricof64.eri.ui.theme.BrainFontSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -88,9 +89,9 @@ fun BoardCard(snap: BoardSnapshot, receivedAtMs: Long, pending: Set<String>, out
                     .padding(vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(stringResource(Res.string.chat_board_title), style = BrainType.bodySmall.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold), color = c.t1)
+                Text(stringResource(Res.string.chat_board_title), style = BrainType.bodySmall.copy(fontSize = BrainFontSize.s13, fontWeight = FontWeight.SemiBold), color = c.t1)
                 Spacer(Modifier.width(10.dp))
-                Text(head, style = BrainType.mono.copy(fontSize = 11.sp), color = c.t3, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                Text(head, style = BrainType.mono.copy(fontSize = BrainFontSize.s11), color = c.t3, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f))
                 if (model.live && anyRunning) {
                     CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 1.5.dp, color = c.t3)
@@ -128,7 +129,7 @@ private fun headline(m: BoardCardModel): String {
 
 @Composable
 private fun BoardTextButton(text: String, tint: androidx.compose.ui.graphics.Color, onClick: () -> Unit) {
-    Text(text, style = BrainType.bodySmall.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium), color = tint,
+    Text(text, style = BrainType.bodySmall.copy(fontSize = BrainFontSize.s12, fontWeight = FontWeight.Medium), color = tint,
         modifier = Modifier.clip(MaterialTheme.shapes.small).clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 6.dp))
 }
@@ -151,11 +152,11 @@ private fun BoardRow(boardId: String, row: BoardCardModel.Row, actions: BoardAct
     }
     Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).background(c.bg).padding(horizontal = 8.dp, vertical = 6.dp)) {
         Box(Modifier.size(22.dp).clip(CircleShape).border(1.dp, c.line2, CircleShape), contentAlignment = Alignment.Center) {
-            Text(row.n.toString(), style = BrainType.bodySmall.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold), color = c.t2)
+            Text(row.n.toString(), style = BrainType.bodySmall.copy(fontSize = BrainFontSize.s11, fontWeight = FontWeight.SemiBold), color = c.t2)
         }
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(row.title, style = BrainType.bodySmall.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium), color = c.t1)
+            Text(row.title, style = BrainType.bodySmall.copy(fontSize = BrainFontSize.s13, fontWeight = FontWeight.Medium), color = c.t1)
             val meta = listOfNotNull(
                 stateText,
                 row.agent.takeIf { it.isNotBlank() },
@@ -170,22 +171,22 @@ private fun BoardRow(boardId: String, row: BoardCardModel.Row, actions: BoardAct
                     BoardCardModel.Approval.NONE -> null
                 },
             ).joinToString(" · ")
-            Text(meta, style = BrainType.mono.copy(fontSize = 11.sp), color = if (row.view == BoardCardModel.View.BLOCKED) c.rose else c.t3,
+            Text(meta, style = BrainType.mono.copy(fontSize = BrainFontSize.s11), color = if (row.view == BoardCardModel.View.BLOCKED) c.rose else c.t3,
                 fontStyle = if (row.view == BoardCardModel.View.DOING) FontStyle.Italic else FontStyle.Normal)
             if (line.isNotBlank()) {
-                Text(line, style = BrainType.bodySmall.copy(fontSize = 12.sp), color = if (row.errorCode != null) c.rose else c.t1,
+                Text(line, style = BrainType.bodySmall.copy(fontSize = BrainFontSize.s12), color = if (row.errorCode != null) c.rose else c.t1,
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
         val ms = StepTimeline.duration(row.elapsedMs?.toDouble())
         if (ms.isNotEmpty()) {
             Spacer(Modifier.width(8.dp))
-            Text(ms, style = BrainType.mono.copy(fontSize = 11.sp), color = c.t3)
+            Text(ms, style = BrainType.mono.copy(fontSize = BrainFontSize.s11), color = c.t3)
         }
         if (row.canStop && actions.onStopCard != null) {
             Spacer(Modifier.width(6.dp))
             val desc = stringResource(Res.string.chat_board_stop_card, row.title)
-            Text(stringResource(Res.string.chat_board_stop), style = BrainType.bodySmall.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium), color = c.rose,
+            Text(stringResource(Res.string.chat_board_stop), style = BrainType.bodySmall.copy(fontSize = BrainFontSize.s12, fontWeight = FontWeight.Medium), color = c.rose,
                 modifier = Modifier.clip(MaterialTheme.shapes.small).clickable(role = Role.Button) { actions.onStopCard.invoke(boardId, row.id) }
                     .semantics { contentDescription = desc }.padding(horizontal = 6.dp, vertical = 4.dp))
         }

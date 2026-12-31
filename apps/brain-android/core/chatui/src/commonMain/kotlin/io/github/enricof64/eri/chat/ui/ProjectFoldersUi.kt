@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chat.ui
 
+import io.github.enricof64.eri.ui.theme.BrainFontSize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -544,7 +545,7 @@ fun CitationChips(citations: List<Citation>, onOpen: (Citation) -> Unit) {
     if (citations.isEmpty()) return
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         citations.forEach { c ->
-            ChatChip(c.label, selected = false, onClick = { onOpen(c) }, icon = Icons.Rounded.Description, height = 32.dp, fontSize = 12.5.sp,
+            ChatChip(c.label, selected = false, onClick = { onOpen(c) }, icon = Icons.Rounded.Description, height = 32.dp, fontSize = BrainFontSize.s12_5,
                 modifier = Modifier.widthIn(max = 240.dp))
         }
     }

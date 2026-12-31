@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chatui.code
 
+import io.github.enricof64.eri.ui.theme.Radii
+import io.github.enricof64.eri.ui.theme.BrainFontSize
 import io.github.enricof64.eri.ui.theme.assistantLabel
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -76,7 +78,7 @@ fun cliLabel(s: CodeSession): String =
 @Composable
 fun CliSessionRow(s: CodeSession, onOpen: () -> Unit, modifier: Modifier = Modifier) {
     val c = BrainTheme.colors
-    val shape = RoundedCornerShape(20.dp)
+    val shape = RoundedCornerShape(Radii.tile)
     val now = remember { kotlin.time.Clock.System.now().toEpochMilliseconds() }
     val label = cliLabel(s)
     Row(
@@ -90,10 +92,10 @@ fun CliSessionRow(s: CodeSession, onOpen: () -> Unit, modifier: Modifier = Modif
                 Text(CodeRules.title(s), style = BrainType.cardTitle, color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 CliChip(stringResource(Res.string.codecli_terminal))
             }
-            Text(label, style = BrainType.mono.copy(fontSize = 11.5.sp), color = c.t2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(label, style = BrainType.mono.copy(fontSize = BrainFontSize.s11_5), color = c.t2, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
                 listOfNotNull(s.path?.takeIf { it.isNotBlank() }, codeAgoText(s.updated, now)).joinToString(" · "),
-                style = BrainType.mono.copy(fontSize = 11.5.sp), color = c.t3, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                style = BrainType.mono.copy(fontSize = BrainFontSize.s11_5), color = c.t3, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -103,7 +105,7 @@ fun CliSessionRow(s: CodeSession, onOpen: () -> Unit, modifier: Modifier = Modif
 internal fun CliChip(text: String) {
     val c = BrainTheme.colors
     Text(
-        text, style = BrainType.mono.copy(fontSize = 11.sp, lineHeight = 18.sp), color = c.lilac, maxLines = 1,
+        text, style = BrainType.mono.copy(fontSize = BrainFontSize.s11, lineHeight = 18.sp), color = c.lilac, maxLines = 1,
         modifier = Modifier.height(18.dp).clip(RoundedCornerShape(5.dp)).background(c.s2).padding(horizontal = 6.dp),
     )
 }
@@ -134,14 +136,14 @@ fun CliTranscript(view: CliView, onRetry: () -> Unit, modifier: Modifier = Modif
     }
     Column(modifier.fillMaxWidth().background(c.bg)) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).clip(RoundedCornerShape(12.dp)).background(c.s1)
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).clip(RoundedCornerShape(Radii.iconTile)).background(c.s1)
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             QueriMascot(px = 1.dp)
             Column {
                 Text(stringResource(Res.string.codecli_banner), style = BrainType.bodySmall, color = c.t1)
-                Text(cliLabel(view.session), style = BrainType.mono.copy(fontSize = 11.sp), color = c.t3)
+                Text(cliLabel(view.session), style = BrainType.mono.copy(fontSize = BrainFontSize.s11), color = c.t3)
             }
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -166,7 +168,7 @@ fun CliTranscript(view: CliView, onRetry: () -> Unit, modifier: Modifier = Modif
 @Composable
 private fun CliBlockRow(b: CliBlock) {
     val c = BrainTheme.colors
-    val mono = BrainType.mono.copy(fontSize = 12.sp, lineHeight = 17.sp)
+    val mono = BrainType.mono.copy(fontSize = BrainFontSize.s12, lineHeight = 17.sp)
     when (b) {
         is CliBlock.Message -> CliCard(
             title = stringResource(if (b.user) Res.string.codecli_user else Res.string.codecli_assistant),
@@ -183,7 +185,7 @@ private fun CliBlockRow(b: CliBlock) {
 private fun CliCard(title: String, body: String, bodyStyle: androidx.compose.ui.text.TextStyle, tone: androidx.compose.ui.graphics.Color) {
     val c = BrainTheme.colors
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.s1).padding(horizontal = 12.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(Radii.iconTile)).background(c.s1).padding(horizontal = 12.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text(title, style = BrainType.meta, color = tone, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -329,7 +331,7 @@ fun CliMachinesList(machines: List<RemoteMachine>, onDisconnect: (String) -> Uni
         Text(stringResource(Res.string.codecli_machines_empty), style = BrainType.body, color = c.t3, modifier = modifier.padding(Space.xl))
     } else LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         items(machines, key = { it.id }) { m ->
-            val shape = RoundedCornerShape(20.dp)
+            val shape = RoundedCornerShape(Radii.tile)
             Row(
                 Modifier.fillMaxWidth().clip(shape).background(c.s1).border(BorderStroke(1.dp, c.line), shape).padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),

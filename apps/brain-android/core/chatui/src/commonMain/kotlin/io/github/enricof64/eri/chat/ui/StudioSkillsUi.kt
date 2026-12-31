@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chat.ui
 
+import io.github.enricof64.eri.ui.theme.Radii
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -164,7 +165,7 @@ fun StudioSkillsPanel(repository: BrainRepository, profileKey: String?) {
                         }
                     }
                     item("s-" + s.id) {
-                        val shape = RoundedCornerShape(20.dp)
+                        val shape = RoundedCornerShape(Radii.tile)
                         Column(
                             Modifier.fillMaxWidth().clip(shape).background(c.s1).border(1.dp, c.line, shape).padding(horizontal = 16.dp, vertical = 14.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp),

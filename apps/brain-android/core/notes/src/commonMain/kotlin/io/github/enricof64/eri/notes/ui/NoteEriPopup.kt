@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.notes.ui
 
+import io.github.enricof64.eri.ui.theme.Radii
+import io.github.enricof64.eri.ui.theme.BrainFontSize
 import io.github.enricof64.eri.ui.theme.assistantLabel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -73,7 +75,7 @@ fun NoteEriPopup(
     modifier: Modifier = Modifier,
 ) {
     val c = BrainTheme.colors
-    val shape = RoundedCornerShape(22.dp)
+    val shape = RoundedCornerShape(Radii.card)
     Column(
         modifier.fillMaxWidth().shadow(24.dp, shape, ambientColor = Color.Black.copy(alpha = 0.3f), spotColor = Color.Black.copy(alpha = 0.55f))
             .clip(shape).background(c.s1).border(1.dp, c.line2, shape)
@@ -83,12 +85,12 @@ fun NoteEriPopup(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             EriOrb(size = 26.dp, mode = orbMode, style = OrbStyle.Avatar)
-            Text(assistantName, style = BrainType.cardTitle.copy(fontSize = 14.sp), color = c.t1, modifier = Modifier.weight(1f))
+            Text(assistantName, style = BrainType.cardTitle.copy(fontSize = BrainFontSize.s14), color = c.t1, modifier = Modifier.weight(1f))
             Box(Modifier.size(30.dp).clip(CircleShape).clickable(role = Role.Button, onClick = a.close), contentAlignment = Alignment.Center) {
                 Icon(Icons.Rounded.Close, stringResource(Res.string.close), tint = c.t3, modifier = Modifier.size(18.dp))
             }
         }
-        val body = BrainType.bodySmall.copy(fontSize = 14.sp, lineHeight = 21.sp)
+        val body = BrainType.bodySmall.copy(fontSize = BrainFontSize.s14, lineHeight = 21.sp)
         if (!enabled) {
             Text(stringResource(Res.string.eri_disabled, assistantLabel()), style = body, color = c.t2)
             if (onAskChat != null) BrainChip(stringResource(Res.string.eri_open_chat), selected = false, onClick = onAskChat)
@@ -113,7 +115,7 @@ fun NoteEriPopup(
                         Text(stringResource(if (s.tasksFromChecklist) Res.string.eri_tasks_from_checklist else Res.string.eri_tasks_proposed, assistantLabel()),
                             style = BrainType.meta, color = c.t3)
                         s.tasks.forEachIndexed { i, t ->
-                            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { a.toggleTask(i) }.padding(vertical = 6.dp),
+                            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(Radii.chip)).clickable { a.toggleTask(i) }.padding(vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 CheckBox20(i in s.picked, enabled = true, onToggle = { a.toggleTask(i) })
                                 Text(t, style = body, color = c.t1)
@@ -132,7 +134,7 @@ fun NoteEriPopup(
                     EriState.Done.Remembered -> stringResource(Res.string.eri_remembered)
                     EriState.Done.SummaryAdded -> stringResource(Res.string.eri_summary_added)
                     EriState.Done.NoTasks -> stringResource(Res.string.eri_no_tasks)
-                }, style = BrainType.meta.copy(fontSize = 13.sp), color = c.t2)
+                }, style = BrainType.meta.copy(fontSize = BrainFontSize.s13), color = c.t2)
             }
         }
         if (f == null && !s.busy) {

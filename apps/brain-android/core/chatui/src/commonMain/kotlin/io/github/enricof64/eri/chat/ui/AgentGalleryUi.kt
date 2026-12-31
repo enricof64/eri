@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chat.ui
 
+import io.github.enricof64.eri.ui.theme.Radii
+import io.github.enricof64.eri.ui.theme.BrainFontSize
 import io.github.enricof64.eri.chatui.resources.proposals_entry
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -127,7 +129,7 @@ fun AgentGalleryPage(
         PageTopBar(stringResource(Res.string.agents_title), actions.onClose, subtitle = if (hub) null else stringResource(Res.string.agents_sub)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (hub) {
-                    actions.onRoster?.let { go -> ChatChip(stringResource(Res.string.roster_open), selected = false, onClick = go, height = 32.dp, fontSize = 12.sp) }
+                    actions.onRoster?.let { go -> ChatChip(stringResource(Res.string.roster_open), selected = false, onClick = go, height = 32.dp, fontSize = BrainFontSize.s12) }
                 }
                 ChatIconButton(Icons.Rounded.Add, stringResource(Res.string.agents_new), actions.onNew)
                 if (hub) {
@@ -151,15 +153,15 @@ fun AgentGalleryPage(
         }
         if (!hub) {
         actions.onRoster?.let { go ->
-            Text(stringResource(Res.string.roster_open), style = BrainType.bodySmall.copy(fontSize = 13.5.sp), color = c.t1,
+            Text(stringResource(Res.string.roster_open), style = BrainType.bodySmall.copy(fontSize = BrainFontSize.s13_5), color = c.t1,
                 modifier = Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = go).padding(horizontal = 20.dp, vertical = 14.dp))
         }
         actions.onCrews?.let { go ->
-            Text(stringResource(Res.string.crews_entry), style = BrainType.bodySmall.copy(fontSize = 13.5.sp), color = c.t1,
+            Text(stringResource(Res.string.crews_entry), style = BrainType.bodySmall.copy(fontSize = BrainFontSize.s13_5), color = c.t1,
                 modifier = Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = go).padding(horizontal = 20.dp, vertical = 14.dp))
         }
         actions.onProposals?.let { go ->
-            Text(org.jetbrains.compose.resources.stringResource(io.github.enricof64.eri.chatui.resources.Res.string.proposals_entry), style = BrainType.bodySmall.copy(fontSize = 13.5.sp), color = c.t1,
+            Text(org.jetbrains.compose.resources.stringResource(io.github.enricof64.eri.chatui.resources.Res.string.proposals_entry), style = BrainType.bodySmall.copy(fontSize = BrainFontSize.s13_5), color = c.t1,
                 modifier = Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = go).padding(horizontal = 20.dp, vertical = 14.dp))
         }
         Row(
@@ -168,7 +170,7 @@ fun AgentGalleryPage(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(stringResource(Res.string.gallery_resume), style = BrainType.bodySmall.copy(fontSize = 13.5.sp), color = c.t2, modifier = Modifier.weight(1f))
+            Text(stringResource(Res.string.gallery_resume), style = BrainType.bodySmall.copy(fontSize = BrainFontSize.s13_5), color = c.t2, modifier = Modifier.weight(1f))
             io.github.enricof64.eri.ui.components.BrainSwitch(checked = resume, onCheckedChange = { actions.onResume(it) })
         }
         }
@@ -238,7 +240,7 @@ private fun CardShell(
     content: @Composable () -> Unit,
 ) {
     val c = BrainTheme.colors
-    val shape = RoundedCornerShape(20.dp)
+    val shape = RoundedCornerShape(Radii.tile)
     Box(
         Modifier.fillMaxWidth().heightIn(min = 132.dp).clip(shape)
             .then(
@@ -257,7 +259,7 @@ private fun CardShell(
 private fun CardText(name: String, description: String, dim: Boolean = false) {
     val c = BrainTheme.colors
     Spacer(Modifier.size(14.dp))
-    Text(name, style = BrainType.cardTitle.copy(fontSize = 15.sp, letterSpacing = (-0.2).sp), maxLines = 1,
+    Text(name, style = BrainType.cardTitle.copy(fontSize = BrainFontSize.s15, letterSpacing = (-0.2).sp), maxLines = 1,
         overflow = TextOverflow.Ellipsis, color = if (dim) c.t2 else c.t1)
     if (description.isNotBlank()) {
         Spacer(Modifier.size(4.dp))

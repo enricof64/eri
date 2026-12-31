@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chat.ui
 
+import io.github.enricof64.eri.ui.theme.Radii
+import io.github.enricof64.eri.ui.theme.BrainFontSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -69,7 +71,7 @@ fun TimerCard(timer: ChatTimer, onCancel: ((ChatTimer) -> Unit)?) {
     val label = timer.label.ifBlank { stringResource(Res.string.timer_label) }
     val ended = state == ChatTimer.DONE || state == ChatTimer.CANCELLED
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(Radii.tile),
         color = io.github.enricof64.eri.ui.theme.BrainTheme.colors.s1,
         border = androidx.compose.foundation.BorderStroke(1.dp,
             if (state == ChatTimer.DONE) io.github.enricof64.eri.ui.theme.BrainTheme.colors.t1 else io.github.enricof64.eri.ui.theme.BrainTheme.colors.line),
@@ -87,7 +89,7 @@ fun TimerCard(timer: ChatTimer, onCancel: ((ChatTimer) -> Unit)?) {
             }
             Text(
                 if (state == ChatTimer.DONE) stringResource(Res.string.timer_done) else ChatTimers.clock(left),
-                style = io.github.enricof64.eri.ui.theme.BrainType.bigNumber.copy(fontFamily = io.github.enricof64.eri.ui.theme.BrainFonts.GeistMono, fontSize = 32.sp, lineHeight = 36.sp),
+                style = io.github.enricof64.eri.ui.theme.BrainType.bigNumber.copy(fontFamily = io.github.enricof64.eri.ui.theme.BrainFonts.GeistMono, fontSize = BrainFontSize.s32, lineHeight = 36.sp),
                 color = when (state) {
                     ChatTimer.DONE -> MaterialTheme.colorScheme.primary
                     ChatTimer.RUNNING -> MaterialTheme.colorScheme.onSurface

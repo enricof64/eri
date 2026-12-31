@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.brainshell.sections
 
+import io.github.enricof64.eri.ui.theme.Radii
 import io.github.enricof64.eri.ui.theme.assistantLabel
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -298,7 +299,7 @@ private fun indexOf(days: List<InboxDay>, id: String): Int? {
 private fun OfflineBanner() {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = Space.gutter, vertical = Space.xs)
-            .clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .clip(RoundedCornerShape(Radii.iconTile)).background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .padding(horizontal = Space.md, vertical = Space.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -350,7 +351,7 @@ private fun InboxCard(
     val c = BrainTheme.colors
     val time = SectionDates.hm(SectionDates.localMoment(n.createdAt.toLong()).minute)
     Surface(
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(Radii.card),
         // opaque bg (not transparent): the swipe-to-delete background must not show through
         color = if (n.read) c.bg else c.s1,
         contentColor = if (n.read) c.t2 else c.t1,
@@ -359,7 +360,7 @@ private fun InboxCard(
     ) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
             Box(
-                Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(c.s2),
+                Modifier.size(36.dp).clip(RoundedCornerShape(Radii.iconTile)).background(c.s2),
                 contentAlignment = Alignment.Center,
             ) { Icon(cat.icon(), contentDescription = stringResource(cat.labelRes()), tint = c.t2, modifier = Modifier.size(20.dp)) }
             Spacer(Modifier.width(Space.md))

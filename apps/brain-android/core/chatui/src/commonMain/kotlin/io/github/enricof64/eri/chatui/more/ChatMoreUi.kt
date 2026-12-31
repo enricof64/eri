@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chatui.more
 
+import io.github.enricof64.eri.ui.theme.Radii
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -210,7 +211,7 @@ private fun ChoiceRow(title: String, selected: String, options: List<Pair<String
         Text(title, style = BrainType.body, color = c.t1)
         Box(Modifier.padding(top = Space.xs)) {
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.s2).border(BorderStroke(1.dp, c.line), RoundedCornerShape(14.dp))
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(Radii.row)).background(c.s2).border(BorderStroke(1.dp, c.line), RoundedCornerShape(Radii.row))
                     .clickable { open = true }.padding(horizontal = Space.md, vertical = Space.md),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.tasks.screens
 
+import io.github.enricof64.eri.ui.theme.BrainTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -53,7 +54,6 @@ import io.github.enricof64.eri.tasks.data.Shares
 import io.github.enricof64.eri.tasks.data.TasksStatus
 import io.github.enricof64.eri.tasks.sync.SyncStatus
 import io.github.enricof64.eri.ui.components.SectionCard
-import io.github.enricof64.eri.ui.theme.BrainColors
 import io.github.enricof64.eri.ui.theme.Space
 import kotlinx.coroutines.launch
 
@@ -113,7 +113,7 @@ fun TaskSettingsContent(
             Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(Space.lg),
             verticalArrangement = Arrangement.spacedBy(Space.lg),
         ) {
-            SectionCard(title = stringResource(Res.string.sync), icon = Icons.Rounded.Sync, accent = BrainColors.Aqua) {
+            SectionCard(title = stringResource(Res.string.sync), icon = Icons.Rounded.Sync, accent = BrainTheme.colors.aqua) {
                 Column(verticalArrangement = Arrangement.spacedBy(Space.sm)) {
                     val last = status.lastSyncAt
                     Text(if (last != null) stringResource(Res.string.last_sync,
@@ -135,7 +135,7 @@ fun TaskSettingsContent(
             }
 
             work?.let { w ->
-                SectionCard(title = stringResource(Res.string.work_list_title), icon = Icons.Rounded.Work, accent = BrainColors.Lilac) {
+                SectionCard(title = stringResource(Res.string.work_list_title), icon = Icons.Rounded.Work, accent = BrainTheme.colors.lilac) {
                     Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(stringResource(Res.string.work_list_setting), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
@@ -155,7 +155,7 @@ fun TaskSettingsContent(
                 }
             }
 
-            SectionCard(title = stringResource(Res.string.lists_settings), icon = Icons.AutoMirrored.Rounded.List, accent = BrainColors.Lilac) {
+            SectionCard(title = stringResource(Res.string.lists_settings), icon = Icons.AutoMirrored.Rounded.List, accent = BrainTheme.colors.lilac) {
                 Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
                     lists.forEach { l ->
                         Row(verticalAlignment = Alignment.CenterVertically) {

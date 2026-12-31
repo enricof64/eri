@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chat.usage
 
+import io.github.enricof64.eri.ui.theme.Radii
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -113,12 +114,12 @@ private fun DayBars(r: UsageReport, tokens: Boolean) {
     val peak = values.indices.maxByOrNull { values[it] }?.takeIf { values[it] > 0 }
     val label = stringResource(if (tokens) Res.string.usage_chart_tokens else Res.string.usage_chart_answers, r.days)
     Row(
-        Modifier.fillMaxWidth().height(140.dp).background(c.s1, RoundedCornerShape(12.dp)).padding(horizontal = Space.sm, vertical = Space.sm).semantics { contentDescription = label },
+        Modifier.fillMaxWidth().height(140.dp).background(c.s1, RoundedCornerShape(Radii.iconTile)).padding(horizontal = Space.sm, vertical = Space.sm).semantics { contentDescription = label },
         horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.Bottom,
     ) {
         values.forEachIndexed { i, v ->
             Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.BottomCenter) {
-                if (v > 0) Box(Modifier.fillMaxWidth().fillMaxHeight(maxOf(0.02f, v.toFloat() / max)).background(if (i == peak) c.amber else c.aqua, RoundedCornerShape(3.dp)))
+                if (v > 0) Box(Modifier.fillMaxWidth().fillMaxHeight(maxOf(0.02f, v.toFloat() / max)).background(if (i == peak) c.amber else c.aqua, RoundedCornerShape(Radii.track)))
             }
         }
     }

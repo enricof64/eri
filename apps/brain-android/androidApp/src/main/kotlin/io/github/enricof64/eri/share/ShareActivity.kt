@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.share
 
+import io.github.enricof64.eri.ui.theme.Radii
 import io.github.enricof64.eri.R
 import androidx.compose.ui.res.stringResource
 import io.github.enricof64.eri.ui.theme.assistantLabel
@@ -320,7 +321,7 @@ private fun ShareSheet(vm: ShareViewModel, onClose: () -> Unit) {
 private fun FileRow(f: ShareFile, thumb: Bitmap?) {
     Row(Modifier.fillMaxWidth().padding(vertical = Space.xs), verticalAlignment = Alignment.CenterVertically) {
         Box(
-            Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh),
+            Modifier.size(44.dp).clip(RoundedCornerShape(Radii.chip)).background(MaterialTheme.colorScheme.surfaceContainerHigh),
             contentAlignment = Alignment.Center,
         ) {
             if (thumb != null) {

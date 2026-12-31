@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.brainshell.work
 
+import io.github.enricof64.eri.ui.theme.Radii
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -107,7 +108,7 @@ fun TicketRow(t: Ticket, meta: String, onClick: () -> Unit) {
     val due = dueLabel(t.due)
     val desc = stringResource(Res.string.work_ticket_row_cd, t.key, t.title)
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp))
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(Radii.iconTile))
             .clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = desc }
             .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -142,7 +143,7 @@ fun MiniChip(text: String, dot: Color? = null) {
 @Composable
 fun ProjectBadge(name: String, tint: Color) {
     Box(
-        Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(tint.copy(alpha = 0.16f)),
+        Modifier.size(40.dp).clip(RoundedCornerShape(Radii.iconTile)).background(tint.copy(alpha = 0.16f)),
         contentAlignment = Alignment.Center,
     ) {
         Text(initials(name), style = BrainType.label.copy(fontWeight = FontWeight.SemiBold), color = tint)

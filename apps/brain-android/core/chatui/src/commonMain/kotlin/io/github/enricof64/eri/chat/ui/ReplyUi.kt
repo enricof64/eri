@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chat.ui
 
+import io.github.enricof64.eri.ui.theme.Radii
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -132,7 +133,7 @@ fun ReplyQuoteBlock(q: ReplyRef, assistantName: String, onOpen: ((String) -> Uni
     val open = onOpen?.takeIf { ReplyQuote.tappable(q) && id != null }
     val openLabel = stringResource(Res.string.reply_quote_open)
     Row(
-        modifier.fillMaxWidth().height(IntrinsicSize.Min).clip(RoundedCornerShape(8.dp)).background(c.s3.copy(alpha = 0.55f))
+        modifier.fillMaxWidth().height(IntrinsicSize.Min).clip(RoundedCornerShape(Radii.thumb)).background(c.s3.copy(alpha = 0.55f))
             .then(if (open != null) Modifier.clickable(role = Role.Button) { open(id!!) } else Modifier)
             .semantics(mergeDescendants = true) { contentDescription = listOf(who, q.excerpt).joinToString(": ") + (if (open != null) ". $openLabel" else "") },
     ) {
@@ -152,7 +153,7 @@ fun ReplyChip(q: ReplyRef, assistantName: String, whatsapp: Boolean, onCancel: (
     val title = stringResource(Res.string.reply_to_name, who)
     val note = stringResource(Res.string.reply_whatsapp_note)
     Row(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.s2).height(IntrinsicSize.Min)
+        modifier.fillMaxWidth().clip(RoundedCornerShape(Radii.iconTile)).background(c.s2).height(IntrinsicSize.Min)
             .semantics(mergeDescendants = false) { contentDescription = title + ": " + q.excerpt },
         verticalAlignment = Alignment.CenterVertically,
     ) {

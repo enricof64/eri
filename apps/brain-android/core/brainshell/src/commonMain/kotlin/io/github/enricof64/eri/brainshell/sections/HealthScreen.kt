@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.brainshell.sections
 
+import io.github.enricof64.eri.ui.theme.Radii
+import io.github.enricof64.eri.ui.theme.BrainFontSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -203,12 +205,12 @@ private fun WeekBarsCard(k: HealthKind, series: List<HealthScore>) {
             days.forEachIndexed { i, d ->
                 val last = i == days.lastIndex
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if (last) Text(fmt1(d.value), style = BrainType.mono.copy(fontSize = 11.sp), color = c.t1)
+                    if (last) Text(fmt1(d.value), style = BrainType.mono.copy(fontSize = BrainFontSize.s11), color = c.t1)
                     Box(
                         Modifier.fillMaxWidth().height((64 * ((d.value ?: 0.0) / max).toFloat().coerceIn(0.04f, 1f)).dp)
-                            .clip(RoundedCornerShape(6.dp)).background(if (last) k.themeColor else c.s3),
+                            .clip(RoundedCornerShape(Radii.tag)).background(if (last) k.themeColor else c.s3),
                     )
-                    Text(narrowWeekday(d.at ?: ""), style = BrainType.overline.copy(fontSize = 11.sp), color = c.t3)
+                    Text(narrowWeekday(d.at ?: ""), style = BrainType.overline.copy(fontSize = BrainFontSize.s11), color = c.t3)
                 }
             }
         }

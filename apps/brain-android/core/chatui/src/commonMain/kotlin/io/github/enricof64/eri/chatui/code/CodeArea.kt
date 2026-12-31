@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chatui.code
 
+import io.github.enricof64.eri.ui.theme.BrainFontSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -106,7 +107,7 @@ internal fun StatusChip(status: String) {
         CodeRules.Tone.BAD -> c.rose
     }
     Text(
-        label, style = BrainType.mono.copy(fontSize = 11.sp, lineHeight = 18.sp), color = fg, maxLines = 1,
+        label, style = BrainType.mono.copy(fontSize = BrainFontSize.s11, lineHeight = 18.sp), color = fg, maxLines = 1,
         modifier = Modifier.height(18.dp).clip(RoundedCornerShape(5.dp)).background(c.s2).padding(horizontal = 6.dp),
     )
 }

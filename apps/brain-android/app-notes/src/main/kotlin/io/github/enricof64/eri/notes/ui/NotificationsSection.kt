@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.notes.ui
 
+import io.github.enricof64.eri.ui.theme.BrainTheme
 import android.Manifest
 import android.app.Activity
 import android.content.Intent
@@ -33,7 +34,6 @@ import io.github.enricof64.eri.notes.push.NotesNotifier
 import io.github.enricof64.eri.notes.push.NotesPushChannel
 import io.github.enricof64.eri.notes.push.NotesPushManager
 import io.github.enricof64.eri.ui.components.SectionCard
-import io.github.enricof64.eri.ui.theme.BrainColors
 import io.github.enricof64.eri.ui.theme.Space
 
 /**
@@ -56,7 +56,7 @@ fun NotificationsSection() {
         denied = !granted
         if (granted) enable()
     }
-    SectionCard(title = stringResource(R.string.notif_settings_title), icon = Icons.Rounded.Notifications, accent = BrainColors.Aqua) {
+    SectionCard(title = stringResource(R.string.notif_settings_title), icon = Icons.Rounded.Notifications, accent = BrainTheme.colors.aqua) {
         Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {

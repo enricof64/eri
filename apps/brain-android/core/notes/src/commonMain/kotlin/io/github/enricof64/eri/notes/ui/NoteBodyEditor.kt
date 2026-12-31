@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.notes.ui
 
+import io.github.enricof64.eri.ui.theme.Radii
+import io.github.enricof64.eri.ui.theme.BrainFontSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -284,7 +286,7 @@ fun rememberNoteTextState(key: Any, initial: String, onChange: (String) -> Unit)
 fun NoteTitleField(state: NoteTextState, readOnly: Boolean, placeholder: String, modifier: Modifier = Modifier) {
     val c = BrainTheme.colors
     val scale = LocalNoteScale.current
-    val style = TextStyle(fontFamily = BrainFonts.Geist, fontWeight = FontWeight.SemiBold, fontSize = 28.sp * scale,
+    val style = TextStyle(fontFamily = BrainFonts.Geist, fontWeight = FontWeight.SemiBold, fontSize = BrainFontSize.s28 * scale,
         lineHeight = 32.2.sp * scale, letterSpacing = (-0.8).sp, color = c.t1)
     val a = state.active
     val title = state.parts.title
@@ -320,9 +322,9 @@ fun NoteBodyBlocks(
 ) {
     val c = BrainTheme.colors
     val scale = LocalNoteScale.current
-    val body = TextStyle(fontFamily = BrainFonts.Geist, fontWeight = FontWeight.Normal, fontSize = 16.sp * scale,
+    val body = TextStyle(fontFamily = BrainFonts.Geist, fontWeight = FontWeight.Normal, fontSize = BrainFontSize.s16 * scale,
         lineHeight = 25.6.sp * scale, color = c.t1)
-    val item = body.copy(fontSize = 15.5.sp * scale, lineHeight = 21.7.sp * scale)
+    val item = body.copy(fontSize = BrainFontSize.s15_5 * scale, lineHeight = 21.7.sp * scale)
     val markdown = remember(c) { MarkdownLite(c) }
     LaunchedEffect(state.focusToken) {
         if (state.focusToken > 0) runCatching { state.requester(state.focusTarget).requestFocus() }
@@ -423,7 +425,7 @@ internal fun rememberCursorKeeper(value: TextFieldValue): CursorKeeper {
 @Composable
 fun CheckBox20(checked: Boolean, enabled: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
     val c = BrainTheme.colors
-    val shape = RoundedCornerShape(6.dp)
+    val shape = RoundedCornerShape(Radii.tag)
     Box(
         modifier.size(20.dp).clip(shape)
             .background(if (checked) c.t1 else Color.Transparent)

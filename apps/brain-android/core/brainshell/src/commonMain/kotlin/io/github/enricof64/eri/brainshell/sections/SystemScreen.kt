@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.brainshell.sections
 
+import io.github.enricof64.eri.ui.theme.BrainFontSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -115,12 +116,12 @@ private fun EriStatusCard(s: SystemStatus, refreshing: Boolean, onSync: () -> Un
                         down == 0 -> stringResource(Res.string.life_system_fine)
                         else -> pluralStringResource(Res.plurals.life_system_down, down, down)
                     },
-                    style = BrainType.cardTitle.copy(fontSize = 16.sp), color = c.t1,
+                    style = BrainType.cardTitle.copy(fontSize = BrainFontSize.s16), color = c.t1,
                 )
                 val server = stringResource(Res.string.life_system_server, s.serverVersion ?: "?")
                 Text(
                     server + (s.lastIngestAt?.let { " · " + stringResource(Res.string.life_system_last_ingest_lower, relativeDayText(it) + " " + timeText(it)) } ?: ""),
-                    style = BrainType.mono.copy(fontSize = 11.sp), color = c.t3,
+                    style = BrainType.mono.copy(fontSize = BrainFontSize.s11), color = c.t3,
                 )
             }
             BrainButton(stringResource(Res.string.life_system_sync), { syncing = true; onSync() }, filled = true, height = 36.dp)

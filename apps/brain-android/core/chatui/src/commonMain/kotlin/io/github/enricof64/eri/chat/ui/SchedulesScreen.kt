@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chat.ui
 
+import io.github.enricof64.eri.ui.theme.Radii
+import io.github.enricof64.eri.ui.theme.BrainFontSize
 import io.github.enricof64.eri.ui.theme.assistantLabel
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -171,14 +173,14 @@ private fun ScheduleList(st: SchedulesState, vm: SchedulesViewModel, words: Sche
             item("empty") {
                 io.github.enricof64.eri.ui.components.BrainDashedEmpty {
                     io.github.enricof64.eri.ui.components.EriOrb(size = 72.dp, style = io.github.enricof64.eri.ui.components.OrbStyle(core = 0.56f, halo = false))
-                    Text(stringResource(Res.string.sched_empty_title), style = io.github.enricof64.eri.ui.theme.BrainType.cardTitle.copy(fontSize = 16.sp), color = c.t1)
-                    Text(stringResource(Res.string.sched_empty_example), style = io.github.enricof64.eri.ui.theme.BrainType.bodySmall.copy(fontSize = 13.sp),
+                    Text(stringResource(Res.string.sched_empty_title), style = io.github.enricof64.eri.ui.theme.BrainType.cardTitle.copy(fontSize = BrainFontSize.s16), color = c.t1)
+                    Text(stringResource(Res.string.sched_empty_example), style = io.github.enricof64.eri.ui.theme.BrainType.bodySmall.copy(fontSize = BrainFontSize.s13),
                         color = c.t3, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.widthIn(max = 260.dp))
                 }
             }
         }
         items(st.schedules, key = { it.id }) { s ->
-            val shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp)
+            val shape = androidx.compose.foundation.shape.RoundedCornerShape(Radii.tile)
             Row(
                 Modifier.fillMaxWidth().clip(shape).background(c.s1).border(1.dp, c.line, shape).clickable { onOpen(s) }
                     .padding(horizontal = 16.dp, vertical = 14.dp),
@@ -189,12 +191,12 @@ private fun ScheduleList(st: SchedulesState, vm: SchedulesViewModel, words: Sche
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(s.name, style = io.github.enricof64.eri.ui.theme.BrainType.cardTitle, color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    val mono = io.github.enricof64.eri.ui.theme.BrainType.mono.copy(fontSize = 11.5.sp)
+                    val mono = io.github.enricof64.eri.ui.theme.BrainType.mono.copy(fontSize = BrainFontSize.s11_5)
                     Text(s.schedule.summary(words), style = mono, color = c.t2, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val next = if (s.enabled) whenText(s.nextRun) else null
                     Text(next?.let { stringResource(Res.string.sched_next, it) } ?: stringResource(Res.string.sched_paused), style = mono, color = c.t3)
                     val last = if (s.running) statusLabel("running") else statusLabel(s.lastStatus)
-                    last?.let { Text(stringResource(Res.string.sched_last, it), style = io.github.enricof64.eri.ui.theme.BrainType.meta.copy(fontSize = 12.sp),
+                    last?.let { Text(stringResource(Res.string.sched_last, it), style = io.github.enricof64.eri.ui.theme.BrainType.meta.copy(fontSize = BrainFontSize.s12),
                         color = if (s.lastStatus == "ok" || s.running) c.t3 else c.rose) }
                 }
                 io.github.enricof64.eri.ui.components.BrainSwitch(checked = s.enabled, onCheckedChange = { vm.setEnabled(s, it) })
@@ -204,7 +206,7 @@ private fun ScheduleList(st: SchedulesState, vm: SchedulesViewModel, words: Sche
             item("others-h") {
                 Column(Modifier.padding(start = 4.dp, end = 4.dp, top = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(stringResource(Res.string.auto_others_title), style = io.github.enricof64.eri.ui.theme.BrainType.cardTitle, color = c.t1)
-                    Text(stringResource(Res.string.auto_others_intro, assistantLabel()), style = io.github.enricof64.eri.ui.theme.BrainType.meta.copy(fontSize = 12.sp), color = c.t3)
+                    Text(stringResource(Res.string.auto_others_intro, assistantLabel()), style = io.github.enricof64.eri.ui.theme.BrainType.meta.copy(fontSize = BrainFontSize.s12), color = c.t3)
                 }
             }
             items(st.others, key = { "o-" + it.id }) { a -> OtherAutomationCard(a) }
@@ -220,9 +222,9 @@ private fun ScheduleList(st: SchedulesState, vm: SchedulesViewModel, words: Sche
 @Composable
 private fun OtherAutomationCard(a: AutomationItem) {
     val c = io.github.enricof64.eri.ui.theme.BrainTheme.colors
-    val shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp)
-    val mono = io.github.enricof64.eri.ui.theme.BrainType.mono.copy(fontSize = 11.5.sp)
-    val meta = io.github.enricof64.eri.ui.theme.BrainType.meta.copy(fontSize = 12.sp)
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(Radii.tile)
+    val mono = io.github.enricof64.eri.ui.theme.BrainType.mono.copy(fontSize = BrainFontSize.s11_5)
+    val meta = io.github.enricof64.eri.ui.theme.BrainType.meta.copy(fontSize = BrainFontSize.s12)
     Row(
         Modifier.fillMaxWidth().clip(shape).background(c.s1).border(1.dp, c.line, shape).padding(horizontal = 16.dp, vertical = 14.dp)
             .semantics(mergeDescendants = true) {},

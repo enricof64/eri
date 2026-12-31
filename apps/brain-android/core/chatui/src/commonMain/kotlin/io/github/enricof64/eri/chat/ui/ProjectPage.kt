@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chat.ui
 
+import io.github.enricof64.eri.ui.theme.Radii
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -418,7 +419,7 @@ private fun ProjectTopBar(p: HistoryProject, a: ProjectPageActions, extras: List
 @Composable
 private fun PageCard(modifier: Modifier, onClick: () -> Unit, content: @Composable () -> Unit) {
     val c = BrainTheme.colors
-    Surface(onClick = onClick, modifier = modifier, shape = RoundedCornerShape(20.dp), color = c.s1, border = BorderStroke(1.dp, c.line)) {
+    Surface(onClick = onClick, modifier = modifier, shape = RoundedCornerShape(Radii.tile), color = c.s1, border = BorderStroke(1.dp, c.line)) {
         Column(Modifier.padding(Space.lg), verticalArrangement = Arrangement.spacedBy(Space.xs)) { content() }
     }
 }
@@ -655,7 +656,7 @@ fun projectArtifacts(library: List<ArtifactSummary>, chatIds: Set<String>): List
 @Composable
 fun ProjectListRow(p: HistoryProject, detail: String?, onPin: ((Boolean) -> Unit)? = null, onClick: () -> Unit) {
     val c = BrainTheme.colors
-    val shape = RoundedCornerShape(20.dp)
+    val shape = RoundedCornerShape(Radii.tile)
     var menu by remember { mutableStateOf(false) }
     Box {
         Row(
@@ -692,7 +693,7 @@ fun ProjectSearchField(query: String, onChange: (String) -> Unit, modifier: Modi
     OutlinedTextField(
         query, onChange, singleLine = true, modifier = modifier.fillMaxWidth(),
         placeholder = { Text(stringResource(Res.string.projects_search)) },
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(Radii.field),
     )
 }
 

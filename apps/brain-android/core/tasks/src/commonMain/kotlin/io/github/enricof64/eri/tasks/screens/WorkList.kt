@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.tasks.screens
 
+import io.github.enricof64.eri.ui.theme.Radii
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -69,7 +70,7 @@ fun WorkListScreen(work: WorkTasks?, error: String?, onMenu: () -> Unit, errorCo
                     val link = WorkTaskRules.safeLink(t)
                     val cd = stringResource(Res.string.work_list_open_cd, t.key, t.title)
                     Row(
-                        Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(14.dp))
+                        Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(Radii.row))
                             .clickable(enabled = link != null, role = Role.Button) { link?.let { runCatching { uri.openUri(it) } } }
                             .semantics { contentDescription = cd }
                             .padding(horizontal = 10.dp, vertical = 8.dp),

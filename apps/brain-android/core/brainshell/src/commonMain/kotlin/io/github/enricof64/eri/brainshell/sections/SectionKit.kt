@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.brainshell.sections
 
+import io.github.enricof64.eri.ui.theme.Radii
+import io.github.enricof64.eri.ui.theme.BrainFontSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -81,7 +83,7 @@ fun Pill(text: String, modifier: Modifier = Modifier, color: Color = BrainTheme.
     ) {
         if (icon != null) Icon(icon, null, tint = color, modifier = Modifier.size(14.dp))
         else Box(Modifier.size(6.dp).clip(CircleShape).background(color))
-        Text(text, style = BrainType.label.copy(fontSize = 12.sp), color = c.t2, maxLines = 1)
+        Text(text, style = BrainType.label.copy(fontSize = BrainFontSize.s12), color = c.t2, maxLines = 1)
     }
 }
 
@@ -89,12 +91,12 @@ fun Pill(text: String, modifier: Modifier = Modifier, color: Color = BrainTheme.
 @Composable
 fun LeadingTile(icon: ImageVector? = null, initials: String? = null, tint: Color = BrainTheme.colors.t2) {
     val c = BrainTheme.colors
-    val shape = if (initials != null) CircleShape else androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
+    val shape = if (initials != null) CircleShape else androidx.compose.foundation.shape.RoundedCornerShape(Radii.iconTile)
     Box(
         Modifier.size(40.dp).clip(shape).background(c.s2).border(1.dp, if (initials != null) c.line2 else Color.Transparent, shape),
         contentAlignment = Alignment.Center,
     ) {
-        if (initials != null) Text(initials, style = BrainType.label.copy(fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), color = c.t1)
+        if (initials != null) Text(initials, style = BrainType.label.copy(fontSize = BrainFontSize.s13, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), color = c.t1)
         else if (icon != null) Icon(icon, null, tint = tint, modifier = Modifier.size(20.dp))
     }
 }
@@ -121,7 +123,7 @@ fun DirectoryRow(
         Row(Modifier.padding(horizontal = 20.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             leading()
             androidx.compose.foundation.layout.Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(title, style = BrainType.body.copy(fontSize = 15.5.sp), color = c.t1, maxLines = titleLines, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                Text(title, style = BrainType.body.copy(fontSize = BrainFontSize.s15_5), color = c.t1, maxLines = titleLines, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 meta?.takeIf { it.isNotBlank() }?.let { Text(it, style = BrainType.meta, color = c.t3, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
                 body?.takeIf { it.isNotBlank() }?.let { Text(it, style = BrainType.meta, color = c.t2, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
             }
@@ -144,7 +146,7 @@ fun SectionHeader(title: String, subtitle: String? = null, trailing: (@Composabl
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(title, style = BrainType.screenTitle, color = c.t1)
-            subtitle?.let { Text(it, style = BrainType.bodySmall.copy(fontSize = 13.5.sp), color = c.t2) }
+            subtitle?.let { Text(it, style = BrainType.bodySmall.copy(fontSize = BrainFontSize.s13_5), color = c.t2) }
         }
         trailing?.invoke()
     }

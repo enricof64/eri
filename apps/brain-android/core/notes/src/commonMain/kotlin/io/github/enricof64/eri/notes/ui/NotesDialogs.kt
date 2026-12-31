@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.notes.ui
 
+import io.github.enricof64.eri.ui.theme.BrainFontSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -48,7 +49,7 @@ fun NoteFolderDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = c.s1,
-        title = { Text(title, style = BrainType.cardTitle.copy(fontSize = 19.sp), color = c.t1) },
+        title = { Text(title, style = BrainType.cardTitle.copy(fontSize = BrainFontSize.s19), color = c.t1) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(value = value, onValueChange = { value = it }, singleLine = true,

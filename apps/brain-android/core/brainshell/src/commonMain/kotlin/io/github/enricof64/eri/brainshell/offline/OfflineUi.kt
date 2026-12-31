@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.brainshell.offline
 
+import io.github.enricof64.eri.ui.theme.Radii
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -80,7 +81,7 @@ fun OfflineBanner(host: OfflinePackHost, modifier: Modifier = Modifier) {
     val age = AgeText.of(n.ageMs).text()
     Surface(
         color = c.amberContainer,
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(Radii.row),
         modifier = modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 12.dp, vertical = 6.dp).fillMaxWidth(),
     ) {
         Text(

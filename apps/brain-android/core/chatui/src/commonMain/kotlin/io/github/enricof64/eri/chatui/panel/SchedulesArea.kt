@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chatui.panel
 
+import io.github.enricof64.eri.ui.theme.Radii
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -66,7 +67,7 @@ class SchedulesArea : PanelArea {
         Box(Modifier.fillMaxSize().background(c.bg)) {
             SchedulesScreen(vm, onClose = ctx.close, onOpenChat = { id -> ctx.controller.open(id) }, onNotice = { notice = it })
             notice?.let { n ->
-                Box(Modifier.align(Alignment.BottomCenter).padding(Space.lg).clip(RoundedCornerShape(16.dp)).background(c.s2).clickable { notice = null }) {
+                Box(Modifier.align(Alignment.BottomCenter).padding(Space.lg).clip(RoundedCornerShape(Radii.field)).background(c.s2).clickable { notice = null }) {
                     Text(n, Modifier.padding(16.dp), style = BrainType.bodySmall, color = c.t1)
                 }
                 LaunchedEffect(n) { delay(4000); notice = null }

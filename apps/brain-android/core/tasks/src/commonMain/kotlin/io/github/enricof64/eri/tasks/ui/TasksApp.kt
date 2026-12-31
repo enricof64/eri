@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.tasks.ui
 
+import io.github.enricof64.eri.ui.theme.Radii
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -234,7 +235,7 @@ fun TasksApp(env: TasksEnv) {
         )
         val c = BrainTheme.colors
         SnackbarHost(voiceSnack, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().imePadding().padding(bottom = 96.dp)) { data ->
-            Snackbar(data, containerColor = c.t1, contentColor = c.bg, actionColor = c.bg, shape = RoundedCornerShape(14.dp))
+            Snackbar(data, containerColor = c.t1, contentColor = c.bg, actionColor = c.bg, shape = RoundedCornerShape(Radii.row))
         }
     }
 }

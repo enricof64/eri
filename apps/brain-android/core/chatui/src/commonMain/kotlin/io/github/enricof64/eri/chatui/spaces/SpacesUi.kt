@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chatui.spaces
 
+import io.github.enricof64.eri.ui.theme.Radii
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -104,7 +106,7 @@ fun SpaceFilterRow(controller: ChatHost) {
 @Composable
 private fun SpaceChip(label: String, selected: Boolean, onClick: () -> Unit) {
     val c = BrainTheme.colors
-    val shape = RoundedCornerShape(50)
+    val shape = CircleShape
     Text(
         label, style = BrainType.bodySmall, color = if (selected) c.bg else c.t2, maxLines = 1,
         modifier = Modifier.clip(shape).background(if (selected) c.t1 else c.s2).border(BorderStroke(1.dp, c.line), shape)
@@ -165,7 +167,7 @@ fun NewWorkChatSheet(controller: ChatHost, onDismiss: () -> Unit, startAt: Start
                     else LazyColumn(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         items(projects, key = { it.id }) { p ->
                             Text(p.name.ifBlank { p.id }, style = BrainType.body, color = c.t1, maxLines = 1,
-                                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) { chosen = p }.padding(horizontal = 4.dp, vertical = 12.dp))
+                                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(Radii.iconTile)).clickable(role = Role.Button) { chosen = p }.padding(horizontal = 4.dp, vertical = 12.dp))
                         }
                     }
                 }

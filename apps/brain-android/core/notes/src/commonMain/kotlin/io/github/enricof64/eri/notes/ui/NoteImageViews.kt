@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.notes.ui
 
+import io.github.enricof64.eri.ui.theme.Radii
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -68,7 +69,7 @@ fun NoteImageView(
     decode: (ByteArray) -> ImageBitmap? = { it.decodeToImageBitmap() },
 ) {
     val c = BrainTheme.colors
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(Radii.field)
     val bmp by produceState(cacheKey?.let { NoteImagesCache.cached(it) }, cacheKey) {
         if (value != null || cacheKey == null || load == null) return@produceState
         value = try {

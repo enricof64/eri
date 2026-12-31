@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.tasks.screens
 
+import io.github.enricof64.eri.ui.theme.Radii
 import io.github.enricof64.eri.tasks.ui.TasksUi
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -199,7 +200,7 @@ fun TasksDrawerBody(
                 projects.forEach { p ->
                     DrawerItem(listOfNotNull(p.name, p.space.name.takeIf { it.isNotBlank() }?.let { "· $it" }).joinToString(" "),
                         !shopping && !work && openProject == p.id, null, leading = {
-                            Box(Modifier.size(21.dp), contentAlignment = Alignment.Center) { Box(Modifier.size(10.dp).clip(RoundedCornerShape(3.dp)).background(c.lilac)) }
+                            Box(Modifier.size(21.dp), contentAlignment = Alignment.Center) { Box(Modifier.size(10.dp).clip(RoundedCornerShape(Radii.track)).background(c.lilac)) }
                         }, onClick = { onProject(p) })
                 }
             }
@@ -250,7 +251,7 @@ private fun DrawerItem(
 ) {
     val c = BrainTheme.colors
     Row(
-        Modifier.fillMaxWidth().height(46.dp).clip(RoundedCornerShape(14.dp)).background(if (active) c.s2 else Color.Transparent)
+        Modifier.fillMaxWidth().height(46.dp).clip(RoundedCornerShape(Radii.row)).background(if (active) c.s2 else Color.Transparent)
             .combinedClickable(role = Role.Tab, onClick = onClick, onLongClick = onLongClick)
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,

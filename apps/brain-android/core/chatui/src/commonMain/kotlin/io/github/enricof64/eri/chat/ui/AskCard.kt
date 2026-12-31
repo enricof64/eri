@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chat.ui
 
+import io.github.enricof64.eri.ui.theme.Radii
+import io.github.enricof64.eri.ui.theme.BrainFontSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -84,7 +86,7 @@ fun AskCard(ask: AskRequest, answerable: Boolean, onSend: (AskDraft) -> Unit, an
                     if (pager.isNotEmpty()) Text(pager, style = BrainType.mono, color = c.t3)
                 }
             }
-            if (q.question.isNotBlank()) Text(q.question, style = BrainType.body.copy(fontSize = 15.5.sp, lineHeight = 24.sp), color = c.t1)
+            if (q.question.isNotBlank()) Text(q.question, style = BrainType.body.copy(fontSize = BrainFontSize.s15_5, lineHeight = 24.sp), color = c.t1)
             if (q.multi && !locked) Text(stringResource(Res.string.ask_multi_hint), style = BrainType.meta, color = c.t3)
             val described = q.options.filter { !it.description.isNullOrBlank() }
             if (described.isNotEmpty()) NumberedList(q.options.map { it.label to it.description.orEmpty() })
@@ -145,7 +147,7 @@ fun NumberedList(items: List<Pair<String, String>>, modifier: Modifier = Modifie
         items.forEachIndexed { n, (head, rest) ->
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(Modifier.padding(top = 1.dp).size(22.dp).clip(CircleShape).background(c.s2), contentAlignment = Alignment.Center) {
-                    Text("${n + 1}", style = BrainType.mono.copy(fontWeight = FontWeight.SemiBold, fontSize = 11.5.sp), color = c.t1)
+                    Text("${n + 1}", style = BrainType.mono.copy(fontWeight = FontWeight.SemiBold, fontSize = BrainFontSize.s11_5), color = c.t1)
                 }
                 Text(
                     buildAnnotatedString {
@@ -162,7 +164,7 @@ fun NumberedList(items: List<Pair<String, String>>, modifier: Modifier = Modifie
 @Composable
 private fun OtherField(value: String, onChange: (String) -> Unit) {
     val c = BrainTheme.colors
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(Radii.panel)
     Box(Modifier.fillMaxWidth().clip(shape).background(c.s1).border(1.dp, c.line2, shape).padding(horizontal = 14.dp, vertical = 12.dp)) {
         if (value.isEmpty()) Text(stringResource(Res.string.ask_other_hint), style = BrainType.body, color = c.t3)
         BasicTextField(value, onChange, textStyle = BrainType.body.copy(color = c.t1), cursorBrush = SolidColor(c.t1), maxLines = 4,

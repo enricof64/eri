@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.tasks.screens
 
+import io.github.enricof64.eri.ui.theme.Radii
+import io.github.enricof64.eri.ui.theme.BrainFontSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -107,7 +109,7 @@ fun TaskSheet(
         contentColor = c.t1,
         scrimColor = Color.Black.copy(alpha = 0.45f),
         tonalElevation = 0.dp,
-        dragHandle = { Box(Modifier.padding(top = 10.dp).size(width = 36.dp, height = 4.dp).clip(RoundedCornerShape(2.dp)).background(c.s3)) },
+        dragHandle = { Box(Modifier.padding(top = 10.dp).size(width = 36.dp, height = 4.dp).clip(RoundedCornerShape(Radii.bar)).background(c.s3)) },
     ) {
         TaskSheetContent(task, subs, list, today, zone, lateDays, onToggle, onAddSub, onSnooze, onEdit, splitting, onSplit, me)
     }
@@ -145,7 +147,7 @@ fun TaskSheetContent(
                 urgent = f.priority >= 3 && !f.done, description = stringResource(if (f.done) Res.string.action_undone else Res.string.action_done))
             Text(
                 f.title,
-                style = BrainType.body.copy(fontSize = 21.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.4).sp),
+                style = BrainType.body.copy(fontSize = BrainFontSize.s21, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.4).sp),
                 color = if (f.done) c.t3 else c.t1, textDecoration = if (f.done) TextDecoration.LineThrough else null, modifier = Modifier.weight(1f),
             )
             if (onSplit != null) IconButton(onClick = onEdit, modifier = Modifier.size(32.dp)) {

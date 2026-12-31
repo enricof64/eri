@@ -42,14 +42,17 @@ import io.github.enricof64.eri.tasks.data.LocalList
 import io.github.enricof64.eri.tasks.data.LocalTask
 import io.github.enricof64.eri.tasks.data.Member
 import io.github.enricof64.eri.tasks.data.People
-import io.github.enricof64.eri.ui.theme.BrainColors
+import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.Space
 import kotlinx.coroutines.launch
 
-private val avatarColors = listOf(BrainColors.Aqua, BrainColors.Lilac, BrainColors.Amber, BrainColors.Rose)
-
-/** A stable colour per person (same in every list and on every phone). */
-fun avatarColor(key: String?): Color = avatarColors[(key ?: "?").hashCode().mod(avatarColors.size)]
+/** A stable colour per person (same in every list and on every phone), read from the theme so it stays legible in light mode. */
+@Composable
+fun avatarColor(key: String?): Color {
+    val c = BrainTheme.colors
+    val palette = listOf(c.aqua, c.lilac, c.amber, c.rose)
+    return palette[(key ?: "?").hashCode().mod(palette.size)]
+}
 
 /** One person's initials in a small circle (dashed look = pending: not linked yet). */
 @Composable

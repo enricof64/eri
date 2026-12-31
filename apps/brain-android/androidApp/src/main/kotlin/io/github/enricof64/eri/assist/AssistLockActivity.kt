@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.assist
 
+import io.github.enricof64.eri.ui.theme.Radii
 import io.github.enricof64.eri.ui.theme.assistantLabel
 import io.github.enricof64.eri.shared.profile.assistantSentenceName
 import androidx.compose.ui.res.stringResource
@@ -566,7 +567,7 @@ class AssistLockActivity : ComponentActivity() {
                     if (answer.isNotEmpty()) {
                         Spacer(Modifier.height(16.dp))
                         Column(
-                            Modifier.fillMaxWidth().background(c.s2, RoundedCornerShape(28.dp)).padding(horizontal = 20.dp, vertical = 18.dp)
+                            Modifier.fillMaxWidth().background(c.s2, RoundedCornerShape(Radii.sheet)).padding(horizontal = 20.dp, vertical = 18.dp)
                                 .semantics(mergeDescendants = true) { contentDescription = "$answerDesc: $answer"; liveRegion = LiveRegionMode.Polite },
                         ) {
                             Text(answer, style = MaterialTheme.typography.headlineSmall, color = c.t1, modifier = Modifier.testTag("lock_answer"))

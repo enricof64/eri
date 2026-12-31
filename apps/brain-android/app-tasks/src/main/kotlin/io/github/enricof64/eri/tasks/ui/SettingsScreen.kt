@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.tasks.ui
 
+import io.github.enricof64.eri.ui.theme.BrainTheme
 import android.Manifest
 import android.os.Build
 import android.text.format.DateUtils
@@ -33,7 +34,6 @@ import io.github.enricof64.eri.tasks.sync.SyncStatus
 import io.github.enricof64.eri.ui.account.AccountSection
 import io.github.enricof64.eri.ui.account.AccountViewModel
 import io.github.enricof64.eri.ui.components.SectionCard
-import io.github.enricof64.eri.ui.theme.BrainColors
 import io.github.enricof64.eri.ui.theme.Space
 
 /** Settings on Android: the shared [TaskSettingsContent] with the phone's pieces (permissions, notifications, account) in its slots. */
@@ -63,7 +63,7 @@ fun SettingsScreen(
         // SPEC brain-assist §188.1: the person's notification channels, the same as on the web
         notifyChannels = { io.github.enricof64.eri.ui.prefs.NotifyPrefsCard(app.profiles, app.http) },
         reminders = {
-            SectionCard(title = stringResource(R.string.reminders_settings), icon = Icons.Rounded.Alarm, accent = BrainColors.Amber) {
+            SectionCard(title = stringResource(R.string.reminders_settings), icon = Icons.Rounded.Alarm, accent = BrainTheme.colors.amber) {
                 Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(stringResource(R.string.notifications_on), Modifier.weight(1f))

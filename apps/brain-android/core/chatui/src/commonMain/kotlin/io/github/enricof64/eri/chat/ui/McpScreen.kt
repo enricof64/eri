@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chat.ui
 
+import io.github.enricof64.eri.ui.theme.Radii
+import io.github.enricof64.eri.ui.theme.BrainFontSize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -207,7 +209,7 @@ fun AutomationScaffold(
 fun Banner(text: String) {
     val c = io.github.enricof64.eri.ui.theme.BrainTheme.colors
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).clip(RoundedCornerShape(16.dp)).background(c.s2).padding(14.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).clip(RoundedCornerShape(Radii.field)).background(c.s2).padding(14.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Icon(Icons.Rounded.Warning, null, Modifier.size(18.dp), tint = c.amber)
@@ -345,7 +347,7 @@ private fun McpList(
         }
         if (st.servers.isNotEmpty()) item("conn-h") { PageOverline(stringResource(Res.string.studio_src_connected)) }
         items(st.servers, key = { it.id }) { s ->
-            val shape = RoundedCornerShape(20.dp)
+            val shape = RoundedCornerShape(Radii.tile)
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(shape).background(c.s1).border(1.dp, c.line, shape)
                     .clickable { onOpen(s) }.padding(horizontal = 16.dp, vertical = 14.dp),
@@ -358,7 +360,7 @@ private fun McpList(
                         KindTag(if (s.type == McpServerType.OPENAPI) "OpenAPI" else "MCP")
                         if (s.shared) KindTag(stringResource(Res.string.mcp_shared))
                     }
-                    Text(s.url, style = io.github.enricof64.eri.ui.theme.BrainType.mono.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Normal, fontSize = 11.5.sp),
+                    Text(s.url, style = io.github.enricof64.eri.ui.theme.BrainType.mono.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Normal, fontSize = BrainFontSize.s11_5),
                         color = c.t3, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val (stateText, stateColor) = sourceStateLabel(s)
                     val using = Studio.agentsUsing(agents, s.slug, s.type).size
@@ -367,8 +369,8 @@ private fun McpList(
                         stateText,
                         stringResource(if (s.offerToEri) Res.string.studio_src_offered else Res.string.studio_src_agents_only),
                         if (using > 0) pluralStringResource(Res.plurals.studio_src_used_by, using, using) else null,
-                    ).joinToString(" · "), style = io.github.enricof64.eri.ui.theme.BrainType.meta.copy(fontSize = 12.sp), color = stateColor)
-                    s.lastError?.let { Text(stringResource(Res.string.mcp_last_error, it), style = io.github.enricof64.eri.ui.theme.BrainType.meta.copy(fontSize = 12.sp),
+                    ).joinToString(" · "), style = io.github.enricof64.eri.ui.theme.BrainType.meta.copy(fontSize = BrainFontSize.s12), color = stateColor)
+                    s.lastError?.let { Text(stringResource(Res.string.mcp_last_error, it), style = io.github.enricof64.eri.ui.theme.BrainType.meta.copy(fontSize = BrainFontSize.s12),
                         color = c.rose, maxLines = 2, overflow = TextOverflow.Ellipsis) }
                 }
                 io.github.enricof64.eri.ui.components.BrainSwitch(checked = s.enabled, onCheckedChange = { vm.setEnabled(s, it) }, enabled = s.canManage && st.canManage)
@@ -381,7 +383,7 @@ private fun McpList(
                 item("tg-$group") { PageOverline(stringResource(Res.string.studio_src_add) + " · " + templateGroupLabel(group)) }
                 item("tl-$group") {
                     val manage = st.canManage && templates.canManage
-                    val shape = RoundedCornerShape(22.dp)
+                    val shape = RoundedCornerShape(Radii.card)
                     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(shape).background(c.s1).border(1.dp, c.line, shape).padding(horizontal = 16.dp, vertical = 4.dp)) {
                         list.forEachIndexed { i, t ->
                             val integrated = if (t.added) null else integrations?.let { Studio.integratedFor(t.id, it.items) }
@@ -393,24 +395,24 @@ private fun McpList(
                                 Icon(sourceIcon(t.id + " " + t.name), null, Modifier.size(21.dp), tint = c.t2)
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        Text(t.name, style = io.github.enricof64.eri.ui.theme.BrainType.bodySmall.copy(fontSize = 14.5.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium),
+                                        Text(t.name, style = io.github.enricof64.eri.ui.theme.BrainType.bodySmall.copy(fontSize = BrainFontSize.s14_5, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium),
                                             color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                                        Text(if (t.type == McpServerType.OPENAPI) "OpenAPI" else "MCP", style = io.github.enricof64.eri.ui.theme.BrainType.mono.copy(fontSize = 11.sp), color = c.t3)
+                                        Text(if (t.type == McpServerType.OPENAPI) "OpenAPI" else "MCP", style = io.github.enricof64.eri.ui.theme.BrainType.mono.copy(fontSize = BrainFontSize.s11), color = c.t3)
                                     }
                                     if (t.description.isNotBlank()) Text(t.description, style = io.github.enricof64.eri.ui.theme.BrainType.meta, color = c.t3,
                                         maxLines = 2, overflow = TextOverflow.Ellipsis)
                                     if (integrated != null) {
                                         integrated.webPath?.let { path ->
                                             WebLinks.of(integrations?.webBase, path)?.let { link ->
-                                                Text(stringResource(Res.string.catalog_configured_web), style = io.github.enricof64.eri.ui.theme.BrainType.meta.copy(fontSize = 11.sp),
+                                                Text(stringResource(Res.string.catalog_configured_web), style = io.github.enricof64.eri.ui.theme.BrainType.meta.copy(fontSize = BrainFontSize.s11),
                                                     color = c.aqua, modifier = Modifier.clickable { runCatching { uri.openUri(link) } })
-                                            } ?: Text(stringResource(Res.string.catalog_configured_plain), style = io.github.enricof64.eri.ui.theme.BrainType.meta.copy(fontSize = 11.sp), color = c.t3)
-                                        } ?: Text(stringResource(Res.string.catalog_configured_plain), style = io.github.enricof64.eri.ui.theme.BrainType.meta.copy(fontSize = 11.sp), color = c.t3)
+                                            } ?: Text(stringResource(Res.string.catalog_configured_plain), style = io.github.enricof64.eri.ui.theme.BrainType.meta.copy(fontSize = BrainFontSize.s11), color = c.t3)
+                                        } ?: Text(stringResource(Res.string.catalog_configured_plain), style = io.github.enricof64.eri.ui.theme.BrainType.meta.copy(fontSize = BrainFontSize.s11), color = c.t3)
                                     }
                                 }
                                 when {
-                                    t.added -> Text(stringResource(Res.string.studio_src_added), style = io.github.enricof64.eri.ui.theme.BrainType.mono.copy(fontSize = 11.sp), color = c.t2)
-                                    integrated != null -> Text(stringResource(Res.string.catalog_integrated), style = io.github.enricof64.eri.ui.theme.BrainType.mono.copy(fontSize = 11.sp), color = c.aqua)
+                                    t.added -> Text(stringResource(Res.string.studio_src_added), style = io.github.enricof64.eri.ui.theme.BrainType.mono.copy(fontSize = BrainFontSize.s11), color = c.t2)
+                                    integrated != null -> Text(stringResource(Res.string.catalog_integrated), style = io.github.enricof64.eri.ui.theme.BrainType.mono.copy(fontSize = BrainFontSize.s11), color = c.aqua)
                                     manage -> Icon(Icons.Rounded.Add, null, Modifier.size(20.dp), tint = c.t3)
                                 }
                             }
@@ -437,7 +439,7 @@ fun PageOverline(text: String) {
 fun KindTag(text: String) {
     val c = io.github.enricof64.eri.ui.theme.BrainTheme.colors
     Box(Modifier.height(18.dp).clip(RoundedCornerShape(5.dp)).background(c.s2).padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
-        Text(text, style = io.github.enricof64.eri.ui.theme.BrainType.mono.copy(fontSize = 11.sp, lineHeight = 14.sp), color = c.t2, maxLines = 1)
+        Text(text, style = io.github.enricof64.eri.ui.theme.BrainType.mono.copy(fontSize = BrainFontSize.s11, lineHeight = 14.sp), color = c.t2, maxLines = 1)
     }
 }
 

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.ui.prefs
 
+import io.github.enricof64.eri.ui.theme.BrainTheme
 import android.app.TimePickerDialog
 import android.content.Context
 import android.content.Intent
@@ -46,7 +47,6 @@ import io.github.enricof64.eri.shared.profile.Profile
 import io.github.enricof64.eri.shared.profile.ProfileStore
 import io.github.enricof64.eri.ui.components.BrainSegmented
 import io.github.enricof64.eri.ui.components.SectionCard
-import io.github.enricof64.eri.ui.theme.BrainColors
 import io.github.enricof64.eri.ui.theme.Space
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.CancellationException
@@ -153,7 +153,7 @@ fun NotifyPrefsCard(profiles: ProfileStore, http: HttpClient, modifier: Modifier
     val scope = rememberCoroutineScope()
     val v = st.view?.let(NotifyPrefsView::parse)
     SectionCard(title = stringResource(Res.string.pp_notify_title), icon = Icons.Rounded.NotificationsActive,
-        accent = BrainColors.Aqua, modifier = modifier) {
+        accent = BrainTheme.colors.aqua, modifier = modifier) {
         Column(verticalArrangement = Arrangement.spacedBy(Space.sm)) {
             DocStatus(st)
             if (v != null) {
@@ -213,7 +213,7 @@ fun ProactivePrefsCard(profiles: ProfileStore, http: HttpClient, modifier: Modif
     var actionError by remember { mutableStateOf<String?>(null) }
     val v = st.view?.let(ProactivePrefsView::parse)
     SectionCard(title = stringResource(Res.string.pp_proactive_title), icon = Icons.Rounded.AutoAwesome,
-        accent = BrainColors.Lilac, modifier = modifier) {
+        accent = BrainTheme.colors.lilac, modifier = modifier) {
         Column(verticalArrangement = Arrangement.spacedBy(Space.sm)) {
             DocStatus(st)
             if (v != null) {
@@ -309,7 +309,7 @@ fun AccountPagesCard(profiles: ProfileStore, http: HttpClient, modifier: Modifie
     val scope = rememberCoroutineScope()
     var toggleError by remember { mutableStateOf<String?>(null) }
     SectionCard(title = stringResource(Res.string.pp_account_title), icon = Icons.Rounded.Key,
-        accent = BrainColors.Amber, modifier = modifier) {
+        accent = BrainTheme.colors.amber, modifier = modifier) {
         Column(verticalArrangement = Arrangement.spacedBy(Space.sm)) {
             // I miei modelli
             val ms by models.state.collectAsStateWithLifecycle()

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chat.ui
 
+import io.github.enricof64.eri.ui.theme.BrainFontSize
 import androidx.compose.foundation.background
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import androidx.compose.foundation.border
@@ -684,7 +685,7 @@ fun CodeModelChips(o: OpenSession, vm: CodeViewModel) {
         var advOpen by remember { mutableStateOf(false) }
         Box {
             ChatChip(advLabel, selected = on, onClick = { advOpen = true }, enabled = !o.closed && o.busy == null,
-                icon = Icons.Rounded.Lightbulb, height = 34.dp, fontSize = 12.5.sp,
+                icon = Icons.Rounded.Lightbulb, height = 34.dp, fontSize = BrainFontSize.s12_5,
                 modifier = Modifier.widthIn(max = 220.dp), description = stringResource(Res.string.code_advisor_hint))
             DropdownMenu(expanded = advOpen, onDismissRequest = { advOpen = false }) {
                 DropdownMenuItem(

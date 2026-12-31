@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.tasks.screens
 
+import io.github.enricof64.eri.ui.theme.Radii
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.heightIn
@@ -51,7 +52,7 @@ internal fun HandoffChip(h: WorkHandoff, modifier: Modifier = Modifier) {
     Text(
         stringResource(Res.string.work_handoff_chip, who, status),
         style = BrainType.meta, color = tone, maxLines = 1, overflow = TextOverflow.Ellipsis,
-        modifier = modifier.clip(RoundedCornerShape(10.dp)).background(c.s1)
+        modifier = modifier.clip(RoundedCornerShape(Radii.chip)).background(c.s1)
             .then(if (link != null) Modifier.clickable(role = Role.Button) { runCatching { uri.openUri(link) } } else Modifier)
             .semantics { contentDescription = cd }
             .heightIn(min = 24.dp).padding(horizontal = 8.dp, vertical = 3.dp),

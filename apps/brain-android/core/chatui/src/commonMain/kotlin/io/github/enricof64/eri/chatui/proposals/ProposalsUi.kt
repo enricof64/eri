@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chatui.proposals
 
+import io.github.enricof64.eri.ui.theme.Radii
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -114,7 +115,7 @@ fun ProposalsList(model: ProposalsModel, agentId: String?, onShowAll: (() -> Uni
 @Composable
 private fun ProposalCard(p: AgentProposal, busy: Set<String>, failure: ProposalFailure?, otherStatus: Int, model: ProposalsModel) {
     val c = BrainTheme.colors
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(Radii.panel)
     val sending = p.id in busy
     val (unit, n) = ProposalRules.age(ProposalRules.ageSeconds(p, Clock.System.now().epochSeconds))
     val age = stringResource(when (unit) { 'm' -> Res.string.proposals_age_m; 'h' -> Res.string.proposals_age_h; else -> Res.string.proposals_age_d }, n)

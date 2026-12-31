@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.brainshell.sections
 
+import io.github.enricof64.eri.ui.theme.Radii
+import io.github.enricof64.eri.ui.theme.BrainFontSize
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -148,14 +150,14 @@ fun NewsScreen(
                     Column(Modifier.weight(1f)) {
                         Text(
                             stringResource(Res.string.nw_title),
-                            fontSize = 17.sp,
+                            fontSize = BrainFontSize.s17,
                             fontWeight = FontWeight.Bold,
                             color = c(tk.text)
                         )
                         if (s != null) {
                             Text(
                                 newsSubtitle(s, nowLocalTime(), nowMillis()),
-                                fontSize = 12.5.sp,
+                                fontSize = BrainFontSize.s12_5,
                                 color = c(tk.text2),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -270,7 +272,7 @@ fun NewsScreen(
                                     if (topicLabel != null) item(key = "topic-${story.id}") {
                                             Text(
                                                 topicLabel,
-                                                fontSize = 11.sp,
+                                                fontSize = BrainFontSize.s11,
                                                 fontWeight = FontWeight.SemiBold,
                                                 letterSpacing = 0.08.em,
                                                 color = c(tk.accent),
@@ -335,7 +337,7 @@ private fun FilterChipContent(
         ) {
             Text(
                 label,
-                fontSize = 13.sp,
+                fontSize = BrainFontSize.s13,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                 color = c(if (selected) tk.chipSelectedText else tk.chipText)
             )
@@ -373,7 +375,7 @@ private fun EditSubtopicsChip(
             ) {
                 Text(
                     stringResource(Res.string.news_topics_edit),
-                    fontSize = 13.sp,
+                    fontSize = BrainFontSize.s13,
                     fontWeight = FontWeight.Medium,
                     color = c(tk.chipText)
                 )
@@ -402,7 +404,7 @@ private fun EditSubtopicsChip(
                         onValueChange = { topicsText = it },
                         modifier = Modifier.fillMaxWidth(),
                         supportingText = {
-                            Text(stringResource(Res.string.news_topics_hint), fontSize = 12.sp)
+                            Text(stringResource(Res.string.news_topics_hint), fontSize = BrainFontSize.s12)
                         }
                     )
                 }
@@ -448,7 +450,7 @@ private fun FeaturedNewsCard(
             .widthIn(max = 688.dp)
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp)
-            .clip(RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(Radii.tile))
             .background(c(tk.featured))
             .combinedClickable(
                 onClick = onOpen,
@@ -483,7 +485,7 @@ private fun FeaturedNewsCard(
                 if (topicLabel != null) {
                     Text(
                         topicLabel,
-                        fontSize = 11.5.sp,
+                        fontSize = BrainFontSize.s11_5,
                         fontWeight = FontWeight.SemiBold,
                         letterSpacing = 0.08.em,
                         color = c(tk.accent)
@@ -498,7 +500,7 @@ private fun FeaturedNewsCard(
                 }
                 Text(
                     label,
-                    fontSize = 11.5.sp,
+                    fontSize = BrainFontSize.s11_5,
                     fontWeight = FontWeight.SemiBold,
                     letterSpacing = 0.08.em,
                     color = c(tk.accent)
@@ -508,7 +510,7 @@ private fun FeaturedNewsCard(
                 Text(
                     story.title,
                     fontFamily = FontFamily.Serif,
-                    fontSize = 21.sp,
+                    fontSize = BrainFontSize.s21,
                     fontWeight = FontWeight.SemiBold,
                     lineHeight = 26.sp,
                     color = c(tk.text)
@@ -519,7 +521,7 @@ private fun FeaturedNewsCard(
                 if (summaryText.isNotBlank()) {
                     Text(
                         summaryText,
-                        fontSize = 13.5.sp,
+                        fontSize = BrainFontSize.s13_5,
                         color = c(tk.summary),
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
@@ -537,13 +539,13 @@ private fun FeaturedNewsCard(
                         Box(
                             Modifier
                                 .size(16.dp)
-                                .clip(RoundedCornerShape(4.dp))
+                                .clip(RoundedCornerShape(Radii.micro))
                                 .background(c(tk.badgeBg)),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 NewsDesign.badge(firstFeed),
-                                fontSize = 11.sp,
+                                fontSize = BrainFontSize.s11,
                                 fontWeight = FontWeight.Bold,
                                 color = c(tk.badgeText)
                             )
@@ -551,7 +553,7 @@ private fun FeaturedNewsCard(
                     }
                     Text(
                         newsMeta(story, now),
-                        fontSize = 12.sp,
+                        fontSize = BrainFontSize.s12,
                         color = c(tk.text3),
                         modifier = Modifier.weight(1f)
                     )
@@ -613,7 +615,7 @@ private fun NewsListItem(
                     if (label != null) {
                         Text(
                             label,
-                            fontSize = 11.sp,
+                            fontSize = BrainFontSize.s11,
                             fontWeight = FontWeight.SemiBold,
                             letterSpacing = 0.08.em,
                             color = c(tk.tones[NewsDesign.sectionTone(story.section)])
@@ -623,7 +625,7 @@ private fun NewsListItem(
                     // Title
                     Text(
                         story.title,
-                        fontSize = 15.sp,
+                        fontSize = BrainFontSize.s15,
                         fontWeight = if (story.state != "read") FontWeight.SemiBold else FontWeight.Normal,
                         lineHeight = 19.5.sp,
                         maxLines = 2,
@@ -638,7 +640,7 @@ private fun NewsListItem(
                     ) {
                         Text(
                             newsMeta(story, now),
-                            fontSize = 12.sp,
+                            fontSize = BrainFontSize.s12,
                             color = c(tk.text3),
                             modifier = Modifier.weight(1f)
                         )
@@ -654,7 +656,7 @@ private fun NewsListItem(
                 Box(
                     Modifier
                         .size(72.dp)
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(Radii.row))
                         .background(Brush.linearGradient(listOf(c(tk.placeholderA), c(tk.placeholderB))))
                 ) {
                     if (thumb != null) {
@@ -684,7 +686,7 @@ private fun NewsFooterItem(
             .widthIn(max = 688.dp)
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 12.dp)
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(Radii.panel))
             .background(c(tk.footerBg))
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -693,7 +695,7 @@ private fun NewsFooterItem(
         EriOrb(size = 22.dp, animate = false)
         Text(
             text,
-            fontSize = 13.sp,
+            fontSize = BrainFontSize.s13,
             color = c(tk.footerText),
             modifier = Modifier.weight(1f)
         )
@@ -707,14 +709,14 @@ private fun NewsFooterItem(
             Box(
                 Modifier
                     .height(36.dp)
-                    .clip(RoundedCornerShape(18.dp))
+                    .clip(RoundedCornerShape(Radii.panel))
                     .background(c(tk.chipSelectedBg))
                     .padding(horizontal = 14.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     stringResource(Res.string.nw_read),
-                    fontSize = 13.sp,
+                    fontSize = BrainFontSize.s13,
                     fontWeight = FontWeight.SemiBold,
                     color = c(tk.chipSelectedText)
                 )

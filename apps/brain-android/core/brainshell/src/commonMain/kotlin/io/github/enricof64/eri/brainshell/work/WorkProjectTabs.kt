@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.brainshell.work
 
+import io.github.enricof64.eri.ui.theme.Radii
 import io.github.enricof64.eri.ui.theme.assistantLabel
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -173,7 +174,7 @@ fun ProjectOverview(
                                     }
                                     androidx.compose.material3.LinearProgressIndicator(
                                         progress = { io.github.enricof64.eri.shared.work.WorkProjectRules.goalFraction(goal) },
-                                        modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)),
+                                        modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(Radii.bar)),
                                         trackColor = c.s2,
                                     )
                                 }
@@ -298,7 +299,7 @@ fun ProjectOverview(
                                 Spacer(Modifier.height(8.dp))
                                 androidx.compose.material3.LinearProgressIndicator(
                                     progress = { frac },
-                                    modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)),
+                                    modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(Radii.bar)),
                                     trackColor = c.s2,
                                 )
                                 Text(
@@ -1501,7 +1502,7 @@ fun ProjectArchitectureTab(vm: WorkViewModel, ui: WorkUi, pid: String) {
                 item {
                     androidx.compose.foundation.layout.Box(
                         Modifier.fillMaxWidth().height(480.dp)
-                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp)),
+                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(Radii.field)),
                     ) {
                         LocalWorkHost.current.architecture?.invoke(page, "$pid-$dark-$lang", Modifier.fillMaxSize())
                     }

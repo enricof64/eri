@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chat.ui
 
+import io.github.enricof64.eri.ui.theme.Radii
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -56,7 +58,7 @@ fun ModelPinsSection(models: CodeModelList?, pins: List<String>?, onChange: (Lis
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(stringResource(Res.string.settings_pins_title), style = BrainType.body, color = c.t1)
         Text(stringResource(Res.string.settings_pins_body), style = BrainType.bodySmall, color = c.t3)
-        val shape = RoundedCornerShape(12.dp)
+        val shape = RoundedCornerShape(Radii.iconTile)
         Column(Modifier.fillMaxWidth().clip(shape).background(c.s1).border(1.dp, c.line, shape)) {
             if (pinned.isEmpty()) Text(stringResource(Res.string.settings_pins_none), style = BrainType.bodySmall, color = c.t3, modifier = Modifier.padding(14.dp))
             pinned.forEachIndexed { i, m ->
@@ -96,7 +98,7 @@ private fun PinRow(name: String, pinned: Boolean, divider: Boolean, onStar: () -
 @Composable
 private fun MiniButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: (() -> Unit)?, strong: Boolean = true) {
     val c = BrainTheme.colors
-    Box(Modifier.size(40.dp).clip(RoundedCornerShape(50)).clickable(enabled = onClick != null, role = Role.Button, onClick = { onClick?.invoke() })
+    Box(Modifier.size(40.dp).clip(CircleShape).clickable(enabled = onClick != null, role = Role.Button, onClick = { onClick?.invoke() })
         .semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
         Icon(icon, null, Modifier.size(20.dp), tint = if (onClick == null) c.line else if (strong) c.t1 else c.t3)
     }

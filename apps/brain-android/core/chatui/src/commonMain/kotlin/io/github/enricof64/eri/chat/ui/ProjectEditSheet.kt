@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chat.ui
 
+import io.github.enricof64.eri.ui.theme.Radii
+import io.github.enricof64.eri.ui.theme.BrainFontSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -102,7 +104,7 @@ fun ProjectDialog(
         Column(Modifier.fillMaxWidth().fillMaxHeight().imePadding().navigationBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(if (existing == null) Res.string.new_project else Res.string.edit_project),
-                    style = BrainType.cardTitle.copy(fontSize = 17.sp), color = c.t1, modifier = Modifier.weight(1f))
+                    style = BrainType.cardTitle.copy(fontSize = BrainFontSize.s17), color = c.t1, modifier = Modifier.weight(1f))
                 val closeLabel = stringResource(Res.string.close)
                 Box(Modifier.size(32.dp).clip(CircleShape).background(c.s2).clickable(role = Role.Button, onClick = onDismiss)
                     .semantics { contentDescription = closeLabel }, contentAlignment = Alignment.Center) {
@@ -177,14 +179,14 @@ internal fun LookTile(icon: String?, color: String?, size: Int) {
 @Composable
 private fun IconChoice(emoji: String, selected: Boolean, onClick: () -> Unit) {
     val c = BrainTheme.colors
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(Radii.iconTile)
     Box(
         Modifier.size(46.dp).clip(shape).background(if (selected) c.s3 else c.s1)
             .border(if (selected) 2.5.dp else 1.dp, if (selected) c.t1 else c.line, shape)
             .clickable(role = Role.RadioButton, onClick = onClick).semantics { this.selected = selected },
         contentAlignment = Alignment.Center,
     ) {
-        Text(emoji, fontSize = 22.sp)
+        Text(emoji, fontSize = BrainFontSize.s22)
         if (selected) Box(Modifier.align(Alignment.TopEnd).padding(2.dp).size(14.dp).clip(CircleShape).background(c.t1), contentAlignment = Alignment.Center) {
             Icon(Icons.Rounded.Check, null, Modifier.size(10.dp), tint = c.bg)
         }

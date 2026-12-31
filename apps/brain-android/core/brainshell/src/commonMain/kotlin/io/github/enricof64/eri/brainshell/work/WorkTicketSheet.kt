@@ -722,7 +722,7 @@ private fun Composer(pending: List<PickedFile>, onAttach: (() -> Unit)?, onRemov
                 modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                 placeholder = { Text(stringResource(Res.string.work_comment_hint), color = c.t3) },
                 maxLines = 5,
-                shape = RoundedCornerShape(24.dp),
+                shape = RoundedCornerShape(Radii.dialog),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = c.line2, unfocusedBorderColor = c.line,
                     focusedContainerColor = c.s1, unfocusedContainerColor = c.s1,

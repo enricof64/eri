@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chat.ui
 
+import io.github.enricof64.eri.ui.theme.Radii
+import io.github.enricof64.eri.ui.theme.BrainFontSize
 import io.github.enricof64.eri.chat.UniqueKeys
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.snap
@@ -521,7 +523,7 @@ fun ConversationPane(
                                     pending = model.approvals.cards.map { it.id }.toSet(), outcomes = approvalOutcomes, actions = actions.board)
                             } else
                             ReplySwipe(enabled = replyOk, reduceMotion = reduceMotion, onReply = { actions.message.onReply?.invoke(m) },
-                                modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(flash)) {
+                                modifier = Modifier.clip(RoundedCornerShape(Radii.row)).background(flash)) {
                             MessageItem(
                                 m = m,
                                 assistantName = model.speaker,
@@ -715,17 +717,17 @@ private fun TopBar(model: ConversationPaneModel, actions: ConversationPaneAction
         val name = extras?.name ?: agent?.name?.ifBlank { null } ?: model.assistantName
         val hint = if (extras?.name != null) name else stringResource(Res.string.gallery_switch, name)
         Column(
-            Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
+            Modifier.weight(1f).clip(RoundedCornerShape(Radii.iconTile))
                 .clickable(onClickLabel = stringResource(Res.string.gallery_open)) { if (extras != null) extras.onName?.invoke() else actions.onManageAgents() }
                 .semantics(mergeDescendants = true) { contentDescription = hint }
                 .padding(horizontal = 4.dp, vertical = 2.dp),
             verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Box(Modifier.size(18.dp).clip(RoundedCornerShape(6.dp)).background(c.s2), contentAlignment = Alignment.Center) {
-                    Text(if (extras?.name != null) name.take(1) else AgentLook.glyph(agent, model.assistantName), style = BrainType.label.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold), color = c.t2)
+                Box(Modifier.size(18.dp).clip(RoundedCornerShape(Radii.tag)).background(c.s2), contentAlignment = Alignment.Center) {
+                    Text(if (extras?.name != null) name.take(1) else AgentLook.glyph(agent, model.assistantName), style = BrainType.label.copy(fontSize = BrainFontSize.s11, fontWeight = FontWeight.SemiBold), color = c.t2)
                 }
-                Text(name, style = BrainType.cardTitle.copy(fontSize = 16.sp, letterSpacing = (-0.2).sp), color = c.t1, maxLines = 1,
+                Text(name, style = BrainType.cardTitle.copy(fontSize = BrainFontSize.s16, letterSpacing = (-0.2).sp), color = c.t1, maxLines = 1,
                     overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 Icon(Icons.Rounded.ExpandMore, null, Modifier.size(18.dp), tint = c.t3)
             }
@@ -775,7 +777,7 @@ private fun ChatPopup(
     PlatformBackHandler(onBack = onDismiss)
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss))
-        val shape = RoundedCornerShape(22.dp)
+        val shape = RoundedCornerShape(Radii.card)
         Column(
             Modifier.align(Alignment.BottomCenter)
                 .padding(start = 14.dp, end = 14.dp, top = 72.dp, bottom = with(density) { bottomPx.toDp() } + 8.dp)
@@ -842,11 +844,11 @@ private fun PopupRow(
 ) {
     val c = BrainTheme.colors
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 46.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(horizontal = 4.dp),
+        Modifier.fillMaxWidth().heightIn(min = 46.dp).clip(RoundedCornerShape(Radii.iconTile)).clickable(onClick = onClick).padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Icon(icon, null, Modifier.size(20.dp), tint = if (danger) c.rose else c.t2)
-        Text(label, style = BrainType.bodySmall.copy(fontSize = 14.5.sp), color = if (danger) c.rose else c.t1, modifier = Modifier.weight(1f))
+        Text(label, style = BrainType.bodySmall.copy(fontSize = BrainFontSize.s14_5), color = if (danger) c.rose else c.t1, modifier = Modifier.weight(1f))
         trailing?.invoke()
     }
 }
@@ -855,7 +857,7 @@ private fun PopupRow(
 private fun OfflineBanner(route: io.github.enricof64.eri.chat.offline.ChatRoute?, assistantName: String, onRetry: () -> Unit, onUsePhone: (() -> Unit)? = null, queues: Boolean = false) {
     val c = BrainTheme.colors
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp).clip(RoundedCornerShape(16.dp)).background(c.s2)
+        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp).clip(RoundedCornerShape(Radii.field)).background(c.s2)
             .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -979,7 +981,7 @@ private fun OpeningSkeleton(modifier: Modifier = Modifier) {
     val c = BrainTheme.colors
     Column(modifier.padding(start = 18.dp, end = 18.dp, top = 8.dp), verticalArrangement = Arrangement.spacedBy(22.dp)) {
         listOf(0.55f to 38.dp, 0.95f to 86.dp, 0.4f to 38.dp, 0.9f to 110.dp).forEach { (w, h) ->
-            Box(Modifier.fillMaxWidth(w).height(h).clip(RoundedCornerShape(14.dp)).background(c.s1))
+            Box(Modifier.fillMaxWidth(w).height(h).clip(RoundedCornerShape(Radii.row)).background(c.s1))
         }
     }
 }

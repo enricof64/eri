@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.notes.ui
 
+import io.github.enricof64.eri.ui.theme.Radii
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -85,6 +86,6 @@ internal fun ConflictNoticeBar(notice: ConflictNotice, modifier: Modifier = Modi
         pluralStringResource(Res.plurals.conflicts_made, notice.count, notice.count),
         style = BrainType.bodySmall, color = c.bg,
         modifier = modifier.navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 96.dp)
-            .clip(RoundedCornerShape(14.dp)).background(c.t1).clickable(onClick = onDismiss).padding(horizontal = 16.dp, vertical = 12.dp),
+            .clip(RoundedCornerShape(Radii.row)).background(c.t1).clickable(onClick = onDismiss).padding(horizontal = 16.dp, vertical = 12.dp),
     )
 }

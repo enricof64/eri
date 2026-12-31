@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.today
 
+import io.github.enricof64.eri.ui.theme.BrainFontSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -142,7 +143,7 @@ fun WeatherCard(e: Extra<Weather>, formats: TodayFormats = CommonTodayFormats) {
         Spacer(Modifier.height(14.dp))
         ExtraBody(e) { wx ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                Text(deg(wx.current.temp), style = BrainType.display.copy(fontSize = 46.sp, lineHeight = 46.sp, fontWeight = FontWeight.Light, letterSpacing = (-2).sp), color = c.t1)
+                Text(deg(wx.current.temp), style = BrainType.display.copy(fontSize = BrainFontSize.s46, lineHeight = 46.sp, fontWeight = FontWeight.Light, letterSpacing = (-2).sp), color = c.t1)
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(wx.current.text.replaceFirstChar { it.uppercase() }, style = BrainType.body.copy(fontWeight = FontWeight.Medium), color = c.t1)
                     Text(
@@ -161,14 +162,14 @@ fun WeatherCard(e: Extra<Weather>, formats: TodayFormats = CommonTodayFormats) {
                         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(
                                 if (i == 0) stringResource(Res.string.today_short) else formats.shortWeekday(d.date),
-                                style = BrainType.label.copy(fontSize = 11.5.sp), color = c.t3,
+                                style = BrainType.label.copy(fontSize = BrainFontSize.s11_5), color = c.t3,
                             )
                             Icon(weatherIcon(d.code), null, tint = c.t2, modifier = Modifier.size(20.dp))
                             Text(
                                 buildAnnotatedString { append(deg(d.max)); append(" "); withStyle(SpanStyle(color = c.t3, fontWeight = FontWeight.Normal)) { append(deg(d.min)) } },
                                 style = BrainType.mono, color = c.t1,
                             )
-                            d.rainPct?.takeIf { it >= 30 }?.let { Text("$it%", style = BrainType.mono.copy(fontSize = 11.sp), color = c.aqua) }
+                            d.rainPct?.takeIf { it >= 30 }?.let { Text("$it%", style = BrainType.mono.copy(fontSize = BrainFontSize.s11), color = c.aqua) }
                         }
                     }
                 }
@@ -196,7 +197,7 @@ fun NotificationsHomeCard(e: Extra<InboxPage>, unread: Int, onOpen: () -> Unit) 
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Box(Modifier.padding(top = 7.dp).size(6.dp).background(if (n.read) c.s3 else notificationColor(n.kind, c), CircleShape))
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(n.title.ifBlank { n.body.take(60) }, style = BrainType.bodySmall.copy(fontSize = 13.5.sp, fontWeight = FontWeight.Medium), color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(n.title.ifBlank { n.body.take(60) }, style = BrainType.bodySmall.copy(fontSize = BrainFontSize.s13_5, fontWeight = FontWeight.Medium), color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             if (n.body.isNotBlank() && n.title.isNotBlank()) Text(n.body, style = BrainType.meta, color = c.t3, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                     }
@@ -227,7 +228,7 @@ fun FinanceSnapshotCard(e: Extra<Finance>, onOpen: (() -> Unit)? = null, formats
                         Icon(if (up) Icons.AutoMirrored.Rounded.TrendingUp else Icons.AutoMirrored.Rounded.TrendingDown, null, tint = trend, modifier = Modifier.size(15.dp))
                         Text(
                             formats.signedMoney(ch.delta) + (ch.pct?.let { " · ${formats.signedPercent(it)}" } ?: "") + " · " + stringResource(Res.string.card_30_days),
-                            style = BrainType.label.copy(fontSize = 12.sp), color = trend, maxLines = 1,
+                            style = BrainType.label.copy(fontSize = BrainFontSize.s12), color = trend, maxLines = 1,
                         )
                     } else f.asOf?.let { Text(stringResource(Res.string.card_as_of, formats.relativeDay(it)), style = BrainType.meta, color = c.t3) }
                 }
@@ -260,10 +261,10 @@ fun HealthSnapshotCard(e: Extra<Health>, onOpen: (() -> Unit)? = null, formats: 
                         BrainRing(((s.value ?: 0.0) / scale.first).toFloat(), scale.second) {
                             Text(
                                 formats.score(s.value) + if (scale.first == 100.0) "%" else "",
-                                style = BrainType.cardTitle.copy(fontSize = 15.sp, letterSpacing = (-0.3).sp), color = c.t1,
+                                style = BrainType.cardTitle.copy(fontSize = BrainFontSize.s15, letterSpacing = (-0.3).sp), color = c.t1,
                             )
                         }
-                        Text(label, style = BrainType.label.copy(fontSize = 12.sp), color = c.t2)
+                        Text(label, style = BrainType.label.copy(fontSize = BrainFontSize.s12), color = c.t2)
                     }
                 }
             }
@@ -298,7 +299,7 @@ fun JournalCard(
             else -> {
                 Text(
                     entry.metadata?.analysis?.summary?.takeIf { it.isNotBlank() } ?: entry.memory,
-                    style = BrainType.bodySmall.copy(fontSize = 14.5.sp, lineHeight = 22.5.sp), color = c.t1, maxLines = 6, overflow = TextOverflow.Ellipsis,
+                    style = BrainType.bodySmall.copy(fontSize = BrainFontSize.s14_5, lineHeight = 22.5.sp), color = c.t1, maxLines = 6, overflow = TextOverflow.Ellipsis,
                 )
                 entry.metadata?.analysis?.mood?.takeIf { it.isNotBlank() }?.let {
                     Spacer(Modifier.height(8.dp))

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chatui.artifacts
 
+import io.github.enricof64.eri.ui.theme.Radii
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -118,7 +119,7 @@ internal fun ArtifactViewerOverlay(host: ArtifactsHost) {
 @Composable
 private fun androidx.compose.foundation.layout.BoxScope.NoticeLine(text: String, onDismiss: () -> Unit) {
     val c = BrainTheme.colors
-    Box(Modifier.align(Alignment.BottomCenter).padding(16.dp).clip(RoundedCornerShape(16.dp)).background(c.s2).clickable(onClick = onDismiss)) {
+    Box(Modifier.align(Alignment.BottomCenter).padding(16.dp).clip(RoundedCornerShape(Radii.field)).background(c.s2).clickable(onClick = onDismiss)) {
         Text(text, Modifier.padding(16.dp), style = BrainType.bodySmall, color = c.t1)
     }
 }
@@ -149,13 +150,13 @@ private fun ViewerBar(state: ArtifactViewerState, host: ArtifactsHost, copied: B
 @Composable
 private fun ModeToggle(mode: ArtifactViewMode, onMode: (ArtifactViewMode) -> Unit) {
     val c = BrainTheme.colors
-    val shape = RoundedCornerShape(10.dp)
+    val shape = RoundedCornerShape(Radii.chip)
     Row(Modifier.clip(shape).background(c.s2).padding(2.dp)) {
         listOf(ArtifactViewMode.PREVIEW to Res.string.artifact_preview, ArtifactViewMode.CODE to Res.string.artifact_code).forEach { (m, label) ->
             val on = m == mode
             Text(
                 stringResource(label), style = BrainType.meta, color = if (on) c.t1 else c.t3,
-                modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(if (on) c.s1 else c.s2).clickable { onMode(m) }.padding(horizontal = 12.dp, vertical = 6.dp),
+                modifier = Modifier.clip(RoundedCornerShape(Radii.thumb)).background(if (on) c.s1 else c.s2).clickable { onMode(m) }.padding(horizontal = 12.dp, vertical = 6.dp),
             )
         }
     }

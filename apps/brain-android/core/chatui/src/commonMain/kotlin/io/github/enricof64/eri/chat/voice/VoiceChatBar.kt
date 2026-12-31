@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chat.voice
 
+import io.github.enricof64.eri.ui.theme.Radii
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -105,7 +106,7 @@ fun VoiceChatBar(
         Spacer(Modifier.width(Space.sm))
         val expandLabel = stringResource(Res.string.voice_mode_expand)
         Box(
-            Modifier.weight(1f).heightIn(min = 44.dp).clip(RoundedCornerShape(14.dp))
+            Modifier.weight(1f).heightIn(min = 44.dp).clip(RoundedCornerShape(Radii.row))
                 .then(if (onExpand != null) Modifier.clickable(role = Role.Button, onClickLabel = expandLabel, onClick = onExpand) else Modifier),
             contentAlignment = Alignment.CenterStart,
         ) {

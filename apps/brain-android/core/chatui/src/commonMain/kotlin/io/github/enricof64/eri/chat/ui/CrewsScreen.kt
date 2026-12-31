@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chat.ui
 
+import io.github.enricof64.eri.ui.theme.Radii
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -102,7 +103,7 @@ private fun CrewListPage(state: CrewsUiState, actions: CrewsActions, modifier: M
 @Composable
 private fun CrewRow(crew: Crew, onClick: () -> Unit) {
     val c = BrainTheme.colors
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(Radii.panel)
     Column(
         Modifier.fillMaxWidth().clip(shape).background(c.s1).border(androidx.compose.foundation.BorderStroke(1.dp, c.line), shape)
             .clickable(role = Role.Button, onClick = onClick).padding(14.dp),
@@ -139,7 +140,7 @@ private fun CrewRunPage(crew: Crew, state: CrewsUiState, actions: CrewsActions, 
                 gate?.let { g ->
                     item("gate") {
                         Column(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.s2).padding(14.dp),
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(Radii.field)).background(c.s2).padding(14.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Text(stringResource(Res.string.crews_gate_title, g.slot), style = BrainType.cardTitle, color = c.t1)
@@ -168,7 +169,7 @@ private fun CrewRunPage(crew: Crew, state: CrewsUiState, actions: CrewsActions, 
 @Composable
 private fun MemberRow(r: CrewMemberRow, state: CrewsUiState, actions: CrewsActions) {
     val c = BrainTheme.colors
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(Radii.field)
     Column(
         Modifier.fillMaxWidth().clip(shape).background(c.s1).border(androidx.compose.foundation.BorderStroke(1.dp, c.line), shape).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -208,7 +209,7 @@ private fun CrewField(value: String, onChange: (String) -> Unit, placeholder: St
     val c = BrainTheme.colors
     var field by remember { mutableStateOf(TextFieldValue(value)) }
     if (value != field.text) field = TextFieldValue(value, androidx.compose.ui.text.TextRange(value.length))
-    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.s2).padding(horizontal = 14.dp, vertical = 12.dp)) {
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(Radii.row)).background(c.s2).padding(horizontal = 14.dp, vertical = 12.dp)) {
         if (field.text.isEmpty()) Text(placeholder, style = BrainType.body, color = c.t3)
         BasicTextField(
             field, { new -> field = new; if (new.text != value) onChange(new.text) },

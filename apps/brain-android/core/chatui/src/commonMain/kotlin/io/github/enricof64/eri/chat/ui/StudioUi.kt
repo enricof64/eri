@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chat.ui
 
+import io.github.enricof64.eri.ui.theme.Radii
+import io.github.enricof64.eri.ui.theme.BrainFontSize
 import io.github.enricof64.eri.chatui.resources.Res
 import io.github.enricof64.eri.chatui.resources.agents_new
 import io.github.enricof64.eri.chatui.resources.catalog_from_web
@@ -213,12 +215,12 @@ private fun StudioAgentCard(a: ChatAgent, actions: StudioActions) {
         Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             AgentTile(a, 40.dp)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(a.name, style = BrainType.cardTitle.copy(fontSize = 15.sp), color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(a.name, style = BrainType.cardTitle.copy(fontSize = BrainFontSize.s15), color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val tools = when {
                     a.tools == null -> stringResource(Res.string.studio_tools_all_short)
                     else -> a.tools!!.size.let { n -> pluralStringResource(Res.plurals.studio_tools_n, n, n) }
                 }
-                Text(listOf(agentScope(a), tools).joinToString(" · "), style = BrainType.mono.copy(fontSize = 11.sp), color = c.t2,
+                Text(listOf(agentScope(a), tools).joinToString(" · "), style = BrainType.mono.copy(fontSize = BrainFontSize.s11), color = c.t2,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (a.description.isNotBlank()) Text(a.description, style = BrainType.meta, color = c.t3, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
@@ -268,8 +270,8 @@ private fun StudioPresets(st: StudioState, actions: StudioActions, agents: List<
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(row.name, style = BrainType.bodySmall.copy(fontSize = 14.5.sp, fontWeight = FontWeight.Medium), color = c.t1, modifier = Modifier.weight(1f, fill = false))
-                        if (row.origin != null) Text("Hub · ${row.origin}", style = BrainType.mono.copy(fontSize = 11.sp), color = c.t2)
+                        Text(row.name, style = BrainType.bodySmall.copy(fontSize = BrainFontSize.s14_5, fontWeight = FontWeight.Medium), color = c.t1, modifier = Modifier.weight(1f, fill = false))
+                        if (row.origin != null) Text("Hub · ${row.origin}", style = BrainType.mono.copy(fontSize = BrainFontSize.s11), color = c.t2)
                     }
                     if (row.description.isNotBlank()) Text(row.description, style = BrainType.meta, color = c.t3, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     if (row.missingServers.isNotEmpty()) Text(stringResource(Res.string.studio_needs_sources, row.missingServers.joinToString(", ")), style = BrainType.meta, color = c.rose)
@@ -323,7 +325,7 @@ private fun StudioPresets(st: StudioState, actions: StudioActions, agents: List<
 @Composable
 private fun <T> ListCard(items: List<T>, row: @Composable androidx.compose.foundation.layout.RowScope.(T, Int) -> Unit) {
     val c = BrainTheme.colors
-    val shape = RoundedCornerShape(22.dp)
+    val shape = RoundedCornerShape(Radii.card)
     Column(Modifier.fillMaxWidth().clip(shape).background(c.s1).border(1.dp, c.line, shape).padding(horizontal = 16.dp, vertical = 4.dp)) {
         items.forEachIndexed { i, it ->
             Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically,

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chat.ui
 
+import io.github.enricof64.eri.ui.theme.Radii
+import io.github.enricof64.eri.ui.theme.BrainFontSize
 import io.github.enricof64.eri.ui.theme.assistantLabel
 import io.github.enricof64.eri.chatui.code.CliDeleteDialog
 import io.github.enricof64.eri.chatui.code.CliSessionRow
@@ -281,7 +283,7 @@ fun codeNoticeTexts(): (CodeNotice) -> String {
 private fun CodeMessage(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String) {
     Column(Modifier.fillMaxSize().padding(Space.xl), horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center) {
-        Box(Modifier.size(64.dp).clip(RoundedCornerShape(20.dp)).background(BrainTheme.colors.s2), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(64.dp).clip(RoundedCornerShape(Radii.tile)).background(BrainTheme.colors.s2), contentAlignment = Alignment.Center) {
             Icon(icon, null, Modifier.size(30.dp), tint = BrainTheme.colors.t1)
         }
         Spacer(Modifier.height(Space.lg))
@@ -360,7 +362,7 @@ private fun PageOverlineInList(text: String) {
 private fun SessionRow(s: CodeSession, onOpen: () -> Unit) {
     val now = remember { kotlin.time.Clock.System.now().toEpochMilliseconds() }
     val c = BrainTheme.colors
-    val shape = RoundedCornerShape(20.dp)
+    val shape = RoundedCornerShape(Radii.tile)
     Column(Modifier.fillMaxWidth().clip(shape).background(c.s1).border(1.dp, c.line, shape).clickable(onClick = onOpen)
         .padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -373,7 +375,7 @@ private fun SessionRow(s: CodeSession, onOpen: () -> Unit) {
             ?.let { q -> stringResource(Res.string.code_queue_pos, q.position, maxOf(q.length, q.position)) }
         val bits = listOfNotNull(queue, s.path, s.branch, s.cost?.let { moneyText(it.amount, it.currency) },
             agoText(CodeText.ago(s.updated, now)))
-        Text(bits.joinToString(" · "), style = io.github.enricof64.eri.ui.theme.BrainType.mono.copy(fontSize = 11.5.sp), color = c.t3,
+        Text(bits.joinToString(" · "), style = io.github.enricof64.eri.ui.theme.BrainType.mono.copy(fontSize = BrainFontSize.s11_5), color = c.t3,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
@@ -401,7 +403,7 @@ private fun StatusChip(status: String) {
         CodeStatus.ERROR -> Res.string.code_status_error to c.rose
         else -> Res.string.code_status_idle to c.t2
     }
-    Text(stringResource(label), style = io.github.enricof64.eri.ui.theme.BrainType.mono.copy(fontSize = 11.sp, lineHeight = 18.sp), color = fg, maxLines = 1,
+    Text(stringResource(label), style = io.github.enricof64.eri.ui.theme.BrainType.mono.copy(fontSize = BrainFontSize.s11, lineHeight = 18.sp), color = fg, maxLines = 1,
         modifier = Modifier.height(18.dp).clip(RoundedCornerShape(5.dp)).background(c.s2).padding(horizontal = 6.dp))
 }
 
@@ -493,7 +495,7 @@ private fun ProjectStep(f: NewSessionForm, vm: CodeViewModel, onOpenWorkProject:
                 ) {
                     Radio(sel)
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(p.path, style = io.github.enricof64.eri.ui.theme.BrainType.mono.copy(fontSize = 14.sp, lineHeight = 17.sp), color = c.t1,
+                        Text(p.path, style = io.github.enricof64.eri.ui.theme.BrainType.mono.copy(fontSize = BrainFontSize.s14, lineHeight = 17.sp), color = c.t1,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
                         androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             if (p.git) Tag("git · " + (p.branch ?: "?"), c.t2) else Tag(stringResource(Res.string.code_project_folder), c.t3)
@@ -532,7 +534,7 @@ private fun ProjectStep(f: NewSessionForm, vm: CodeViewModel, onOpenWorkProject:
                 horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Icon(icon, null, Modifier.size(20.dp), tint = c.t2)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(texts.first, style = io.github.enricof64.eri.ui.theme.BrainType.bodySmall.copy(fontSize = 14.5.sp, fontWeight = FontWeight.Medium), color = c.t1)
+                    Text(texts.first, style = io.github.enricof64.eri.ui.theme.BrainType.bodySmall.copy(fontSize = BrainFontSize.s14_5, fontWeight = FontWeight.Medium), color = c.t1)
                     Text(texts.second, style = io.github.enricof64.eri.ui.theme.BrainType.meta, color = c.t3, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
@@ -559,8 +561,8 @@ private fun ForkBox(path: String, count: Int, panel: io.github.enricof64.eri.cha
     var confirm by remember { mutableStateOf<Pair<String?, Int>?>(null) }
     Column(Modifier.fillMaxWidth().padding(start = 32.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(org.jetbrains.compose.resources.pluralStringResource(Res.plurals.code_forks_chip, count, count),
-            style = io.github.enricof64.eri.ui.theme.BrainType.mono.copy(fontSize = 11.5.sp), color = c.lilac,
-            modifier = Modifier.clip(RoundedCornerShape(50)).border(1.dp, c.lilac, RoundedCornerShape(50))
+            style = io.github.enricof64.eri.ui.theme.BrainType.mono.copy(fontSize = BrainFontSize.s11_5), color = c.lilac,
+            modifier = Modifier.clip(CircleShape).border(1.dp, c.lilac, CircleShape)
                 .clickable(role = Role.Button) { vm.toggleForks(path) }.padding(horizontal = 10.dp, vertical = 3.dp))
         if (panel?.open != true) return@Column
         when {
@@ -598,10 +600,10 @@ internal fun ForkRow(fk: io.github.enricof64.eri.shared.history.CodeFork, canCle
     val c = BrainTheme.colors
     val host = currentCodeHost()
     val tone = when (fk.state) { "merged" -> c.aqua; "abandoned" -> c.amber; else -> c.t2 }
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).border(1.dp, c.line, RoundedCornerShape(12.dp)).padding(10.dp),
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(Radii.iconTile)).border(1.dp, c.line, RoundedCornerShape(Radii.iconTile)).padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)) {
         androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(fk.name.ifBlank { fk.path }, style = io.github.enricof64.eri.ui.theme.BrainType.mono.copy(fontSize = 13.sp), color = c.t1)
+            Text(fk.name.ifBlank { fk.path }, style = io.github.enricof64.eri.ui.theme.BrainType.mono.copy(fontSize = BrainFontSize.s13), color = c.t1)
             Tag(stringResource(when (fk.state) {
                 "merged" -> Res.string.code_fork_state_merged
                 "abandoned" -> Res.string.code_fork_state_abandoned
@@ -649,14 +651,14 @@ private fun WorkVisibilityRow(private: Boolean, onChange: (Boolean) -> Unit) {
 @Composable
 private fun RowsCard(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
     val c = BrainTheme.colors
-    val shape = RoundedCornerShape(22.dp)
+    val shape = RoundedCornerShape(Radii.card)
     Column(Modifier.fillMaxWidth().clip(shape).background(c.s1).border(1.dp, c.line, shape).padding(horizontal = 14.dp, vertical = 4.dp), content = content)
 }
 
 /** A Mono tag on s2 (radius 5, 18 high), its text in [fg] (data colour when it means something). */
 @Composable
 private fun Tag(text: String, fg: androidx.compose.ui.graphics.Color) {
-    Text(text, style = io.github.enricof64.eri.ui.theme.BrainType.mono.copy(fontSize = 11.sp, lineHeight = 18.sp), color = fg, maxLines = 1,
+    Text(text, style = io.github.enricof64.eri.ui.theme.BrainType.mono.copy(fontSize = BrainFontSize.s11, lineHeight = 18.sp), color = fg, maxLines = 1,
         modifier = Modifier.height(18.dp).clip(RoundedCornerShape(5.dp)).background(BrainTheme.colors.s2).padding(horizontal = 6.dp))
 }
 
@@ -795,7 +797,7 @@ fun CodeContextRing(o: OpenSession, vm: CodeViewModel) {
         spend,
     ).joinToString("\n").ifBlank { null }
     Row(verticalAlignment = Alignment.CenterVertically) {
-    if (spend != null) Text(spend, style = BrainType.mono.copy(fontSize = 11.sp), color = BrainTheme.colors.t3, maxLines = 1)
+    if (spend != null) Text(spend, style = BrainType.mono.copy(fontSize = BrainFontSize.s11), color = BrainTheme.colors.t3, maxLines = 1)
     io.github.enricof64.eri.ui.components.ContextRingButton(
         percent = pct,
         labels = io.github.enricof64.eri.ui.components.ContextRingLabels(
@@ -886,18 +888,18 @@ private fun CodeHeaderDetails(o: OpenSession, vm: CodeViewModel, uri: androidx.c
         val changes = if (n > 0) stringResource(Res.string.code_tab_changes_n, n) else stringResource(Res.string.code_tab_changes)
         ChatChip(changes, selected = o.tab == CodeTab.CHANGES,
             onClick = { vm.selectTab(if (o.tab == CodeTab.CHANGES) CodeTab.ACTIVITY else CodeTab.CHANGES) },
-            icon = Icons.Rounded.Difference, height = 30.dp, fontSize = 12.sp)
+            icon = Icons.Rounded.Difference, height = 30.dp, fontSize = BrainFontSize.s12)
         // SPEC §147: the session's workspace, read-only
         ChatChip(stringResource(Res.string.code_tab_files), selected = o.tab == CodeTab.FILES,
             onClick = { vm.selectTab(if (o.tab == CodeTab.FILES) CodeTab.ACTIVITY else CodeTab.FILES) },
-            icon = Icons.Rounded.Folder, height = 30.dp, fontSize = 12.sp)
+            icon = Icons.Rounded.Folder, height = 30.dp, fontSize = BrainFontSize.s12)
         if (o.hasPlan) ChatChip(planTabTitle(o), selected = o.tab == CodeTab.PLAN,
             onClick = { vm.selectTab(if (o.tab == CodeTab.PLAN) CodeTab.ACTIVITY else CodeTab.PLAN) },
-            icon = Icons.Rounded.Checklist, height = 30.dp, fontSize = 12.sp)
+            icon = Icons.Rounded.Checklist, height = 30.dp, fontSize = BrainFontSize.s12)
         // SPEC §779: the agent's own board, only when the server has it on
         if (o.hasBoard) ChatChip(stringResource(Res.string.code_tab_board) + (s.board?.takeIf { it.total > 0 }?.let { " ${it.done}/${it.total}" } ?: ""),
             selected = o.tab == CodeTab.BOARD, onClick = { vm.selectTab(if (o.tab == CodeTab.BOARD) CodeTab.ACTIVITY else CodeTab.BOARD) },
-            icon = Icons.Rounded.Checklist, height = 30.dp, fontSize = 12.sp)
+            icon = Icons.Rounded.Checklist, height = 30.dp, fontSize = BrainFontSize.s12)
         // PR chip when available
         s.pr?.let { pr ->
             val ciText = "CI ${pr.ci.passed}/${pr.ci.total}"
@@ -909,7 +911,7 @@ private fun CodeHeaderDetails(o: OpenSession, vm: CodeViewModel, uri: androidx.c
             })
             ChatChip("PR #${pr.number} · $ciText · $stateText", selected = false,
                 onClick = { runCatching { uri.openUri(pr.url) } },
-                height = 30.dp, fontSize = 12.sp)
+                height = 30.dp, fontSize = BrainFontSize.s12)
         }
         if (s.paid) PaidBadge()
         // SPEC §55.3: a work session is shared with its project or private; its author or an owner/admin switches
@@ -939,13 +941,13 @@ private fun CodeHeaderDetails(o: OpenSession, vm: CodeViewModel, uri: androidx.c
         // Merge button when PR is ready
         if (s.pr?.mergeReady == true && !s.pr!!.merged && o.busy == null) {
             TextButton(onClick = vm::mergePr, modifier = Modifier.height(30.dp)) {
-                Text(stringResource(Res.string.code_merge), fontSize = 12.sp)
+                Text(stringResource(Res.string.code_merge), fontSize = BrainFontSize.s12)
             }
         }
         // Extend button when in Auto mode (semi_auto or full_auto)
         if (o.codeMode in io.github.enricof64.eri.chat.code.CodeMode.AUTO && o.busy == null) {
             TextButton(onClick = vm::extendSession, modifier = Modifier.height(30.dp)) {
-                Text(stringResource(Res.string.code_extend), fontSize = 12.sp)
+                Text(stringResource(Res.string.code_extend), fontSize = BrainFontSize.s12)
             }
         }
     }
@@ -1084,7 +1086,7 @@ private fun TerminalPane(terms: List<TerminalOut>, onFold: (() -> Unit)? = null)
                 terms.takeLast(6).forEach { t ->
                     Text("$ " + (t.command ?: "bash"), style = MaterialTheme.typography.bodySmall, fontFamily = io.github.enricof64.eri.ui.theme.BrainFonts.GeistMono,
                         color = BrainTheme.colors.aqua)
-                    Text(t.text.trimEnd().ifEmpty { "…" }, style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 16.sp),
+                    Text(t.text.trimEnd().ifEmpty { "…" }, style = MaterialTheme.typography.bodySmall.copy(fontSize = BrainFontSize.s12, lineHeight = 16.sp),
                         fontFamily = io.github.enricof64.eri.ui.theme.BrainFonts.GeistMono, color = BrainTheme.colors.t1, modifier = Modifier.padding(bottom = Space.sm))
                 }
             }
@@ -1214,7 +1216,7 @@ private fun CheckCard(ok: Boolean?, rc: Int?, output: String) {
         .background(MaterialTheme.colorScheme.surfaceContainer).clickable { open = !open }.padding(Space.md)) {
         Text(stringResource(if (ok == true) Res.string.code_check_ok else Res.string.code_check_failed, rc ?: 0),
             style = MaterialTheme.typography.labelLarge, color = color)
-        if (open && output.isNotBlank()) Text(output.takeLast(3000), style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+        if (open && output.isNotBlank()) Text(output.takeLast(3000), style = MaterialTheme.typography.bodySmall.copy(fontSize = BrainFontSize.s12),
             fontFamily = io.github.enricof64.eri.ui.theme.BrainFonts.GeistMono, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = Space.xs))
     }
 }
@@ -1239,7 +1241,7 @@ fun DirectExecResultDialog(output: String, onDismiss: () -> Unit) {
         title = { Text(title) },
         text = {
             SelectionContainer {
-                Text(output, style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                Text(output, style = MaterialTheme.typography.bodySmall.copy(fontSize = BrainFontSize.s12),
                     fontFamily = io.github.enricof64.eri.ui.theme.BrainFonts.GeistMono,
                     modifier = Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState()))
             }
@@ -1412,7 +1414,7 @@ private fun DiffFileCard(f: DiffFile) {
                     val sign = when (l.kind) { DiffKind.ADD -> "+"; DiffKind.DEL -> "-"; DiffKind.CONTEXT -> " "; else -> "" }
                     val no = when (l.kind) { DiffKind.DEL -> l.oldNo; else -> l.newNo }?.toString()?.padStart(4) ?: "    "
                     Text((if (l.kind == DiffKind.HUNK || l.kind == DiffKind.META) "" else "$no ") + sign + l.text,
-                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 16.sp), fontFamily = io.github.enricof64.eri.ui.theme.BrainFonts.GeistMono,
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = BrainFontSize.s12, lineHeight = 16.sp), fontFamily = io.github.enricof64.eri.ui.theme.BrainFonts.GeistMono,
                         color = fg, softWrap = false, modifier = Modifier.background(bg).padding(horizontal = Space.sm).widthIn(min = 360.dp))
                 }
                 if (f.hidden > 0) Text(stringResource(Res.string.code_diff_hidden, f.hidden), style = MaterialTheme.typography.bodySmall,

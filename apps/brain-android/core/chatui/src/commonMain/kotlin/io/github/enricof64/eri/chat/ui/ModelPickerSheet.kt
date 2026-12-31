@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chat.ui
 
+import io.github.enricof64.eri.ui.theme.Radii
+import io.github.enricof64.eri.ui.theme.BrainFontSize
+import androidx.compose.foundation.shape.CircleShape
 import io.github.enricof64.eri.ui.theme.assistantLabel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -171,7 +174,7 @@ fun ModelPickerSheet(
                 PickerScreen.SECOND -> Res.string.second_opinion_pick_title
             })
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(title, style = BrainType.cardTitle.copy(fontSize = 17.sp), color = c.t1, modifier = Modifier.weight(1f))
+                Text(title, style = BrainType.cardTitle.copy(fontSize = BrainFontSize.s17), color = c.t1, modifier = Modifier.weight(1f))
                 RoundIcon(Icons.Rounded.Close, stringResource(Res.string.picker_close), onDismiss)
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(bottom = 20.dp)) {
@@ -194,7 +197,7 @@ fun ModelPickerSheet(
 @Composable
 private fun RoundIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
     val c = BrainTheme.colors
-    Box(Modifier.size(32.dp).clip(RoundedCornerShape(50)).background(c.s2).clickable(role = Role.Button, onClick = onClick)
+    Box(Modifier.size(32.dp).clip(CircleShape).background(c.s2).clickable(role = Role.Button, onClick = onClick)
         .semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
         Icon(icon, null, Modifier.size(18.dp), tint = c.t1)
     }
@@ -203,7 +206,7 @@ private fun RoundIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, lab
 @Composable
 private fun Card(content: @Composable () -> Unit) {
     val c = BrainTheme.colors
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(Radii.field)
     Column(Modifier.fillMaxWidth().clip(shape).background(c.s1).border(1.dp, c.line, shape)) { content() }
 }
 
@@ -214,7 +217,7 @@ private fun GroupLabel(text: String) {
 
 @Composable
 private fun Note(text: String) {
-    Text(text, style = BrainType.label.copy(fontSize = 12.sp), color = BrainTheme.colors.t3, modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp))
+    Text(text, style = BrainType.label.copy(fontSize = BrainFontSize.s12), color = BrainTheme.colors.t3, modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp))
 }
 
 /** One model: name + tag, a one-line description, the price, and the check on the selected one. */
@@ -234,22 +237,22 @@ private fun PickRow(name: String, loc: ModelLocation?, description: String, pric
         ) {
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(name, style = BrainType.body.copy(fontWeight = FontWeight.SemiBold, fontSize = 14.5.sp), color = if (enabled) c.t1 else c.t3,
+                    Text(name, style = BrainType.body.copy(fontWeight = FontWeight.SemiBold, fontSize = BrainFontSize.s14_5), color = if (enabled) c.t1 else c.t3,
                         maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                     if (loc != null) {
                         Spacer(Modifier.width(7.dp))
                         ModelTag(loc)
                     }
                 }
-                if (description.isNotBlank()) Text(description, style = BrainType.label.copy(fontSize = 12.5.sp), color = c.t2, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                if (price != null) Text(price, style = BrainType.label.copy(fontSize = 11.5.sp), color = c.t3, maxLines = 1)
+                if (description.isNotBlank()) Text(description, style = BrainType.label.copy(fontSize = BrainFontSize.s12_5), color = c.t2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (price != null) Text(price, style = BrainType.label.copy(fontSize = BrainFontSize.s11_5), color = c.t3, maxLines = 1)
             }
             Box(Modifier.width(24.dp), contentAlignment = Alignment.CenterEnd) {
                 if (selected) Icon(Icons.Rounded.Check, null, Modifier.size(19.dp), tint = c.t1)
             }
             if (pinned != null && onPin != null) {
                 val label = stringResource(if (pinned) Res.string.picker_unpin else Res.string.picker_pin, name)
-                Box(Modifier.size(40.dp).clip(RoundedCornerShape(50)).clickable(role = Role.Button, onClick = onPin)
+                Box(Modifier.size(40.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onPin)
                     .semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
                     Icon(if (pinned) Icons.Rounded.Star else Icons.Rounded.StarBorder, null, Modifier.size(20.dp), tint = if (pinned) c.t1 else c.t3)
                 }

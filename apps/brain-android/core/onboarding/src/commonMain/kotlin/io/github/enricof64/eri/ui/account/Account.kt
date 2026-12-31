@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.ui.account
 
+import io.github.enricof64.eri.ui.theme.BrainTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -75,7 +76,6 @@ import io.github.enricof64.eri.ui.components.Avatar
 import io.github.enricof64.eri.ui.components.SectionCard
 import io.github.enricof64.eri.ui.onboarding.QrScanResult
 import io.github.enricof64.eri.ui.onboarding.rememberQrScanner
-import io.github.enricof64.eri.ui.theme.BrainColors
 import io.github.enricof64.eri.ui.theme.Space
 import kotlinx.coroutines.launch
 
@@ -135,7 +135,7 @@ fun WithTokenBanner(vm: AccountViewModel, content: @Composable () -> Unit) {
 fun AccountSection(vm: AccountViewModel, online: Boolean, modifier: Modifier = Modifier, lastSyncAt: Long? = null) {
     val ui by vm.controller.state.collectAsStateWithLifecycle()
     val p = ui.profile ?: return
-    SectionCard(title = stringResource(Res.string.account_title), icon = Icons.Rounded.Person, accent = BrainColors.Amber, modifier = modifier) {
+    SectionCard(title = stringResource(Res.string.account_title), icon = Icons.Rounded.Person, accent = BrainTheme.colors.amber, modifier = modifier) {
         Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Avatar(p.initials, size = 40.dp, highlighted = true)

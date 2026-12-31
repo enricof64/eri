@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chat
 
+import io.github.enricof64.eri.ui.theme.Radii
 import android.app.KeyguardManager
 import android.content.ActivityNotFoundException
 import android.content.Context
@@ -167,7 +168,7 @@ class ContinueInChatActivity : ComponentActivity() {
         ) {
             Column(
                 Modifier.widthIn(max = 560.dp).fillMaxWidth()
-                    .background(BrainTheme.colors.s2, RoundedCornerShape(28.dp)).padding(20.dp)
+                    .background(BrainTheme.colors.s2, RoundedCornerShape(Radii.sheet)).padding(20.dp)
                     .testTag("continue_unlock"),
             ) {
                 Text(
@@ -196,7 +197,7 @@ class ContinueInChatActivity : ComponentActivity() {
     private fun OpeningCard() {
         Box(Modifier.fillMaxSize().safeDrawingPadding().padding(20.dp), contentAlignment = Alignment.BottomCenter) {
             Row(
-                Modifier.background(BrainTheme.colors.s2, RoundedCornerShape(28.dp)).padding(horizontal = 20.dp, vertical = 14.dp),
+                Modifier.background(BrainTheme.colors.s2, RoundedCornerShape(Radii.sheet)).padding(horizontal = 20.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -215,7 +216,7 @@ class ContinueInChatActivity : ComponentActivity() {
         ) {
             Column(
                 Modifier.widthIn(max = 560.dp).fillMaxWidth()
-                    .background(BrainTheme.colors.s2, RoundedCornerShape(28.dp)).padding(20.dp)
+                    .background(BrainTheme.colors.s2, RoundedCornerShape(Radii.sheet)).padding(20.dp)
                     .testTag("continue_missing"),
             ) {
                 Text(stringResource(Res.string.continue_in_chat_missing_title, name), style = MaterialTheme.typography.titleMedium, color = BrainTheme.colors.t1)

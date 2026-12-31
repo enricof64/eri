@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.tasks.screens
 
+import io.github.enricof64.eri.ui.theme.Radii
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -170,7 +171,7 @@ private fun ShopTile(item: ShopItem, onToggle: (ShopItem) -> Unit, onDelete: (Sh
     val c = BrainTheme.colors
     val uri = LocalUriHandler.current
     var menu by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(Radii.field)
     Box(modifier) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(shape).background(if (item.checked) Color.Transparent else c.s1)

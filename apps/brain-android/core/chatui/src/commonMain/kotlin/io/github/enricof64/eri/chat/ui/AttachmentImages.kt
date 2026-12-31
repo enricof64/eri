@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chat.ui
 
+import io.github.enricof64.eri.ui.theme.Radii
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -125,7 +126,7 @@ fun AttachmentThumb(a: HistoryAttachment, loader: AttachmentImageLoader, onOpen:
         Modifier.widthIn(max = AttachmentPreviewRules.SINGLE_MAX_W_DP.dp).heightIn(max = AttachmentPreviewRules.SINGLE_MAX_H_DP.dp).aspectRatio(ratio)
     }
     Box(
-        shape.clip(RoundedCornerShape(14.dp)).background(BrainTheme.colors.s2)
+        shape.clip(RoundedCornerShape(Radii.row)).background(BrainTheme.colors.s2)
             .clickable(role = Role.Button, onClickLabel = cd, onClick = onOpen)
             .semantics { contentDescription = cd },
     ) {

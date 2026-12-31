@@ -313,6 +313,50 @@ object Radii {
     val bubbleTail = 6.dp
     /** Inline banners. */
     val banner = 16.dp
+    /** Thin progress and divider bars. */
+    val bar = 2.dp
+    /** Slim progress tracks. */
+    val track = 3.dp
+    /** Small swatches and keycaps. */
+    val micro = 4.dp
+    /** Checkboxes and small tags. */
+    val tag = 6.dp
+    /** Compact chips and list highlights. */
+    val chip = 10.dp
+    /** Tappable list rows and drawer items. */
+    val row = 14.dp
+    /** Medium panels between a banner and a card. */
+    val panel = 18.dp
+    /** Floating dialogs and overlay panels. */
+    val dialog = 24.dp
+}
+
+/**
+ * The font sizes of the scale, for the places that fine-tune a [BrainType] role with `.copy(fontSize = ...)` or build a
+ * [TextStyle] by hand (widgets). Prefer a [BrainType] role as is; use these instead of a raw `N.sp`.
+ */
+object BrainFontSize {
+    val s11 = 11.sp
+    val s11_5 = 11.5.sp
+    val s12 = 12.sp
+    val s12_5 = 12.5.sp
+    val s13 = 13.sp
+    val s13_5 = 13.5.sp
+    val s14 = 14.sp
+    val s14_5 = 14.5.sp
+    val s15 = 15.sp
+    val s15_5 = 15.5.sp
+    val s16 = 16.sp
+    val s17 = 17.sp
+    val s18 = 18.sp
+    val s19 = 19.sp
+    val s21 = 21.sp
+    val s22 = 22.sp
+    val s26 = 26.sp
+    val s28 = 28.sp
+    val s32 = 32.sp
+    val s36 = 36.sp
+    val s46 = 46.sp
 }
 
 val BrainShapes = Shapes(

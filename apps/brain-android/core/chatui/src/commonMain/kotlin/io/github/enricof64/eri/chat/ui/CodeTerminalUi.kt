@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chat.ui
 
+import io.github.enricof64.eri.ui.theme.Radii
+import io.github.enricof64.eri.ui.theme.BrainFontSize
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -76,7 +78,7 @@ import io.github.enricof64.eri.chatui.resources.*
 
 /** Geist Mono at the terminal's sizes. */
 internal val CodeMono = BrainType.mono.copy(fontFamily = BrainFonts.GeistMono)
-internal val CodeMonoSmall = CodeMono.copy(fontSize = 11.sp, lineHeight = 15.sp)
+internal val CodeMonoSmall = CodeMono.copy(fontSize = BrainFontSize.s11, lineHeight = 15.sp)
 
 /** What the welcome banner says (plain values: the composable only lays them out). */
 data class BannerInfo(
@@ -100,7 +102,7 @@ data class BannerInfo(
 fun QueriBanner(info: BannerInfo, modifier: Modifier = Modifier) {
     val c = BrainTheme.colors
     Row(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).border(1.dp, c.line2, RoundedCornerShape(16.dp))
+        modifier.fillMaxWidth().clip(RoundedCornerShape(Radii.field)).border(1.dp, c.line2, RoundedCornerShape(Radii.field))
             .background(c.s1).padding(horizontal = Space.md, vertical = Space.md),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -139,7 +141,7 @@ private fun BannerLine(label: String, value: String, dot: Color? = null) {
     Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label.padEnd(9), style = CodeMonoSmall, color = c.t3, maxLines = 1)
         if (dot != null) {
-            Box(Modifier.size(6.dp).clip(RoundedCornerShape(3.dp)).background(dot))
+            Box(Modifier.size(6.dp).clip(RoundedCornerShape(Radii.track)).background(dot))
             Spacer(Modifier.width(5.dp))
         }
         Text(value, style = CodeMonoSmall, color = c.t1, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -150,8 +152,8 @@ private fun BannerLine(label: String, value: String, dot: Color? = null) {
 @Composable
 fun PromptLine(text: String, modifier: Modifier = Modifier) {
     val c = BrainTheme.colors
-    Row(modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.s2).padding(horizontal = Space.md, vertical = Space.sm)) {
-        Text("❯", style = CodeMono.copy(fontSize = 14.sp, lineHeight = 21.sp), color = c.t3)
+    Row(modifier.fillMaxWidth().clip(RoundedCornerShape(Radii.iconTile)).background(c.s2).padding(horizontal = Space.md, vertical = Space.sm)) {
+        Text("❯", style = CodeMono.copy(fontSize = BrainFontSize.s14, lineHeight = 21.sp), color = c.t3)
         Spacer(Modifier.width(Space.sm))
         Text(text, style = BrainType.body, color = c.t1)
     }
@@ -333,7 +335,7 @@ fun phaseNumbers(a: CodeActivity, now: Long): String {
 @Composable
 internal fun FoldButton(onFold: () -> Unit) {
     val label = stringResource(Res.string.code_live_fold)
-    Box(Modifier.padding(start = Space.sm).size(32.dp).clip(RoundedCornerShape(8.dp))
+    Box(Modifier.padding(start = Space.sm).size(32.dp).clip(RoundedCornerShape(Radii.thumb))
         .clickable(role = Role.Button, onClickLabel = label, onClick = onFold)
         .semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
         Icon(Icons.Rounded.UnfoldLess, null, Modifier.size(18.dp), tint = BrainTheme.colors.t3)

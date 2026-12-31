@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.tasks.screens
 
+import io.github.enricof64.eri.ui.theme.Radii
 import androidx.compose.material.icons.rounded.WarningAmber
 import io.github.enricof64.eri.ui.components.EriOrb
 import io.github.enricof64.eri.ui.components.OrbMode
@@ -112,7 +113,7 @@ fun RoundCheck(
 @Composable
 fun SquareCheck(checked: Boolean, modifier: Modifier = Modifier, size: Dp = 20.dp) {
     val c = BrainTheme.colors
-    val shape = RoundedCornerShape(6.dp)
+    val shape = RoundedCornerShape(Radii.tag)
     val bg by animateColorAsState(if (checked) c.t1 else Color.Transparent, tween(200), label = "sqBg")
     Box(
         modifier.size(size).clip(shape).background(bg).border(1.5.dp, if (checked) c.t1 else c.t3, shape),
@@ -178,8 +179,8 @@ fun ScreenHeading(title: String, subtitle: String?, modifier: Modifier = Modifie
             color = c.t2, modifier = if (subtitleClick != null) Modifier.clickable(onClick = subtitleClick) else Modifier)
         if (progress != null) {
             val p by animateFloatAsState(progress.coerceIn(0f, 1f), tween(400), label = "progress")
-            Box(Modifier.padding(top = 8.dp).fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(c.s3)) {
-                Box(Modifier.fillMaxWidth(p).height(4.dp).clip(RoundedCornerShape(2.dp))
+            Box(Modifier.padding(top = 8.dp).fillMaxWidth().height(4.dp).clip(RoundedCornerShape(Radii.bar)).background(c.s3)) {
+                Box(Modifier.fillMaxWidth(p).height(4.dp).clip(RoundedCornerShape(Radii.bar))
                     .background(Brush.horizontalGradient(listOf(c.amber, c.lilac, c.aqua))))
             }
         }
@@ -224,7 +225,7 @@ fun TaskTopBar(onMenu: () -> Unit, modifier: Modifier = Modifier, actions: @Comp
 fun Banner(text: String) {
     val c = BrainTheme.colors
     Row(
-        Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.s2)
+        Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp).fillMaxWidth().clip(RoundedCornerShape(Radii.field)).background(c.s2)
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {

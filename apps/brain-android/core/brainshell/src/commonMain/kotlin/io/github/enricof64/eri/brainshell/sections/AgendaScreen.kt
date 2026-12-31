@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.brainshell.sections
 
+import io.github.enricof64.eri.ui.theme.Radii
+import io.github.enricof64.eri.ui.theme.BrainFontSize
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -202,7 +204,7 @@ private fun AgendaPane(ui: AgendaUi, vm: AgendaController, now: () -> Int, host:
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = host.headerTop, bottom = host.headerBottom), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(stringResource(Res.string.sec_agenda_title), style = BrainType.screenTitle, color = c.t1)
-                Text(rangeLabel(ui.view, ui.day, n), style = BrainType.bodySmall.copy(fontSize = 13.5.sp), color = c.t2, maxLines = 1)
+                Text(rangeLabel(ui.view, ui.day, n), style = BrainType.bodySmall.copy(fontSize = BrainFontSize.s13_5), color = c.t2, maxLines = 1)
             }
             BrainOutlineIconButton(
                 if (searching) Icons.Rounded.Close else Icons.Rounded.Search,
@@ -264,21 +266,21 @@ private fun DayView(day: Long, today: Long, events: List<CalendarEvent>, n: Name
                 val has = AgendaMath.eventsOn(events, d).isNotEmpty()
                 val label = dayLabel(d, n)
                 Column(
-                    Modifier.weight(1f).height(66.dp).clip(RoundedCornerShape(16.dp))
+                    Modifier.weight(1f).height(66.dp).clip(RoundedCornerShape(Radii.field))
                         .background(if (sel) c.t1 else Color.Transparent)
-                        .border(1.dp, if (!sel && d == today) c.line2 else Color.Transparent, RoundedCornerShape(16.dp))
+                        .border(1.dp, if (!sel && d == today) c.line2 else Color.Transparent, RoundedCornerShape(Radii.field))
                         .clickable { onPick(d) }
                         .semantics { contentDescription = label },
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
                     Text(n.weekdaysShort[i].take(3).uppercase(), style = BrainType.overline.copy(fontSize = AgendaLayout.FLOOR_SP.sp), color = if (sel) c.bg else c.t3)
-                    Text("${AgendaMath.ymd(d).third}", style = BrainType.cardTitle.copy(fontSize = 17.sp), color = if (sel) c.bg else c.t1)
+                    Text("${AgendaMath.ymd(d).third}", style = BrainType.cardTitle.copy(fontSize = BrainFontSize.s17), color = if (sel) c.bg else c.t1)
                     Box(Modifier.padding(top = 4.dp).size(4.dp).clip(CircleShape).background(if (!has) Color.Transparent else if (sel) c.bg else c.t2))
                 }
             }
         }
-        Text(dayLabel(day, n), style = BrainType.cardTitle.copy(fontSize = 17.sp), color = c.t1, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 8.dp))
+        Text(dayLabel(day, n), style = BrainType.cardTitle.copy(fontSize = BrainFontSize.s17), color = c.t1, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 8.dp))
         val list = AgendaMath.eventsOn(events, day)
         if (list.isEmpty()) BrainDashedEmpty(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
             Text(stringResource(Res.string.ag_free_day), style = BrainType.bodySmall, color = c.t2)
@@ -294,8 +296,8 @@ private fun EventRow(e: CalendarEvent, onOpen: (CalendarEvent) -> Unit) {
         Modifier.fillMaxWidth().clickable { onOpen(e) }.padding(horizontal = 20.dp, vertical = 10.dp).height(IntrinsicSize.Min),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Text(timeLabel(e).replace("–", "\n"), style = BrainType.mono.copy(fontSize = 11.5.sp, lineHeight = 15.5.sp), color = c.t2, modifier = Modifier.width(58.dp))
-        Box(Modifier.width(2.dp).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(calendarColor(e.calendar, c)))
+        Text(timeLabel(e).replace("–", "\n"), style = BrainType.mono.copy(fontSize = BrainFontSize.s11_5, lineHeight = 15.5.sp), color = c.t2, modifier = Modifier.width(58.dp))
+        Box(Modifier.width(2.dp).fillMaxHeight().clip(RoundedCornerShape(Radii.bar)).background(calendarColor(e.calendar, c)))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(e.summary.ifBlank { stringResource(Res.string.sec_untitled) }, style = BrainType.body.copy(fontWeight = FontWeight.Medium), color = c.t1, maxLines = 2, overflow = TextOverflow.Ellipsis)
             val meta = listOfNotNull(e.calendar?.takeIf { it.isNotBlank() }, e.location?.takeIf { it.isNotBlank() })
@@ -331,7 +333,7 @@ private fun WeekView(day: Long, today: Long, events: List<CalendarEvent>, n: Nam
             Spacer(Modifier.width(HOUR_COL))
             days.forEachIndexed { i, d ->
                 val isToday = d == today
-                Column(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable { onOpenDay(d) }.padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(Modifier.weight(1f).clip(RoundedCornerShape(Radii.chip)).clickable { onOpenDay(d) }.padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(n.narrow[i], style = BrainType.overline.copy(fontSize = AgendaLayout.FLOOR_SP.sp), color = c.t3)
                     Box(Modifier.size(24.dp).clip(CircleShape).background(if (isToday) c.t1 else Color.Transparent), contentAlignment = Alignment.Center) {
                         Text("${AgendaMath.ymd(d).third}", style = BrainType.label.copy(fontWeight = FontWeight.SemiBold), color = if (isToday) c.bg else c.t1)
@@ -369,7 +371,7 @@ private fun WeekView(day: Long, today: Long, events: List<CalendarEvent>, n: Nam
                         val col = calendarColor(b.event.calendar, c)
                         Column(
                             Modifier.offset(x = w * b.lane, y = top).width(w).height(h).padding(1.dp)
-                                .clip(RoundedCornerShape(4.dp)).background(blockColor(col, c))
+                                .clip(RoundedCornerShape(Radii.micro)).background(blockColor(col, c))
                                 .clickable { onOpen(b.event) },
                         ) {
                             Row(Modifier.fillMaxSize()) {
@@ -396,7 +398,7 @@ private fun MiniPill(e: CalendarEvent, onOpen: ((CalendarEvent) -> Unit)?) {
     val col = calendarColor(e.calendar, c)
     Text(
         e.summary.ifBlank { "—" }, style = BrainType.label.copy(fontSize = AgendaLayout.FLOOR_SP.sp, lineHeight = 14.sp), color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).background(blockColor(col, c))
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(Radii.micro)).background(blockColor(col, c))
             .then(if (onOpen != null) Modifier.clickable { onOpen(e) } else Modifier)
             .padding(horizontal = 4.dp, vertical = 1.dp),
     )
@@ -424,7 +426,7 @@ private fun MonthView(day: Long, today: Long, events: List<CalendarEvent>, n: Na
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
                         Box(Modifier.size(22.dp).clip(CircleShape).background(if (d == today) c.t1 else Color.Transparent), contentAlignment = Alignment.Center) {
-                            Text("${AgendaMath.ymd(d).third}", style = BrainType.label.copy(fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold), color = if (d == today) c.bg else c.t1)
+                            Text("${AgendaMath.ymd(d).third}", style = BrainType.label.copy(fontSize = BrainFontSize.s11_5, fontWeight = FontWeight.SemiBold), color = if (d == today) c.bg else c.t1)
                         }
                         list.take(2).forEach { MiniPill(it, null) }
                         if (list.size > 2) Text("+${list.size - 2}", style = BrainType.mono.copy(fontSize = AgendaLayout.FLOOR_SP.sp), color = c.t3)
@@ -442,7 +444,7 @@ private fun MonthView(day: Long, today: Long, events: List<CalendarEvent>, n: Na
 private fun AgendaHint(icon: ImageVector, text: String) {
     val c = BrainTheme.colors
     Column(Modifier.fillMaxSize().padding(Space.xl), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Box(Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)).background(c.s2), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(52.dp).clip(RoundedCornerShape(Radii.row)).background(c.s2), contentAlignment = Alignment.Center) {
             Icon(icon, null, tint = c.t2)
         }
         Spacer(Modifier.height(Space.md))
@@ -460,7 +462,7 @@ private fun EventDetail(e: CalendarEvent, wide: Boolean, host: AgendaHost, onClo
             IconButton(onClick = onClose) {
                 Icon(if (wide) Icons.Rounded.Close else Icons.AutoMirrored.Rounded.ArrowBack, stringResource(if (wide) Res.string.ag_close else Res.string.ag_back), tint = c.t1)
             }
-            Text(e.summary.ifBlank { stringResource(Res.string.ag_event) }, style = BrainType.cardTitle.copy(fontSize = 15.sp), color = c.t1, maxLines = 1, modifier = Modifier.weight(1f))
+            Text(e.summary.ifBlank { stringResource(Res.string.ag_event) }, style = BrainType.cardTitle.copy(fontSize = BrainFontSize.s15), color = c.t1, maxLines = 1, modifier = Modifier.weight(1f))
         }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = Space.sm).widthIn(max = 720.dp)) {
             e.calendar?.takeIf { it.isNotBlank() }?.let { cal ->
@@ -470,7 +472,7 @@ private fun EventDetail(e: CalendarEvent, wide: Boolean, host: AgendaHost, onClo
                 }
             }
             Spacer(Modifier.height(Space.md))
-            Text(e.summary.ifBlank { stringResource(Res.string.sec_untitled) }, style = BrainType.screenTitle.copy(fontSize = 26.sp), color = c.t1)
+            Text(e.summary.ifBlank { stringResource(Res.string.sec_untitled) }, style = BrainType.screenTitle.copy(fontSize = BrainFontSize.s26), color = c.t1)
             Spacer(Modifier.height(Space.sm))
             val startDay = AgendaMath.startDay(e)
             Text(listOfNotNull(startDay?.let { dayLabel(it, n) }, timeLabel(e)).joinToString(" · "), style = BrainType.mono, color = c.t2)
