@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.mailui
 
+import io.github.enricof64.eri.ui.components.BrainAction
+import io.github.enricof64.eri.ui.components.BrainBanner
+import io.github.enricof64.eri.ui.components.BrainTone
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -55,14 +58,8 @@ internal fun reasonText(code: String): String = stringResource(
 @Composable
 internal fun Banner(text: String, color: Color, modifier: Modifier = Modifier, actionLabel: String? = null, onAction: () -> Unit = {}) {
     val c = BrainTheme.colors
-    Row(
-        modifier.fillMaxWidth().padding(horizontal = Space.margin, vertical = Space.xs).clip(RoundedCornerShape(12.dp)).background(c.s2).padding(horizontal = Space.md, vertical = Space.sm),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.sm),
-    ) {
-        Box(Modifier.size(8.dp).clip(CircleShape).background(color))
-        Text(text, style = BrainType.meta, color = c.t1, modifier = Modifier.weight(1f))
-        if (actionLabel != null) TextButton(onClick = onAction) { Text(actionLabel, style = BrainType.label, color = c.t1) }
-    }
+    val tone = when (color) { c.rose -> BrainTone.Error; c.amber -> BrainTone.Warn; c.lilac -> BrainTone.Demo; else -> BrainTone.Info }
+    BrainBanner(tone, text, modifier.padding(horizontal = Space.margin, vertical = Space.xs), action = actionLabel?.let { BrainAction(it, onAction) })
 }
 
 /** The offline / error / waiting / refused banners of the inbox, shared by the other lists. */

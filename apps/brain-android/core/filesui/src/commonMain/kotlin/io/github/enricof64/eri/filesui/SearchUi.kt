@@ -96,7 +96,7 @@ private fun NamesPane(env: FilesEnv, q: String, index: LocalSearchIndex?, openFo
         is SearchState.Results -> {
             when (state.source) {
                 SearchSource.THIS_PHONE -> Banner(stringResource(Res.string.search_phone_only))
-                SearchSource.SAVED_ANSWER -> state.offline?.let { Banner(offlineText(it)) }
+                SearchSource.SAVED_ANSWER -> state.offline?.let { Banner(offlineText(it), tone = io.github.enricof64.eri.ui.components.BrainTone.Offline) }
                 SearchSource.SERVER -> Unit
             }
             ResultList(state.items, openFolder, open)

@@ -59,6 +59,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.enricof64.eri.finance.FinanceLoad
+import io.github.enricof64.eri.ui.components.BrainAction
+import io.github.enricof64.eri.ui.components.BrainEmptyState
+import io.github.enricof64.eri.ui.components.BrainErrorKind
+import io.github.enricof64.eri.ui.components.BrainErrorState
+import io.github.enricof64.eri.ui.components.BrainLoading
+import io.github.enricof64.eri.ui.components.BrainLoadingKind
 import io.github.enricof64.eri.finance.FinanceReason
 import io.github.enricof64.eri.finance.Offline
 import io.github.enricof64.eri.finance.TotalBasis
@@ -95,29 +101,12 @@ internal fun <T> LoadBox(load: FinanceLoad<T>, onRetry: () -> Unit, modifier: Mo
 }
 
 /**
- * What a screen shows while a read is on its way: the shape of the cards that will come, softly pulsing, instead of a spinner on an empty page.
+ * What a screen shows while a read is on its way: the shape of the cards that will come, instead of a spinner on an empty page.
  * One text alternative ("Loading") for a screen reader, not one per bar.
  */
 @Composable
 internal fun LoadingSkeleton(modifier: Modifier = Modifier, cards: Int = 2) {
-    val c = BrainTheme.colors
-    val loading = stringResource(Res.string.loading_desc)
-    // reduce-motion: a still skeleton, no endless pulse
-    val still = reducedMotion()
-    val pulse by rememberInfiniteTransition(label = "skeleton").animateFloat(
-        initialValue = 0.55f, targetValue = 1f, label = "alpha",
-        animationSpec = infiniteRepeatable(tween(durationMillis = 1400, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-    )
-    val alpha = if (still) 1f else pulse
-    Column(modifier.fillMaxWidth().alpha(alpha).clearAndSetSemantics { contentDescription = loading; liveRegion = LiveRegionMode.Polite }, verticalArrangement = Arrangement.spacedBy(Space.cardGap)) {
-        repeat(cards) {
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(Radii.card)).background(c.s1).padding(Space.lg), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
-                Box(Modifier.fillMaxWidth(0.4f).height(14.dp).clip(RoundedCornerShape(4.dp)).background(c.s3))
-                Box(Modifier.fillMaxWidth(0.65f).height(28.dp).clip(RoundedCornerShape(6.dp)).background(c.s3))
-                Box(Modifier.fillMaxWidth(0.85f).height(12.dp).clip(RoundedCornerShape(4.dp)).background(c.s3))
-            }
-        }
-    }
+    BrainLoading(stringResource(Res.string.loading_desc), modifier, BrainLoadingKind.Cards, rows = cards)
 }
 
 @Composable
@@ -129,7 +118,6 @@ internal fun OfflineBanner(offline: Offline) {
 /** What a screen says when a read has nothing: off, not linked, refused, too new for this app, or just unreachable (with a retry). */
 @Composable
 internal fun StateCard(reason: FinanceReason, onRetry: () -> Unit, modifier: Modifier = Modifier) {
-    val c = BrainTheme.colors
     val (title, body, retry) = when (reason) {
         FinanceReason.DISABLED -> Triple(Res.string.state_disabled_title, Res.string.state_disabled_body, false)
         FinanceReason.NOT_LINKED, FinanceReason.NO_BANK_ACCOUNTS -> Triple(Res.string.state_not_linked_title, Res.string.state_not_linked_body, false)
@@ -137,13 +125,14 @@ internal fun StateCard(reason: FinanceReason, onRetry: () -> Unit, modifier: Mod
         FinanceReason.DECODE -> Triple(Res.string.state_error_title, Res.string.state_decode_body, false)
         else -> Triple(Res.string.state_error_title, Res.string.state_error_body, true)
     }
-    Column(modifier.fillMaxWidth().padding(Space.xl), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.sm)) {
-        Box(Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)).background(c.s2), contentAlignment = Alignment.Center) {
-            Icon(if (reason == FinanceReason.AUTH) Icons.Rounded.Lock else Icons.Rounded.AccountBalance, null, tint = c.t2)
-        }
-        Text(stringResource(title), style = BrainType.cardTitle, color = c.t1, textAlign = TextAlign.Center)
-        Text(stringResource(body), style = BrainType.bodySmall, color = c.t2, textAlign = TextAlign.Center)
-        if (retry) TextButton(onClick = onRetry) { Text(stringResource(Res.string.state_retry)) }
+    when (reason) {
+        FinanceReason.DISABLED, FinanceReason.NOT_LINKED, FinanceReason.NO_BANK_ACCOUNTS ->
+            BrainEmptyState(Icons.Rounded.AccountBalance, stringResource(title), modifier, body = stringResource(body))
+        else -> BrainErrorState(
+            kind = if (reason == FinanceReason.AUTH) BrainErrorKind.Auth else BrainErrorKind.Server,
+            title = stringResource(title), modifier = modifier, body = stringResource(body),
+            retry = if (retry) BrainAction(stringResource(Res.string.state_retry), onRetry) else null,
+        )
     }
 }
 
