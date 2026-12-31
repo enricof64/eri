@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="theme_title">Theme</string>
+    <string name="theme_blurb">Light, dark or as the phone.</string>
+    <string-array name="theme_options"><item>System</item><item>Light</item><item>Dark</item></string-array>
+</resources>

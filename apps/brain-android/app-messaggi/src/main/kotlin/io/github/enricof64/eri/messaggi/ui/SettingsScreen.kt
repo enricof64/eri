@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.messaggi.ui
 
+import io.github.enricof64.eri.ui.components.BrainThemeSettingCard
 import io.github.enricof64.eri.ui.components.BrainTopBar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -52,6 +53,7 @@ import io.github.enricof64.eri.ui.theme.BrainType
 import io.github.enricof64.eri.ui.theme.Radii
 import io.github.enricof64.eri.ui.theme.ThemeMode
 import io.github.enricof64.eri.messaggi.resources.*
+import org.jetbrains.compose.resources.stringArrayResource
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -141,6 +143,8 @@ fun SettingsScreen(
                 BrainButton(stringResource(Res.string.eri_connect), onConnectEri)
             }
         }
+        Spacer(Modifier.height(16.dp))
+        BrainThemeSettingCard(stringResource(Res.string.theme_title), stringResource(Res.string.theme_blurb), stringArrayResource(Res.array.theme_options), Modifier.padding(horizontal = 16.dp))
         Spacer(Modifier.height(16.dp))
         extraContent()
 
