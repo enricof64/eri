@@ -119,7 +119,7 @@ private fun AssetsCard(a: Assets, style: NumberStyle, onOpen: (String) -> Unit) 
             return@BrainCard
         }
         Text(stringResource(Res.string.beni_total), style = BrainType.overline, color = c.t3, modifier = Modifier.padding(top = Space.sm))
-        a.totals.forEach { Text(FinanceFormat.money(it.value, it.currency, style), style = BrainType.bigNumber, color = c.t1) }
+        a.totals.forEach { Text(FinanceFormat.money(it.value, it.currency, style), style = BrainType.amountHero, color = c.t1) }
         BeniGroups.sections(a).forEach { sec ->
             sec.key?.let { SectionHeader(it, sec, style) }
             sec.assets.forEachIndexed { i, x -> if (i > 0) HorizontalDivider(color = c.line); AssetRow(x, style, onOpen) }
@@ -139,7 +139,7 @@ private fun AssetRow(x: BeniAsset, style: NumberStyle, onOpen: (String) -> Unit)
                 Text(categoryLabel(x.category), style = BrainType.meta, color = c.t3)
             }
             // no valuation is "no valuation yet", never 0
-            Text(x.value?.let { FinanceFormat.money(it, x.currency, style) } ?: stringResource(Res.string.beni_no_value), style = BrainType.body, color = c.t1, maxLines = 1)
+            Text(x.value?.let { FinanceFormat.money(it, x.currency, style) } ?: stringResource(Res.string.beni_no_value), style = BrainType.amount, color = c.t1, maxLines = 1)
         }
         val kind = when (x.valueKind) { "estimate" -> stringResource(Res.string.beni_estimate); "declared" -> stringResource(Res.string.beni_declared); else -> null }
         val line = listOfNotNull(kind, x.valueAsOf?.let { stringResource(Res.string.as_of, date(it)) }, x.mySharePercent?.takeIf { it < 100.0 }?.let { stringResource(Res.string.beni_share, ChartMath.percent(it / 100.0, style)) }).joinToString(" · ")
@@ -161,7 +161,7 @@ private fun LiabilitiesCard(l: Liabilities, style: NumberStyle, onOpen: (String)
                     Text(it.name, style = BrainType.body, color = c.t1)
                     it.nextDue?.let { d -> Text(stringResource(Res.string.beni_next_due, date(d)), style = BrainType.meta, color = c.t3) }
                 }
-                Text(it.principalResidual?.let { v -> FinanceFormat.money(v, it.currency, style) } ?: stringResource(Res.string.not_available), style = BrainType.body, color = c.t1, maxLines = 1)
+                Text(it.principalResidual?.let { v -> FinanceFormat.money(v, it.currency, style) } ?: stringResource(Res.string.not_available), style = BrainType.amount, color = c.t1, maxLines = 1)
             }
         }
         BasisLine(l.basis)
@@ -199,7 +199,7 @@ private fun AssetDetailCard(x: BeniAsset, debts: List<BeniLiability>, style: Num
         Text(x.name, style = BrainType.cardTitle, color = c.t1)
         Text(categoryLabel(x.category), style = BrainType.meta, color = c.t3)
         Text(stringResource(Res.string.beni_my_value), style = BrainType.overline, color = c.t3, modifier = Modifier.padding(top = Space.sm))
-        Text(x.value?.let { FinanceFormat.money(it, x.currency, style) } ?: stringResource(Res.string.beni_no_value), style = BrainType.bigNumber, color = c.t1)
+        Text(x.value?.let { FinanceFormat.money(it, x.currency, style) } ?: stringResource(Res.string.beni_no_value), style = BrainType.amountHero, color = c.t1)
         val kind = when (x.valueKind) { "estimate" -> stringResource(Res.string.beni_estimate); "declared" -> stringResource(Res.string.beni_declared); else -> null }
         val line = listOfNotNull(kind, x.valueAsOf?.let { stringResource(Res.string.as_of, date(it)) }).joinToString(" · ")
         if (line.isNotEmpty()) Text(line, style = BrainType.meta, color = c.t3)
@@ -233,7 +233,7 @@ private fun AssetDetailCard(x: BeniAsset, debts: List<BeniLiability>, style: Num
             Section(stringResource(Res.string.beni_stake_section))
             Fact(stringResource(Res.string.beni_stake_company), st.entityName)
             st.stakePercent?.let { Fact(stringResource(Res.string.beni_stake_percent), ChartMath.percent(it / 100.0, style)) }
-            st.units?.let { Fact(stringResource(Res.string.beni_stake_units), FinanceFormat.number(it, style)) }
+            st.units?.let { Fact(stringResource(Res.string.beni_stake_units), FinanceFormat.number(it, style.copy(hidden = false))) }
             Fact(stringResource(Res.string.beni_stake_cost), FinanceFormat.money(st.costBasis, x.currency, style))
             Fact(stringResource(Res.string.beni_stake_method), methodLabel(st.valuationMethod))
             st.shareholdersSummary?.let { Text(it, style = BrainType.meta, color = c.t3, modifier = Modifier.padding(top = Space.xs)) }
@@ -285,7 +285,7 @@ private fun ValuationRow(v: AssetValuation, style: NumberStyle) {
                 Text(date(v.date), style = BrainType.body, color = c.t1)
                 Text(listOf(sourceLabel(v.source), if (v.kind == "estimate") stringResource(Res.string.beni_estimate) else stringResource(Res.string.beni_declared)).joinToString(" · "), style = BrainType.meta, color = c.t3)
             }
-            Text(FinanceFormat.money(v.amount, v.currency, style), style = BrainType.body, color = if (BeniView.isPending(v)) c.t3 else c.t1, maxLines = 1)
+            Text(FinanceFormat.money(v.amount, v.currency, style), style = BrainType.amount, color = if (BeniView.isPending(v)) c.t3 else c.t1, maxLines = 1)
         }
         if (v.low != null && v.high != null) Text(stringResource(Res.string.beni_range, FinanceFormat.money(v.low!!, v.currency, style), FinanceFormat.money(v.high!!, v.currency, style)), style = BrainType.meta, color = c.t3)
         v.note?.takeIf { it.isNotBlank() }?.let { Text(it, style = BrainType.meta, color = c.t2) }
@@ -300,7 +300,7 @@ private fun LiabilityDetailCard(d: BeniLiability, assets: List<BeniAsset>, style
     BrainCard {
         Text(d.name, style = BrainType.cardTitle, color = c.t1)
         Text(stringResource(Res.string.beni_owed), style = BrainType.overline, color = c.t3, modifier = Modifier.padding(top = Space.sm))
-        Text(d.principalResidual?.let { FinanceFormat.money(it, d.currency, style) } ?: stringResource(Res.string.not_available), style = BrainType.bigNumber, color = c.t1)
+        Text(d.principalResidual?.let { FinanceFormat.money(it, d.currency, style) } ?: stringResource(Res.string.not_available), style = BrainType.amountHero, color = c.t1)
         d.residualAsOf?.let { Text(stringResource(Res.string.as_of, date(it)), style = BrainType.meta, color = c.t3) }
         if (d.stale && d.staleDays != null) Text(stringResource(Res.string.beni_stale, d.staleDays.toString()), style = BrainType.meta, color = c.amber)
         d.principalInitial?.let { Fact(stringResource(Res.string.beni_loan_initial), FinanceFormat.money(it, d.currency, style)) }
@@ -347,7 +347,7 @@ private fun EntityBlock(x: BeniEntity, style: NumberStyle) {
                 else listOf(stringResource(if (x.role == "owner") Res.string.beni_entity_owner else Res.string.beni_entity_member), stringResource(if (x.status == "closed") Res.string.beni_entity_closed else Res.string.beni_entity_active)).joinToString(" · ")
                 Text(sub, style = BrainType.meta, color = c.t3)
             }
-            x.equity?.let { Text(FinanceFormat.money(it, x.currency, style), style = BrainType.body, color = c.t1, maxLines = 1) }
+            x.equity?.let { Text(FinanceFormat.money(it, x.currency, style), style = BrainType.amount, color = c.t1, maxLines = 1) }
         }
         if (x.accepted) {
             x.equityAsOf?.let { Text(stringResource(Res.string.beni_entity_equity_as_of, date(it)), style = BrainType.meta, color = c.t3) }
@@ -373,7 +373,7 @@ private fun SectionHeader(key: String, sec: BeniSection, style: NumberStyle) {
     Column(Modifier.fillMaxWidth().padding(top = Space.md)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(title, style = BrainType.overline, color = c.t3, modifier = Modifier.weight(1f))
-            Text(sec.totals.joinToString("  ") { FinanceFormat.money(it.value, it.currency, style) }, style = BrainType.body, color = c.t1, maxLines = 1)
+            Text(sec.totals.joinToString("  ") { FinanceFormat.money(it.value, it.currency, style) }, style = BrainType.amount, color = c.t1, maxLines = 1)
         }
         if (sec.countNoValue > 0) Text(stringResource(Res.string.beni_group_no_value, sec.countNoValue.toString()), style = BrainType.meta, color = c.t3)
     }

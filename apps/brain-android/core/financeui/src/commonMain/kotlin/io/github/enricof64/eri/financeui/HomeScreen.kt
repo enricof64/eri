@@ -47,7 +47,7 @@ internal fun HomeScreen(session: FinanceSession, onOpenAccount: (AccountSummary)
             LoadBox(today.overview, onRetry = session.today::reload) { ov: Overview ->
                 val line = today.headline
                 if (line != null) {
-                    Text(FinanceFormat.money(line.value, ov.meta.currency, style), style = BrainType.bigNumber, color = BrainTheme.colors.t1, modifier = Modifier.padding(top = Space.xs))
+                    Text(FinanceFormat.money(line.value, ov.meta.currency, style), style = BrainType.amountHero, color = BrainTheme.colors.t1, modifier = Modifier.padding(top = Space.xs))
                     BasisLine(line.basis)
                     Segmented(TodayController.VIEWS, today.view, { viewLabel(it) }, session.today::setView, Modifier.fillMaxWidth().padding(top = Space.sm))
                 } else {

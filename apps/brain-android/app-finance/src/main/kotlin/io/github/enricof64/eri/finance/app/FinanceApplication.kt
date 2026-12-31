@@ -62,6 +62,9 @@ class FinanceContainer(
     /** «Allow screenshots»: a local choice of this app on this phone (default allowed), applied to the window by the activity. */
     val screenshots = io.github.enricof64.eri.ui.privacy.ScreenshotPolicy(PrefsScreenshotSettings(context))
 
+    /** «Hide amounts»: a local choice of this app on this phone, kept in private preferences. */
+    val amounts = io.github.enricof64.eri.financeui.AmountsVisibility(PrefsAmountsStore(context))
+
     val lock = AppLockController(BiometricAuthenticator(context, foreground::get), PrefsLockSettings(context)) { System.currentTimeMillis() }
 
     /** `noBackupFilesDir`: the cache holds balances and must never be in a backup (the manifest turns backup off as well). */

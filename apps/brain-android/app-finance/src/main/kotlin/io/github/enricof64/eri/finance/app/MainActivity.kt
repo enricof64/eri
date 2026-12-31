@@ -66,6 +66,7 @@ class MainActivity : FragmentActivity() {
             version = BuildConfig.VERSION_NAME,
             sharingPackage = BuildConfig.SECOND_BRAIN_PACKAGE,
             screenshots = container.screenshots,
+            amounts = container.amounts,
         )
         setContent {
             BrainAppTheme {

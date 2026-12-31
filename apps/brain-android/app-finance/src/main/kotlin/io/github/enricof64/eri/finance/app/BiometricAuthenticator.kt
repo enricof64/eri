@@ -81,6 +81,14 @@ class PrefsScreenshotSettings(context: Context) : io.github.enricof64.eri.ui.pri
         set(v) { prefs.edit().putBoolean("allow_screenshots", v).apply() }
 }
 
+/** «Hide amounts» in the same private file as the screenshot choice. Not secret, not backed up. */
+class PrefsAmountsStore(context: Context) : io.github.enricof64.eri.financeui.AmountsStore {
+    private val prefs: SharedPreferences = context.getSharedPreferences("finance_privacy", Context.MODE_PRIVATE)
+    override var hidden: Boolean
+        get() = prefs.getBoolean("hide_amounts", false)
+        set(v) { prefs.edit().putBoolean("hide_amounts", v).apply() }
+}
+
 /** The foreground activity the prompt attaches to; weak, so a destroyed activity is never kept. */
 class ForegroundActivity {
     private var ref = WeakReference<FragmentActivity>(null)

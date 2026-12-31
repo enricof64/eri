@@ -58,7 +58,7 @@ internal fun BudgetZone(session: FinanceSession, envelopes: Boolean, editable: B
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(Space.cardGap)) {
                 val zone = ZoneView.valueOf(view)
-                Segmented(ZoneView.entries, zone, { zoneLabel(it) }, { view = it.name }, Modifier.fillMaxWidth())
+                ChipChoice(ZoneView.entries, zone, { zoneLabel(it) }, { view = it.name })
                 when (zone) {
                     ZoneView.MONTH -> MonthScreen(session, ui, editable, onRoles = { roles = true }, onActivities = { activities = true })
                     ZoneView.CASH -> CashScreen(session, ui, editable)

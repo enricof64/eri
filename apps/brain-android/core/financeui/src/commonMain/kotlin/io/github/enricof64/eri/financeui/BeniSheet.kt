@@ -61,7 +61,7 @@ internal fun SheetFacts(x: BeniAsset, style: NumberStyle) {
             Row2(stringResource(Res.string.beni_mi_value), FinanceFormat.money(m.amount, m.currency, style))
             Text(
                 listOfNotNull(
-                    stringResource(Res.string.beni_mi_basis, FinanceFormat.number(m.areaM2, style), FinanceFormat.money(m.perM2, m.currency, style)),
+                    stringResource(Res.string.beni_mi_basis, FinanceFormat.number(m.areaM2, style.copy(hidden = false)), FinanceFormat.money(m.perM2, m.currency, style)),
                     m.source, m.asOf,
                 ).joinToString(" · "),
                 style = BrainType.meta, color = c.t3,
@@ -188,7 +188,7 @@ private fun ProfitBody(p: AssetProfitability, style: NumberStyle) {
                     Text(m.month, style = BrainType.body, color = c.t1)
                     Text(stringResource(Res.string.beni_an_month_line, FinanceFormat.money(m.income, p.currency, style), FinanceFormat.money(m.costs, p.currency, style)), style = BrainType.meta, color = c.t3)
                 }
-                Text(FinanceFormat.money(m.net, p.currency, style), style = BrainType.body, color = c.t1, maxLines = 1)
+                Text(FinanceFormat.money(m.net, p.currency, style), style = BrainType.amount, color = c.t1, maxLines = 1)
             }
         }
     }
@@ -249,7 +249,7 @@ internal fun AddValueCard(x: BeniAsset, ui: BeniUi, onSubmit: (BeniSheet.ValueIn
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(Space.sm)) {
                     val v = (p.args["amount"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toDoubleOrNull()
-                    Text(stringResource(Res.string.beni_add_confirm, x.name, v?.let { FinanceFormat.money(it, x.currency, style) } ?: ""), style = BrainType.body, color = c.t1)
+                    Text(stringResource(Res.string.beni_add_confirm, x.name, v?.let { FinanceFormat.money(it, x.currency, style) } ?: ""), style = BrainType.amount, color = c.t1)
                     if (p.prepared.preview.isNotBlank()) {
                         Text(stringResource(Res.string.bg_edit_detail), style = BrainType.overline, color = c.t3)
                         Text(p.prepared.preview, style = BrainType.meta, color = c.t2)
@@ -335,14 +335,14 @@ private fun ReturnBody(r: AssetReturn, style: NumberStyle) {
     // 4. the return
     Head(Res.string.rt_ret_title)
     val na = stringResource(Res.string.not_available)
-    r.yearsHeld?.let { Text(stringResource(Res.string.rt_ret_held, FinanceFormat.number(it, style)), style = BrainType.meta, color = c.t3) }
+    r.yearsHeld?.let { Text(stringResource(Res.string.rt_ret_held, FinanceFormat.number(it, style.copy(hidden = false))), style = BrainType.meta, color = c.t3) }
     Row2(stringResource(Res.string.rt_ret_gross), pct(r.avgGrossYield) ?: na)
     Row2(stringResource(Res.string.rt_ret_net), pct(r.avgNetYield) ?: na)
     if (r.hasLoan) Row2(stringResource(Res.string.rt_ret_net_loan), pct(r.avgNetYieldAfterInterest) ?: na)
     Row2(stringResource(Res.string.rt_ret_coc), pct(r.cashOnCash) ?: na)
     r.paybackProgress?.let { Row2(stringResource(Res.string.rt_ret_progress), pct(it) ?: na) }
     r.paybackDate?.let { Row2(stringResource(Res.string.rt_ret_payback_on), it.take(7)) }
-    r.paybackYearsRemaining?.let { Text(stringResource(Res.string.rt_ret_payback_left, FinanceFormat.number(it, style)), style = BrainType.meta, color = c.t2) }
+    r.paybackYearsRemaining?.let { Text(stringResource(Res.string.rt_ret_payback_left, FinanceFormat.number(it, style.copy(hidden = false))), style = BrainType.meta, color = c.t2) }
     r.meta.warnings.forEach { Text(it, style = BrainType.meta, color = c.amber) }
     // 5. year by year, the last three only
     val years = BeniSheet.lastYears(r)
