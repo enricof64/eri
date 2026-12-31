@@ -35,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -66,6 +67,7 @@ private val LABELS = mapOf(
 @Composable
 fun EarconsSettingsCard(activeProfileId: String?) {
     val ctx = LocalContext.current
+    val res = LocalResources.current
     val store = remember { EarconStore.get(ctx) }
     val assistant = remember { runCatching { ctx.container.profiles.assistantSentenceName() }.getOrDefault("ERI") }
     val rev by store.changes.collectAsStateWithLifecycle()
@@ -118,7 +120,7 @@ fun EarconsSettingsCard(activeProfileId: String?) {
         scope.launch(Dispatchers.IO) {
             val file = File(store.dir(id), f.file)
             val ms = if (file.isFile) player.play(file, volume) else null
-            if (ms == null) withContext(Dispatchers.Main) { problem = ctx.getString(R.string.earcon_not_ready) }
+            if (ms == null) withContext(Dispatchers.Main) { problem = res.getString(R.string.earcon_not_ready) }
         }
     }
 

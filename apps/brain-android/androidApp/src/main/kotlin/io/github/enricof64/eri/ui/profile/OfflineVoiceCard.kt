@@ -32,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -66,6 +67,7 @@ private fun mb(bytes: Long) = "${(bytes + 524_288) / 1_048_576} MB"
 @Composable
 fun OfflineVoiceCard(modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
+    val res = LocalResources.current
     val voice = ctx.container.offlineVoice
     val settings by voice.settings.collectAsStateWithLifecycle()
     val packs by voice.packs.collectAsStateWithLifecycle()
@@ -271,16 +273,16 @@ fun OfflineVoiceCard(modifier: Modifier = Modifier) {
                 OutlinedButton(enabled = !testing, onClick = {
                     testing = true
                     scope.launch {
-                        testResult = runCatching { VoiceSelfTest.speak(voice, voice.voiceLang()) }.getOrElse { ctx.getString(R.string.voff_error, it.message) }
+                        testResult = runCatching { VoiceSelfTest.speak(voice, voice.voiceLang()) }.getOrElse { res.getString(R.string.voff_error, it.message) }
                         testing = false
                     }
                 }) { Text(stringResource(R.string.voff_test_voice)) }
                 if (VoiceSelfTest.testWav(ctx) != null) {
                     OutlinedButton(enabled = !testing, onClick = {
                         testing = true
-                        testResult = ctx.getString(R.string.voff_transcribing)
+                        testResult = res.getString(R.string.voff_transcribing)
                         scope.launch {
-                            testResult = runCatching { VoiceSelfTest.transcribe(ctx, voice) }.getOrElse { ctx.getString(R.string.voff_error, it.message) }
+                            testResult = runCatching { VoiceSelfTest.transcribe(ctx, voice) }.getOrElse { res.getString(R.string.voff_error, it.message) }
                             testing = false
                         }
                     }) { Text(stringResource(R.string.voff_test_stt)) }

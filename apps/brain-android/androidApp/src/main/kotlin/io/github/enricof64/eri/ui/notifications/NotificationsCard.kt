@@ -92,6 +92,7 @@ private fun Context.openAppNotificationSettings() {
 @Composable
 fun NotificationsCard(profiles: ProfilesState) {
     val ctx = LocalContext.current
+    val res = LocalResources.current
     val scope = rememberCoroutineScope()
     val st by PushManager.state.collectAsStateWithLifecycle()
     var permission by remember { mutableStateOf(ctx.hasNotificationPermission()) }
@@ -108,14 +109,14 @@ fun NotificationsCard(profiles: ProfilesState) {
         busy = true
         PushManager.enable(act) { ok ->
             busy = false
-            if (!ok) Toast.makeText(ctx, ctx.getString(R.string.notif_set_toast_no_distributor), Toast.LENGTH_LONG).show()
+            if (!ok) Toast.makeText(ctx, res.getString(R.string.notif_set_toast_no_distributor), Toast.LENGTH_LONG).show()
         }
     }
 
     val askPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         permission = granted
         if (granted) enable()
-        else Toast.makeText(ctx, ctx.getString(R.string.notif_set_toast_no_permission), Toast.LENGTH_LONG).show()
+        else Toast.makeText(ctx, res.getString(R.string.notif_set_toast_no_permission), Toast.LENGTH_LONG).show()
     }
 
     val active = st.enabled && st.distributor != null && permission

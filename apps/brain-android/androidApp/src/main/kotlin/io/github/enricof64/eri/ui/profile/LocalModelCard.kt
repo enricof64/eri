@@ -34,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.enricof64.eri.container
@@ -55,6 +56,7 @@ private fun gb(bytes: Long) = "%.1f GB".format(bytes / 1_000_000_000.0)
 @Composable
 fun LocalModelCard(modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
+    val res = LocalResources.current
     val manager = ctx.container.localModels
     val ui by manager.state.collectAsStateWithLifecycle()
     var licenseFor by remember { mutableStateOf<LocalModelOption?>(null) }
@@ -103,7 +105,7 @@ fun LocalModelCard(modifier: Modifier = Modifier) {
                             OutlinedButton(onClick = {
                                 manager.verify(o) { ok ->
                                     android.os.Handler(android.os.Looper.getMainLooper()).post {
-                                        Toast.makeText(ctx, ctx.getString(if (ok) R.string.lmodel_sha_ok else R.string.lmodel_sha_bad), Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(ctx, res.getString(if (ok) R.string.lmodel_sha_ok else R.string.lmodel_sha_bad), Toast.LENGTH_SHORT).show()
                                     }
                                 }
                             }) { Text(stringResource(R.string.lmodel_verify)) }

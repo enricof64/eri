@@ -51,6 +51,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -174,11 +175,12 @@ fun VisionStrip(vision: AssistVision) {
 @Composable
 fun CameraCard(vision: AssistVision, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
+    val res = LocalResources.current
     val owner = LocalLifecycleOwner.current
     val preview = remember { PreviewView(ctx).apply { implementationMode = PreviewView.ImplementationMode.COMPATIBLE; scaleType = PreviewView.ScaleType.FILL_CENTER } }
     LaunchedEffect(vision.cameraFront) {
         vision.camera.bind(owner, preview.surfaceProvider, vision.cameraFront) { err ->
-            vision.showHint(ctx.getString(R.string.vision_camera_unavailable, err))
+            vision.showHint(res.getString(R.string.vision_camera_unavailable, err))
             vision.stopCamera()
         }
     }

@@ -24,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
@@ -78,17 +79,18 @@ fun CallsScreen() {
 @Composable
 private fun ImportStatus(scanning: Boolean, onScan: () -> Unit) {
     val ctx = LocalContext.current
+    val res = LocalResources.current
     val s = remember { CallSettings.get(ctx) }
     val rev by s.changes.collectAsStateWithLifecycle()
     val text = remember(rev) {
         when {
-            !s.importEnabled -> ctx.getString(R.string.calls_imp_off)
-            s.treeUri == null -> ctx.getString(R.string.calls_imp_folder)
+            !s.importEnabled -> res.getString(R.string.calls_imp_off)
+            s.treeUri == null -> res.getString(R.string.calls_imp_folder)
             else -> listOfNotNull(
-                s.lastScanAt.takeIf { it > 0 }?.let { ctx.getString(R.string.calls_imp_last, SimpleDateFormat("d MMM HH:mm" /* i18n-ok: date pattern */, Locale.getDefault()).format(Date(it))) },
+                s.lastScanAt.takeIf { it > 0 }?.let { res.getString(R.string.calls_imp_last, SimpleDateFormat("d MMM HH:mm" /* i18n-ok: date pattern */, Locale.getDefault()).format(Date(it))) },
                 s.lastScanResult,
-                if (s.wifiOnly) ctx.getString(R.string.calls_imp_wifi) else null,
-            ).joinToString(" · ").ifBlank { ctx.getString(R.string.calls_imp_never) }
+                if (s.wifiOnly) res.getString(R.string.calls_imp_wifi) else null,
+            ).joinToString(" · ").ifBlank { res.getString(R.string.calls_imp_never) }
         }
     }
     val warning = remember(rev) { s.recorderWarning }
