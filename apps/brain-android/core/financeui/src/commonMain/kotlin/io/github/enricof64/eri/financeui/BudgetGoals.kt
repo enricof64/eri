@@ -64,7 +64,7 @@ internal fun GoalsDebtsCard(s: Spendable, cur: String, style: NumberStyle, edita
             Column(Modifier.fillMaxWidth().padding(vertical = Space.sm)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(g.name, style = BrainType.body, color = c.t1, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(FinanceFormat.money(g.cents.centsToUnits(), cur, style), style = BrainType.body, color = c.t1)
+                    Text(FinanceFormat.money(g.cents.centsToUnits(), cur, style), style = BrainType.amount, color = c.t1)
                 }
                 Text(stringResource(if (g.kind == "per_payday") Res.string.bg_goal_per_payday else Res.string.bg_goal_per_month), style = BrainType.meta, color = c.t3)
                 if (editable) BrainButton(stringResource(Res.string.bg_goal_change), { goal = g }, filled = false, height = 34.dp)
@@ -76,7 +76,7 @@ internal fun GoalsDebtsCard(s: Spendable, cur: String, style: NumberStyle, edita
             Column(Modifier.fillMaxWidth().padding(vertical = Space.sm)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(d.label, style = BrainType.body, color = c.t1, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(FinanceFormat.money(d.cents.centsToUnits(), cur, style), style = BrainType.body, color = c.t1)
+                    Text(FinanceFormat.money(d.cents.centsToUnits(), cur, style), style = BrainType.amount, color = c.t1)
                 }
                 d.due?.let { Text(stringResource(Res.string.bg_debt_due_line, BudgetMath.shortDate(it, months)), style = BrainType.meta, color = c.t3) }
                 if (editable) BrainButton(stringResource(Res.string.bg_debt_close), { session.cashflow.propose(CashflowEdit.DebtTermsSet(action = "close", id = d.id)) }, filled = false, height = 34.dp)

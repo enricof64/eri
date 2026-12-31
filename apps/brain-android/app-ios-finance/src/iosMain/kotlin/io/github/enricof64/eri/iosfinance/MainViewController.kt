@@ -97,5 +97,5 @@ fun MainViewController(): UIViewController {
         onSignedOut = ::forget,
         startInDemo = demoShot,
     )
-    return ComposeUIViewController { FinanceApp(env, maxContentWidth = io.github.enricof64.eri.ui.theme.PhoneColumnMaxWidth) }
+    return ComposeUIViewController { FinanceApp(env, maxContentWidth = io.github.enricof64.eri.ui.theme.PhoneColumnMaxWidth, ownTheme = true) }
 }

@@ -37,7 +37,7 @@ internal fun ReportCard(r: MonthReport, cur: String, style: NumberStyle, window:
     fun money(v: Long) = FinanceFormat.money(v.centsToUnits(), cur, style)
     BrainCard {
         Text(stringResource(Res.string.bg_rep_title), style = BrainType.cardTitle, color = c.t1)
-        Segmented(REPORT_WINDOWS, window, { stringResource(Res.string.bg_rep_window, it) }, onWindow, Modifier.padding(top = Space.sm))
+        ChipChoice(REPORT_WINDOWS, window, { stringResource(Res.string.bg_rep_window, it) }, onWindow, Modifier.padding(top = Space.xs))
         if (!r.hasData()) {
             Text(stringResource(Res.string.bg_rep_empty), style = BrainType.bodySmall, color = c.t2, modifier = Modifier.padding(top = Space.sm))
             return@BrainCard

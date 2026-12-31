@@ -28,7 +28,7 @@ internal fun NetWorthHistoryCard(session: FinanceSession) {
     val c = BrainTheme.colors
     BrainCard {
         Text(stringResource(Res.string.nwh_title), style = BrainType.cardTitle, color = c.t1)
-        Segmented(HISTORY_PERIODS, today.period.takeIf { it in HISTORY_PERIODS } ?: "ALL", { it }, session.today::setPeriod, Modifier.fillMaxWidth().padding(vertical = Space.sm))
+        ChipChoice(HISTORY_PERIODS, today.period.takeIf { it in HISTORY_PERIODS } ?: "ALL", { it }, session.today::setPeriod, Modifier.padding(vertical = Space.xs))
         val load = today.overview
     val date = rememberFriendlyDate()
         if (load is FinanceLoad.Ready<Overview>) {

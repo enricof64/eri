@@ -60,6 +60,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.enricof64.eri.finance.FinanceLoad
 import io.github.enricof64.eri.ui.components.BrainAction
+import io.github.enricof64.eri.ui.components.BrainChip
 import io.github.enricof64.eri.ui.components.BrainEmptyState
 import io.github.enricof64.eri.ui.components.BrainErrorKind
 import io.github.enricof64.eri.ui.components.BrainErrorState
@@ -84,7 +85,8 @@ internal fun rememberNumberStyle(): NumberStyle {
     val thousands = stringResource(Res.string.fmt_thousands)
     val decimal = stringResource(Res.string.fmt_decimal)
     val pattern = stringResource(Res.string.fmt_money)
-    return remember(thousands, decimal, pattern) { NumberStyle(thousands, decimal, pattern) }
+    val hidden = LocalAmountsHidden.current
+    return remember(thousands, decimal, pattern, hidden) { NumberStyle(thousands, decimal, pattern, hidden) }
 }
 
 /** One read of the contract as a screen: a spinner, the reason it has nothing, or the content (with a banner when it is the saved copy). */
@@ -198,6 +200,14 @@ internal fun <T> Segmented(options: List<T>, selected: T, label: @Composable (T)
         // a chevron on the edge that still hides tabs: the strip is known to scroll
         if (scrolls && before) Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, null, tint = c.t1, modifier = Modifier.align(Alignment.CenterStart).background(c.s2).size(24.dp))
         if (scrolls && after) Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = c.t1, modifier = Modifier.align(Alignment.CenterEnd).background(c.s2).size(24.dp))
+    }
+}
+
+/** A row of chips for a secondary choice (period, dimension, window): a screen keeps ONE segmented control, the rest are chips. Scrolls sideways at large text. */
+@Composable
+internal fun <T> ChipChoice(options: List<T>, selected: T, label: @Composable (T) -> String, onSelect: (T) -> Unit, modifier: Modifier = Modifier) {
+    Row(modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+        options.forEach { o -> BrainChip(label(o), selected = o == selected, onClick = { onSelect(o) }) }
     }
 }
 

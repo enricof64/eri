@@ -49,7 +49,7 @@ internal object ChartMath {
         val tenths = round(abs(ratio) * 1000.0).toLong()
         val whole = tenths / 10
         val frac = tenths % 10
-        val body = FinanceFormat.number(whole.toDouble(), style) + (if (frac == 0L) "" else style.decimal + frac) + "%"
+        val body = FinanceFormat.number(whole.toDouble(), style.copy(hidden = false)) + (if (frac == 0L) "" else style.decimal + frac) + "%"
         return if (ratio < 0 && tenths != 0L) FinanceFormat.MINUS + body else body
     }
 

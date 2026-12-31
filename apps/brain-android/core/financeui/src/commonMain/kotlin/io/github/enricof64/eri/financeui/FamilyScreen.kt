@@ -48,7 +48,7 @@ internal fun FamilyScreen(session: FinanceSession) {
             } else {
                 totals.forEach { t ->
                     Text(viewLabel(t.view), style = BrainType.overline, color = c.t3, modifier = Modifier.padding(top = Space.sm))
-                    Text(FinanceFormat.money(t.value, cur, style), style = if (t.view == "net") BrainType.bigNumber else BrainType.cardTitle, color = c.t1)
+                    Text(FinanceFormat.money(t.value, cur, style), style = if (t.view == "net") BrainType.amountHero else BrainType.cardTitle, color = c.t1)
                     if (t.view == "net") BasisLine(t.basis)
                 }
             }
@@ -72,7 +72,7 @@ internal fun FamilyScreen(session: FinanceSession) {
                             style = BrainType.meta, color = c.t3,
                         )
                     }
-                    Text(FinanceFormat.money(j.value, cur, style), style = BrainType.body, color = c.t1)
+                    Text(FinanceFormat.money(j.value, cur, style), style = BrainType.amount, color = c.t1)
                 }
             }
         }
@@ -103,7 +103,7 @@ private fun MemberRow(m: HouseholdMember, currency: String, style: NumberStyle) 
         when (m.kind()) {
             MemberKind.NOT_SHARED -> Text(stringResource(Res.string.family_not_shared), style = BrainType.meta, color = c.t3)
             MemberKind.WAITING -> Text(stringResource(Res.string.family_waiting), style = BrainType.meta, color = c.t3)
-            MemberKind.FIGURES -> Text(FinanceFormat.money(m.net ?: 0.0, currency, style), style = BrainType.body, color = c.t1)
+            MemberKind.FIGURES -> Text(FinanceFormat.money(m.net ?: 0.0, currency, style), style = BrainType.amount, color = c.t1)
         }
     }
 }

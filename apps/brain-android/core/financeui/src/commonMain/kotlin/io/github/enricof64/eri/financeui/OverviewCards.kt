@@ -120,7 +120,7 @@ private fun AllocationCard(session: FinanceSession) {
     val c = BrainTheme.colors
     BrainCard {
         Text(stringResource(Res.string.alloc_title), style = BrainType.cardTitle, color = c.t1)
-        Segmented(ALLOCATION_DIMENSIONS, state.dimension, { dimensionLabel(it) }, session.portfolio::setDimension, Modifier.fillMaxWidth().padding(vertical = Space.sm))
+        ChipChoice(ALLOCATION_DIMENSIONS, state.dimension, { dimensionLabel(it) }, session.portfolio::setDimension, Modifier.padding(vertical = Space.xs))
         LoadBox(state.allocation, onRetry = session.portfolio::reload) { a: Allocation ->
             val other = stringResource(Res.string.alloc_other)
             val rows = OverviewMath.allocationRows(a.slices, ALLOCATION_ROWS, other)
@@ -144,7 +144,7 @@ private fun AllocationCard(session: FinanceSession) {
                         Spacer(Modifier.size(10.dp).clip(CircleShape).background(colors[i]))
                         Spacer(Modifier.width(Space.md))
                         Text(r.label, style = BrainType.body, color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                        Text(FinanceFormat.money(r.value, a.meta.currency, style), style = BrainType.body, color = c.t1, maxLines = 1)
+                        Text(FinanceFormat.money(r.value, a.meta.currency, style), style = BrainType.amount, color = c.t1, maxLines = 1)
                         Text(ChartMath.percent(r.ratio, style), style = BrainType.meta, color = c.t3, modifier = Modifier.width(52.dp).padding(start = Space.sm), maxLines = 1)
                     }
                 }

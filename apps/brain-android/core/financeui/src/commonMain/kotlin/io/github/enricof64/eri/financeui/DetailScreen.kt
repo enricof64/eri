@@ -6,7 +6,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardActions
@@ -47,70 +51,69 @@ import io.github.enricof64.eri.finance.FinanceTransaction
 import io.github.enricof64.eri.finance.InvestmentAccount
 import io.github.enricof64.eri.financeui.resources.*
 import io.github.enricof64.eri.ui.components.BrainCard
-import io.github.enricof64.eri.ui.components.BrainBackButton
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 import io.github.enricof64.eri.ui.theme.Space
 import org.jetbrains.compose.resources.stringResource
 
-/** One account: its balance and its transactions (bank) or its holdings (investment). The Back button closes it. */
+/**
+ * One account: its balance and its transactions (bank) or its holdings (investment). It is a lazy list of its own, so a long history
+ * composes only the days on screen. The shell's top bar carries the Back arrow.
+ */
 @Composable
-internal fun DetailScreen(session: FinanceSession, detail: AccountDetailUi) {
+internal fun DetailScreen(session: FinanceSession, detail: AccountDetailUi, modifier: Modifier = Modifier) {
     val style = rememberNumberStyle()
     var last by remember(detail.accountId) { mutableStateOf<BankAccount?>(null) }
     var opened by remember(detail.accountId) { mutableStateOf<FinanceTransaction?>(null) }
     // the controls stay while a new search is read, so typing never loses the field: the previous answer is kept under a progress bar until the new one lands
     LaunchedEffect(detail.bank) { (detail.bank as? FinanceLoad.Ready<BankAccount>)?.data?.let { last = it } }
-    Column(verticalArrangement = Arrangement.spacedBy(Space.cardGap)) {
-        BrainBackButton(session.portfolio::close, stringResource(Res.string.back))
+    LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(Space.cardGap), contentPadding = PaddingValues(horizontal = Space.margin, vertical = Space.sm)) {
         if (detail.kind == "bank") {
-            val previous = last
-            if (detail.bank is FinanceLoad.Loading && previous != null) {
-                LinearProgressIndicator(Modifier.fillMaxWidth(), color = BrainTheme.colors.t2, trackColor = BrainTheme.colors.s3)
-                BankDetail(previous, style, detail.filter, session.portfolio::setFilter) { opened = it }
-            } else {
-                LoadBox(detail.bank, onRetry = session.portfolio::reload) { b: BankAccount ->
-                    BankDetail(b, style, detail.filter, session.portfolio::setFilter) { opened = it }
-                }
-            }
+            val state = detail.bank
+            val shown = (state as? FinanceLoad.Ready<BankAccount>)?.data ?: if (state is FinanceLoad.Loading) last else null
+            if (shown != null) {
+                if (state is FinanceLoad.Loading) item { LinearProgressIndicator(Modifier.fillMaxWidth(), color = BrainTheme.colors.t2, trackColor = BrainTheme.colors.s3) }
+                (state as? FinanceLoad.Ready<BankAccount>)?.offline?.let { off -> item { OfflineBanner(off) } }
+                bankItems(shown, style, detail.filter, session.portfolio::setFilter) { opened = it }
+            } else item { LoadBox(state, onRetry = session.portfolio::reload) { } }
         } else {
-            LoadBox(detail.investment, onRetry = session.portfolio::reload) { inv: InvestmentAccount ->
-                InvestmentDetail(inv, style)
-            }
+            item { LoadBox(detail.investment, onRetry = session.portfolio::reload) { inv: InvestmentAccount -> InvestmentDetail(inv, style) } }
         }
     }
     opened?.let { t -> TransactionDialog(t, (last?.meta?.currency ?: "EUR"), style) { opened = null } }
 }
 
-@Composable
-private fun BankDetail(b: BankAccount, style: NumberStyle, filter: BankFilter, onFilter: (BankFilter) -> Unit, onOpen: (FinanceTransaction) -> Unit) {
-    val c = BrainTheme.colors
+private fun LazyListScope.bankItems(b: BankAccount, style: NumberStyle, filter: BankFilter, onFilter: (BankFilter) -> Unit, onOpen: (FinanceTransaction) -> Unit) {
     val cur = b.meta.currency
-    BrainCard {
-        Text(b.accountName, style = BrainType.cardTitle, color = c.t1)
-        b.balance?.let {
-            Text(stringResource(Res.string.detail_balance), style = BrainType.overline, color = c.t3, modifier = Modifier.padding(top = Space.sm))
-            Text(FinanceFormat.money(it, cur, style, cents = true), style = BrainType.bigNumber, color = c.t1)
-            BasisLine(b.basis)
-        }
-        Row(Modifier.fillMaxWidth().padding(top = Space.sm), horizontalArrangement = Arrangement.spacedBy(Space.xl)) {
-            Column {
-                Text(stringResource(Res.string.detail_in), style = BrainType.overline, color = c.t3)
-                Text(FinanceFormat.signed(b.totalIn, cur, style), style = BrainType.body, color = c.t1)
+    item {
+        val c = BrainTheme.colors
+        BrainCard {
+            Text(b.accountName, style = BrainType.cardTitle, color = c.t1)
+            b.balance?.let {
+                Text(stringResource(Res.string.detail_balance), style = BrainType.overline, color = c.t3, modifier = Modifier.padding(top = Space.sm))
+                Text(FinanceFormat.money(it, cur, style, cents = true), style = BrainType.amountHero, color = c.t1)
+                BasisLine(b.basis)
             }
-            Column {
-                Text(stringResource(Res.string.detail_out), style = BrainType.overline, color = c.t3)
-                Text(FinanceFormat.signed(-b.totalOut, cur, style), style = BrainType.body, color = c.t1)
+            Row(Modifier.fillMaxWidth().padding(top = Space.sm), horizontalArrangement = Arrangement.spacedBy(Space.xl)) {
+                Column {
+                    Text(stringResource(Res.string.detail_in), style = BrainType.overline, color = c.t3)
+                    Text(FinanceFormat.signed(b.totalIn, cur, style), style = BrainType.amount, color = c.t1)
+                }
+                Column {
+                    Text(stringResource(Res.string.detail_out), style = BrainType.overline, color = c.t3)
+                    Text(FinanceFormat.signed(-b.totalOut, cur, style), style = BrainType.amount, color = c.t1)
+                }
             }
         }
     }
-    MovementFilters(b, filter, onFilter)
+    item { MovementFilters(b, filter, onFilter) }
     if (b.days.isEmpty()) {
-        BrainCard { Text(stringResource(Res.string.detail_empty), style = BrainType.body, color = c.t2) }
+        item { BrainCard { Text(stringResource(Res.string.detail_empty), style = BrainType.body, color = BrainTheme.colors.t2) } }
         return
     }
-    val date = rememberFriendlyDate()
-    b.days.forEach { day ->
+    items(b.days) { day ->
+        val c = BrainTheme.colors
+        val date = rememberFriendlyDate()
         BrainCard {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(date(day.date), style = BrainType.label, color = c.t2, modifier = Modifier.weight(1f))
@@ -145,7 +148,7 @@ private fun MovementFilters(b: BankAccount, filter: BankFilter, onFilter: (BankF
         )
         val directions = listOf("all", "in", "out")
         Segmented(directions, filter.direction, { directionLabel(it) }, { onFilter(filter.copy(direction = it)) }, Modifier.fillMaxWidth().padding(top = Space.sm))
-        Segmented(MovementPeriod.entries, MovementMath.periodOf(filter, asOf), { periodLabel(it) }, { onFilter(MovementMath.withPeriod(filter, it, asOf)) }, Modifier.fillMaxWidth().padding(top = Space.sm))
+        ChipChoice(MovementPeriod.entries, MovementMath.periodOf(filter, asOf), { periodLabel(it) }, { onFilter(MovementMath.withPeriod(filter, it, asOf)) }, Modifier.padding(top = Space.xs))
         if (b.categories.isNotEmpty()) {
             FlowRow(Modifier.padding(top = Space.sm), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                 BrainChip(stringResource(Res.string.mv_cat_all), selected = filter.category.isEmpty(), onClick = { onFilter(filter.copy(category = "")) })
@@ -197,7 +200,7 @@ private fun TransactionDialog(t: FinanceTransaction, currency: String, style: Nu
         title = { Text(t.merchant.ifBlank { t.description }, style = BrainType.cardTitle, color = c.t1) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Space.sm)) {
-                Text(FinanceFormat.signed(t.amount, currency, style), style = BrainType.bigNumber, color = if (t.amount > 0) c.aqua else c.t1)
+                Text(FinanceFormat.signed(t.amount, currency, style), style = BrainType.amountHero, color = if (t.amount > 0) c.aqua else c.t1)
                 DetailLine(stringResource(Res.string.tx_date), rememberFriendlyDate()(t.date))
                 DetailLine(stringResource(Res.string.tx_type), typeLabel(t.type))
                 DetailLine(stringResource(Res.string.tx_category), t.category.ifBlank { stringResource(Res.string.tx_uncategorised) })
@@ -233,7 +236,7 @@ private fun TransactionRow(t: FinanceTransaction, currency: String, style: Numbe
             val sub = listOfNotNull(t.category.takeIf { it.isNotBlank() }, if (t.joint) stringResource(Res.string.txn_joint) else null).joinToString(" · ")
             if (sub.isNotEmpty()) Text(sub, style = BrainType.meta, color = c.t3, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Text(FinanceFormat.signed(t.amount, currency, style), style = BrainType.body, color = if (t.amount > 0) c.aqua else c.t1, maxLines = 1)
+        Text(FinanceFormat.signed(t.amount, currency, style), style = BrainType.amount, color = if (t.amount > 0) c.aqua else c.t1, maxLines = 1)
     }
 }
 
@@ -244,7 +247,7 @@ private fun InvestmentDetail(inv: InvestmentAccount, style: NumberStyle) {
     BrainCard {
         Text(inv.account.name, style = BrainType.cardTitle, color = c.t1)
         Text(stringResource(Res.string.detail_value), style = BrainType.overline, color = c.t3, modifier = Modifier.padding(top = Space.sm))
-        Text(FinanceFormat.money(inv.account.value, inv.account.currency, style), style = BrainType.bigNumber, color = c.t1)
+        Text(FinanceFormat.money(inv.account.value, inv.account.currency, style), style = BrainType.amountHero, color = c.t1)
         BasisLine(inv.basis)
     }
     BrainCard {
@@ -257,7 +260,7 @@ private fun InvestmentDetail(inv: InvestmentAccount, style: NumberStyle) {
                     Text(p.name.ifBlank { p.symbol }, style = BrainType.body, color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(p.symbol, style = BrainType.meta, color = c.t3)
                 }
-                Text(FinanceFormat.money(p.value, p.currency.ifBlank { cur }, style), style = BrainType.body, color = c.t1, maxLines = 1)
+                Text(FinanceFormat.money(p.value, p.currency.ifBlank { cur }, style), style = BrainType.amount, color = c.t1, maxLines = 1)
             }
         }
     }

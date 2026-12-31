@@ -28,4 +28,6 @@ class FinanceAppEnv(
     val sharingPackage: String? = null,
     /** «Allow screenshots» (a local setting): null = the host has none and the row is not drawn (iOS). */
     val screenshots: io.github.enricof64.eri.ui.privacy.ScreenshotPolicy? = null,
+    /** «Hide amounts» (the eye in the top bar): a local choice of this app on this device. In memory unless the host passes a store. */
+    val amounts: AmountsVisibility = AmountsVisibility(),
 )
