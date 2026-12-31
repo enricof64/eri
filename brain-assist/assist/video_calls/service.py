@@ -16,7 +16,7 @@ from collections import OrderedDict, deque
 from typing import Any, Deque, Dict, List, Optional, Tuple
 
 from ..errors import ApiError
-from . import livekit, recorder, settings, store, tokens
+from . import livekit, pipeline, recorder, settings, store, tokens
 
 log = logging.getLogger("brain-assist.video_calls")
 NAME_MAX = 40
@@ -235,12 +235,29 @@ async def kill_all_rooms() -> int:
 
 async def _stop_recording_rows(call_id: str) -> None:
     for r in store.q("SELECT id FROM video_recordings WHERE call_id=? AND state='recording'", (call_id,)):
+        files = None
         if recorder.BACKEND is not None:
             try:
-                await recorder.BACKEND.stop(r["id"])
+                files = await recorder.BACKEND.stop(r["id"])
             except Exception:  # noqa: BLE001
-                pass
+                log.warning("video recording %s: the recorder did not stop cleanly", r["id"])
+        # `stopped` is what the processing step picks up once there are audio files; none (or a failed stop) leaves it as it is
         store.x("UPDATE video_recordings SET state='stopped', stopped=? WHERE id=?", (time.time(), r["id"]))
+        if files:
+            pipeline.register_tracks(r["id"], files)
+
+
+async def fail_recording(rid: str, code: str) -> None:
+    """A recorder that died: the row is `failed` with a code, the indicator goes off (nothing is recording any more)."""
+    rows = store.q("SELECT call_id FROM video_recordings WHERE id=? AND state='recording'", (rid,))
+    if not rows:
+        return
+    store.x("UPDATE video_recordings SET state='failed', stopped=?, error=? WHERE id=?", (time.time(), code, rid))
+    call = store.get(rows[0]["call_id"])
+    if call:
+        store.audit(call["owner"], "recording_failed", call["id"])
+        if store.alive(call):
+            await livekit.set_metadata(call["id"], _room_metadata(False, True))
 
 
 def _room_metadata(recording: bool, indicator: bool) -> str:
@@ -398,14 +415,30 @@ async def sweep(now: Optional[float] = None) -> Dict[str, int]:
         if settings.configured():
             await livekit.delete_room(r["id"])
         n += 1
+    await _sweep_recordings(now)
     cutoff = now - settings.retention_s()
     old = [r["id"] for r in store.q("SELECT id FROM video_calls WHERE state='ended' AND ended<?", (cutoff,))]
     for cid in old:
+        pipeline.purge_audio(now, call_id=cid)
         store.x("DELETE FROM video_lobby WHERE call_id=?", (cid,))
         store.x("DELETE FROM video_recordings WHERE call_id=?", (cid,))
         store.x("DELETE FROM video_calls WHERE id=?", (cid,))
     store.x("DELETE FROM video_audit WHERE ts<?", (now - EVENTS_KEEP_S,))
     return {"expired": n, "purged": len(old)}
+
+
+async def _sweep_recordings(now: float) -> None:
+    """Dead recorders -> failed; the audio whose time is up goes; what is due is processed (in the background)."""
+    be = recorder.BACKEND
+    if be is not None and hasattr(be, "reap_dead"):
+        for rid in await be.reap_dead():
+            await fail_recording(rid, "recorder_died")
+    if be is not None and hasattr(be, "alive"):
+        for r in store.q("SELECT id FROM video_recordings WHERE state='recording'"):
+            if not be.alive(r["id"]):                       # e.g. brain-assist restarted: nobody holds this recording any more
+                await fail_recording(r["id"], "recorder_lost")
+    pipeline.purge_audio(now)
+    pipeline.kick(now)
 
 
 # ── worker ───────────────────────────────────────────────────────────────────
