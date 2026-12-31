@@ -105,6 +105,14 @@ def join_jwt(room: str, identity: str, name: str, ttl_s: int) -> str:
                               "canPublishData": True})
 
 
+def recorder_jwt(room: str, recording_id: str, ttl_s: int = 4 * 3600) -> str:
+    """The token of the HIDDEN recorder participant: it may subscribe and nothing else, and no other participant sees it.
+    (LiveKit's `hidden` grant; the older `recorder` flag is deprecated and not used.) Spike item: confirm on a live server."""
+    return livekit_jwt(identity="rec_" + recording_id, name="", ttl_s=ttl_s,
+                       video={"room": room, "roomJoin": True, "canSubscribe": True, "canPublish": False,
+                              "canPublishData": False, "hidden": True})
+
+
 def admin_jwt(room: str = "", ttl_s: int = 60) -> str:
     """For this server's own calls to the room API: create/delete rooms (`roomCreate`) and list participants (`roomAdmin`)."""
     video: Dict[str, Any] = {"roomCreate": True, "roomList": True}

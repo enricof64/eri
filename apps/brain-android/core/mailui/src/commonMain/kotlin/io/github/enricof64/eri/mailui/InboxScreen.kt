@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.mailui
 
-import androidx.compose.ui.semantics.heading
+import io.github.enricof64.eri.ui.components.AccountMenuItem
+import io.github.enricof64.eri.ui.components.BrainAccountMenu
+import io.github.enricof64.eri.ui.components.BrainTopBar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
@@ -93,7 +95,7 @@ import org.jetbrains.compose.resources.stringResource
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun InboxScreen(
-    env: MailAppEnv, session: MailSession, state: InboxState, c: MailController, wide: Boolean, onMenu: () -> Unit, onSearch: () -> Unit,
+    env: MailAppEnv, session: MailSession, state: InboxState, c: MailController, wide: Boolean, onMenu: () -> Unit, onSearch: () -> Unit, onSettings: () -> Unit,
     onCompose: (String, ComposeMode, String?) -> Unit, extras: MailExtrasController? = null,
 ) {
     val colors = BrainTheme.colors
@@ -110,12 +112,20 @@ internal fun InboxScreen(
     }
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
-        if (state.selecting) SelectionBar(state, c, extras) else Row(Modifier.fillMaxWidth().padding(start = Space.xs, end = Space.xs, top = Space.sm), verticalAlignment = Alignment.CenterVertically) {
-            if (!wide) IconButton(onClick = onMenu) { Icon(Icons.Rounded.Menu, stringResource(Res.string.drawer_open), tint = colors.t1) }
-            Text(selectionTitle(state), style = BrainType.screenTitle, color = colors.t1, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = if (wide) Space.margin else 0.dp).semantics { heading() })
-            IconButton(onClick = onSearch) { Icon(Icons.Rounded.Search, stringResource(Res.string.action_search), tint = colors.t1) }
-            IconButton(onClick = c::refresh) { Icon(Icons.Rounded.Refresh, stringResource(Res.string.action_refresh), tint = colors.t1) }
-        }
+        if (state.selecting) SelectionBar(state, c, extras) else BrainTopBar(
+            selectionTitle(state),
+            leading = if (wide) null else ({ IconButton(onClick = onMenu) { Icon(Icons.Rounded.Menu, stringResource(Res.string.drawer_open), tint = colors.t1) } }),
+            actions = {
+                IconButton(onClick = onSearch) { Icon(Icons.Rounded.Search, stringResource(Res.string.action_search), tint = colors.t1) }
+                IconButton(onClick = c::refresh) { Icon(Icons.Rounded.Refresh, stringResource(Res.string.action_refresh), tint = colors.t1) }
+                // the same account avatar as the other apps; the drawer keeps its Settings button too
+                val me = state.persons.firstOrNull()
+                BrainAccountMenu(
+                    me?.label?.ifBlank { me.address }.orEmpty(), me?.address.orEmpty(), stringResource(Res.string.profile_menu),
+                    listOf(AccountMenuItem(stringResource(Res.string.action_settings), onSettings)),
+                )
+            },
+        )
         StateBanners(state.offline, state.error, state.pending, state.failures, c::dismissFailures)
         if (state.filter.isFolder && state.offline) Banner(stringResource(Res.string.folder_online_only), colors.amber)
         if (state.snoozed > 0) Banner(stringResource(Res.string.snoozed_here, state.snoozed), colors.lilac, actionLabel = stringResource(Res.string.snoozed_show), onAction = { showSnoozed = true })

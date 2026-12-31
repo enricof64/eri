@@ -35,6 +35,7 @@
     <string name="action_refresh">Aggiorna</string>
     <string name="action_search">Cerca</string>
     <string name="action_settings">Impostazioni</string>
+    <string name="profile_menu">Menu account</string>
     <string name="action_back">Indietro</string>
     <string name="action_load_more">Carica altri</string>
     <string name="messages_count">%1$d messaggi</string>

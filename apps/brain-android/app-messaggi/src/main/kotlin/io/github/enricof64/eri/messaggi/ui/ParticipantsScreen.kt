@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.messaggi.ui
 
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.heading
+import io.github.enricof64.eri.ui.components.BrainTopBar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -79,15 +78,7 @@ fun ParticipantsScreen(
 ) {
     val c = BrainTheme.colors
     Column(Modifier.fillMaxSize().background(c.bg).statusBarsPadding()) {
-        Row(Modifier.heightIn(min = 56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(Res.string.back), tint = c.t1, modifier = Modifier.size(22.dp))
-            }
-        }
-        Text(
-            stringResource(Res.string.participants_title), style = BrainType.screenTitle, color = c.t1,
-            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 4.dp).semantics { heading() },
-        )
+        BrainTopBar(stringResource(Res.string.participants_title), onBack = onBack, backLabel = stringResource(Res.string.back))
         Text(
             title, color = c.t3, style = BrainType.meta, maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 12.dp),

@@ -38,6 +38,7 @@
     <string name="action_refresh">Refresh</string>
     <string name="action_search">Search</string>
     <string name="action_settings">Settings</string>
+    <string name="profile_menu">Account menu</string>
     <string name="action_back">Back</string>
     <string name="action_load_more">Load more</string>
     <string name="messages_count">%1$d messages</string>

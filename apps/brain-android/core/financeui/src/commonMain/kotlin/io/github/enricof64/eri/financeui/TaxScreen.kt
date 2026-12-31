@@ -16,6 +16,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import io.github.enricof64.eri.ui.components.BrainTopBar
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -59,12 +60,9 @@ internal fun TaxScreen(controller: TaxController, close: () -> Unit) {
     LaunchedEffect(controller) { controller.start() }
     val ui by controller.state.collectAsState()
     Surface(Modifier.fillMaxSize(), color = BrainTheme.colors.bg) {
-        Column(
-            Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).verticalScroll(rememberScrollState()).padding(horizontal = Space.margin, vertical = Space.sm),
-            verticalArrangement = Arrangement.spacedBy(Space.cardGap),
-        ) {
-            TextButton(close) { Text(stringResource(Res.string.back), style = BrainType.label, color = BrainTheme.colors.t2) }
-            Text(stringResource(Res.string.tx_title), style = BrainType.screenTitle, color = BrainTheme.colors.t1, modifier = Modifier.semantics { heading() })
+        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+        BrainTopBar(stringResource(Res.string.tx_title), onBack = close, backLabel = stringResource(Res.string.back))
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = Space.margin, vertical = Space.sm), verticalArrangement = Arrangement.spacedBy(Space.cardGap)) {
             Text(stringResource(Res.string.tx_disclaimer), style = BrainType.meta, color = BrainTheme.colors.amber)
             if (ui.year > 0) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 TextButton({ controller.shiftYear(-1) }) { Text(stringResource(Res.string.tx_year_prev)) }
@@ -81,6 +79,7 @@ internal fun TaxScreen(controller: TaxController, close: () -> Unit) {
                     CaveatsCard(t)
                 }
             }
+        }
         }
     }
 }

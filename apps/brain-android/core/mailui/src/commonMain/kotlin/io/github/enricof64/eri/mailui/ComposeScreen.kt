@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.mailui
 
-import androidx.compose.ui.semantics.heading
+import io.github.enricof64.eri.ui.components.BrainTopBar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -95,12 +95,10 @@ internal fun ComposeScreen(env: MailAppEnv, session: MailSession, s: ComposeStat
     fun commit() { if (toText.isNotBlank()) { badAddress = !cc.addTo(toText); if (!badAddress) toText = "" }; if (ccText.isNotBlank() && cc.addCc(ccText)) ccText = ""; if (bccText.isNotBlank() && cc.addBcc(bccText)) bccText = "" }
 
     Column(Modifier.fillMaxSize().imePadding()) {
-        Row(Modifier.fillMaxWidth().padding(start = Space.xs, end = Space.margin, top = Space.sm), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
-            IconButton(onClick = ::leave) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(Res.string.action_back), tint = colors.t1) }
-            Text(
-                stringResource(when (s.mode) { ComposeMode.NEW -> Res.string.compose_title_new; ComposeMode.FORWARD -> Res.string.compose_title_forward; else -> Res.string.compose_title_reply }),
-                style = BrainType.screenTitle, color = colors.t1, modifier = Modifier.weight(1f).semantics { heading() },
-            )
+        BrainTopBar(
+            stringResource(when (s.mode) { ComposeMode.NEW -> Res.string.compose_title_new; ComposeMode.FORWARD -> Res.string.compose_title_forward; else -> Res.string.compose_title_reply }),
+            modifier = Modifier.padding(end = Space.xs), onBack = ::leave, backLabel = stringResource(Res.string.action_back),
+        ) {
             if (s.phase == ComposePhase.EDITING || s.phase == ComposePhase.SAVING || s.phase == ComposePhase.SENDING) {
                 TextButton(onClick = { commit(); cc.saveDraft() }, enabled = s.phase == ComposePhase.EDITING && s.dirty) { Text(stringResource(Res.string.compose_save_draft), color = colors.t2) }
                 Button(onClick = { commit(); cc.send() }, enabled = s.phase == ComposePhase.EDITING && s.uploading.isEmpty() && !s.carrying, modifier = Modifier.heightIn(min = 48.dp)) {

@@ -1,6 +1,6 @@
 # Video-call recording: design, data model, and what is shipped
 
-Status: **design plus the host-side API and data model; the recorder itself is slice 2.** Written 2026-12-28. Off by default (`VIDEO_CALLS_RECORDING_ENABLED`). Invented names only.
+Status: **host-side API, data model, recorder backend, transcription/merge, note, CRM entry and audio purge are in the repo (SPEC §1019); the live capture (the part that joins the room) and its container are still to do.** Written 2026-12-28. Off by default (`VIDEO_CALLS_RECORDING_ENABLED`). Invented names only.
 
 ## The owner's decision
 
@@ -41,13 +41,19 @@ host presses record -> recorder joins hidden (token + key) -> one audio file per
 - Audio retention: `audio_purge_at` (start + `VIDEO_CALL_RECORDING_KEEP_DAYS`). The transcript follows the `calls` retention class.
 - Consent: the indicator is the notice. A host who turns it off informs people himself (owner decision); the audit row `recording_start` records that it happened, with no names.
 
-## Slice 2 work list (to open as issues)
+## Slice 2: what is done and what is left
 
-1. Prove `hidden` with a running server (guest view and participant count unchanged).
-2. Prove SDK decryption with the browser's shared-key derivation; else build the headless-browser recorder.
-3. Recorder container (own network `video`, no other access, resource limits), `recorder.BACKEND` implementation and its image in the catalogue.
-4. Per-track capture to files with start offsets; stop and crash handling (a recorder that dies moves the row to `failed` and clears the indicator).
-5. Transcription per track and the merge by time; hand-off to `calls.*` with `source: "video"`.
-6. The "Calls" note in the Notes space and the CRM entry on `contact_ref`.
-7. The purge of the raw audio at `audio_purge_at` (in the sweeper).
-8. Host UI: a record button in the dashboard panel (the call page already has one) and in the apps.
+Done in the repo (SPEC §1019, tests in `brain-assist/tests/test_video_recording.py`, all against a fake capture):
+
+- hidden recorder token (`tokens.recorder_jwt`), `recorder.Capture` interface, `LiveKitRecorder` backend, `recorder.install`;
+- stop and crash handling (a dead or lost recorder moves the row to `failed` and clears the indicator);
+- per-file transcription, merge by time, summary, the "Calls" note in the Notes space, the contact's timeline entry;
+- the sweeper: retry with backoff, audio purge at `audio_purge_at`, purge before a call's row is deleted.
+
+Left (needs a running media server, so not done here), as a checklist:
+
+1. Hidden token on a live server: join with it, confirm the participant count and the guests' view do not change.
+2. SDK decryption: two real participants, the SDK's shared-key option with the same passphrase decrypts what a browser published. If not, the headless-browser capture (see above).
+3. The capture implementation (cut at pauses, offsets, `on_died`) and the recorder container (own `video` network, no other access, resource limits, the recording volume), calling `recorder.install` at start.
+4. A first end-to-end run: two guests, press record, stop, check the note, the contact entry and, after the keep days, the purge.
+5. The host button in the native apps.

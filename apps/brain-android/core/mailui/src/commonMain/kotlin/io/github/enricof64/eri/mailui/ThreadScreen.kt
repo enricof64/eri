@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.mailui
 
-import androidx.compose.ui.semantics.heading
+import io.github.enricof64.eri.ui.components.asHeading
+import io.github.enricof64.eri.ui.components.BrainTopBarFrame
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -164,9 +165,7 @@ internal fun ThreadScreen(
     Column(Modifier.fillMaxSize()) {
         // Two rows on purpose: the buttons on top, the subject on its own full-width line below. With five icons beside it the subject was cut
         // to a few letters at font scale 1.6 and 2.0; now it keeps the whole width and wraps (up to 4 lines) instead.
-        Row(Modifier.fillMaxWidth().padding(start = Space.xs, end = Space.xs, top = Space.sm), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = c::close) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(Res.string.action_back), tint = colors.t1) }
-            Spacer(Modifier.weight(1f))
+        BrainTopBarFrame(onBack = c::close, backLabel = stringResource(Res.string.action_back), actions = {
             if (writable) {
                 IconButton(onClick = { c.act(item, MailOp.ARCHIVE); c.close() }) { Icon(Icons.Rounded.Archive, stringResource(Res.string.action_archive), tint = colors.t1) }
                 IconButton(onClick = { c.act(item, MailOp.TRASH); c.close() }) { Icon(Icons.Rounded.Delete, stringResource(Res.string.action_trash), tint = colors.t1) }
@@ -187,10 +186,10 @@ internal fun ThreadScreen(
                     }
                 }
             }
-        }
+        }) { Spacer(Modifier.weight(1f)) }
         Row(Modifier.fillMaxWidth().padding(start = Space.margin, end = Space.xs), verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f).padding(vertical = Space.xs)) {
-                Text(MailText.clean(item.subject).ifBlank { noSubject }, style = BrainType.cardTitle, color = colors.t1, maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
+                Text(MailText.clean(item.subject).ifBlank { noSubject }, style = BrainType.cardTitle, color = colors.t1, maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.asHeading())
                 Row(Modifier.padding(top = Space.xs), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
                     if (item.inInbox) Text(stringResource(Res.string.folder_inbox), style = BrainType.label, color = colors.t2,
                         modifier = Modifier.background(colors.s2, androidx.compose.foundation.shape.RoundedCornerShape(8.dp)).padding(horizontal = Space.xs, vertical = 2.dp))
