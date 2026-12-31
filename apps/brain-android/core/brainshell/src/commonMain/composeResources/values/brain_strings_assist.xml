@@ -44,4 +44,6 @@
     <string name="assist_typing_reasoning">Thinking it through…</string>
     <string name="assist_typing_search">Searching the memories…</string>
     <string name="assist_write">Write to %1$s…</string>
+    <string name="assist_send">Send</string>
+    <string name="assist_reasoned">REASONED</string>
 </resources>

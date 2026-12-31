@@ -228,4 +228,24 @@
     <string name="caller_last_name">Cognome</string>
     <string name="caller_creating">Creo…</string>
     <string name="caller_save_contact">Salva nei contatti</string>
+    <string name="overlay_you">Tu</string>
+    <string name="overlay_tier_offline">L%1$d offline</string>
+    <string name="overlay_voice_latency">voce in %1$s s</string>
+    <string name="vision_look_armed">Guardo lo schermo al prossimo turno</string>
+    <string name="vision_look">Guarda lo schermo</string>
+    <string name="vision_dismiss_hint">Chiudi l\'avviso</string>
+    <string name="vision_flip_camera">Cambia fotocamera</string>
+    <string name="vision_close_camera">Chiudi la fotocamera</string>
+    <string name="assist_camera_denied_toast">Senza fotocamera ERI non può vedere: si attiva da Impostazioni → App → ERI Brain → Permessi.</string>
+    <string name="caller_window_title">Scheda chiamante</string>
+    <string name="caller_created">Contatto creato: %1$s</string>
+    <string name="caller_not_created">Non creato: %1$s</string>
+    <string name="caller_error_generic">errore</string>
+    <string name="caller_notif_incoming">Chiama %1$s</string>
+    <string name="caller_notif_outgoing">Stai chiamando %1$s</string>
+    <string name="caller_notif_todo">Da fare: %1$s</string>
+    <string name="caller_notif_bday_today">Oggi è il suo compleanno 🎂</string>
+    <string name="caller_notif_bday_in_days">Compleanno tra %1$d giorni</string>
+    <string name="caller_notif_unknown_docs">Non in rubrica · %1$d documenti col numero</string>
+    <string name="caller_notif_searching">Cerco nel Brain…</string>
 </resources>

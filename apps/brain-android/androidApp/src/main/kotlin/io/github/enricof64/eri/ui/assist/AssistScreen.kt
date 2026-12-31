@@ -402,7 +402,7 @@ private fun MessageRow(m: ChatMessage, live: Boolean = false) {
                 style = io.github.enricof64.eri.ui.components.OrbStyle.Avatar, animate = live,
             )
             Column(Modifier.weight(1f).padding(top = 2.dp)) {
-                if (m.model == "eri-high") Text("RAGIONATO", style = BrainType.overline, color = c.t3, modifier = Modifier.padding(bottom = 4.dp))
+                if (m.model == "eri-high") Text(stringResource(Res.string.assist_reasoned), style = BrainType.overline, color = c.t3, modifier = Modifier.padding(bottom = 4.dp))
                 Text(m.text, style = BrainType.body.copy(fontSize = 15.5.sp, lineHeight = 24.sp), color = c.t1)
                 if (m.actions.isNotEmpty()) {
                     Spacer(Modifier.height(Space.sm))
@@ -586,7 +586,7 @@ private fun Composer(
             Box(
                 Modifier.size(42.dp).clip(CircleShape).background(sendBg).clickable(enabled = canSend, onClick = onSend),
                 contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Rounded.ArrowUpward, "Invia", tint = if (canSend) c.bg else c.t3, modifier = Modifier.size(21.dp)) }
+            ) { Icon(Icons.Rounded.ArrowUpward, stringResource(Res.string.assist_send), tint = if (canSend) c.bg else c.t3, modifier = Modifier.size(21.dp)) }
         }
     }
 }

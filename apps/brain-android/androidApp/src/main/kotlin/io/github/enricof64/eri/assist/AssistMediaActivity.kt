@@ -2,6 +2,7 @@
 package io.github.enricof64.eri.assist
 
 import android.Manifest
+import io.github.enricof64.eri.R
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -51,7 +52,7 @@ class AssistMediaActivity : ComponentActivity() {
 
     private val askCamera = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (!granted) {
-            Toast.makeText(this, "Senza fotocamera ERI non può vedere: si attiva da Impostazioni → App → ERI Brain → Permessi.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, getString(R.string.assist_camera_denied_toast), Toast.LENGTH_LONG).show()
             done(false)
         } else afterCameraGranted()
     }
