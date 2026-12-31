@@ -78,7 +78,7 @@ class CodeParityTest(private val lang: String, private val dark: Boolean) {
         if (screen) {
             // a sheet is its own window: the whole screen
             rule.mainClock.advanceTimeBy(1200)
-            com.github.takahirom.roborazzi.captureScreenRoboImage("${Parity.dir()}/code/$state-${if (dark) "dark" else "light"}-$lang.png",
+            com.github.takahirom.roborazzi.captureScreenRoboImage("${Parity.dir()}/code/$state-${if (dark) "dark" else "light"}-$lang${Parity.fsSuffix()}.png",
                 com.github.takahirom.roborazzi.RoborazziOptions(recordOptions = com.github.takahirom.roborazzi.RoborazziOptions.RecordOptions(resizeScale = 0.5)))
         } else Parity.shoot(rule, "code", state, lang, dark)
     }

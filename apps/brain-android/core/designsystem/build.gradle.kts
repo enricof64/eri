@@ -36,3 +36,11 @@ kotlin {
 android {
     namespace = "io.github.enricof64.eri.core.designsystem"
 }
+
+// DesignLiteralGuardTest reads the sources of every module and the committed baseline: declare them as inputs, otherwise
+// Gradle would serve a cached "pass" after someone adds a literal elsewhere.
+tasks.withType<Test>().configureEach {
+    inputs.files(fileTree(rootDir) { include("**/src/**/*.kt"); exclude("**/build/**", "**/node_modules/**") })
+        .withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("guardedSources")
+    inputs.files("ui-literals-baseline.txt").withPropertyName("literalBaseline")
+}
