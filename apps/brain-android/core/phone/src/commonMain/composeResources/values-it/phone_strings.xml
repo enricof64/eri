@@ -341,4 +341,7 @@
     <string name="card_rel_neighbour">Un vicino</string>
     <string name="card_rel_acquaintance">Un conoscente</string>
     <string name="card_rel_other">Legato a te</string>
+    <string name="recents_call_action">Chiama %1$s</string>
+    <string name="recents_more_actions">Altre azioni</string>
+    <string name="contacts_scrubber">Vai alla lettera</string>
 </resources>
