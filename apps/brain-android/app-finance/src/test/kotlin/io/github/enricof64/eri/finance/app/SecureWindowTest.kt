@@ -88,4 +88,34 @@ class SecureWindowTest {
         c.cacheFor("p-2"); c.forget("p-2") // the container destroys the key through its own cipher of the same slug
         assertEquals(null, key.decrypt(box, "a".encodeToByteArray()), "the old key is gone: a new one is made, the old box is unreadable")
     }
+
+    @Test
+    fun theSwitcherIsBlankedOnlyWhenTheOptionAndHiddenAmountsAreBothOn() {
+        val p = io.github.enricof64.eri.financeui.SwitcherPrivacy
+        assertFalse(p.DEFAULT_ENABLED, "off by default: nothing changes for anyone who did not ask")
+        assertFalse(p.shouldBlank(optionEnabled = false, amountsHidden = true))
+        assertFalse(p.shouldBlank(optionEnabled = true, amountsHidden = false))
+        assertTrue(p.shouldBlank(optionEnabled = true, amountsHidden = true))
+    }
+
+    @Test
+    fun secureFlagTableKeepsTheScreenshotChoiceAndAddsTheSwitcherOnlyBeforeAndroid13() {
+        assertFalse(secureFlagWanted(screenshotsAllowed = true, blankSwitcher = false, sdk = 30), "default: untouched")
+        assertTrue(secureFlagWanted(screenshotsAllowed = false, blankSwitcher = false, sdk = 34), "screenshots off still blocks")
+        assertTrue(secureFlagWanted(screenshotsAllowed = true, blankSwitcher = true, sdk = 30), "old Android: FLAG_SECURE is the only way")
+        assertFalse(secureFlagWanted(screenshotsAllowed = true, blankSwitcher = true, sdk = 34), "13+: the recents switch is used, screenshots stay allowed")
+    }
+
+    @Test
+    fun blankingTheSwitcherOnAndroid13DoesNotBlockScreenshotsAndUndoesItself() {
+        val a = Robolectric.buildActivity(android.app.Activity::class.java).create().get()
+        a.window.applyPrivacy(a, screenshotsAllowed = true, blankSwitcher = true, sdk = 34)
+        assertEquals(0, a.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE, "screenshots stay allowed")
+        a.window.applyPrivacy(a, screenshotsAllowed = true, blankSwitcher = false, sdk = 34)
+        assertEquals(0, a.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE)
+        a.window.applyPrivacy(a, screenshotsAllowed = true, blankSwitcher = true, sdk = 30)
+        assertTrue(a.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0, "before 13: FLAG_SECURE while blanked")
+        a.window.applyPrivacy(a, screenshotsAllowed = true, blankSwitcher = false, sdk = 30)
+        assertEquals(0, a.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE, "released with the eye")
+    }
 }

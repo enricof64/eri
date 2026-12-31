@@ -30,4 +30,6 @@ class FinanceAppEnv(
     val screenshots: io.github.enricof64.eri.ui.privacy.ScreenshotPolicy? = null,
     /** «Hide amounts» (the eye in the top bar): a local choice of this app on this device. In memory unless the host passes a store. */
     val amounts: AmountsVisibility = AmountsVisibility(),
+    /** «Blank the app switcher while amounts are hidden» (a local option, off by default): null = the host has none and the row is not drawn (iOS). */
+    val switcher: SwitcherPrivacy? = null,
 )

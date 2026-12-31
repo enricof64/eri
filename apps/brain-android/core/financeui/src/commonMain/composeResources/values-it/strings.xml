@@ -87,6 +87,8 @@
     <string name="privacy_lock_hint">Richiesto all'apertura e dopo un po' in background. I tentativi sbagliati li limita il telefono.</string>
     <string name="privacy_screenshots_toggle">Consenti screenshot</string>
     <string name="privacy_screenshots_hint">Screenshot e registrazioni dello schermo possono mostrare dati privati. La scelta vale solo per questa app su questo telefono.</string>
+    <string name="privacy_switcher_toggle">Oscura l'anteprima nelle app recenti quando gli importi sono nascosti</string>
+    <string name="privacy_switcher_hint">Con «Nascondi importi» attivo, l'anteprima di questa app nell'elenco delle app recenti resta vuota. Spenta di default; non blocca gli screenshot.</string>
     <string name="privacy_idle_now">Subito</string>
     <string name="privacy_idle_1m">1 min</string>
     <string name="privacy_idle_5m">5 min</string>

@@ -57,6 +57,20 @@ class CashflowController(private val repo: FinanceRepository, private val scope:
     private var job: Job? = null
     private var withEnvelopes = false
 
+    /** The forecast is read only once the «Cash and year» view asks for it ([wantForecast]); the month view never shows it. */
+    private var forecastWanted = false
+
+    /** Called by the cash view when it is on screen: reads the forecast (if its part is on and it was not read yet). A no-op after the first call. */
+    fun wantForecast() {
+        if (forecastWanted) return
+        forecastWanted = true
+        val st = (_state.value.status as? FinanceLoad.Ready<CashflowStatus>)?.data ?: return
+        if (st.has(CashflowStatus.FORECAST) && _state.value.forecast is FinanceLoad.Loading) {
+            val d = _state.value.days
+            scope.launch { val r = repo.forecast(d); _state.update { if (it.days == d) it.copy(forecast = r) else it } }
+        }
+    }
+
     /** [envelopes]: also read the envelopes (the status says `envelopes` is on) for the allocation card. */
     fun start(envelopes: Boolean = false) {
         withEnvelopes = envelopes
@@ -104,7 +118,8 @@ class CashflowController(private val repo: FinanceRepository, private val scope:
                 launchPart(parts.has(CashflowStatus.PLAN) && withEnvelopes, { repo.envelopes("") }) { s, r -> s.copy(envelopes = r) },
                 launchPart(parts.has(CashflowStatus.PLAN) && withEnvelopes, { repo.monthAllocation() }) { s, r -> s.copy(allocation = r) },
                 launchPart(parts.has(CashflowStatus.PLAN), { repo.monthReport(reportMonths) }) { s, r -> s.copy(report = r) },
-                launchPart(parts.has(CashflowStatus.FORECAST), { repo.forecast(days) }) { s, r -> s.copy(forecast = r) },
+                // lazy: an on part stays «loading» until the cash view asks ([wantForecast]); an off part is hidden at once
+                launchPart(parts.has(CashflowStatus.FORECAST), { repo.forecast(days) }, lazy = !forecastWanted) { s, r -> s.copy(forecast = r) },
                 launchPart(parts.has(CashflowStatus.RESERVES), { repo.cashReserves() }) { s, r -> s.copy(reserves = r) },
                 launchPart(parts.has(CashflowStatus.RESERVES), { repo.recurringQueue() }) { s, r -> s.copy(recurring = r) },
                 launchPart(parts.has(CashflowStatus.RESERVES), { repo.occurrences() }) { s, r -> s.copy(occurrences = r) },
@@ -119,8 +134,10 @@ class CashflowController(private val repo: FinanceRepository, private val scope:
     private fun <T> kotlinx.coroutines.CoroutineScope.launchPart(
         on: Boolean,
         read: suspend () -> FinanceLoad<T>,
+        lazy: Boolean = false,
         set: (CashflowUi, FinanceLoad<T>) -> CashflowUi,
     ): Job = launch {
+        if (on && lazy) return@launch
         val r = if (on) read() else FinanceLoad.Unavailable(FinanceReason.NOT_FOUND, "part_off")
         _state.update { set(it, r) }
     }

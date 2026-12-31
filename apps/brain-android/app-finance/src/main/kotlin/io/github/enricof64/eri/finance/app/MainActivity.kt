@@ -12,9 +12,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import io.github.enricof64.eri.financeui.FinanceApp
 import io.github.enricof64.eri.financeui.FinanceAppEnv
+import io.github.enricof64.eri.financeui.SwitcherPrivacy
 import io.github.enricof64.eri.profileshare.ProfileImportBridge
 import io.github.enricof64.eri.ui.oidc.OidcRedirects
 import io.github.enricof64.eri.ui.theme.BrainAppTheme
@@ -49,7 +51,11 @@ class MainActivity : FragmentActivity() {
         ProfileImportBridge.useClassicResult()
         // the stored choice first (before any frame), then every change from the settings, at once
         window.setScreenshotsAllowed(container.screenshots.allowed.value)
-        lifecycleScope.launch { container.screenshots.allowed.collect { window.setScreenshotsAllowed(it) } }
+        // the app-switcher preview: blanked only while the option is on AND amounts are hidden; the screenshot choice stays the other input
+        lifecycleScope.launch {
+            combine(container.screenshots.allowed, container.switcher.enabled, container.amounts.hidden) { shots, opt, hid -> Triple(shots, opt, hid) }
+                .collect { (shots, opt, hid) -> window.applyPrivacy(this@MainActivity, shots, SwitcherPrivacy.shouldBlank(opt, hid)) }
+        }
         enableEdgeToEdge()
         if (savedInstanceState == null) handle(intent)
         val env = FinanceAppEnv(
@@ -67,6 +73,7 @@ class MainActivity : FragmentActivity() {
             sharingPackage = BuildConfig.SECOND_BRAIN_PACKAGE,
             screenshots = container.screenshots,
             amounts = container.amounts,
+            switcher = container.switcher,
         )
         setContent {
             BrainAppTheme {
@@ -102,4 +109,21 @@ internal fun Window.markSecure() = setFlags(WindowManager.LayoutParams.FLAG_SECU
 /** The user setting «Allow screenshots»: allowed clears FLAG_SECURE, not allowed marks the window secure. Nothing else about the window changes. */
 internal fun Window.setScreenshotsAllowed(allowed: Boolean) {
     if (allowed) clearFlags(WindowManager.LayoutParams.FLAG_SECURE) else markSecure()
+}
+
+/**
+ * True when the window must be FLAG_SECURE: screenshots are not allowed, or (before Android 13, which has a dedicated switch for the
+ * recents preview) the app switcher is to be blanked. Pure, so a test pins the table.
+ */
+internal fun secureFlagWanted(screenshotsAllowed: Boolean, blankSwitcher: Boolean, sdk: Int): Boolean =
+    !screenshotsAllowed || (blankSwitcher && sdk < 33)
+
+/**
+ * Applies the screenshot choice and the app-switcher option together. Android 13+: the recents preview alone is turned off
+ * ([android.app.Activity.setRecentsScreenshotEnabled]), screenshots stay as chosen. Older: FLAG_SECURE while blanking (the only way there).
+ */
+internal fun Window.applyPrivacy(activity: android.app.Activity, screenshotsAllowed: Boolean, blankSwitcher: Boolean, sdk: Int = android.os.Build.VERSION.SDK_INT) {
+    if (secureFlagWanted(screenshotsAllowed, blankSwitcher, sdk)) markSecure() else clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    // `sdk` is a parameter (tests); the Build check is the one lint recognises
+    if (sdk >= 33 && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) activity.setRecentsScreenshotEnabled(!blankSwitcher)
 }

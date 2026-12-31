@@ -36,6 +36,20 @@ internal object ChartMath {
         return values.map { ((it - lo) / (hi - lo)).toFloat() }
     }
 
+    /**
+     * [lineRatios] unless amounts are [hidden]: then every point sits at the middle, whatever the values, so the shape (a rise, a dip,
+     * a peak) cannot be read off the picture. The same neutral line is drawn for any series of the same length.
+     */
+    fun lineRatios(values: List<Double>, hidden: Boolean): List<Float> =
+        if (hidden) values.map { 0.5f } else lineRatios(values)
+
+    /** Heights 0..1 of bars on one scale; with amounts [hidden] every bar has the same neutral height ([HIDDEN_BAR]), so their sizes say nothing. */
+    fun barFractions(values: List<Double>, ceil: Double, hidden: Boolean): List<Float> =
+        values.map { if (hidden) HIDDEN_BAR else fraction(it, ceil) }
+
+    /** The neutral bar height drawn instead of a real one while amounts are hidden. */
+    const val HIDDEN_BAR = 0.4f
+
     /** `2026-12` → `Dec 2026` with the localised [names] (12 short month names); an unparsable value is returned as it came. */
     fun monthLabel(month: String, names: List<String>): String {
         if (month.length < 7 || month[4] != '-' || names.size != 12) return month

@@ -90,4 +90,36 @@ class FinanceNavAndPrivacyTest {
         assertFalse(store.hidden)
         assertNotEquals(a.hidden.value, AmountsVisibility(MemoryAmountsStore(true)).hidden.value)
     }
+
+    @Test fun hiddenChartsDrawTheSameNeutralShapeForAnyData() {
+        val a = listOf(10.0, 500.0, 20.0, 9_000.0)
+        val b = listOf(1.0, 2.0, 3.0, 4.0)
+        // visible: the shape follows the data
+        assertNotEquals(ChartMath.lineRatios(a, hidden = false), ChartMath.lineRatios(b, hidden = false).let { listOf(0f, 0.2f, 0.1f, 1f) })
+        // hidden: one flat line whatever the figures are (no peak, no dip, no trend)
+        assertEquals(ChartMath.lineRatios(a, hidden = true), ChartMath.lineRatios(b, hidden = true))
+        assertTrue(ChartMath.lineRatios(a, hidden = true).all { it == 0.5f })
+        assertEquals(a.size, ChartMath.lineRatios(a, hidden = true).size)
+    }
+
+    @Test fun hiddenBarsHaveOneNeutralHeight() {
+        val ceil = ChartMath.niceCeil(9_000.0)
+        val real = ChartMath.barFractions(listOf(9_000.0, 100.0), ceil, hidden = false)
+        assertNotEquals(real[0], real[1])
+        val masked = ChartMath.barFractions(listOf(9_000.0, 100.0), ceil, hidden = true)
+        assertEquals(listOf(ChartMath.HIDDEN_BAR, ChartMath.HIDDEN_BAR), masked)
+        assertEquals(masked, ChartMath.barFractions(listOf(1.0, 2.0), 2.0, hidden = true))
+    }
+
+    @Test fun switcherOptionIsOffByDefaultAndBlanksOnlyWithHiddenAmounts() {
+        val store = MemorySwitcherSettings()
+        val p = SwitcherPrivacy(store)
+        assertFalse(p.enabled.value)
+        assertFalse(SwitcherPrivacy.shouldBlank(p.enabled.value, amountsHidden = true))
+        p.setEnabled(true)
+        assertTrue(store.enabled)
+        assertTrue(SwitcherPrivacy(store).enabled.value, "the choice survives a new process")
+        assertFalse(SwitcherPrivacy.shouldBlank(true, amountsHidden = false))
+        assertTrue(SwitcherPrivacy.shouldBlank(true, amountsHidden = true))
+    }
 }

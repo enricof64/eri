@@ -65,6 +65,9 @@ class FinanceContainer(
     /** «Hide amounts»: a local choice of this app on this phone, kept in private preferences. */
     val amounts = io.github.enricof64.eri.financeui.AmountsVisibility(PrefsAmountsStore(context))
 
+    /** «Blank the app switcher while amounts are hidden»: a local option (off by default); the activity applies it with the eye's state. */
+    val switcher = io.github.enricof64.eri.financeui.SwitcherPrivacy(PrefsSwitcherSettings(context))
+
     val lock = AppLockController(BiometricAuthenticator(context, foreground::get), PrefsLockSettings(context)) { System.currentTimeMillis() }
 
     /** `noBackupFilesDir`: the cache holds balances and must never be in a backup (the manifest turns backup off as well). */

@@ -43,6 +43,7 @@ internal fun ForecastChart(
     height: Dp = 170.dp,
 ) {
     val c = BrainTheme.colors
+    val hidden = LocalAmountsHidden.current
     val scale = BudgetMath.scale(series)
     val median: Color = c.t1
     val bandColor: Color = c.amber
@@ -59,6 +60,11 @@ internal fun ForecastChart(
             fun x(i: Int) = padX + w * BudgetMath.xRatio(i, series.size)
             fun y(v: Long) = padY + h * (1f - scale.ratio(v))
             for (g in 0..3) drawLine(grid, Offset(padX, padY + h * g / 3f), Offset(padX + w, padY + h * g / 3f), 1.dp.toPx())
+            if (hidden) {
+                // amounts hidden: the grid and one flat dashed line; no range, no lowest day, no zero line (each would show a figure's size)
+                drawLine(median, Offset(padX, padY + h / 2f), Offset(padX + w, padY + h / 2f), 3.dp.toPx(), cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 12f)))
+                return@Canvas
+            }
             if (scale.lo < 0 && scale.hi > 0) {
                 drawLine(zeroColor, Offset(padX, y(0)), Offset(padX + w, y(0)), 1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f)))
             }
