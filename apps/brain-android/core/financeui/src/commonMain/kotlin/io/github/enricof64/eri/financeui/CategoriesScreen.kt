@@ -18,6 +18,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import io.github.enricof64.eri.ui.components.BrainTopBar
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -58,12 +59,9 @@ internal fun CategoriesScreen(controller: ClassifyController, editable: Boolean,
     LaunchedEffect(controller) { controller.start() }
     val ui by controller.state.collectAsState()
     Surface(Modifier.fillMaxSize(), color = BrainTheme.colors.bg) {
-        Column(
-            Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).verticalScroll(rememberScrollState()).padding(horizontal = Space.margin, vertical = Space.sm),
-            verticalArrangement = Arrangement.spacedBy(Space.cardGap),
-        ) {
-            TextButton(close) { Text(stringResource(Res.string.back), style = BrainType.label, color = BrainTheme.colors.t2) }
-            Text(stringResource(Res.string.cls_title), style = BrainType.screenTitle, color = BrainTheme.colors.t1, modifier = Modifier.semantics { heading() })
+        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+        BrainTopBar(stringResource(Res.string.cls_title), onBack = close, backLabel = stringResource(Res.string.back))
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = Space.margin, vertical = Space.sm), verticalArrangement = Arrangement.spacedBy(Space.cardGap)) {
             MessageCard(ui.done, ui.failure, controller)
             LoadBox(ui.view, onRetry = controller::reload) { v: Classification ->
                 if (!v.rulesOn) {
@@ -80,6 +78,7 @@ internal fun CategoriesScreen(controller: ClassifyController, editable: Boolean,
                     v.autoApplied.forEach { AutoCard(it, editable, ui.busy, currency, controller) }
                 }
             }
+        }
         }
     }
 }

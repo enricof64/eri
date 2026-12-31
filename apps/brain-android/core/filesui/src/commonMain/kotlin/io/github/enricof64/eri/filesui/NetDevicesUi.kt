@@ -119,7 +119,7 @@ internal fun NetDevicesScreen(d: DevicesEnv, handleBack: Boolean = true, close: 
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize().screenInsets()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                IconButton(close) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.close)) }
+                IconButton(close) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.back)) }
                 Text(stringResource(Res.string.netdev_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
             }
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {

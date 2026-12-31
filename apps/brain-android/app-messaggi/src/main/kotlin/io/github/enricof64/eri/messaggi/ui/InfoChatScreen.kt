@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.messaggi.ui
 
+import io.github.enricof64.eri.ui.components.BrainTopBar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -116,15 +117,7 @@ fun InfoChatScreen(
         Modifier.fillMaxSize().background(c.bg).statusBarsPadding()
             .verticalScroll(rememberScrollState()).navigationBarsPadding(),
     ) {
-        Row(Modifier.height(56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(Res.string.back), tint = c.t1, modifier = Modifier.size(22.dp))
-            }
-        }
-        Text(
-            stringResource(Res.string.info_chat_title), style = BrainType.screenTitle, color = c.t1,
-            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 16.dp),
-        )
+        BrainTopBar(stringResource(Res.string.info_chat_title), onBack = onBack, backLabel = stringResource(Res.string.back))
         // The avatar + room name "card header" (spec point 1) — centered, same `ChatAvatar` loader
         // every other person/room row in this app already uses, just larger (88dp, this screen's
         // own hero size — every other call site in the app stays at 44dp).

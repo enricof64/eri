@@ -69,6 +69,7 @@ class PhoneContainer(context: Context) {
     val spam = SpamPrefs(context)
     /** SPEC 1005/1006: «Let <name> call me», «Contact card», «Save data on calls». */
     val assistantCalls = io.github.enricof64.eri.phone.data.AssistantCallPrefs(context)
+    val callConfirm = io.github.enricof64.eri.phone.data.CallConfirmPrefs(context)
     val lookups = LookupCache(context)
     val replies = io.github.enricof64.eri.phone.data.ReplyStore(context)
     val autoRecord = io.github.enricof64.eri.phone.data.RecordPrefs(context)

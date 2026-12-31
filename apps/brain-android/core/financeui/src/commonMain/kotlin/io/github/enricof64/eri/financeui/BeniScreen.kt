@@ -38,6 +38,7 @@ import io.github.enricof64.eri.finance.FinanceLoad
 import io.github.enricof64.eri.finance.Liabilities
 import io.github.enricof64.eri.financeui.resources.*
 import io.github.enricof64.eri.ui.components.BrainCard
+import io.github.enricof64.eri.ui.components.BrainBackButton
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 import io.github.enricof64.eri.ui.theme.Space
@@ -50,7 +51,7 @@ import org.jetbrains.compose.resources.stringResource
  * The one write is a declared value: typed, reviewed in a dialog with the server's own sentence, then confirmed (BeniSheet.kt).
  */
 @Composable
-internal fun BeniScreen(session: FinanceSession) {
+internal fun BeniScreen(session: FinanceSession, backHandler: @Composable (enabled: Boolean, onBack: () -> Unit) -> Unit = { _, _ -> }) {
     LaunchedEffect(session) { session.beni.start() }
     val ui by session.beni.state.collectAsState()
     val style = rememberNumberStyle()
@@ -58,6 +59,8 @@ internal fun BeniScreen(session: FinanceSession) {
     val debts = (ui.liabilities as? FinanceLoad.Ready<Liabilities>)?.data?.liabilities.orEmpty()
     val asset = ui.openAsset?.let { id -> assets.firstOrNull { it.id == id } }
     val debt = ui.openLiability?.let { id -> debts.firstOrNull { it.id == id } }
+    // System Back leaves an asset or a debt for the list (one level), like the on-screen arrow
+    backHandler(asset != null || debt != null) { session.beni.close() }
     Column(verticalArrangement = Arrangement.spacedBy(Space.cardGap)) {
         when {
             asset != null -> {
@@ -85,10 +88,7 @@ internal fun BeniScreen(session: FinanceSession) {
 
 @Composable
 private fun BackButton(onClick: () -> Unit) {
-    TextButton(onClick = onClick) {
-        Icon(Icons.AutoMirrored.Rounded.ArrowBack, null, tint = BrainTheme.colors.t2)
-        Text(stringResource(Res.string.back), style = BrainType.label, color = BrainTheme.colors.t2, modifier = Modifier.padding(start = Space.sm))
-    }
+    BrainBackButton(onClick, stringResource(Res.string.back))
 }
 
 @Composable

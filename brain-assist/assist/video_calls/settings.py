@@ -143,13 +143,28 @@ def retention_s() -> int:
 
 
 def recording_enabled() -> bool:
-    """`VIDEO_CALLS_RECORDING_ENABLED` (default off): the host's record button. Needs a recorder backend (slice 2)."""
+    """`VIDEO_CALLS_RECORDING_ENABLED` (default off): the host's record button. Needs a recorder backend (`recorder.install`)."""
     return _env("VIDEO_CALLS_RECORDING_ENABLED").lower() in ("1", "true", "yes", "on")
 
 
 def recording_keep_days() -> int:
     """Days the raw audio of a recorded call is kept before it is purged (the transcript follows the `calls` retention)."""
     return _int("VIDEO_CALL_RECORDING_KEEP_DAYS", 7, 1, 90)
+
+
+def recording_dir() -> str:
+    """Where a recorder writes the raw audio (one folder per recording). Only this folder is ever purged from."""
+    return _env("VIDEO_CALL_RECORDING_DIR", "/data/video_recordings").rstrip("/") or "/data/video_recordings"
+
+
+def recording_note_category() -> str:
+    """The Notes folder (category) the finished call note goes to."""
+    return _env("VIDEO_CALL_NOTE_CATEGORY", "Calls")[:80] or "Calls"
+
+
+def recording_attempts() -> int:
+    """How many times the processing of one recording is tried (5 minutes apart, doubling) before it is marked failed."""
+    return _int("VIDEO_CALL_RECORDING_ATTEMPTS", 3, 1, 10)
 
 
 def e2ee_off_allowed() -> bool:

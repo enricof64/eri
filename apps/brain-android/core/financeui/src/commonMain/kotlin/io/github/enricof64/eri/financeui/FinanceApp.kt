@@ -49,6 +49,7 @@ import io.github.enricof64.eri.ui.onboarding.OnboardingScreen
 import io.github.enricof64.eri.ui.onboarding.QrScanResult
 import io.github.enricof64.eri.ui.onboarding.rememberQrScanner
 import io.github.enricof64.eri.ui.platform.rememberToaster
+import io.github.enricof64.eri.ui.components.BrainTopBar
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 import io.github.enricof64.eri.ui.theme.Space
@@ -245,11 +246,8 @@ private fun Shell(env: FinanceAppEnv, session: FinanceSession, account: FinanceA
     val current = FinanceSection.entries.firstOrNull { it.name == scopeSel }?.takeIf { it in sections } ?: FinanceSection.HOME
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = Space.margin, vertical = Space.sm)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(Res.string.app_title), style = BrainType.screenTitle, color = BrainTheme.colors.t1, modifier = Modifier.weight(1f))
-                FinanceProfileButton(account, session.demo, { settings = true }, { about = true }, onLeave)
-            }
+        BrainTopBar(stringResource(Res.string.app_title), actions = { FinanceProfileButton(account, session.demo, { settings = true }, { about = true }, onLeave) })
+        Column(Modifier.fillMaxWidth().padding(start = Space.margin, end = Space.margin, bottom = Space.sm)) {
             if (session.demo) Text(stringResource(Res.string.demo_banner), style = BrainType.meta, color = BrainTheme.colors.amber, modifier = Modifier.padding(top = Space.xs))
             if (sections.size > 1 && open == null) {
                 Segmented(sections, current, { if (it == FinanceSection.HOME) stringResource(Res.string.scope_personal) else stringResource(Res.string.scope_family) }, { scopeSel = it.name }, Modifier.fillMaxWidth().padding(top = Space.sm))
@@ -261,13 +259,13 @@ private fun Shell(env: FinanceAppEnv, session: FinanceSession, account: FinanceA
                 loaded is FinanceLoad.Unavailable && !session.demo -> StateCard(loaded.reason, onRetry = { reload++ })
                 loaded is FinanceLoad.Ready && !session.demo && !loaded.data.isOn -> StateCard(loaded.data.offReason(), onRetry = { reload++ })
                 open != null -> DetailScreen(session, open)
-                else -> TabsHost(session, (loaded as? FinanceLoad.Ready)?.data, current, session.portfolio::open)
+                else -> TabsHost(session, (loaded as? FinanceLoad.Ready)?.data, current, session.portfolio::open, env.backHandler)
             }
         }
     }
     // the page may ask for cards (sync, renew, remove) only where the server says it takes the app's writes; the demo answers them itself
     val writes = session.demo || ((loaded as? FinanceLoad.Ready)?.data?.supports(io.github.enricof64.eri.finance.FinanceCapability.APP_WRITES) == true)
-    if (settings) FinanceSettingsScreen(env.appLock, session, writes, env.screenshots) { settings = false }
+    if (settings) FinanceSettingsScreen(env.appLock, session, writes, env.screenshots, env.backHandler) { settings = false }
     if (about) FinanceAboutDialog(env.version) { about = false }
     }
 }

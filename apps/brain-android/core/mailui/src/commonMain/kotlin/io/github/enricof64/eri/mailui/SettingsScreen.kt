@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.mailui
 
+import io.github.enricof64.eri.ui.components.BrainTopBar
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -39,10 +40,7 @@ import org.jetbrains.compose.resources.stringResource
 internal fun SettingsScreen(env: MailAppEnv, session: MailSession, inbox: InboxState, c: MailController, onBack: () -> Unit, onLeave: () -> Unit) {
     val colors = BrainTheme.colors
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = Space.xl)) {
-        Row(Modifier.fillMaxWidth().padding(start = Space.xs, top = Space.sm), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(Res.string.action_back), tint = colors.t1) }
-            Text(stringResource(Res.string.settings_title), style = BrainType.screenTitle, color = colors.t1)
-        }
+        BrainTopBar(stringResource(Res.string.settings_title), onBack = onBack, backLabel = stringResource(Res.string.action_back))
         Column(Modifier.padding(horizontal = Space.margin)) {
             if (inbox.accounts.isNotEmpty()) {
                 Section(stringResource(Res.string.settings_accounts))
