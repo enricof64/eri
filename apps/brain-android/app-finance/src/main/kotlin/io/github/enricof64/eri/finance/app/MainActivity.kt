@@ -124,5 +124,6 @@ internal fun secureFlagWanted(screenshotsAllowed: Boolean, blankSwitcher: Boolea
  */
 internal fun Window.applyPrivacy(activity: android.app.Activity, screenshotsAllowed: Boolean, blankSwitcher: Boolean, sdk: Int = android.os.Build.VERSION.SDK_INT) {
     if (secureFlagWanted(screenshotsAllowed, blankSwitcher, sdk)) markSecure() else clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
-    if (sdk >= 33) activity.setRecentsScreenshotEnabled(!blankSwitcher)
+    // `sdk` is a parameter (tests); the Build check is the one lint recognises
+    if (sdk >= 33 && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) activity.setRecentsScreenshotEnabled(!blankSwitcher)
 }
