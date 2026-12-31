@@ -48,7 +48,4 @@ core/chatui/src/commonMain/kotlin/io/github/enricof64/eri/chatui/mailcard/MailCa
 core/filesui/src/androidMain/kotlin/io/github/enricof64/eri/filesui/scan/ScanEditorScreen.kt=1
 core/financeui/src/commonMain/kotlin/io/github/enricof64/eri/financeui/FinanceCharts.kt=2
 core/financeui/src/commonMain/kotlin/io/github/enricof64/eri/financeui/Kit.kt=2
-core/mailui/src/commonMain/kotlin/io/github/enricof64/eri/mailui/AgentAuditCard.kt=1
-core/mailui/src/commonMain/kotlin/io/github/enricof64/eri/mailui/MailBits.kt=1
-core/mailui/src/commonMain/kotlin/io/github/enricof64/eri/mailui/MailDrawer.kt=2
 core/tasks/src/commonMain/kotlin/io/github/enricof64/eri/tasks/screens/QuickAdd.kt=1

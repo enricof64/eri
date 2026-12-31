@@ -66,6 +66,7 @@ import io.github.enricof64.eri.mail.MailSelection
 import io.github.enricof64.eri.mail.MailboxInfo
 import io.github.enricof64.eri.mailui.resources.*
 import io.github.enricof64.eri.ui.theme.BrainTheme
+import io.github.enricof64.eri.ui.theme.Radii
 import io.github.enricof64.eri.ui.theme.BrainType
 import io.github.enricof64.eri.ui.theme.Space
 import org.jetbrains.compose.resources.stringResource
@@ -169,7 +170,7 @@ private fun SectionLabel(text: String) {
 private fun DrawerRow(icon: ImageVector?, label: String, selected: Boolean, count: Int?, avatar: String? = null, sub: String? = null, onClick: () -> Unit) {
     val colors = BrainTheme.colors
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = Space.sm).clip(RoundedCornerShape(24.dp)).background(if (selected) colors.s3 else colors.bg)
+        Modifier.fillMaxWidth().padding(horizontal = Space.sm).clip(RoundedCornerShape(Radii.pill)).background(if (selected) colors.s3 else colors.bg)
             .clickable(role = Role.Button, onClick = onClick).semantics { this.selected = selected }.defaultMinSize(minHeight = 48.dp).padding(horizontal = Space.md, vertical = Space.xs),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.md),
     ) {
@@ -197,7 +198,7 @@ private fun FolderRow(f: FolderInfo, label: String, depth: Int, selected: Boolea
     }
     val count = if (f.role == "drafts" || f.role == "sent" || f.role == "trash") 0 else f.unread
     Row(
-        Modifier.fillMaxWidth().padding(start = Space.sm + 16.dp * depth + 24.dp, end = Space.sm).clip(RoundedCornerShape(24.dp)).background(if (selected) colors.s3 else colors.bg)
+        Modifier.fillMaxWidth().padding(start = Space.sm + 16.dp * depth + 24.dp, end = Space.sm).clip(RoundedCornerShape(Radii.pill)).background(if (selected) colors.s3 else colors.bg)
             .clickable(role = Role.Button, onClick = onClick).semantics { this.selected = selected }.defaultMinSize(minHeight = 44.dp).padding(start = Space.md, end = Space.xs),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.md),
     ) {
