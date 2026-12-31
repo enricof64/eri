@@ -200,7 +200,7 @@ class ContinueInChatActivity : ComponentActivity() {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = BrainColors.Amber)
+                CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = BrainTheme.colors.amber)
                 Text(stringResource(Res.string.continue_in_chat_opening, stringResource(R.string.chat_app_name)), color = BrainTheme.colors.t1)
             }
         }
@@ -227,7 +227,7 @@ class ContinueInChatActivity : ComponentActivity() {
                 )
                 if (page != null) {
                     Spacer(Modifier.height(8.dp))
-                    SelectionContainer { Text(page, color = BrainColors.Amber, modifier = Modifier.testTag("continue_download_url")) }
+                    SelectionContainer { Text(page, color = BrainTheme.colors.amber, modifier = Modifier.testTag("continue_download_url")) }
                 }
                 Spacer(Modifier.height(16.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {

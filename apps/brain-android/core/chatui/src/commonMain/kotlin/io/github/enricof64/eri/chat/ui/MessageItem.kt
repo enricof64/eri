@@ -298,6 +298,7 @@ private fun AssistantMessage(
                     ChatMarkdown(m.text, labels, citations = known,
                         onCitation = onSource?.let { open -> { n: Int -> m.sources.firstOrNull { it.n == n }?.let(open) } })
                 }
+                StreamingCaret(m.streaming)
             }
         }
         // SPEC §137: the files ERI Code's agent shared, as cards (not hidden in the steps pill)
