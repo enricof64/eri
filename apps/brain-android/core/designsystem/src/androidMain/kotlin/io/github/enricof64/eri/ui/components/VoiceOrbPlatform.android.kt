@@ -274,3 +274,22 @@ private class AndroidOrbPainter {
     }
 }
 
+
+@Composable
+internal actual fun rememberHapticPerformer(): (BrainHapticKind) -> Unit {
+    val view = LocalView.current
+    return remember(view) {
+        { kind ->
+            // performHapticFeedback honours the system touch-feedback setting (no IGNORE_GLOBAL_SETTING flag)
+            val api30 = android.os.Build.VERSION.SDK_INT >= 30
+            val c = when (kind) {
+                BrainHapticKind.Tick -> HapticFeedbackConstants.CLOCK_TICK
+                BrainHapticKind.Confirm -> if (api30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.CONTEXT_CLICK
+                BrainHapticKind.LongPress -> HapticFeedbackConstants.LONG_PRESS
+                BrainHapticKind.Reject -> if (api30) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.LONG_PRESS
+            }
+            view.performHapticFeedback(c)
+            Unit
+        }
+    }
+}

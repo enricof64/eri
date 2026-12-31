@@ -279,4 +279,6 @@
     <string name="spaces_only_shared_hint">Qui non c'è uno spazio tuo da sfogliare. Apri Condivisi per vedere ciò che altri hanno condiviso con te.</string>
     <string name="spaces_none">Nessuno spazio disponibile</string>
     <string name="spaces_none_hint">Questo server non ha ancora uno spazio per te. Controlla le impostazioni del server o chiedi a un amministratore.</string>
+    <string name="loading_desc">Caricamento in corso</string>
+    <string name="error_details">Dettagli</string>
 </resources>
