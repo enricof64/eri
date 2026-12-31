@@ -355,3 +355,15 @@ which F-Droid requires.
 native graphics, no emulator) at 402x874 dp / 3x, light and dark, English and Italian. The tests sit in `src/testDebug/**/parity/` and are
 excluded from normal `testDebugUnitTest` runs; the `android-parity-shots` workflow (workflow_dispatch) does the same on a runner. See
 `docs/design/2026-11-16-ios-android-visual-parity.md` for how the iOS side is shot and what the pictures show.
+
+Large-font check: add `-Pparity.fontScale=2.0` (or the `font_scale` input of the workflow) to render the same shots at system font scale 2.0;
+the files get a `-fs2.0` suffix. Covered: Brain (`androidApp`), Chat, Files, Messaggi, Phone, Notes, Tasks. Mail has its own env-gated
+shots (`MAIL_SHOTS_DIR=... MAIL_SHOTS_FONT_SCALE=2.0 ./gradlew :app-mail:testDebugUnitTest --tests '*MailShotsTest'`). Finance has no
+screenshot tests yet, so it is not covered. Nothing of this runs in the normal test path.
+
+### UI literal ratchet
+
+`DesignLiteralGuardTest` (in :core:designsystem) fails on any new raw `RoundedCornerShape(N.dp)` / `fontSize = N` outside the design
+system: use the `BrainType` roles and `Radii` tokens. Existing literals are counted per file in `core/designsystem/ui-literals-baseline.txt`,
+which may only shrink; after removing literals, lower it with `UI_LITERALS_UPDATE=1 ./gradlew :core:designsystem:testDebugUnitTest
+--tests '*DesignLiteralGuardTest'` (refuses to write a baseline that grows). A deliberate exception carries `// literal-ok` on its line.

@@ -44,13 +44,20 @@ object Parity {
     fun prepare(lang: String, dark: Boolean) {
         java.util.Locale.setDefault(java.util.Locale.forLanguageTag(lang))
         RuntimeEnvironment.setQualifiers("+$lang-${if (dark) "night" else "notnight"}")
+        fontScale()?.let { RuntimeEnvironment.setFontScale(it) }
     }
+
+    /** Optional system font scale for the whole run (`-Pparity.fontScale=2.0`, see gradle/parity.gradle.kts); null = default 1.0. */
+    fun fontScale(): Float? = System.getenv("PARITY_FONT_SCALE")?.toFloatOrNull()
+
+    /** File-name suffix of a scaled run (`-fs2.0`), so the PNGs of a large-font run never overwrite the default ones. */
+    fun fsSuffix(): String = fontScale()?.let { "-fs$it" } ?: ""
 
     /** Freezes the clock (infinite animations never go idle), lets the layout settle, writes the PNG. */
     fun shoot(rule: ComposeContentTestRule, app: String, state: String, lang: String, dark: Boolean, scale: Double = 0.5) {
         rule.mainClock.advanceTimeBy(1200)
         rule.onRoot().captureRoboImage(
-            "${dir()}/$app/$state-${if (dark) "dark" else "light"}-$lang.png",
+            "${dir()}/$app/$state-${if (dark) "dark" else "light"}-$lang${fsSuffix()}.png",
             roborazziOptions = RoborazziOptions(recordOptions = RoborazziOptions.RecordOptions(resizeScale = scale)),
         )
     }

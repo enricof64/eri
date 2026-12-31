@@ -60,7 +60,7 @@ class ShareLinksParityTest(private val lang: String, private val dark: Boolean) 
     private fun shootDialog(state: String) {
         compose.mainClock.advanceTimeBy(1200)
         compose.onNode(isDialog()).captureRoboImage(
-            "${Parity.dir()}/files/$state-${if (dark) "dark" else "light"}-$lang.png",
+            "${Parity.dir()}/files/$state-${if (dark) "dark" else "light"}-$lang${Parity.fsSuffix()}.png",
             roborazziOptions = RoborazziOptions(recordOptions = RoborazziOptions.RecordOptions(resizeScale = 0.5)),
         )
     }
