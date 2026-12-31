@@ -70,6 +70,14 @@ FORBIDDEN_KEYS = {
 }
 ATS_FORBIDDEN = {"NSAllowsArbitraryLoads", "NSAllowsArbitraryLoadsInWebContent", "NSAllowsArbitraryLoadsForMedia", "NSExceptionDomains"}
 BG_ALLOWED = {"audio", "remote-notification"}
+# Modes only one app may declare, each tied to the code that uses it. ERIFiles: `processing` for the BGProcessingTask that drains the
+# queued uploads while the app is not on screen, `fetch` for the BGAppRefreshTask that checks for offered shares (spec 1016.4).
+BG_PER_APP = {
+    "ERIFiles": {
+        "processing": (r"BGProcessingTask", "schedules a BGProcessingTask"),
+        "fetch": (r"BGAppRefreshTask", "schedules a BGAppRefreshTask"),
+    },
+}
 EXT_POINTS = {"com.apple.usernotifications.service", "com.apple.share-services", "com.apple.widgetkit-extension"}
 PLACEHOLDER = re.compile(r"\b(todo|fixme|lorem|placeholder|xxx|beta|test(ing)?|tbd|coming soon)\b", re.I)
 
@@ -221,7 +229,7 @@ def check_app(root: Path, app: dict, verbose: bool) -> None:
     for k in FORBIDDEN_KEYS & set(eff):
         err(f"{name}: {k} is declared but no feature of the apps needs it")
     modes = set(eff.get("UIBackgroundModes") or [])
-    for m in modes - BG_ALLOWED:
+    for m in modes - BG_ALLOWED - BG_PER_APP.get(name, {}).keys():
         err(f"{name}: background mode {m!r} is not one the apps use (guideline 2.5.4)")
 
     dirs = gradle_deps(root, root / "apps/brain-android" / app["module"]) if app["module"] else set()
@@ -234,6 +242,10 @@ def check_app(root: Path, app: dict, verbose: bool) -> None:
             err(f"{name}: the code {why} but {key} is not declared (iOS would kill the app on first use)")
         if key in eff and not used:
             err(f"{name}: {key} is declared but nothing in the app's code {why}: remove the key (guideline 5.1.1)")
+    # per-app modes: allowed only for the named app AND only while the code really uses the matching BackgroundTasks API
+    for m, (pat, why) in BG_PER_APP.get(name, {}).items():
+        if m in modes and not re.search(pat, code):
+            err(f"{name}: background mode {m!r} is declared but nothing in the code {why} (guideline 2.5.4)")
     if "audio" in modes and not re.search(r"AVAudioSession", code):
         err(f"{name}: background mode audio without any AVAudioSession in the code (guideline 2.5.4)")
     if "remote-notification" in modes and not app["push"]:
