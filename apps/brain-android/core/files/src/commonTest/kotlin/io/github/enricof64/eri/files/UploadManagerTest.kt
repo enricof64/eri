@@ -55,4 +55,20 @@ class UploadManagerTest {
         assertEquals(null, mgr.drain())
         assertEquals(UploadState.DONE, mgr.jobs.value.single().state)
     }
+
+    @Test fun keepBothSendsTheSameBytesUnderAFreeNameAndNeverOverwrites() = runTest {
+        val blocked = UploadJob(
+            "local-1", "alice", UploadRequest(opId = OpIds.newId(), path = "Notes/photo.jpg", size = bytes.size.toLong(), createOnly = true), "ref-1", now,
+            state = UploadState.BLOCKED, blocked = BlockReason.CONFLICT, lastError = "error.files.stale_revision",
+        )
+        store.save(blocked)
+        mgr.start()
+        assertTrue(mgr.keepBoth("local-1", listOf("photo.jpg")))
+        val j = mgr.jobs.value.single()
+        assertEquals("Notes/photo (2).jpg", j.request.path)
+        assertEquals("ref-1", j.source)
+        assertTrue(j.request.createOnly)
+        // a job that is not waiting on a name clash is left alone
+        assertTrue(!mgr.keepBoth(j.localId, emptyList()))
+    }
 }

@@ -42,6 +42,7 @@ import io.github.enricof64.eri.files.FilesError
 import io.github.enricof64.eri.files.OpIds
 import io.github.enricof64.eri.filesui.resources.*
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
 private enum class AddKind { SCAN, NETSCAN, UPLOAD, PHOTOS, FOLDER, DOWNLOAD }
@@ -80,7 +81,7 @@ internal fun SpacesAddButton(env: FilesEnv, spaces: List<Space>, modifier: Modif
         env.kickUploads?.invoke()
     }
     val pick = if (uploads != null && targets.isNotEmpty()) env.local.rememberFilePicker { files -> files.forEach { queue(it) } } else null
-    val photos = if (uploads != null && targets.isNotEmpty()) env.local.rememberPhotoPicker { files -> files.forEach { queue(it) } } else null
+    val photos = if (uploads != null && targets.isNotEmpty()) env.local.rememberPhotoPicker { files, skipped -> files.forEach { queue(it) }; if (skipped > 0) notice = WriteNotice.PhotosSkipped(skipped) } else null
     val scan = if (uploads != null && targets.isNotEmpty()) env.local.rememberDocumentScanner { queue(it) } else null
     val netScan = if (targets.isNotEmpty()) rememberNetScanner(env) { queue(it) } else null
     val canFolder = targets.isNotEmpty()
@@ -155,7 +156,7 @@ internal fun SpacesAddButton(env: FilesEnv, spaces: List<Space>, modifier: Modif
         waiting = null
     }
     notice?.let { n ->
-        val text = when (n) { is WriteNotice.Failed -> stringResource(errorTextResource(n.error)); is WriteNotice.Unknown -> stringResource(Res.string.add_unknown); is WriteNotice.Waiting -> stringResource(Res.string.write_waiting) }
+        val text = when (n) { is WriteNotice.Failed -> stringResource(errorTextResource(n.error)); is WriteNotice.Unknown -> stringResource(Res.string.add_unknown); is WriteNotice.Waiting -> stringResource(Res.string.write_waiting); is WriteNotice.PhotosSkipped -> pluralStringResource(Res.plurals.photos_not_uploaded, n.count, n.count) }
         AlertDialog({ notice = null }, text = { Text(text) }, confirmButton = { TextButton({ notice = null }) { Text(stringResource(Res.string.dialog_ok)) } })
     }
     queued?.let { name ->

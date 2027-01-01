@@ -14,9 +14,15 @@
     <string name="trash_confirm">Spostare %1$s nel cestino? Potrai ripristinarlo dal cestino.</string>
     <string name="write_unknown">Non so dire se è stato fatto. Controlla la cartella, oppure controlla di nuovo.</string>
     <string name="write_check_again">Controlla di nuovo</string>
-    <string name="write_waiting">Nessuna connessione. La nuova cartella verrà creata quando torna la rete; questa schermata continua a riprovare.</string>
+    <string name="write_waiting">Nessuna connessione. La nuova cartella verrà creata quando torna la rete. Tieni aperta l'app: se la chiudi, questa richiesta va persa.</string>
     <string name="write_try_now">Riprova ora</string>
     <string name="upload_needs_you">Serve il tuo intervento</string>
+    <string name="upload_name_taken">Esiste già un file con questo nome.</string>
+    <string name="upload_keep_both">Tieni entrambi</string>
+    <plurals name="photos_not_uploaded">
+        <item quantity="one">%1$d foto o video non caricato: non si è potuto leggere (per esempio è solo nel cloud e non c'è rete). Riprova quando è disponibile.</item>
+        <item quantity="other">%1$d foto o video non caricati: non si sono potuti leggere (per esempio sono solo nel cloud e non c'è rete). Riprova quando sono disponibili.</item>
+    </plurals>
     <string name="upload_in_doubt">Verifico che sia arrivato</string>
     <string name="upload_dismiss">Chiudi</string>
     <string name="upload_cancel">Annulla il caricamento</string>

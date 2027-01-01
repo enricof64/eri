@@ -90,7 +90,7 @@
     <string name="add_pick_space">Which space?</string>
     <string name="add_pick_space_hint">It goes to the top level of the space. You can move it later.</string>
     <string name="add_last_used">Last used</string>
-    <string name="add_queued">Done. Sent to \"%1$s\". Open that space to see it.</string>
+    <string name="add_queued">Done. Sent to "%1$s". Open that space to see it.</string>
     <string name="add_unknown">No answer from the server. Open the space and check before trying again.</string>
     <string name="scan_camera_denied">Camera access is off for ERI Files. Allow it in the app settings to scan documents.</string>
     <string name="scan_open_settings">Open settings</string>

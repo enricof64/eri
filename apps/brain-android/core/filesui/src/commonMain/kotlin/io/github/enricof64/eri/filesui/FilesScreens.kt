@@ -408,16 +408,17 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Uni
         }
     }
     val uploads = env.uploads
-    fun queueFiles(files: List<PickedFile>) {
+    fun queueFiles(files: List<PickedFile>, skipped: Int = 0) {
         for (f in files) {
             val r = uploads?.enqueue(crumb.space, crumb.path, f.name, f.size, f.ref, siblings)
             if (r is EnqueueResult.Rejected) notice = WriteNotice.Failed(FilesError.NameExists())
         }
+        if (skipped > 0 && notice == null) notice = WriteNotice.PhotosSkipped(skipped)
         env.kickUploads?.invoke()
     }
     val pick = if (uploads != null && may(FilesAction.UPLOAD)) env.local.rememberFilePicker { files -> queueFiles(files) } else null
     // "Upload photos": the system photo picker, into the same queue
-    val photos = if (uploads != null && may(FilesAction.UPLOAD)) env.local.rememberPhotoPicker { files -> queueFiles(files) } else null
+    val photos = if (uploads != null && may(FilesAction.UPLOAD)) env.local.rememberPhotoPicker { files, skipped -> queueFiles(files, skipped) } else null
     // "Scan document": the platform's scanner hands back a PDF that goes through the same queue as an upload
     val scan = if (uploads != null && may(FilesAction.UPLOAD)) env.local.rememberDocumentScanner { f ->
         val r = uploads.enqueue(crumb.space, crumb.path, f.name, f.size, f.ref, siblings)
@@ -520,6 +521,7 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Uni
             UploadList(
                 jobs.filter { it.space == crumb.space && FilePath.parent(it.request.path) == crumb.path && it.state != UploadState.CANCELLED && it.state != UploadState.DONE },
                 { id -> scope.launch { uploads.cancel(id) } }, { id -> uploads.retry(id); env.kickUploads?.invoke() }, { id -> uploads.dismiss(id) },
+                { id -> if (uploads.keepBoth(id, siblings)) env.kickUploads?.invoke() },
             )
         }
         state.offline?.let { Banner(offlineText(it), tone = BrainTone.Offline) }

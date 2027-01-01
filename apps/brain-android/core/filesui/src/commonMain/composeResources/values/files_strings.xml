@@ -14,9 +14,15 @@
     <string name="trash_confirm">Move %1$s to the trash? You can restore it from the trash.</string>
     <string name="write_unknown">Could not confirm whether this was done. Check the folder, or check again.</string>
     <string name="write_check_again">Check again</string>
-    <string name="write_waiting">No connection. The new folder will be created when the network is back; this screen keeps trying.</string>
+    <string name="write_waiting">No connection. The new folder will be created when the network is back. Keep the app open: if you close it, this request is lost.</string>
     <string name="write_try_now">Try now</string>
     <string name="upload_needs_you">Needs your attention</string>
+    <string name="upload_name_taken">A file with this name already exists here.</string>
+    <string name="upload_keep_both">Keep both</string>
+    <plurals name="photos_not_uploaded">
+        <item quantity="one">%1$d photo or video was not uploaded: it could not be read (for example it is only in the cloud and there is no network). Try again when it is available.</item>
+        <item quantity="other">%1$d photos or videos were not uploaded: they could not be read (for example they are only in the cloud and there is no network). Try again when they are available.</item>
+    </plurals>
     <string name="upload_in_doubt">Checking that it arrived</string>
     <string name="upload_dismiss">Dismiss</string>
     <string name="upload_cancel">Cancel upload</string>

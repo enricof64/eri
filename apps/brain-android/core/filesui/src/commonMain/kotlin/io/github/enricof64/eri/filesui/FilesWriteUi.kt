@@ -4,6 +4,7 @@ package io.github.enricof64.eri.filesui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
@@ -24,6 +25,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import io.github.enricof64.eri.files.BlockReason
 import io.github.enricof64.eri.files.FileItem
 import io.github.enricof64.eri.files.FileOp
 import io.github.enricof64.eri.files.FilesError
@@ -60,6 +62,8 @@ internal sealed interface WriteNotice {
     data class Unknown(val op: FileOp) : WriteNotice
     /** A new folder whose answer is missing (usually no network): the SAME operation (same id, so no duplicate) is sent again by itself until the server answers. */
     data class Waiting(val op: FileOp) : WriteNotice
+    /** [count] picked photos or videos could not be read (for example kept only in the cloud while there is no network); the others went to the queue. */
+    data class PhotosSkipped(val count: Int) : WriteNotice
 }
 
 /** How often a waiting write is asked again. */
@@ -115,6 +119,7 @@ internal fun WriteNoticeBox(n: WriteNotice, onCheckAgain: (FileOp) -> Unit, onDi
                 Text(stringResource(Res.string.write_unknown), color = MaterialTheme.colorScheme.error)
                 TextButton({ onCheckAgain(n.op) }) { Text(stringResource(Res.string.write_check_again)) }
             }
+            is WriteNotice.PhotosSkipped -> Text(pluralStringResource(Res.plurals.photos_not_uploaded, n.count, n.count), color = MaterialTheme.colorScheme.error)
             is WriteNotice.Waiting -> {
                 Text(stringResource(Res.string.write_waiting), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 TextButton({ onCheckAgain(n.op) }) { Text(stringResource(Res.string.write_try_now)) }
@@ -129,7 +134,7 @@ internal fun WriteNoticeBox(n: WriteNotice, onCheckAgain: (FileOp) -> Unit, onDi
  * that stopped and needs a person keeps its own row (name, retry, dismiss): only a person can settle it.
  */
 @Composable
-internal fun UploadList(jobs: List<UploadJob>, onCancel: (String) -> Unit, onRetry: (String) -> Unit, onDismiss: (String) -> Unit) {
+internal fun UploadList(jobs: List<UploadJob>, onCancel: (String) -> Unit, onRetry: (String) -> Unit, onDismiss: (String) -> Unit, onKeepBoth: (String) -> Unit = {}) {
     val sum = UploadSummary.of(jobs)
     if (sum.inFlight > 0) {
         val live = jobs.filter { !it.terminal && it.state != UploadState.BLOCKED }
@@ -147,6 +152,19 @@ internal fun UploadList(jobs: List<UploadJob>, onCancel: (String) -> Unit, onRet
         }
     }
     for (j in sum.blocked) {
+        if (j.blocked == BlockReason.CONFLICT) {
+            // a file with this name is already there: say so, and let the person keep both or give up; nothing is overwritten
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+                Text(FilePath.name(j.request.path), style = BrainType.body, color = BrainTheme.colors.t1, maxLines = 1)
+                Text(stringResource(Res.string.upload_name_taken), color = MaterialTheme.colorScheme.error, style = BrainType.meta)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Spacer(Modifier.weight(1f))
+                    TextButton({ onKeepBoth(j.localId) }) { Text(stringResource(Res.string.upload_keep_both)) }
+                    TextButton({ onDismiss(j.localId) }) { Text(stringResource(Res.string.dialog_cancel)) }
+                }
+            }
+            continue
+        }
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
             Text(FilePath.name(j.request.path), style = BrainType.body, color = BrainTheme.colors.t1, maxLines = 1)
             j.lastError?.let { code -> Text(stringResource(errorTextResource(FilesError.Other(code, 0))), color = MaterialTheme.colorScheme.error, style = BrainType.meta) }
