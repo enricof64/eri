@@ -151,6 +151,9 @@ class FilesContainer(private val context: Context) {
      * Forgets the profile on this phone: the token is revoked on the server, then the profile's cached listings, pins, offline copies and
      * queued uploads are deleted, and its background work cancelled. The files on the server are not touched.
      */
+    /** Files of the profile still waiting to go up: signing out drops them, so the screens say how many first. */
+    fun pendingUploads(id: String): Int = SqlUploadStore(db, id).load().count { it.active }
+
     suspend fun signOut(id: String) {
         synchronized(sessions) { sessions.remove(id) }
         synchronized(providers) { providers.remove(id) }

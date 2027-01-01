@@ -104,16 +104,7 @@ internal fun ProfileButton(env: FilesEnv, openSettings: () -> Unit, openAbout: (
             if (!env.demo) account.onSignOut?.let { DropdownMenuItem({ Text(stringResource(Res.string.sign_out)) }, { open = false; confirmSignOut = true }) }
         }
     }
-    if (confirmSignOut) AlertDialog(
-        onDismissRequest = { confirmSignOut = false },
-        text = {
-            // files still waiting to go up exist only on this phone: signing out drops them, so the person is told how many
-            val waiting = env.uploads?.jobs?.value?.count { it.active } ?: 0
-            Text(if (waiting > 0) stringResource(Res.string.sign_out_confirm_pending, waiting) else stringResource(Res.string.sign_out_confirm))
-        },
-        confirmButton = { TextButton({ confirmSignOut = false; account.onSignOut?.invoke() }) { Text(stringResource(Res.string.sign_out)) } },
-        dismissButton = { TextButton({ confirmSignOut = false }) { Text(stringResource(Res.string.dialog_cancel)) } },
-    )
+    if (confirmSignOut) SignOutConfirm(env.uploads?.jobs?.value?.count { it.active } ?: 0, { confirmSignOut = false; account.onSignOut?.invoke() }) { confirmSignOut = false }
 }
 
 @Composable
@@ -175,14 +166,19 @@ internal fun FilesSettingsScreen(env: FilesEnv, openServer: () -> Unit, openDevi
             }
         }
     }
-    if (confirmSignOut) AlertDialog(
-        onDismissRequest = { confirmSignOut = false },
-        text = {
-            // files still waiting to go up exist only on this phone: signing out drops them, so the person is told how many
-            val waiting = env.uploads?.jobs?.value?.count { it.active } ?: 0
-            Text(if (waiting > 0) stringResource(Res.string.sign_out_confirm_pending, waiting) else stringResource(Res.string.sign_out_confirm))
-        },
-        confirmButton = { TextButton({ confirmSignOut = false; account.onSignOut?.invoke() }) { Text(stringResource(Res.string.sign_out)) } },
-        dismissButton = { TextButton({ confirmSignOut = false }) { Text(stringResource(Res.string.dialog_cancel)) } },
+    if (confirmSignOut) SignOutConfirm(env.uploads?.jobs?.value?.count { it.active } ?: 0, { confirmSignOut = false; account.onSignOut?.invoke() }) { confirmSignOut = false }
+}
+
+/**
+ * Asks before signing out. Files still waiting to go up exist only on this device: signing out drops them, so when there are any the
+ * person is told how many and the buttons say what each does ("Go back" / "Sign out anyway"). Nothing is removed before [onConfirm].
+ */
+@Composable
+fun SignOutConfirm(pending: Int, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        text = { Text(if (pending > 0) stringResource(Res.string.sign_out_confirm_pending, pending) else stringResource(Res.string.sign_out_confirm)) },
+        confirmButton = { TextButton(onConfirm) { Text(stringResource(if (pending > 0) Res.string.sign_out_anyway else Res.string.sign_out)) } },
+        dismissButton = { TextButton(onDismiss) { Text(stringResource(if (pending > 0) Res.string.sign_out_back else Res.string.dialog_cancel)) } },
     )
 }

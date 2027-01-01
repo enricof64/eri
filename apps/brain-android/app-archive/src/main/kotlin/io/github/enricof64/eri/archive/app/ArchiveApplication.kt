@@ -125,6 +125,9 @@ class ArchiveContainer(private val context: Context) {
      * Signs the profile out: the device token is revoked on the server (best effort), then the profile and its token go, and so do the
      * copies fetched from the server and the profile's sync pairing; its background pass is cancelled. Files in the sync folder stay.
      */
+    /** Files of the profile still waiting to go up: signing out drops them, so the screens say how many first. */
+    fun pendingUploads(id: String): Int = SqlUploadStore(db, id).load().count { it.active }
+
     suspend fun signOut(id: String) {
         synchronized(erifSessions) { erifSessions.remove(id) }
         synchronized(providers) { providers.remove(id) }

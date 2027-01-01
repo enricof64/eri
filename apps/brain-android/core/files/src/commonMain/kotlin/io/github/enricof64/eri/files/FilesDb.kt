@@ -81,20 +81,41 @@ object FilesOwnerData {
 }
 
 /**
- * A host with ONE fixed owner name (the Mac app: `mac`) must not show one account's cached lists to the next account. [claim] records
- * which account the owner's data belongs to ([accountKey]: a hash of server and credential, never the credential itself). Another
- * account wipes everything of the owner; a file from before this existed (no key) only loses its cached answers, so pins and kept
- * copies of the person's own survive an update. Hosts whose owner is already unique per profile (Android, iOS) need no claim.
+ * A host with ONE fixed owner name (the Mac app: `mac`) must not show one account's cached lists to the next account, and a renewed
+ * token must not look like another account. Two keys are kept per owner (both hashes, never a credential):
+ * the CREDENTIAL last used and the PERSON the data belongs to (the id the server puts in the session).
+ *
+ * * [open] runs when the screens are built, before anything is shown: a new credential clears the cached answers at once (they are the
+ *   only thing shown before the server answers), because who it belongs to is not known yet.
+ * * [identify] runs when the server says who the session is for: the same person keeps everything (a renewed token loses nothing); another
+ *   person wipes everything of the owner and returns what to delete on disk. A file from before this existed (no person on record)
+ *   only loses its cached answers, so pins and kept copies survive an update.
+ *
+ * A wipe never touches the files an upload was picked from: the host decides what to delete from [FilesOwnerData.Wiped]. Hosts whose
+ * owner is already unique per profile (Android, iOS) need neither.
  */
 object FilesAccountGuard {
-    private const val NAME = "account_key"
+    private const val CREDENTIAL = "account_credential"
+    private const val PERSON = "account_person"
+
+    private fun get(db: SqlDb, owner: String, name: String) =
+        db.query("SELECT value FROM setting WHERE owner = ? AND name = ?", listOf(owner, name)) { it.string("value") }.firstOrNull()
+
+    private fun put(db: SqlDb, owner: String, name: String, value: String) =
+        db.execute("INSERT OR REPLACE INTO setting(owner, name, value) VALUES (?, ?, ?)", owner, name, value)
+
+    fun open(db: SqlDb, owner: String, credential: String) {
+        if (get(db, owner, CREDENTIAL) == credential) return
+        FilesOwnerData.clearCache(db, owner)
+        put(db, owner, CREDENTIAL, credential)
+    }
 
     /** The wipe to carry out on disk, or null when nothing besides cached answers was removed. */
-    fun claim(db: SqlDb, owner: String, accountKey: String): FilesOwnerData.Wiped? {
-        val had = db.query("SELECT value FROM setting WHERE owner = ? AND name = ?", listOf(owner, NAME)) { it.string("value") }.firstOrNull()
-        if (had == accountKey) return null
+    fun identify(db: SqlDb, owner: String, person: String, credential: String): FilesOwnerData.Wiped? {
+        val had = get(db, owner, PERSON)
+        if (had == person) return null
         val wiped = if (had == null) { FilesOwnerData.clearCache(db, owner); null } else FilesOwnerData.wipe(db, owner)
-        db.execute("INSERT OR REPLACE INTO setting(owner, name, value) VALUES (?, ?, ?)", owner, NAME, accountKey)
+        put(db, owner, PERSON, person); put(db, owner, CREDENTIAL, credential)
         return wiped
     }
 }

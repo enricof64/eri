@@ -293,9 +293,11 @@
     <string name="settings_open">Settings</string>
     <string name="settings_about">About</string>
     <string name="about_version">ERI Files %1$s</string>
+    <string name="sign_out_back">Go back</string>
+    <string name="sign_out_anyway">Sign out anyway</string>
     <string name="sign_out">Sign out</string>
     <string name="sign_out_confirm">Sign out of this profile? The files on the server stay where they are.</string>
-    <string name="sign_out_confirm_pending">Sign out of this profile? %1$d files are not uploaded yet and will be lost. The files on the server stay where they are.</string>
+    <string name="sign_out_confirm_pending">%1$d files are not uploaded yet: if you sign out you lose them. The files on the server stay where they are.</string>
     <string name="exit_demo">Exit demo mode</string>
     <string name="demo_exit_hint">To see your own files, exit the demo and connect to your server.</string>
     <string name="settings_account">Account</string>

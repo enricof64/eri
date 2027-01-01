@@ -138,11 +138,20 @@ class MacKeepPolicyTest {
         assertTrue(ix.knownFiles().isEmpty())
     }
 
-    @Test fun theAccountKeyTellsAccountsApartWithoutHoldingTheToken() {
-        val a = MacConfig("https://files.example.test/", null, "erif_tokenA")
-        assertEquals(accountKey(a), accountKey(a.copy(serverUrl = "https://files.example.test", filesUrl = "https://other.example.test")), "a changed files address is the same account")
-        assertFalse(accountKey(a) == accountKey(a.copy(token = "erif_tokenB")))
-        assertFalse(accountKey(a) == accountKey(a.copy(serverUrl = "https://files2.example.test")))
-        assertFalse("tokenA" in accountKey(a))
+    @Test fun theAccountIdentityIsThePersonNotTheToken() {
+        assertEquals(personKey("https://files.example.test/", "nova"), personKey("https://files.example.test", "nova"))
+        assertFalse(personKey("https://files.example.test", "nova") == personKey("https://files.example.test", "luna"))
+        assertFalse(personKey("https://files.example.test", "nova") == personKey("https://files2.example.test", "nova"))
+        assertFalse("nova" in personKey("https://files.example.test", "nova"), "only a hash is stored")
+    }
+
+    @Test fun theQueueIsCountedForTheSignOutQuestionAndTheWipeKeepsThePickedFiles(): Unit = runBlocking {
+        val mine = File(root, "Documents/plan.txt").apply { parentFile.mkdirs(); writeText("x") }
+        val uploads = io.github.enricof64.eri.files.SqlUploadStore(db, "mac")
+        uploads.save(io.github.enricof64.eri.files.UploadJob("j1", "mac", io.github.enricof64.eri.files.UploadRequest("0190c0de-0000-4000-8000-0000000000aa", "plan.txt", 1), mine.path, 1))
+        assertEquals(1, uploads.load().count { it.active })
+        val wiped = io.github.enricof64.eri.files.FilesOwnerData.wipe(db, "mac")
+        assertEquals(listOf(mine.path), wiped.uploadSources)
+        assertTrue(mine.isFile, "the wipe lists the source but the Mac never deletes a file the person picked")
     }
 }

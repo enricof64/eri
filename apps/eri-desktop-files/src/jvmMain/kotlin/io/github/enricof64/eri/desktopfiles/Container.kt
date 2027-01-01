@@ -38,9 +38,12 @@ import java.io.File
  */
 private const val OWNER = "mac"
 
-/** Which account the database holds: a hash of the server and the credential (the credential itself is never stored). */
-internal fun accountKey(c: MacConfig): String =
-    java.security.MessageDigest.getInstance("SHA-256").digest("${c.serverUrl.trim().trimEnd('/')}|${c.token}".toByteArray()).joinToString("") { "%02x".format(it) }
+/** A hash of [s]: the database records which account it holds without ever holding a credential. */
+internal fun sha256(s: String): String =
+    java.security.MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }
+
+/** The stable identity of an account: the server and who the person is there (the id in the session, or the device token's hash). */
+internal fun personKey(serverUrl: String, who: String): String = sha256("person|" + serverUrl.trim().trimEnd('/') + "|" + who)
 
 class MacContainer(val dirs: AppDirs, val config: ConfigStore = ConfigStore(dirs)) {
     val http = brainHttpClient()
@@ -53,12 +56,21 @@ class MacContainer(val dirs: AppDirs, val config: ConfigStore = ConfigStore(dirs
         val base = FilesEndpoint.resolve(c.serverUrl, c.filesUrl) ?: return null
         // the token would cross the network in the clear: no screen is built for such an address (the shell says why)
         if (TransportPolicy.refusesAny(c.serverUrl, c.filesUrl, base)) return null
-        val provider = FilesSessionProvider(mint = { eri -> SessionExchange(c.serverUrl, { eri }, http).mint(eri) }, nowMs = now)
+        val owner = OWNER
+        // one fixed owner name: another person must never see this one's cached lists, pins or copies, and a renewed token must lose nothing
+        val credential = sha256(c.token)
+        val localDir = File(dirs.root, "local")
+        FilesAccountGuard.open(db, owner, credential)
+        // a pasted device token IS the identity; any other token says whose it is when its session is minted (below)
+        if (c.token.startsWith("erif_") && FilesAccountGuard.identify(db, owner, personKey(c.serverUrl, credential), credential) != null) localDir.deleteRecursively()
+        val provider = FilesSessionProvider(mint = { eri ->
+            SessionExchange(c.serverUrl, { eri }, http).mint(eri).also { g ->
+                val sub = g.sub?.takeIf { it.isNotBlank() }
+                if (sub != null && FilesAccountGuard.identify(db, owner, personKey(c.serverUrl, sub), credential) != null) localDir.deleteRecursively()
+            }
+        }, nowMs = now)
         val token: suspend () -> String = { provider.tokenFor(c.token) }
         val backend: FilesBackend = GatedBackend(NativeBackend(base, token, http, onUnauthorized = { provider.rejected() }))
-        val owner = OWNER
-        // one fixed owner name: another account must never see this one's cached lists, pins or copies
-        if (FilesAccountGuard.claim(db, owner, accountKey(c)) != null) File(dirs.root, "local").deleteRecursively()
         val address = object : FilesAddressStore {
             override val serverUrl: String = c.serverUrl
             override val filesUrl: String? = c.filesUrl
@@ -80,6 +92,9 @@ class MacContainer(val dirs: AppDirs, val config: ConfigStore = ConfigStore(dirs
             keep = KeepDays(db, owner),
         )
     }
+
+    /** Uploads still waiting to go up: signing out drops them, so the screen says how many first. */
+    fun pendingUploads(): Int = runCatching { SqlUploadStore(db, OWNER).load().count { it.active } }.getOrDefault(0)
 
     /** Forgets what this Mac kept of the account: cached lists, pins, copies, the queue (sign-out). The files on the server are not touched. */
     fun wipeLocal() {

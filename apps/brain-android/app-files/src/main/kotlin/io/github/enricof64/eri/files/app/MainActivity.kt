@@ -131,9 +131,14 @@ private fun FilesApp(app: FilesContainer, share: Intent?, invitations: Boolean, 
         Start.SEND -> SendTo(app, share!!, active, onShareDone)
         Start.DEMO -> FilesRoot(remember { app.demoEnv { demo = false } })
         Start.SIGN_IN -> Onboarding(app, firstProfile = true, back = null, tryDemo = { demo = true }, done = {})
-        Start.CONNECT -> if (connecting) PasteTokenScreen(app) { connecting = false } else Message(
-            stringResource(R.string.not_configured), { connecting = true }, { demo = true }, { active?.let { a -> scope.launch { app.signOut(a.id) } } },
-        )
+        Start.CONNECT -> if (connecting) PasteTokenScreen(app) { connecting = false } else {
+            var askOut by rememberSaveable { mutableStateOf(false) }
+            Message(stringResource(R.string.not_configured), { connecting = true }, { demo = true }, { askOut = true })
+            // nothing is dropped before the person has seen how many files are not uploaded yet
+            if (askOut) active?.let { a ->
+                io.github.enricof64.eri.filesui.SignOutConfirm(remember(a.id) { app.pendingUploads(a.id) }, { askOut = false; scope.launch { app.signOut(a.id) } }) { askOut = false }
+            }
+        }
         Start.FILES -> if (adding) Onboarding(app, firstProfile = false, back = { adding = false }, tryDemo = null, done = { adding = false })
             else FilesRoot(remember(active!!.id, active.serverUrl, active.filesUrl) { app.envFor(active) { adding = true }!! }, openInvitations = invitations)
     }

@@ -230,24 +230,42 @@ class FilesDbTest {
         assertEquals(listOf("fb"), idx.sweep(30 * day, usedAt = { if (it.file == "fa") 29 * day else 0 }))
     }
 
-    @Test fun anotherAccountNeverSeesTheCacheOfTheOneBefore() {
+    @Test fun anotherPersonNeverSeesTheCacheOfTheOneBeforeButARenewedTokenLosesNothing() {
         val pins = SqlPinStore(db, "mac")
-        SqlFilesCache(db).put("mac|native|folder|alice||", CachedEntry("[1]", 1))
+        val cache = SqlFilesCache(db)
+        cache.put("mac|native|folder|alice||", CachedEntry("[1]", 1))
         pins.put(Pin("alice", "i1", "a.pdf", "1-aa", 10, 5))
         LocalFileIndex(db, "mac", pins).record(LocalFile("alice", "i1", "1-aa", "f1", 10, 5))
-        // first run of this code over an existing file: no key yet, only the cached answers go
-        assertNull(FilesAccountGuard.claim(db, "mac", "k1"))
-        assertNull(SqlFilesCache(db).get("mac|native|folder|alice||"))
+        // first run of this code over an existing file: no person on record, only the cached answers go
+        FilesAccountGuard.open(db, "mac", "t1")
+        assertNull(cache.get("mac|native|folder|alice||"))
+        assertNull(FilesAccountGuard.identify(db, "mac", "p1", "t1"))
         assertEquals(1, pins.all().size)
-        // the same account again: nothing happens
-        SqlFilesCache(db).put("mac|native|folder|alice||", CachedEntry("[1]", 1))
-        assertNull(FilesAccountGuard.claim(db, "mac", "k1"))
-        assertEquals("[1]", SqlFilesCache(db).get("mac|native|folder|alice||")?.json)
-        // another account: everything of the owner goes, the files to delete are named
-        val wiped = FilesAccountGuard.claim(db, "mac", "k2")
+        // the same token again: nothing happens
+        cache.put("mac|native|folder|alice||", CachedEntry("[1]", 1))
+        FilesAccountGuard.open(db, "mac", "t1")
+        assertEquals("[1]", cache.get("mac|native|folder|alice||")?.json)
+        // a renewed token of the SAME person: the cached answers go at once (whose they are is not known yet), pins and copies stay
+        FilesAccountGuard.open(db, "mac", "t2")
+        assertNull(cache.get("mac|native|folder|alice||"))
+        assertNull(FilesAccountGuard.identify(db, "mac", "p1", "t2"))
+        assertEquals(1, pins.all().size); assertEquals("f1", LocalFileIndex(db, "mac", pins).find("alice", "i1", "1-aa", 9)?.file)
+        // another person: everything of the owner goes, the files to delete are named
+        FilesAccountGuard.open(db, "mac", "t3")
+        val wiped = FilesAccountGuard.identify(db, "mac", "p2", "t3")
         assertEquals(listOf("f1"), wiped?.localCopies)
-        assertNull(SqlFilesCache(db).get("mac|native|folder|alice||")); assertTrue(pins.all().isEmpty())
-        assertNull(FilesAccountGuard.claim(db, "mac", "k2"))
+        assertTrue(pins.all().isEmpty())
+        assertNull(FilesAccountGuard.identify(db, "mac", "p2", "t3"))
+    }
+
+    @Test fun aWipeNeverNamesTheFilesAnUploadWasPickedFrom() {
+        val uploads = SqlUploadStore(db, "mac")
+        uploads.save(UploadJob("j1", "mac", UploadRequest("0190c0de-0000-4000-8000-0000000000aa", "a.txt", 1), "/Users/alex/Documents/a.txt", 1))
+        FilesAccountGuard.identify(db, "mac", "p1", "t1")
+        val wiped = FilesAccountGuard.identify(db, "mac", "p2", "t2")
+        // the queue row goes (it cannot run for the other person) and the source is LISTED for the host, which decides; the Mac deletes none
+        assertEquals(listOf("/Users/alex/Documents/a.txt"), wiped?.uploadSources)
+        assertTrue(uploads.load().isEmpty())
     }
 
     @Test fun theRuleForFilesOutsideTheIndex() {
