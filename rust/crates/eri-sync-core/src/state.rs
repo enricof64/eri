@@ -81,7 +81,16 @@ pub struct State {
     /// (`PlanCfg::recent_deletes`) reads it, so a slow trickle of deletions is held to the same percentage as a burst.
     #[serde(default)]
     pub deleted_log: Vec<(i64, u32)>,
+    /// Bytes this client itself took off the server (its own `DeleteRemote`, decided because the file was no longer seen
+    /// here), with when (unix seconds, 0 when unknown). Such a deletion is an inference from absence, not an observation: when
+    /// the same bytes stand in the folder again (the "deleted" file was in fact moved, the folder renamed, read at the wrong
+    /// moment), the server's trash is not evidence against them and they are uploaded again, never held as `deleted_on_server`.
+    #[serde(default)]
+    pub self_deleted: BTreeMap<Hash, i64>,
 }
+
+/// How many entries [`State::self_deleted`] keeps (the oldest go first).
+pub const SELF_DELETED_MAX: usize = 20_000;
 
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum Delta {
@@ -114,6 +123,10 @@ pub enum Delta {
     DelLog(i64, u32),
     /// Forget what was logged before this time.
     DelLogPrune(i64),
+    /// This client deleted these bytes on the server itself, at this time (see [`State::self_deleted`]).
+    SelfDel(Vec<Hash>, i64),
+    /// These bytes are on the server again (or the record is too old): they leave [`State::self_deleted`].
+    SelfDelForget(Vec<Hash>),
 }
 
 impl State {
@@ -180,6 +193,16 @@ impl State {
             }
             Delta::DelLog(ts, n) => self.deleted_log.push((*ts, *n)),
             Delta::DelLogPrune(before) => self.deleted_log.retain(|(t, _)| t >= before),
+            Delta::SelfDel(hs, ts) => {
+                for h in hs {
+                    self.self_deleted.insert(*h, *ts);
+                }
+            }
+            Delta::SelfDelForget(hs) => {
+                for h in hs {
+                    self.self_deleted.remove(h);
+                }
+            }
         }
     }
 

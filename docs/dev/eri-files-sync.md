@@ -27,6 +27,11 @@ design change and goes through the review, not through a skip list.
    "new") must not bring it back. What may legitimately carry the same bytes: a rename target (the person re-asserted the
    item), a conflict copy of a live edit, a new item the person created on purpose. Edit beats delete; delete beats a
    rename (the bytes are in the trash). Where the engine cannot tell, it quarantines and reports; it never uploads on a guess.
+   **Refinement (2027-01-01):** a deletion this client *inferred from absence* (its own `DeleteRemote`: the file was no
+   longer seen here) does not suppress the same bytes when they stand in this client's folder again. The folder itself then
+   proves the inference wrong (a move it could not follow, a folder renamed under it, a file read at the wrong moment), so
+   those bytes are uploaded again instead of being held as `deleted_on_server`. Deletions observed from elsewhere (the
+   journal, another client, another writer) suppress as before. See "Phantom deletes" below.
 3. **Durable unknown outcomes.** A mutation whose answer was lost (timeout, kill, response dropped) is an *unknown outcome*,
    not a failure and not a success. Its request, its operation id (UUID), the local identity and hash it was made from and
    its send state are persisted *before* the request leaves, survive renames, restarts and resyncs, and are removed only
@@ -159,6 +164,10 @@ ERI_SIM_SEED=123 ERI_SIM_TRACE=1 cargo test -p eri-sync-core --test sim_real  re
 ERI_SIM_CRASH=6:7 ERI_SIM_SEED=0 ...                  # kill the client at checkpoint 7 of its 6th round
 ERI_DIFF_SEEDS=20000 cargo test --release -p eri-sync-core --test differential
 ERI_SIM_REAL_SEEDS=20000 cargo test --release -p eri-sync-core --test sim_real
+# I8, no phantom delete (the no-delete generator; a seed replays with replay_no_delete, a schedule with ERI_SIM_ND=1 replay_schedule)
+ERI_SIM_ND_SEEDS=1000000 cargo test --release -p eri-sync-core --test sim_model no_phantom_delete -- --exact
+ERI_SIM_SEED=342 ERI_SIM_TRACE=1 cargo test -p eri-sync-core --test sim_model replay_no_delete -- --nocapture
+ERI_SIM_SEEDS=1,2,3 cargo test --release -p eri-sync-core --test phantom_delete shrink_no_delete -- --ignored --nocapture
 ```
 
 The CLI tests start the real `eri-files` binary: `cargo build -p eri-files-server` first (or `ERI_FILES_BIN`). A missing
@@ -182,6 +191,16 @@ Then a fault-free healing phase and the invariants of the plan (section 14):
 | I5 | no spurious conflict | an edit on one side and a rename/folder move on the other leave no conflict copy |
 | I6 | crash recovery | `crash_at_every_checkpoint`: kill at every checkpoint of the first six rounds, same invariants |
 | I7 | no resurrection | content deleted on the server (by anybody) does not come back; journal without gaps |
+| I8 | no phantom delete | a file nobody deleted (no person's delete or edit, no other writer's delete or overwrite) is never held as `deleted_on_server` (checked after every round) and, after healing, is in the server tree, not only in its trash or versions. Exact only under the no-delete generator (`Opts::no_delete`), where it runs in every scenario; elsewhere `ERI_SIM_I8=1` turns it on as a diagnostic |
+
+The **no-delete generator** (`Opts::no_delete`, test `no_phantom_delete`) is the property test for I8: unique names, nobody
+deletes anything (people create, edit, rename and move files and folders; other writers only create and move), folder
+renames and moves race file creates, moves and renames inside them on another client, kills are more frequent, and a
+person may act **during** a round (`Step::Race`: a rename just before the round's n-th call into the folder, so also
+between a request and the record of its answer). Its folders follow the real settle rule (`MemFs::settle`: a file is read
+as stable only when the previous scan saw it at the same path with the same identity, or the sync installed it), so a new
+file is not uploaded on its first scan and a moved file waits one scan, as on a real folder. A failure names the request
+that took the bytes out of the server's tree (`they left the server's tree by: client N delete PATH op=...`).
 
 Three suites share the driver: `sim_model` (the in-memory **model server**, fast: 1,000,000 scenarios in ~35 s on 8 threads),
 `sim_real` (the same scenarios against the real `Store`: every commit fsyncs, so 150 by default, 20,000 in a long run) and
@@ -267,6 +286,69 @@ Round 2 left the strict million at 2 failing seeds (522226, 931882: I2, both abo
 named: a blocked name hides its subtree in any Unicode form; an item parked under a blocked name takes its subtree with it,
 and folders the client would only create for a parked operation are not expected; a deletion kills one instance (a twin with
 the same bytes that already stands is another instance).
+
+### Phantom deletes (2027-01-01)
+
+A two-client run on a real folder (random creates, renames and moves, watches killed, the server restarted) ended, in a
+few runs, with a file that nobody deleted missing from the server and held as `deleted_on_server` on one client, with
+the state `idle`. The common element: a folder renamed on one client while the other created, moved or renamed a file in
+it, with a process killed nearby. The old oracle could not see it: I1 counts the server's trash as "somewhere", I2 leaves
+quarantined paths out, and releasing the quarantine made the folders converge.
+
+With I8 and the no-delete generator, 421 of 20,000 scenarios failed (229 with a client without file ids, 192 with file ids
+only). Three causes, each a deletion the client inferred wrongly, after which its own bytes read as "deleted on purpose":
+
+1. **The identity of an upload or a folder create was read after the answer** (`engine.rs`, `Upload` and `Mkdir`: the
+   inode came from a `stat` of the path once the server had answered). A person who renames or moves the entry while the
+   request is in flight leaves nothing (or something else) at that path, so the base entry got no inode. The next round
+   could not find the item (no inode, not at its path) and read it as deleted here: `DeleteRemote`. The renamed file was
+   then new, its bytes were in the server's trash, and it was quarantined. Minimal counterexample (four steps,
+   `tests/schedules/renamed_while_its_upload_is_in_flight.sched`): create `n20.txt`; one round (not settled yet); the
+   person renames it to `m30.txt` at the third folder call of the next round, the one that uploads it. **Fix:** the
+   identity is read before the request (the inode of the bytes that are sent); an entry that is gone before the request
+   is re-planned.
+2. **A folder missing here was deleted recursively while one of its items still stood here elsewhere** (`plan.rs`,
+   `local_missing`). A client without file ids sees a folder rename as "old folder gone, new folder"; it follows the files
+   by their bytes, but deleted the old folder, with the files the server still held in it, before their moves. The same
+   happens with file ids when a file is moved out of a folder and the folder is then removed. **Fix:** where the folder
+   would go in one recursive delete (everything below known and unmoved on the server) and an item below it is bound to
+   an entry this folder still holds elsewhere, the folder is not deleted yet: the item's move goes up first (the folder
+   waits a round); an item held back here for good (an ignored or invalid name) keeps the folder on the server, reported
+   as `not_synced_here`. An item the server moved, or one standing on the engine's own transient swap name, goes back to
+   its place on the server as before (the folder is then made again, or deleted as before).
+3. **A base entry without a recorded inode** (the bug above wrote such entries, and databases that exist today hold them)
+   could not follow a rename on a volume with file ids. **Fix:** such an entry follows its bytes to an unbound local file
+   whose inode no other base entry claims, as on a client without file ids (exactly one candidate on each side).
+
+The net under all three (invariant 2, refinement): every `DeleteRemote` records the bytes it takes off the server in the
+client's state (`State::self_deleted`, SQLite kind `selfdel`), written **before** the request so that a lost answer or a
+kill after the server applied it is covered; bounded to 20,000 entries; an entry goes when the bytes are uploaded again.
+The server's deletion evidence for those bytes does not quarantine them in this folder: in doubt they are uploaded again.
+A known edge of the net: if this client's wrong deletion and another person's real deletion of the same file cross, the
+file comes back (the other deletion found it already gone). Nothing is lost; the person deletes it again.
+
+Tests: `tests/phantom_delete.rs` (the two traces as sweeps with a kill at every checkpoint of the rounds around the race,
+with and without the file uploaded first; racing versions where the move lands at each folder call of the uploading
+round; the shrunk schedule), `sim_model` `no_phantom_delete` (20,000 seeds; `ERI_SIM_ND_SEEDS=1000000` for the long run)
+and `no_phantom_delete_at_every_checkpoint` (a kill at every checkpoint of the first 12 rounds), planner unit tests in
+`plan.rs`, and the `selfdel` round trip in `sqlite.rs`. Before the fix the racing sweeps fail and the property fails in
+about 2% of seeds. After it: I8 holds in 1,000,000 no-delete scenarios (0 failures) and in the crash sweep (100 seeds, a kill
+at every checkpoint of the first 12 rounds), and the default strict million still passes (0 of 1,000,000).
+
+**Open (found by the same generator, not a deletion):** 13 of 1,000,000 no-delete scenarios end with a client that reports
+quiet while its view of the server tree misses one item the server still holds (I2/I3; seeds 65345, 122405, 161521,
+169190, 285049, 452845, 452873, 489590, 577781, 607433, 726299, 759356, 807656, all above the 20,000 of the default run). In
+these traces the other client moved a folder. The same seeds fail the same way on the code before this change (169190
+failed I8 first). In the one trace read (122405) the client's view drops the item, the client forgets its base entry and
+uploads the renamed file again as a new one, so the server holds both. The cause is not traced yet. `ERI_SIM_I8=1` on the
+default generator (which deletes on purpose, so its ledger cannot be complete) reports 55 of 20,000 seeds (27 with a client
+without file ids): a diagnostic only, not a gate.
+
+Not reproduced in the simulation: the **server restart** of the real run (the model has no restart and no server-side
+scan of its tree). A server scan that marks an item as vanished while a client moves it would also produce
+`deleted_on_server` on that client, and the net above does not cover it (it covers only this client's own deletions).
+`MkdirLocal` still reads the inode of the folder it just made after making it (a person renaming it in that instant gives
+a base entry without an inode; with fixes 2 and 3 the worst case is a folder made again, not a deletion).
 
 ## What the simulation found in the server (fixed in PR #136 unless said)
 

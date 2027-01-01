@@ -12,6 +12,8 @@
 //! * I5 an edit on one side and a rename on the other never produce a conflict copy;
 //! * I6 a crash at any checkpoint is recovered by simply running again;
 //! * I7 the journal has no gaps and a resync never resurrects what was deleted;
+//! * I8 (with `Opts::no_delete`, where nothing is deleted on purpose) no file is ever held as `deleted_on_server` and no
+//!   content ends only in the server's trash or versions.
 //! * with `Opts::fs_faults`, the folder also fails (entries become unreadable, folders are replaced by symlinks, a
 //!   permission goes in the middle of a round): nothing is ever deleted on the server at or below an entry the client's scan
 //!   could not read, the client never calls its folder on (or through) such an entry, and once everything is readable again
@@ -160,11 +162,28 @@ struct Faulty {
     own: BTreeSet<Hash>,
     /// Uploads whose response was lost after the server applied them.
     lost_acks: Rc<std::cell::Cell<u32>>,
+    /// Which client request first sent some bytes to the server's trash or versions (what an I8 failure names).
+    trash_log: Rc<RefCell<BTreeMap<Hash, String>>>,
+    client: usize,
     /// What the client's folder could not read when the round began: never deleted on the server.
     held: Vec<String>,
 }
 
 impl Faulty {
+    /// Note the bytes a mutation took out of the server's tree (into its trash or versions).
+    fn note_gone(&self, what: &str, before: &TreeMap) {
+        let after = (self.tree)();
+        let alive: BTreeSet<Hash> = after.values().filter_map(|v| v.1).collect();
+        let mut log = self.trash_log.borrow_mut();
+        for v in before.values() {
+            if let (false, Some(h)) = (v.0, v.1)
+                && !alive.contains(&h)
+            {
+                log.entry(h)
+                    .or_insert_with(|| format!("client {} {what}", self.client));
+            }
+        }
+    }
     fn roll<T>(
         &mut self,
         mutating: bool,
@@ -258,6 +277,7 @@ impl Transport for Faulty {
         }
         let before = (self.tree)();
         let r = self.roll(true, &mut |t| t.delete(op, path, bc, bd));
+        self.note_gone(&format!("delete {path} op={op}"), &before);
         // a delete that reached the server is "on purpose": its bytes must not come back
         let after = (self.tree)();
         let alive: BTreeSet<Hash> = after.values().filter_map(|v| v.1).collect();
@@ -285,9 +305,11 @@ impl Transport for Faulty {
         let mut bytes = Vec::new();
         body.read_to_end(&mut bytes)
             .map_err(|e| TErr::Net(e.to_string()))?;
+        let before = (self.tree)();
         let r = self.roll(true, &mut |t| {
             t.put(op, path, base, hash, size, &mut bytes.as_slice())
         });
+        self.note_gone(&format!("put {path} {base:?} op={op}"), &before);
         if matches!(&r, Err(TErr::Net(m)) if m == "response lost") {
             self.lost_acks.set(self.lost_acks.get() + 1);
         }
@@ -360,6 +382,10 @@ pub struct Opts {
     pub trace: bool,
     /// Where a failure tells you to replay it: the test file and the replay test in it.
     pub suite: (&'static str, &'static str),
+    /// The generator without deletions: people create, edit, rename and move files and folders (folder moves racing file
+    /// moves into them on another client), the server's other writers only create and move, and clients are killed often.
+    /// Nothing is ever deleted, so no byte may end in the server's trash and no file may be held as `deleted_on_server`.
+    pub no_delete: bool,
     /// The folders fail too: unreadable entries (permission, I/O, cloud placeholder), symlinks in place of entries, a
     /// permission taken away in the middle of a round. Off by default, so the recorded seeds keep their streams.
     pub fs_faults: bool,
@@ -373,6 +399,7 @@ impl Default for Opts {
             crash_at: None,
             trace: false,
             suite: ("sim_model", "replay"),
+            no_delete: false,
             fs_faults: false,
         }
     }
@@ -405,8 +432,12 @@ pub struct Scenario<'a, S: SimServer> {
     /// Bytes a person moved out of a folder (and left a symlink in their place): they exist, outside every folder.
     outside: BTreeSet<Hash>,
     deleted: BTreeSet<Hash>,
+    /// Bytes somebody destroyed on purpose, by any route: a person's delete or edit, a delete or an overwrite by another writer.
+    /// Only these may legitimately be in a server trash or held as `deleted_on_server` (the phantom-delete oracle, I8).
+    destroyed: BTreeSet<Hash>,
     deleted_log: Rc<RefCell<BTreeSet<Hash>>>,
     lost_acks: Rc<std::cell::Cell<u32>>,
+    trash_log: Rc<RefCell<BTreeMap<Hash, String>>>,
     counter: u64,
     bad: Violations,
     rep: Report,
@@ -456,8 +487,10 @@ impl<S: SimServer> Scenario<'_, S> {
         };
         let mut store = MemStore::default();
         let engine = Engine::open(&mut store, cfg).expect("open");
+        let mut fs = MemFs::new(ci, no_fid);
+        fs.settle = self.opts.no_delete;
         Client {
-            fs: MemFs::new(ci, no_fid),
+            fs,
             store,
             engine,
             last_blocked: vec![],
@@ -508,6 +541,7 @@ impl<S: SimServer> Scenario<'_, S> {
     /// The person is about to destroy `hashes` in a folder: bytes nobody else has are theirs to lose.
     fn user_destroys(&mut self, hashes: Vec<Hash>, deleting: bool) {
         for h in hashes {
+            self.destroyed.insert(h);
             if !self.srv.has_hash(&h) {
                 self.legit_lost.insert(h);
             }
@@ -694,11 +728,13 @@ impl<S: SimServer> Scenario<'_, S> {
                 data,
                 safe,
             } => {
+                let old = self.hashes_under(c, &p);
                 if safe {
                     self.clients[c].fs.user_safe_save(&p, &data);
                 } else {
                     self.clients[c].fs.user_write(&p, &data);
                 }
+                self.destroyed.extend(old);
                 self.created.insert(Hash::of(&data));
                 self.note(format!("c{c} write {p} safe={safe}"));
             }
@@ -737,6 +773,10 @@ impl<S: SimServer> Scenario<'_, S> {
             Step::SrvPut { path: p, data } => {
                 let tree = self.srv.tree();
                 if tree.get(&p).is_none_or(|v| !v.0) && self.srv.admin_put(&p, &data) {
+                    // an overwrite replaces the bytes that stood there: they become a version, destroyed on purpose
+                    if let Some((false, Some(old))) = tree.get(&p) {
+                        self.destroyed.insert(*old);
+                    }
                     self.created.insert(Hash::of(&data));
                     self.note(format!("srv put {p}"));
                 }
@@ -749,6 +789,7 @@ impl<S: SimServer> Scenario<'_, S> {
                     .filter_map(|(_, v)| v.1)
                     .collect();
                 if self.srv.admin_delete(&p) {
+                    self.destroyed.extend(gone.iter().copied());
                     // a twin that already stands elsewhere is another instance with the same bytes: the deletion kills one
                     let after = self.srv.tree();
                     let alive: BTreeSet<Hash> = after.values().filter_map(|v| v.1).collect();
@@ -802,6 +843,9 @@ impl<S: SimServer> Scenario<'_, S> {
             }
             Step::Unstable { c, path } => {
                 self.clients[c].fs.unstable.insert(path);
+            }
+            Step::Race { c, at, from, to } => {
+                self.clients[c].fs.race = Some((at, from, to));
             }
             Step::Unreadable {
                 c,
@@ -860,6 +904,9 @@ impl<S: SimServer> Scenario<'_, S> {
     }
 
     fn gen_step(&mut self) {
+        if self.opts.no_delete {
+            return self.gen_step_no_delete();
+        }
         let c = self.rng.below(self.clients.len());
         // (drawn only when asked for: the default stream, and every recorded seed, stay what they were)
         if self.opts.fs_faults && self.rng.pct(10) {
@@ -923,6 +970,8 @@ impl<S: SimServer> Scenario<'_, S> {
             deleted_log: self.deleted_log.clone(),
             own,
             lost_acks: self.lost_acks.clone(),
+            trash_log: self.trash_log.clone(),
+            client: c,
             held,
         };
         let mut env = SimEnv {
@@ -933,11 +982,23 @@ impl<S: SimServer> Scenario<'_, S> {
             stamps: self.sync_no as u64 * 1000,
         };
         let cl = &mut self.clients[c];
+        cl.fs.calls = 0;
+        cl.fs.raced = false;
+        let race = cl.fs.race.clone();
         let r = cl
             .engine
             .round(&mut tr, &mut cl.fs, &mut cl.store, &mut env);
+        // a racing rename belongs to this round only
+        cl.fs.race = None;
+        let raced = cl.fs.raced;
+        let touched = std::mem::take(&mut cl.fs.touched_unreadable);
+        if raced && let Some((at, from, to)) = race {
+            self.note(format!(
+                "c{c} rename {from} -> {to} (during the round, call {at})"
+            ));
+        }
         self.env_ids = env.ids.max(self.env_ids) + 1;
-        for t in std::mem::take(&mut cl.fs.touched_unreadable) {
+        for t in touched {
             self.bad.borrow_mut().push(format!(
                 "A1/A3: the client called its folder on an entry its scan could not read: {t}"
             ));
@@ -1031,6 +1092,9 @@ impl<S: SimServer> Scenario<'_, S> {
                 }
                 self.clients[c].last_blocked = rep.blocked.clone();
                 self.clients[c].quiet = rep.quiet;
+                if self.i8() {
+                    self.check_no_phantom_delete(c);
+                }
                 if rep.guard.is_some() {
                     self.bad
                         .borrow_mut()
@@ -1394,8 +1458,10 @@ pub fn drive<S: SimServer>(
         legit_lost: BTreeSet::new(),
         outside: BTreeSet::new(),
         deleted: BTreeSet::new(),
+        destroyed: BTreeSet::new(),
         deleted_log: Rc::new(RefCell::new(BTreeSet::new())),
         lost_acks: Rc::new(std::cell::Cell::new(0)),
+        trash_log: Rc::new(RefCell::new(BTreeMap::new())),
         counter: 0,
         bad: Rc::new(RefCell::new(vec![])),
         rep: Report::default(),
@@ -1430,6 +1496,9 @@ pub fn drive<S: SimServer>(
         sc.bad
             .borrow_mut()
             .push("no convergence after 120 healing passes".into());
+    }
+    if sc.i8() {
+        sc.check_trash_only();
     }
     let i7_from = sc.bad.borrow().len();
     sc.check_i7();
@@ -1481,8 +1550,14 @@ pub fn run_scenario<S: SimServer>(seed: u64, srv: &mut S, opts: &Opts) -> Result
         .crash_at
         .map_or(String::new(), |(r, c)| format!("ERI_SIM_CRASH={r}:{c} "));
     Err(format!(
-        "SIM_SEED={seed} failed:\n  {}\ntags: resync={} quarantine={} crash={} dblost={} epoch_moves={} lostack={}\nreplay: {crash}ERI_SIM_SEED={seed} ERI_SIM_TRACE=1 cargo test -p eri-sync-core --test {} {} -- --nocapture\ntrace:\n  {}",
+        "SIM_SEED={seed} failed:\n  {}\ntags: clients={} resync={} quarantine={} crash={} dblost={} epoch_moves={} lostack={}\nreplay: {crash}ERI_SIM_SEED={seed} ERI_SIM_TRACE=1 cargo test -p eri-sync-core --test {} {} -- --nocapture\ntrace:\n  {}",
         o.bad.join("\n  "),
+        o.schedule
+            .clients
+            .iter()
+            .map(|(a, b)| format!("ci{}nf{}", *a as u8, *b as u8))
+            .collect::<Vec<_>>()
+            .join(","),
         o.rep.resyncs,
         o.rep.quarantined,
         o.rep.crashes,
@@ -1550,6 +1625,262 @@ impl<S: SimServer> Scenario<'_, S> {
             let c = if first_b { 1 - *c } else { *c };
             let f = i % 2 == 0 && self.rng.pct(30);
             self.sync_rec(c, f);
+        }
+    }
+
+    /// I8 is exact only where nothing is deleted on purpose (`Opts::no_delete`). Elsewhere the ledger of who destroyed what
+    /// cannot be complete (a resync that deletes from absence, a client without file ids, a conflict copy), so it is a
+    /// diagnostic: `ERI_SIM_I8=1` turns it on for any run.
+    fn i8(&self) -> bool {
+        self.opts.no_delete || std::env::var("ERI_SIM_I8").is_ok()
+    }
+
+    /// I8 (no phantom delete), after every round of client `c`: a file is held back as `deleted_on_server` only when somebody
+    /// destroyed its bytes on purpose (a person's delete or edit, another writer's delete or overwrite). Bytes nobody destroyed
+    /// are uploaded or realigned, never treated as deleted.
+    fn check_no_phantom_delete(&mut self, c: usize) {
+        let phantom: Vec<(String, String)> = self.clients[c]
+            .engine
+            .st
+            .quarantine
+            .iter()
+            .filter(|(_, q)| q.why == crate::plan::WHY_DELETED)
+            .filter(|(_, q)| q.hash.is_some_and(|h| !self.destroyed.contains(&h)))
+            .map(|(p, q)| {
+                let from = q
+                    .hash
+                    .and_then(|h| self.trash_log.borrow().get(&h).cloned())
+                    .unwrap_or_else(|| "?".into());
+                (p.clone(), from)
+            })
+            .collect();
+        for (p, from) in phantom {
+            let msg = format!(
+                "I8 phantom delete: client {c} holds {p} as deleted_on_server, but nobody deleted or overwrote its bytes (they left the server's tree by: {from})"
+            );
+            if !self.bad.borrow().contains(&msg) {
+                self.bad.borrow_mut().push(msg);
+            }
+        }
+    }
+
+    /// I8 on the server, after healing: content that nobody destroyed is in the server's tree, not only in its trash or
+    /// among its versions (the backup must not go missing without a word).
+    fn check_trash_only(&mut self) {
+        let tree = self.srv.tree();
+        let alive: BTreeSet<Hash> = tree.values().filter_map(|v| v.1).collect();
+        let mut bad = self.bad.borrow_mut();
+        for h in &self.created {
+            if !self.destroyed.contains(h) && !alive.contains(h) && self.srv.has_hash(h) {
+                let from = self
+                    .trash_log
+                    .borrow()
+                    .get(h)
+                    .cloned()
+                    .unwrap_or_else(|| "?".into());
+                bad.push(format!(
+                    "I8 phantom delete: content {h:?} that nobody deleted is only in the server's trash or versions (it left the tree by: {from})"
+                ));
+            }
+        }
+    }
+
+    /// The no-delete generator (`Opts::no_delete`): unique names, folder renames and moves racing file creates, moves and
+    /// renames into those folders on another client, frequent kills of the client, no deletion anywhere.
+    fn gen_step_no_delete(&mut self) {
+        let n = self.clients.len();
+        let c = self.rng.below(n);
+        self.counter += 1;
+        let k = self.counter;
+        let dirs = |fs: &MemFs| -> Vec<String> {
+            fs.nodes
+                .iter()
+                .filter(|(_, n)| n.is_dir)
+                .map(|(p, _)| p.clone())
+                .collect()
+        };
+        let files = |fs: &MemFs| -> Vec<String> {
+            fs.nodes
+                .iter()
+                .filter(|(_, n)| !n.is_dir)
+                .map(|(p, _)| p.clone())
+                .collect()
+        };
+        let join = |d: &str, n: String| {
+            if d.is_empty() { n } else { format!("{d}/{n}") }
+        };
+        let s = match self.rng.below(100) {
+            // create a file, often inside a folder
+            0..=21 => {
+                let ds = dirs(&self.clients[c].fs);
+                let d = if ds.is_empty() || self.rng.pct(30) {
+                    String::new()
+                } else {
+                    self.rng.pick(&ds).clone()
+                };
+                let data = self.content();
+                Some(Step::Create {
+                    c,
+                    path: join(&d, format!("n{k}.txt")),
+                    data,
+                })
+            }
+            // rename or move a file (into another folder, or the same one)
+            22..=37 => {
+                let fs = files(&self.clients[c].fs);
+                if fs.is_empty() {
+                    None
+                } else {
+                    let from = self.rng.pick(&fs).clone();
+                    let ds = dirs(&self.clients[c].fs);
+                    let d = if self.rng.pct(40) {
+                        from.rsplit_once('/')
+                            .map_or(String::new(), |x| x.0.to_owned())
+                    } else if ds.is_empty() || self.rng.pct(25) {
+                        String::new()
+                    } else {
+                        self.rng.pick(&ds).clone()
+                    };
+                    Some(Step::Rename {
+                        c,
+                        from,
+                        to: join(&d, format!("m{k}.txt")),
+                    })
+                }
+            }
+            // rename or move a folder (the race with the other client's file operations inside it)
+            38..=51 => {
+                let ds = dirs(&self.clients[c].fs);
+                if ds.is_empty() {
+                    None
+                } else {
+                    let from = self.rng.pick(&ds).clone();
+                    let d = if self.rng.pct(60) {
+                        from.rsplit_once('/')
+                            .map_or(String::new(), |x| x.0.to_owned())
+                    } else {
+                        let other: Vec<String> =
+                            ds.into_iter().filter(|x| !is_under(x, &from)).collect();
+                        if other.is_empty() || self.rng.pct(30) {
+                            String::new()
+                        } else {
+                            self.rng.pick(&other).clone()
+                        }
+                    };
+                    Some(Step::Rename {
+                        c,
+                        from,
+                        to: join(&d, format!("mv{k}")),
+                    })
+                }
+            }
+            52..=58 => {
+                let ds = dirs(&self.clients[c].fs);
+                let d = if ds.is_empty() || self.rng.pct(60) {
+                    String::new()
+                } else {
+                    self.rng.pick(&ds).clone()
+                };
+                Some(Step::Mkdir {
+                    c,
+                    path: join(&d, format!("dir{k}")),
+                })
+            }
+            59..=62 => {
+                let fs = files(&self.clients[c].fs);
+                if fs.is_empty() {
+                    None
+                } else {
+                    let path = self.rng.pick(&fs).clone();
+                    let data = self.content();
+                    let safe = self.rng.pct(50);
+                    Some(Step::Edit {
+                        c,
+                        path,
+                        data,
+                        safe,
+                    })
+                }
+            }
+            // the person renames a file or a folder WHILE the next round runs (between a scan and an operation, or between a
+            // request and the record of its answer)
+            63..=70 => {
+                let all: Vec<(String, bool)> = self.clients[c]
+                    .fs
+                    .nodes
+                    .iter()
+                    .map(|(p, n)| (p.clone(), n.is_dir))
+                    .collect();
+                if all.is_empty() {
+                    None
+                } else {
+                    let (from, is_dir) = self.rng.pick(&all).clone();
+                    let d = from
+                        .rsplit_once('/')
+                        .map_or(String::new(), |x| x.0.to_owned());
+                    let to = join(
+                        &d,
+                        if is_dir {
+                            format!("mv{k}")
+                        } else {
+                            format!("m{k}.txt")
+                        },
+                    );
+                    let at = 1 + self.rng.below(12) as u32;
+                    self.run(Step::Race { c, at, from, to });
+                    Some(self.gen_sync(c, true))
+                }
+            }
+            // a sync round; kills are more frequent than in the general generator
+            71..=92 => {
+                let mut s = self.gen_sync(c, true);
+                if let Step::Sync { crash, .. } = &mut s
+                    && crash.is_none()
+                    && self.opts.crash_at.is_none()
+                    && self.opts.faults
+                    && self.rng.pct(20)
+                {
+                    *crash = Some(1 + self.rng.below(40) as u32);
+                }
+                Some(s)
+            }
+            // another writer on the server: moves and creates only
+            93..=96 => {
+                let tree = self.srv.tree();
+                let paths: Vec<String> = tree.keys().cloned().collect();
+                if paths.is_empty() {
+                    None
+                } else {
+                    let from = self.rng.pick(&paths).clone();
+                    let sd: Vec<String> = tree
+                        .iter()
+                        .filter(|(p, v)| v.0 && !is_under(p, &from))
+                        .map(|(p, _)| p.clone())
+                        .collect();
+                    let d = if sd.is_empty() || self.rng.pct(40) {
+                        String::new()
+                    } else {
+                        self.rng.pick(&sd).clone()
+                    };
+                    Some(Step::SrvMove {
+                        from,
+                        to: join(&d, format!("s{k}")),
+                    })
+                }
+            }
+            97 => Some(Step::SrvMkdir {
+                path: format!("sd{k}"),
+            }),
+            _ => {
+                let data = self.content();
+                Some(Step::SrvPut {
+                    path: format!("sp{k}.txt"),
+                    data,
+                })
+            }
+        };
+        if let Some(s) = s {
+            self.run(s);
         }
     }
 

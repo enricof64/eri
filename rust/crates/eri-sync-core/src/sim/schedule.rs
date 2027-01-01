@@ -85,6 +85,13 @@ pub enum Step {
         c: usize,
         path: String,
     },
+    /// During client `c`'s next sync round, just before its `at`-th call into the folder, the person renames `from` to `to`.
+    Race {
+        c: usize,
+        at: u32,
+        from: String,
+        to: String,
+    },
     /// The folder cannot read this entry any more (`why`: `permission`, `io`, `dataless`); with `after_scan`, only from the
     /// end of the client's next scan on (the permission taken away in the middle of a round).
     Unreadable {
@@ -127,6 +134,7 @@ impl Step {
             | RootGone { c }
             | Full { c }
             | Unstable { c, .. }
+            | Race { c, .. }
             | Unreadable { c, .. }
             | Link { c, .. } => Some(*c),
             _ => None,
@@ -156,6 +164,7 @@ impl Step {
             RootGone { .. } => "root-gone",
             Full { .. } => "disk-full",
             Unstable { .. } => "unstable",
+            Race { .. } => "race",
             Unreadable { .. } => "unreadable",
             Link { .. } => "link",
             Heal => "heal",
@@ -178,6 +187,7 @@ impl Step {
             | RootGone { c }
             | Full { c }
             | Unstable { c, .. }
+            | Race { c, .. }
             | Unreadable { c, .. }
             | Link { c, .. } => *c = to,
             _ => {}
@@ -295,6 +305,11 @@ impl Schedule {
                 RootGone { c } => format!("root-gone {c}"),
                 Full { c } => format!("disk-full {c}"),
                 Unstable { c, path } => format!("unstable {c} {}", esc(path.as_bytes())),
+                Race { c, at, from, to } => format!(
+                    "race {c} {at} {} {}",
+                    esc(from.as_bytes()),
+                    esc(to.as_bytes())
+                ),
                 Unreadable {
                     c,
                     path,
@@ -443,6 +458,12 @@ impl Schedule {
                 "unstable" => Unstable {
                     c: n(1)?,
                     path: s(2)?,
+                },
+                "race" => Race {
+                    c: n(1)?,
+                    at: n(2)? as u32,
+                    from: s(3)?,
+                    to: s(4)?,
                 },
                 "unreadable" => Unreadable {
                     c: n(1)?,
