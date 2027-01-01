@@ -435,3 +435,78 @@ final class TransferTests: XCTestCase {
         XCTAssertEqual(openBody["hash"] as? String, Blake3.hex(of: data), "the server verifies the hash at commit")
     }
 }
+
+final class GuardResponseTests: XCTestCase {
+    let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+    func dir() -> StateDir { StateDir(FileManager.default.temporaryDirectory.appendingPathComponent("eri-resp-\(UUID().uuidString)")) }
+
+    func testTheTripFileKeepsItsFormat() throws {
+        let d = try JSONEncoder().encode(GuardTrip(since: 5, refused: 3, space: "nova-docs"))
+        let keys = try XCTUnwrap(JSONSerialization.jsonObject(with: d) as? [String: Any]).keys.sorted()
+        XCTAssertEqual(keys, ["refused", "since", "space"])
+    }
+    func testRestoreAnswersTheTripAndKeepsTheRefusedIds() {
+        let d = dir(); defer { try? FileManager.default.removeItem(at: d.url) }
+        d.write("guard-trip.json", GuardTrip(since: 1, refused: 4, space: "nova-docs"))
+        d.write("guard-allow.json", GuardAllow(until: 9))
+        GuardAnswers.restore(d, space: "nova-docs", now: t0)
+        XCTAssertNil(d.read("guard-trip.json", as: GuardTrip.self))
+        XCTAssertNil(d.read("guard-allow.json", as: GuardAllow.self))
+        XCTAssertEqual(d.read("guard-restore.json", as: GuardRestore.self), GuardRestore(at: t0.timeIntervalSince1970, space: "nova-docs"))
+    }
+    func testAllowVoidsAnEarlierRestore() {
+        let d = dir(); defer { try? FileManager.default.removeItem(at: d.url) }
+        GuardAnswers.restore(d, space: "nova-docs", now: t0)
+        d.write("guard-refused.json", GuardRefused(space: "nova-docs", ids: ["a"]))
+        GuardAnswers.allow(d, now: t0)
+        XCTAssertNil(d.read("guard-restore.json", as: GuardRestore.self))
+        XCTAssertNil(d.read("guard-refused.json", as: GuardRefused.self))
+        XCTAssertEqual(d.read("guard-allow.json", as: GuardAllow.self)?.until, t0.timeIntervalSince1970 + 600)
+    }
+    func testNoRestoreMeansTheGuardDecides() {
+        XCTAssertEqual(GuardResponse.decide(id: "a", tripSince: t0, restore: nil, refused: GuardRefused(space: "s", ids: ["a"]), space: "s", now: t0), .evaluate)
+    }
+    func testAfterARestoreTheOldRetriesAreRefusedAndTheLatchIsCleared() {
+        let r = GuardRestore(at: t0.timeIntervalSince1970 + 10, space: "s")
+        let f = GuardRefused(space: "s", ids: ["a", "b"])
+        let now = t0.addingTimeInterval(20)
+        XCTAssertEqual(GuardResponse.decide(id: "a", tripSince: t0, restore: r, refused: f, space: "s", now: now), .refuseRestored)
+        XCTAssertEqual(GuardResponse.decide(id: "z", tripSince: t0, restore: r, refused: f, space: "s", now: now), .clearLatchThenEvaluate)
+        XCTAssertEqual(GuardResponse.decide(id: "z", tripSince: nil, restore: r, refused: f, space: "s", now: now), .evaluate, "latch already cleared")
+        // a NEW trip after the restore is not cleared by the old answer
+        XCTAssertEqual(GuardResponse.decide(id: "z", tripSince: now, restore: r, refused: f, space: "s", now: now), .evaluate)
+    }
+    func testTheRefusalExpiresAndIsPerSpace() {
+        let r = GuardRestore(at: t0.timeIntervalSince1970, space: "s")
+        let f = GuardRefused(space: "s", ids: ["a"])
+        XCTAssertEqual(GuardResponse.decide(id: "a", tripSince: nil, restore: r, refused: f, space: "s", now: t0.addingTimeInterval(GuardResponse.restoreGrace + 1)), .evaluate)
+        XCTAssertEqual(GuardResponse.decide(id: "a", tripSince: nil, restore: r, refused: f, space: "other", now: t0), .evaluate)
+    }
+    func testRefusedIdsAreUniqueAndBounded() {
+        var f = GuardRefused(space: "s")
+        f.add("a"); f.add("a")
+        XCTAssertEqual(f.ids, ["a"])
+        for i in 0..<(GuardRefused.cap + 10) { f.add("id\(i)") }
+        XCTAssertEqual(f.ids.count, GuardRefused.cap)
+        XCTAssertTrue(f.contains("id\(GuardRefused.cap + 9)"))
+        XCTAssertFalse(f.contains("a"))
+    }
+    func testTheGuardResetClearsTheLatchAndTheWindow() {
+        let g = DeleteGuard(policy: .init(window: 60, limit: 2))
+        _ = g.admit(weight: 2); XCTAssertEqual(g.admit(weight: 1), .block(tripped: 1))
+        g.reset()
+        XCTAssertFalse(g.isTripped); XCTAssertEqual(g.refusedCount, 0)
+        XCTAssertEqual(g.admit(weight: 2), .allow, "the window starts empty")
+    }
+    func testTheWordsAreEnglishAndItalianAndRepeatTheNumber() {
+        let en = GuardTexts.forLanguage("en-GB", count: 15), it = GuardTexts.forLanguage("it-IT", count: 15)
+        XCTAssertEqual(en.restore, "Restore the files"); XCTAssertEqual(it.restore, "Ripristina i file")
+        XCTAssertEqual(it.allow, "Consenti la cancellazione...")
+        for t in [en, it] { XCTAssertTrue(t.notice.contains("15")); XCTAssertTrue(t.confirmTitle.contains("15")); XCTAssertTrue(t.confirmAllow.contains("15")) }
+        XCTAssertTrue(GuardTexts.forLanguage("it", count: 1).notice.hasPrefix("È stata fermata 1 cancellazione"))
+        XCTAssertTrue(GuardTexts.forLanguage("en", count: 1).notice.hasPrefix("1 deletion was stopped"))
+        XCTAssertEqual(GuardTexts.forLanguage("fr", count: 2), GuardTexts.forLanguage("en", count: 2), "other languages read English")
+        XCTAssertEqual(GuardTexts.current(count: 3, preferred: ["it-IT", "en"]), GuardTexts.forLanguage("it", count: 3))
+        XCTAssertEqual(GuardTexts.current(count: 3, preferred: []), GuardTexts.forLanguage("en", count: 3))
+    }
+}

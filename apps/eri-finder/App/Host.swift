@@ -4,8 +4,8 @@
 //   * shows the state: connected / offline (with the next retry) / sign in again / waiting for the network,
 //   * registers one domain per space, keeps the connection (server address in the App Group, token in the shared keychain),
 //   * starts at login (`SMAppService`), and
-//   * says when the extension stopped a mass deletion and lets the person allow it.
-// With arguments it is a command line instead (one command, then exit): `status`, `add`, `list`, `remove`, `signal`, `allow-deletions`,
+//   * says when the extension stopped a mass deletion and lets the person restore the files (recommended) or allow the deletion.
+// With arguments it is a command line instead (one command, then exit): `status`, `add`, `list`, `remove`, `signal`, `allow-deletions`, `restore-deletions`,
 // `login-item on|off|status`, `connect <server>` (token on standard input), `keychain-selftest <dir>`. Apple only.
 import AppKit
 import FileProvider
@@ -111,7 +111,12 @@ final class Agent: NSObject, NSApplicationDelegate {
         let m = NSMenu()
         let head = NSMenuItem(title: "ERI Files: \(state.label)", action: nil, keyEquivalent: ""); head.isEnabled = false; m.addItem(head)
         if let t = dir?.read("guard-trip.json", as: GuardTrip.self), t.refused > 0 {
-            let w = NSMenuItem(title: "\(t.refused) deletions were stopped. Allow them (10 min)", action: #selector(allowDeletions), keyEquivalent: ""); w.target = self; m.addItem(w)
+            // two different answers: bring the files back (recommended, first) or let the deletion go through (asks again, with the number)
+            let x = GuardTexts.current(count: t.refused)
+            let w = NSMenuItem(title: x.notice, action: nil, keyEquivalent: ""); w.isEnabled = false; m.addItem(w)
+            let r = NSMenuItem(title: x.restore, action: #selector(restoreFiles), keyEquivalent: ""); r.target = self
+            r.image = NSImage(systemSymbolName: "arrow.uturn.backward.circle.fill", accessibilityDescription: x.restore); m.addItem(r)
+            let a = NSMenuItem(title: x.allow, action: #selector(allowDeletions), keyEquivalent: ""); a.target = self; m.addItem(a)
         }
         m.addItem(.separator())
         for (title, sel) in [("Connect...", #selector(connect)), ("Show spaces in Finder", #selector(addDomains)), ("Remove spaces from Finder", #selector(removeDomains))] {
@@ -126,7 +131,31 @@ final class Agent: NSObject, NSApplicationDelegate {
 
     @objc func quit() { NSApp.terminate(nil) }
     @objc func toggleLogin() { toggleLoginItem(); rebuildMenu() }
-    @objc func allowDeletions() { allowPending(); rebuildMenu() }
+    /// "Allow the deletion": asks once more, with the number, because it cannot be taken back from the Finder. "Do not allow" is the default button.
+    @objc func allowDeletions() {
+        guard let t = dir?.read("guard-trip.json", as: GuardTrip.self) else { return }
+        let x = GuardTexts.current(count: t.refused)
+        NSApp.activate(ignoringOtherApps: true)
+        let a = NSAlert()
+        a.alertStyle = .warning
+        a.messageText = x.confirmTitle; a.informativeText = x.confirmBody
+        a.addButton(withTitle: x.confirmCancel); a.addButton(withTitle: x.confirmAllow)   // the first button is the default
+        guard a.runModal() == .alertSecondButtonReturn else { return }
+        allowPending(); rebuildMenu()
+    }
+    /// "Restore the files": the server still has everything (nothing was sent), the Mac lost the items. See `restoreStopped`.
+    @objc func restoreFiles() {
+        let x = GuardTexts.current(count: dir?.read("guard-trip.json", as: GuardTrip.self)?.refused ?? 0)
+        restoreStopped { ok in
+            DispatchQueue.main.async {
+                NSApp.activate(ignoringOtherApps: true)
+                let a = NSAlert()
+                a.messageText = ok ? x.restoredTitle : x.restoreFailedTitle
+                a.informativeText = ok ? x.restoredBody : x.restoreFailedBody
+                a.runModal(); self.rebuildMenu()
+            }
+        }
+    }
     @objc func addDomains() { let b = backend; DispatchQueue.global().async { registerDomains(b) { n in DispatchQueue.main.async { self.names = n; self.writeStatus() } } } }
     @objc func removeDomains() { DispatchQueue.global().async { removeAllDomains(); DispatchQueue.main.async { self.names = []; self.writeStatus() } } }
 
@@ -192,13 +221,44 @@ func resolveAll(_ error: NSFileProviderError) {
 
 func allowPending() {
     guard let dir = Connection.stateDir() else { return }
-    dir.write("guard-allow.json", GuardAllow(until: Date().addingTimeInterval(600).timeIntervalSince1970))
+    GuardAnswers.allow(dir)
     // the stopped deletions are retried by the system on its own schedule (minutes); say the error is resolved so that it retries now
     wait { done in
         NSFileProviderManager.getDomainsWithCompletionHandler { ds, _ in
             for d in ds { NSFileProviderManager(for: d)?.signalErrorResolved(NSFileProviderError(.cannotSynchronize)) { _ in } }
             done()
         }
+    }
+}
+
+/// "Restore the files" after the guard stopped deletions (docs/dev/eri-files-finder.md section 12.3). The server never received the deletes, so
+/// it still holds every item; what is wrong is the Mac, where Finder already removed them and the system keeps a pending delete for each.
+/// Order matters:
+///   1. the answer goes to the state folder FIRST (`guard-restore.json`, the trip file removed): from now on the extension refuses the system's
+///      retries of the stopped deletes (they must not take away what comes back) and lifts the guard's latch for later, deliberate deletes;
+///   2. `reimportItems(below: .rootContainer)`: the system drops what it believes about the domain and enumerates it again from the extension,
+///      so the items the server has and the Mac lacks are created again. It is the documented repair for "local state and provider disagree";
+///   3. `signalEnumerator(for: .workingSet)` so that the change feed runs once now.
+/// Not `signalErrorResolved`: that would make the system retry the DELETES at once, the opposite of what was chosen.
+/// `done(true)` when every domain accepted the reimport. The name of the space is the one the trip recorded (every domain when unknown).
+func restoreStopped(done finish: @escaping (Bool) -> Void) {
+    guard let dir = Connection.stateDir() else { finish(false); return }
+    let trip = dir.read("guard-trip.json", as: GuardTrip.self)
+    GuardAnswers.restore(dir, space: trip?.space ?? "")
+    NSFileProviderManager.getDomainsWithCompletionHandler { ds, _ in
+        let targets = ds.filter { trip == nil || $0.identifier.rawValue == trip!.space }
+        guard !targets.isEmpty else { finish(false); return }
+        let g = DispatchGroup()
+        let lock = NSLock(); var ok = true
+        for d in targets {
+            guard let m = NSFileProviderManager(for: d) else { ok = false; continue }
+            g.enter()
+            m.reimportItems(below: .rootContainer) { e in
+                if let e { print("reimport \(d.identifier.rawValue) -> ERROR \((e as NSError).code)"); lock.lock(); ok = false; lock.unlock() }
+                m.signalEnumerator(for: .workingSet) { _ in g.leave() }
+            }
+        }
+        g.notify(queue: .global()) { finish(ok) }
     }
 }
 
@@ -232,6 +292,7 @@ case "evict":
 case "signal":
     wait { done in NSFileProviderManager.getDomainsWithCompletionHandler { ds, _ in for d in ds { NSFileProviderManager(for: d)?.signalEnumerator(for: .workingSet) { e in print("signal \(d.identifier.rawValue) \(e == nil ? "ok" : "error")") } }; done() } }
 case "allow-deletions": allowPending(); print("deletions allowed for 10 minutes")
+case "restore-deletions": wait { done in restoreStopped { print($0 ? "restore asked for every stopped item" : "restore failed"); done() } }
 case "login-item":
     switch args.dropFirst().first ?? "status" {
     case "on": try? SMAppService.mainApp.register()

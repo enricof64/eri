@@ -214,14 +214,29 @@ public final class ERIFilesExtension: NSObject, NSFileProviderReplicatedExtensio
                     completionHandler(nil); p.completedUnitCount = 1; return   // already gone: that is what was asked
                 }
                 let allowed = state?.read("guard-allow.json", as: GuardAllow.self).map { Date(timeIntervalSince1970: $0.until) }
+                let space = domain.identifier.rawValue
+                // the person chose "Restore the files" after a trip: the system's retries of the refused deletes stay refused (they must not
+                // take away what was just brought back), and the latch is cleared so that a later, deliberate delete works
+                switch GuardResponse.decide(id: target, tripSince: deleteGuard.trippedSince, restore: state?.read("guard-restore.json", as: GuardRestore.self),
+                                            refused: state?.read("guard-refused.json", as: GuardRefused.self), space: space, now: Date()) {
+                case .refuseRestored:
+                    completionHandler(NSFileProviderError(.cannotSynchronize)); p.completedUnitCount = 1; return
+                case .clearLatchThenEvaluate: deleteGuard.reset()
+                case .evaluate: break
+                }
                 if case .block = deleteGuard.admit(weight: weight, allowedUntil: allowed) {
-                    state?.write("guard-trip.json", GuardTrip(since: (deleteGuard.trippedSince ?? Date()).timeIntervalSince1970, refused: deleteGuard.refusedCount, space: domain.identifier.rawValue))
+                    state?.write("guard-trip.json", GuardTrip(since: (deleteGuard.trippedSince ?? Date()).timeIntervalSince1970, refused: deleteGuard.refusedCount, space: space))
+                    // remember WHICH items were refused (a separate file: guard-trip.json keeps its format)
+                    stateLock.lock()
+                    var f = state?.read("guard-refused.json", as: GuardRefused.self).flatMap { $0.space == space ? $0 : nil } ?? GuardRefused(space: space)
+                    f.add(target); state?.write("guard-refused.json", f)
+                    stateLock.unlock()
                     manager?.signalEnumerator(for: .workingSet) { _ in }
                     completionHandler(NSFileProviderError(.cannotSynchronize))   // the item stays on the server; nothing is sent
                     p.completedUnitCount = 1
                     return
                 }
-                if allowed != nil { state?.remove("guard-trip.json") }
+                if allowed != nil { state?.remove("guard-trip.json"); state?.remove("guard-refused.json") }
                 do { try be.delete(target, baseEtag: String(data: version.contentVersion, encoding: .utf8)) }
                 catch BackendErrorCode.notFound {}   // already gone: that is what was asked
                 completionHandler(nil)
