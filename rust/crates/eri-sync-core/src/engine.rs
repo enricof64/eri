@@ -229,7 +229,14 @@ impl Engine {
             fresh.dedup();
             for chunk in fresh.chunks(1000) {
                 match cx.tr.deleted_evidence(chunk) {
-                    Ok(set) => pc.tombstoned.extend(set),
+                    // bytes this client itself took off the server because it no longer saw them here are NOT evidence of a
+                    // deletion when they stand in the folder again: that deletion was an inference from absence and the
+                    // folder now proves it wrong (a move it could not follow, a folder renamed under it). In doubt the bytes go
+                    // up again; they are never held back as `deleted_on_server` on that ground.
+                    Ok(set) => pc.tombstoned.extend(
+                        set.into_iter()
+                            .filter(|h| !self.st.self_deleted.contains_key(h)),
+                    ),
                     Err(_) => {
                         rep.net_error = true;
                         return Ok(rep);
@@ -897,6 +904,16 @@ impl Engine {
                 Ok(Out::Done)
             }
             Op::Mkdir { lpath, rpath } => {
+                // the local identity is read BEFORE the request: the person may rename the folder while it is in flight,
+                // and the inode then at `lpath` (none, or another folder's) is not this item's. A base entry bound to the
+                // wrong identity loses the folder next round and reads as a deletion.
+                let Ok(Some(here)) = cx.fs.stat(lpath) else {
+                    return Ok(Out::Replan);
+                };
+                if !here.is_dir {
+                    return Ok(Out::Replan);
+                }
+                let made_fid = here.fid;
                 let retried = self.st.opids.contains_key(&fp);
                 let id = self.opid(cx, &fp)?;
                 cp!(cx, "before_remote");
@@ -918,12 +935,11 @@ impl Engine {
                                 Ok(Some(_)) => {}
                             }
                         }
-                        let fid = Self::fid_of(cx, lpath);
                         self.commit(
                             cx.store,
                             vec![
                                 Delta::RemotePut(it.clone()),
-                                Delta::BasePut(Self::base_from(&it, fid)),
+                                Delta::BasePut(Self::base_from(&it, made_fid)),
                                 Delta::OpIdDel(fp.clone()),
                             ],
                         )?;
@@ -968,6 +984,15 @@ impl Engine {
                 size,
                 base,
             } => {
+                // the identity of the bytes that are sent, read BEFORE the request (as for `Mkdir`): a file moved or renamed
+                // while the upload is in flight keeps its inode, and that inode is what the base must follow
+                let Ok(Some(here)) = cx.fs.stat(lpath) else {
+                    return Ok(Out::Replan);
+                };
+                if here.is_dir {
+                    return Ok(Out::Replan);
+                }
+                let sent_fid = here.fid;
                 let retried = self.st.opids.contains_key(&fp);
                 let id = self.opid(cx, &fp)?;
                 let mut body = match cx.fs.open(lpath) {
@@ -976,12 +1001,11 @@ impl Engine {
                 };
                 // a create whose answer may be lost: remember what it was made from, until an answer settles it
                 if !self.st.pending_ops.contains_key(&fp) {
-                    let fid = Self::fid_of(cx, lpath);
                     let p = crate::state::PendingOp {
                         op: id.clone(),
                         lpath: lpath.clone(),
                         hash: *hash,
-                        fid,
+                        fid: sent_fid,
                         epoch: self.st.epoch,
                         sent_ts: cx.env.now_secs(),
                     };
@@ -1010,16 +1034,17 @@ impl Engine {
                                 Ok(Some(_)) => {}
                             }
                         }
-                        let fid = Self::fid_of(cx, lpath);
-                        self.commit(
-                            cx.store,
-                            vec![
-                                Delta::RemotePut(it.clone()),
-                                Delta::BasePut(Self::base_from(&it, fid)),
-                                Delta::OpIdDel(fp.clone()),
-                                Delta::PendOpDel(fp.clone()),
-                            ],
-                        )?;
+                        let mut d = vec![
+                            Delta::RemotePut(it.clone()),
+                            Delta::BasePut(Self::base_from(&it, sent_fid)),
+                            Delta::OpIdDel(fp.clone()),
+                            Delta::PendOpDel(fp.clone()),
+                        ];
+                        // the bytes are on the server again: the record of having deleted them has done its job
+                        if self.st.self_deleted.contains_key(hash) {
+                            d.push(Delta::SelfDelForget(vec![*hash]));
+                        }
+                        self.commit(cx.store, d)?;
                         cp!(cx, "after_commit");
                         Ok(Out::Done)
                     }
@@ -1152,6 +1177,9 @@ impl Engine {
                     }
                 }
                 let id = self.opid(cx, &fp)?;
+                // what this deletion takes off the server is recorded BEFORE the request (like a pending create): an answer lost
+                // or a kill after the server applied it must not leave these bytes looking deleted by somebody else
+                self.note_self_deleted(cx, rid)?;
                 cp!(cx, "before_remote");
                 let res = cx.tr.delete(&id, rpath, *base_content_rev, *base_dir_rev);
                 cp!(cx, "after_remote");
@@ -1204,6 +1232,35 @@ impl Engine {
                 }
             },
         }
+    }
+
+    /// Record the bytes below `rid` as deleted by this client itself ([`crate::state::State::self_deleted`]), keeping the
+    /// record bounded. An entry for a deletion that was then refused only means: these exact bytes, back in this folder, go up.
+    fn note_self_deleted(&mut self, cx: &mut Cx, rid: &Rid) -> Result<(), EngineErr> {
+        let hashes: Vec<crate::types::Hash> = self
+            .subtree(rid)
+            .iter()
+            .filter_map(|g| self.st.remote.get(g))
+            .filter(|r| !r.is_dir)
+            .filter_map(|r| r.hash)
+            .filter(|h| !self.st.self_deleted.contains_key(h))
+            .collect();
+        if hashes.is_empty() {
+            return Ok(());
+        }
+        let over = (self.st.self_deleted.len() + hashes.len())
+            .saturating_sub(crate::state::SELF_DELETED_MAX);
+        let mut d = Vec::new();
+        if over > 0 {
+            let mut old: Vec<(i64, crate::types::Hash)> =
+                self.st.self_deleted.iter().map(|(h, t)| (*t, *h)).collect();
+            old.sort();
+            d.push(Delta::SelfDelForget(
+                old.into_iter().take(over).map(|x| x.1).collect(),
+            ));
+        }
+        d.push(Delta::SelfDel(hashes, cx.env.now_secs().unwrap_or(0)));
+        self.commit(cx.store, d)
     }
 
     fn subtree(&self, rid: &Rid) -> Vec<Rid> {

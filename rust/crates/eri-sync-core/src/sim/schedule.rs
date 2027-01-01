@@ -85,6 +85,13 @@ pub enum Step {
         c: usize,
         path: String,
     },
+    /// During client `c`'s next sync round, just before its `at`-th call into the folder, the person renames `from` to `to`.
+    Race {
+        c: usize,
+        at: u32,
+        from: String,
+        to: String,
+    },
     Heal,
 }
 
@@ -113,7 +120,8 @@ impl Step {
             | Revoke { c, .. }
             | RootGone { c }
             | Full { c }
-            | Unstable { c, .. } => Some(*c),
+            | Unstable { c, .. }
+            | Race { c, .. } => Some(*c),
             _ => None,
         }
     }
@@ -141,6 +149,7 @@ impl Step {
             RootGone { .. } => "root-gone",
             Full { .. } => "disk-full",
             Unstable { .. } => "unstable",
+            Race { .. } => "race",
             Heal => "heal",
         }
     }
@@ -160,7 +169,8 @@ impl Step {
             | Revoke { c, .. }
             | RootGone { c }
             | Full { c }
-            | Unstable { c, .. } => *c = to,
+            | Unstable { c, .. }
+            | Race { c, .. } => *c = to,
             _ => {}
         }
         s
@@ -276,6 +286,11 @@ impl Schedule {
                 RootGone { c } => format!("root-gone {c}"),
                 Full { c } => format!("disk-full {c}"),
                 Unstable { c, path } => format!("unstable {c} {}", esc(path.as_bytes())),
+                Race { c, at, from, to } => format!(
+                    "race {c} {at} {} {}",
+                    esc(from.as_bytes()),
+                    esc(to.as_bytes())
+                ),
                 Heal => "heal".into(),
             };
             o.push_str(&l);
@@ -413,6 +428,12 @@ impl Schedule {
                 "unstable" => Unstable {
                     c: n(1)?,
                     path: s(2)?,
+                },
+                "race" => Race {
+                    c: n(1)?,
+                    at: n(2)? as u32,
+                    from: s(3)?,
+                    to: s(4)?,
                 },
                 "heal" => Heal,
                 other => return Err(format!("unknown step `{other}`")),

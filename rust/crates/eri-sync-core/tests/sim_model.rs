@@ -168,6 +168,88 @@ fn million() {
     );
 }
 
+/// I8, the no-phantom-delete property, with the generator that never deletes (`Opts::no_delete`): folder renames and moves
+/// race file creates, moves and renames inside them on another client, with frequent kills. Nothing may end in the server's
+/// trash and nothing may be held as `deleted_on_server`. `ERI_SIM_ND_SEEDS` sets the count (the long run: 1,000,000).
+#[test]
+fn no_phantom_delete() {
+    run_many(
+        env_u64("ERI_SIM_ND_SEEDS", 20_000),
+        env_u64("ERI_SIM_FROM", 0),
+        &Opts {
+            steps: 40,
+            no_delete: true,
+            ..Opts::default()
+        },
+    );
+}
+
+/// I8 with a kill at EVERY checkpoint of each of the first rounds (the no-delete generator, no other fault): nothing that
+/// nobody deleted ends in the server's trash, wherever the client dies. `ERI_SIM_ND_CRASH_SEEDS` (default 25; the long run
+/// 100) and `ERI_SIM_ND_CRASH_ROUNDS` (default 12: the races of a 40-step run come later than in the default generator).
+#[test]
+fn no_phantom_delete_at_every_checkpoint() {
+    let seeds = env_u64("ERI_SIM_ND_CRASH_SEEDS", 25);
+    let rounds = env_u64("ERI_SIM_ND_CRASH_ROUNDS", 12) as u32;
+    let base = Opts {
+        steps: 40,
+        no_delete: true,
+        faults: false,
+        ..Opts::default()
+    };
+    let mut bad = Vec::new();
+    let mut runs = 0u64;
+    for seed in 0..seeds {
+        if one(seed, &base).is_err() {
+            bad.push(format!("seed {seed} fails without a crash"));
+            continue;
+        }
+        for round in 1..=rounds {
+            for cp in 1..=30u32 {
+                runs += 1;
+                let o = Opts {
+                    crash_at: Some((round, cp)),
+                    ..base.clone()
+                };
+                if let Err(e) = one(seed, &o) {
+                    bad.push(format!("crash at round {round} checkpoint {cp}: {e}"));
+                }
+            }
+        }
+    }
+    eprintln!("{runs} crash points over {seeds} no-delete seeds");
+    assert!(
+        bad.is_empty(),
+        "{} crash points broke an invariant; first:\n{}",
+        bad.len(),
+        bad.iter()
+            .take(2)
+            .cloned()
+            .collect::<Vec<_>>()
+            .join("\n---\n")
+    );
+}
+
+#[test]
+fn replay_no_delete() {
+    let Some(seed) = std::env::var("ERI_SIM_SEED")
+        .ok()
+        .and_then(|v| v.parse::<u64>().ok())
+    else {
+        return;
+    };
+    let opts = Opts {
+        trace: std::env::var("ERI_SIM_TRACE").is_ok(),
+        steps: 40,
+        no_delete: true,
+        suite: ("sim_model", "replay_no_delete"),
+        ..Opts::default()
+    };
+    if let Err(e) = one(seed, &opts) {
+        panic!("{e}");
+    }
+}
+
 #[test]
 fn replay() {
     let Some(seed) = std::env::var("ERI_SIM_SEED")

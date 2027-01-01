@@ -178,6 +178,8 @@ fn replay_schedule() {
     let sch = Schedule::from_text(&std::fs::read_to_string(f).unwrap()).unwrap();
     let opts = Opts {
         trace: true,
+        // a schedule of the no-delete generator replays with its folder model (the settle rule) and I8
+        no_delete: std::env::var("ERI_SIM_ND").is_ok(),
         ..Opts::default()
     };
     let mut srv = ModelSim::new();

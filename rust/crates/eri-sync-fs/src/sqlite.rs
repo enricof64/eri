@@ -119,6 +119,18 @@ fn apply(tx: &Transaction, d: &Delta) -> rusqlite::Result<()> {
             )?;
             Ok(())
         }
+        Delta::SelfDel(hs, ts) => {
+            for h in hs {
+                put(tx, "selfdel", &h.hex(), &ts.to_string())?;
+            }
+            Ok(())
+        }
+        Delta::SelfDelForget(hs) => {
+            for h in hs {
+                del(tx, "selfdel", &h.hex())?;
+            }
+            Ok(())
+        }
         Delta::DelLogPrune(before) => {
             tx.execute(
                 "DELETE FROM kv WHERE kind='dellog' AND CAST(key AS INTEGER)<?1",
@@ -180,6 +192,11 @@ impl StateStore for SqliteState {
                 }
                 "opid" => {
                     st.opids.insert(key, val);
+                }
+                "selfdel" => {
+                    if let Some(h) = eri_sync_core::Hash::from_hex(&key) {
+                        st.self_deleted.insert(h, val.parse().unwrap_or(0));
+                    }
                 }
                 "park" => {
                     st.parked.insert(key, val);
@@ -249,6 +266,27 @@ mod tests {
             s.c.query_row("PRAGMA journal_mode", [], |r| r.get(0))
                 .unwrap();
         assert_eq!(mode, "delete");
+        drop(s);
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn the_record_of_bytes_this_client_deleted_survives_a_restart_and_can_be_forgotten() {
+        let d = std::env::temp_dir().join(format!("erisync-selfdel-{}", std::process::id()));
+        let (a, b) = (
+            eri_sync_core::Hash::of(b"alpha"),
+            eri_sync_core::Hash::of(b"beta"),
+        );
+        {
+            let mut s = SqliteState::open(&d.join("state.sqlite")).unwrap();
+            s.commit(&[Delta::SelfDel(vec![a, b], 1_700_000_000)])
+                .unwrap();
+            s.commit(&[Delta::SelfDelForget(vec![b])]).unwrap();
+        }
+        let mut s = SqliteState::open(&d.join("state.sqlite")).unwrap();
+        let st = s.load().unwrap();
+        assert_eq!(st.self_deleted.get(&a), Some(&1_700_000_000));
+        assert!(!st.self_deleted.contains_key(&b));
         drop(s);
         let _ = std::fs::remove_dir_all(d);
     }
