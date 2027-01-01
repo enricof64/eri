@@ -9,9 +9,10 @@ import io.github.enricof64.eri.store.SqlDb
  * `cache` (last good answer of a read, as JSON), `pin` (files kept on the phone) and `local_file`
  * (the downloaded copies a viewer needs: pinned ones and the LRU cache of the others).
  * A change of shape is a NEW version with an [upgrade] step.
+ * v3 adds `setting` (small per-profile choices, see [KeepDays]).
  */
 object FilesSchema : DbSchema {
-    override val version = 2
+    override val version = 3
     override val wal = true
 
     override fun create(db: SqlDb) {
@@ -30,6 +31,12 @@ object FilesSchema : DbSchema {
         )
         db.execute("CREATE INDEX local_file_lru ON local_file(last_used)")
         createUploadJob(db)
+        createSetting(db)
+    }
+
+    /** v3: small per-profile choices (how long opened files stay on the device). */
+    private fun createSetting(db: SqlDb) {
+        db.execute("CREATE TABLE setting (owner TEXT NOT NULL, name TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY (owner, name))")
     }
 
     /** v2 (S2): the upload queue survives a restart. */
@@ -43,13 +50,14 @@ object FilesSchema : DbSchema {
 
     override fun upgrade(db: SqlDb, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) createUploadJob(db)
+        if (oldVersion < 3) createSetting(db)
     }
 }
 
 /** What one profile leaves in the database; [wipe] removes all of it (sign-out). */
 object FilesOwnerData {
     /**
-     * Deletes the owner's rows in `cache` (keys start with `owner|`), `pin`, `local_file` and `upload_job`. Returns what the caller must
+     * Deletes the owner's rows in `cache` (keys start with `owner|`), `pin`, `local_file`, `upload_job` and `setting`. Returns what the caller must
      * also remove from disk: the names of the local copies and the source references of the queued uploads. Other owners are untouched.
      */
     fun wipe(db: SqlDb, owner: String): Wiped {
@@ -60,6 +68,7 @@ object FilesOwnerData {
         db.execute("DELETE FROM pin WHERE owner = ?", owner)
         db.execute("DELETE FROM local_file WHERE owner = ?", owner)
         db.execute("DELETE FROM upload_job WHERE owner = ?", owner)
+        db.execute("DELETE FROM setting WHERE owner = ?", owner)
         return Wiped(copies, sources)
     }
 
@@ -121,6 +130,27 @@ class SqlUploadStore(private val db: SqlDb, private val owner: String) : UploadS
     override fun remove(localId: String) = db.execute("DELETE FROM upload_job WHERE owner = ? AND local_id = ?", owner, localId)
 }
 
+/**
+ * "Keep opened files for": how many days a downloaded copy that is not pinned stays on the device after its LAST use; 0 = no time
+ * limit (only the size quota applies). Kept per profile in the `setting` table. A value that is not one of [CHOICES] reads as [DEFAULT].
+ */
+class KeepDays(private val db: SqlDb, private val owner: String) {
+    var days: Int
+        get() = db.query("SELECT value FROM setting WHERE owner = ? AND name = ?", listOf(owner, NAME)) { it.string("value") }
+            .firstOrNull()?.toIntOrNull()?.takeIf { it in CHOICES } ?: DEFAULT
+        set(v) {
+            require(v in CHOICES) { "not a choice: $v" }
+            db.execute("INSERT OR REPLACE INTO setting(owner, name, value) VALUES (?, ?, ?)", owner, NAME, v.toString())
+        }
+
+    companion object {
+        const val DEFAULT = 7
+        /** 1 day, 1 week, 1 month, or 0 = always (only the quota applies). */
+        val CHOICES = listOf(1, 7, 30, 0)
+        private const val NAME = "keep_days"
+    }
+}
+
 /** A downloaded copy of one item at one revision. [file] is a name the platform resolves inside its cache folder. */
 data class LocalFile(val space: String, val itemId: String, val etag: String, val file: String, val size: Long, val lastUsedMs: Long)
 
@@ -129,7 +159,11 @@ data class LocalFile(val space: String, val itemId: String, val etag: String, va
  * (item, etag): a new revision is a new copy, the old one is evicted. Pinned items are never evicted; the rest goes
  * oldest-use-first while the total is above [capBytes]. Pure bookkeeping: the caller deletes the files [evict] names.
  */
-class LocalFileIndex(private val db: SqlDb, private val owner: String, private val pins: PinStore, val capBytes: Long = DEFAULT_CAP) {
+class LocalFileIndex(
+    private val db: SqlDb, private val owner: String, private val pins: PinStore, val capBytes: Long = DEFAULT_CAP,
+    /** How long an unpinned copy may stay unused; see [KeepDays]. */
+    val keep: KeepDays = KeepDays(db, owner),
+) {
     fun find(space: String, itemId: String, etag: String, now: Long): LocalFile? {
         val f = db.query(
             "SELECT * FROM local_file WHERE owner = ? AND space = ? AND item_id = ? AND etag = ?",
@@ -176,6 +210,38 @@ class LocalFileIndex(private val db: SqlDb, private val owner: String, private v
         return gone
     }
 
+    /**
+     * The unpinned copies last used more than [KeepDays.days] days before [now] are removed from the index, then the quota is applied.
+     * Returns the file names to delete. Pinned items are never touched; a row in [protect] (a copy a viewer has open) stays. Call when the
+     * app opens and about every 24 hours while it is open. With "always" (0 days) only the quota applies.
+     */
+    fun sweep(now: Long, protect: Set<String> = emptySet()): List<String> {
+        val days = keep.days
+        val gone = ArrayList<String>()
+        if (days > 0) {
+            val limit = now - days * DAY_MS
+            val pinned = pinnedKeys()
+            val old = db.query("SELECT * FROM local_file WHERE owner = ? AND last_used < ?", listOf(owner, limit.toString())) {
+                LocalFile(it.string("space"), it.string("item_id"), it.string("etag"), it.string("file"), it.long("size"), it.long("last_used"))
+            }
+                .filter { (it.space + "/" + it.itemId) !in pinned && key(it) !in protect }
+            for (r in old) {
+                db.execute("DELETE FROM local_file WHERE owner = ? AND space = ? AND item_id = ? AND etag = ?", owner, r.space, r.itemId, r.etag)
+                gone += r.file
+            }
+        }
+        gone += evict(protect)
+        return gone
+    }
+
+    /** The (space, item) pairs that are pinned, for a host that also has files the index does not know (an older layout). */
+    fun pinnedItems(): List<Pair<String, String>> = pins.all().map { it.space to it.itemId }
+
+    /** The files the index knows, by name: what a host must keep when it cleans a folder. */
+    fun knownFiles(): Set<String> = db.query("SELECT file FROM local_file WHERE owner = ?", listOf(owner)) { it.string("file") }.toSet()
+
+    private fun pinnedKeys(): Set<String> = pins.all().map { it.space + "/" + it.itemId }.toSet()
+
     /** Whether the item is pinned ("keep on this device"): its copy belongs in storage the system does not purge. */
     fun isPinned(space: String, itemId: String): Boolean = pins.all().any { it.space == space && it.itemId == itemId }
 
@@ -197,6 +263,7 @@ class LocalFileIndex(private val db: SqlDb, private val owner: String, private v
 
     companion object {
         const val DEFAULT_CAP = 512L * 1024 * 1024
+        const val DAY_MS = 24L * 60 * 60 * 1000
         /** Identity of one copy, for [evict]'s `protect`. */
         fun key(f: LocalFile): String = f.space + "/" + f.itemId + "/" + f.etag
     }

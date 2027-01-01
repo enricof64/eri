@@ -163,12 +163,15 @@ class FilesContainer(private val context: Context) {
         val dir = File(context.cacheDir, "eri-files")
         // the pinned copies live in app storage, not in the cache: they belong to the profile too
         val pinnedDir = File(context.filesDir, "eri-files-pinned")
-        wiped.localCopies.forEach { File(dir, it).delete(); File(pinnedDir, it).delete() }
+        // the opened copies are app storage too (they used to be in the cache): all three folders belong to the profile
+        val openedDir = File(context.filesDir, "eri-files-opened")
+        wiped.localCopies.forEach { File(dir, it).delete(); File(pinnedDir, it).delete(); File(openedDir, it).delete() }
         wiped.uploadSources.forEach { incoming.discard(it) }
         if (profiles.state.value.profiles.isEmpty()) {
             // nobody is left: partial downloads and every shared-in copy go too
             dir.deleteRecursively()
             pinnedDir.deleteRecursively()
+            openedDir.deleteRecursively()
             incoming.deleteAll()
         }
     }
@@ -213,6 +216,7 @@ class FilesContainer(private val context: Context) {
             devices = if (demo) null else netDevices,
             downloadsLabel = io.github.enricof64.eri.files.DeviceLabel.ANDROID,
             locale = java.util.Locale.getDefault().language,
+            keep = if (demo) null else io.github.enricof64.eri.files.KeepDays(db, owner),
         )
     }
 }

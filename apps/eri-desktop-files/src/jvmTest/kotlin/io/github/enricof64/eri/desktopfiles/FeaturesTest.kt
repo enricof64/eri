@@ -5,6 +5,10 @@ import com.sun.net.httpserver.HttpsConfigurator
 import com.sun.net.httpserver.HttpsServer
 import io.github.enricof64.eri.files.FakeBackend
 import io.github.enricof64.eri.files.FileItem
+import io.github.enricof64.eri.files.FilesSchema
+import io.github.enricof64.eri.files.LocalFileIndex
+import io.github.enricof64.eri.files.MemoryPinStore
+import io.github.enricof64.eri.store.openMacSqlDb
 import io.github.enricof64.eri.shared.net.brainHttpClient
 import io.ktor.client.request.get
 import io.ktor.client.statement.bodyAsText
@@ -185,13 +189,16 @@ class FeaturesTest {
     }
 
     @Test
-    fun anOldCopyIsPrunedAndAHalfDownloadedOneIsContinued(): Unit = runBlocking {
+    fun anOldCopyIsSweptAndAHalfDownloadedOneIsContinued(): Unit = runBlocking {
         val d = tmp()
-        val host = MacLocalFileHost(File(d, "local"), open = {}, maxAgeDays = 30)
+        val db = openMacSqlDb(File(d, "t.db").path, FilesSchema)
+        val index = LocalFileIndex(db, "mac", MemoryPinStore()).also { it.keep.days = 30 }
+        val host = MacLocalFileHost(File(d, "local"), open = {}, index = index)
+        // a copy from before the index existed: found by age, as the old clean-up did
         val old = File(d, "local/old_1_e/x.txt").apply { parentFile.mkdirs(); writeText("x"); setLastModified(System.currentTimeMillis() - 40L * 86_400_000) }
         File(d, "local/old_1_e").setLastModified(old.lastModified())
         val fresh = File(d, "local/new_1_e/y.txt").apply { parentFile.mkdirs(); writeText("y") }
-        host.prune()
+        host.sweep(index, System.currentTimeMillis())
         assertFalse(old.exists()); assertTrue(fresh.exists())
         val fake = FakeBackend(); fake.addFile("alice", "r.bin", ByteArray(1_500_000) { 7 })
         val item: FileItem = fake.listFolder("alice", null).items.first { !it.isDir }
@@ -202,6 +209,7 @@ class FeaturesTest {
         val p = host.fetch(fake, "alice", item) {}
         assertEquals(1_500_000L, File(p).length())
         assertTrue(File(d, "local").listFiles()!!.size >= base)
+        db.close()
         d.deleteRecursively()
     }
 

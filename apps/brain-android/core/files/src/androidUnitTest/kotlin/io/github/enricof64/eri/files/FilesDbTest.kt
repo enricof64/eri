@@ -11,6 +11,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -155,6 +156,95 @@ class FilesDbTest {
         pins.put(Pin("s", "i1", "a.pdf", "1-a", 5, 3))
         assertTrue(idx.isPinned("s", "i1")); assertTrue(!idx.isPinned("s", "i2"))
         assertEquals(listOf("f1"), idx.pinnedFiles().map { it.file })
+    }
+
+    // ---- "keep opened files for": the time policy of LocalFileIndex
+
+    private val day = LocalFileIndex.DAY_MS
+
+    @Test fun aCopyUnusedForMoreThanTheChosenDaysIsRemovedAndANewerOneStays() {
+        val idx = LocalFileIndex(db, "alice", SqlPinStore(db, "alice"))   // default: 7 days
+        idx.record(LocalFile("alice", "old", "1", "fold", 10, 1_000))
+        idx.record(LocalFile("alice", "new", "1", "fnew", 10, 1_000 + 5 * day))
+        assertEquals(listOf("fold"), idx.sweep(1_000 + 8 * day))
+        assertEquals("fnew", idx.find("alice", "new", "1", 1_000 + 8 * day)?.file)
+        assertNull(idx.find("alice", "old", "1", 1_000 + 8 * day))
+    }
+
+    @Test fun openingACopyRenewsItsTime() {
+        val idx = LocalFileIndex(db, "alice", SqlPinStore(db, "alice"))
+        idx.record(LocalFile("alice", "a", "1", "fa", 10, 0))
+        assertEquals("fa", idx.find("alice", "a", "1", 6 * day)?.file)      // opened on day 6
+        assertTrue(idx.sweep(12 * day).isEmpty(), "6 days after the last use is inside the 7")
+        assertEquals(listOf("fa"), idx.sweep(14 * day))
+    }
+
+    @Test fun aPinnedItemIsNeverRemovedByTimeOrQuota() {
+        val pins = SqlPinStore(db, "alice")
+        val idx = LocalFileIndex(db, "alice", pins, capBytes = 5)
+        idx.keep.days = 1
+        idx.record(LocalFile("alice", "p", "1", "fp", 100, 0))
+        pins.put(Pin("alice", "p", "p.pdf", "1", 100, 0))
+        idx.record(LocalFile("alice", "q", "1", "fq", 100, 0))
+        assertEquals(listOf("fq"), idx.sweep(400 * day))
+        assertEquals("fp", idx.find("alice", "p", "1", 400 * day)?.file)
+    }
+
+    @Test fun theQuotaStillAppliesAfterTheTimeIsChecked() {
+        val idx = LocalFileIndex(db, "alice", SqlPinStore(db, "alice"), capBytes = 150)
+        idx.record(LocalFile("alice", "a", "1", "fa", 100, 1))
+        // record() already applies the quota; a lowered cap then needs the sweep
+        val small = LocalFileIndex(db, "alice", SqlPinStore(db, "alice"), capBytes = 50)
+        assertEquals(listOf("fa"), small.sweep(2))
+    }
+
+    @Test fun alwaysMeansOnlyTheQuota() {
+        val idx = LocalFileIndex(db, "alice", SqlPinStore(db, "alice"))
+        idx.keep.days = 0
+        idx.record(LocalFile("alice", "a", "1", "fa", 10, 0))
+        assertTrue(idx.sweep(1000 * day).isEmpty())
+    }
+
+    @Test fun aCopyAViewerHasOpenIsProtected() {
+        val idx = LocalFileIndex(db, "alice", SqlPinStore(db, "alice"))
+        val f = LocalFile("alice", "a", "1", "fa", 10, 0)
+        idx.record(f)
+        assertTrue(idx.sweep(30 * day, protect = setOf(LocalFileIndex.key(f))).isEmpty())
+    }
+
+    @Test fun theChoiceIsKeptPerProfileAndOnlyKnownValuesCount() {
+        val a = KeepDays(db, "alice"); val b = KeepDays(db, "bob")
+        assertEquals(7, a.days, "default: a week")
+        a.days = 30; assertEquals(30, a.days); assertEquals(7, b.days)
+        a.days = 0; assertEquals(0, a.days)
+        db.execute("INSERT OR REPLACE INTO setting(owner, name, value) VALUES ('bob', 'keep_days', '999')")
+        assertEquals(7, b.days, "a value that is not a choice reads as the default")
+        assertFailsWith<IllegalArgumentException> { a.days = 5 }
+        FilesOwnerData.wipe(db, "alice")
+        assertEquals(7, KeepDays(db, "alice").days, "sign-out forgets the choice")
+    }
+
+    /** A version 2 file (before this setting) opens with the new table and keeps what it had. */
+    @Test fun aVersion2DatabaseGainsTheSettingTable() {
+        val name = "files-v2-${System.nanoTime()}.db"
+        val v2 = object : io.github.enricof64.eri.store.DbSchema {
+            override val version = 2
+            override fun create(db: SqlDb) {
+                db.execute("CREATE TABLE cache (key TEXT PRIMARY KEY NOT NULL, json TEXT NOT NULL, saved_at INTEGER NOT NULL)")
+                db.execute("CREATE TABLE pin (owner TEXT NOT NULL, space TEXT NOT NULL, item_id TEXT NOT NULL, path TEXT NOT NULL, etag TEXT NOT NULL, size INTEGER NOT NULL, pinned_at INTEGER NOT NULL, PRIMARY KEY (owner, space, item_id))")
+                db.execute("INSERT INTO pin VALUES ('alice', 'alice', 'i1', 'a.pdf', '1-aa', 10, 5)")
+            }
+            override fun upgrade(db: SqlDb, oldVersion: Int, newVersion: Int) = Unit
+        }
+        val old = openAndroidSqlDb(RuntimeEnvironment.getApplication(), name, v2)
+        assertEquals(1, old.query("SELECT count(*) AS n FROM pin") { it.long("n") }.single().toInt())
+        old.close()
+        val up = openAndroidSqlDb(RuntimeEnvironment.getApplication(), name, FilesSchema)
+        try {
+            assertEquals(1, SqlPinStore(up, "alice").all().size)
+            KeepDays(up, "alice").days = 1
+            assertEquals(1, KeepDays(up, "alice").days)
+        } finally { up.close() }
     }
 }
 

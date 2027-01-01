@@ -130,6 +130,8 @@ internal fun ErifScreen(
         return
     }
     val controller = remember(session) { BrowseController(session.repo, session.pins) { System.currentTimeMillis() } }
+    // opened copies past their time (default 7 days since the last use) are cleared at start and about once a day
+    io.github.enricof64.eri.filesui.PeriodicLocalSweep(session.host)
     val state by controller.state.collectAsStateWithLifecycle()
     var saved by rememberSaveable(profile.id) { mutableStateOf("") }
     var ready by remember(session) { mutableStateOf(false) }
@@ -620,7 +622,7 @@ private fun FolderList(
         else -> LazyColumn(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             items(rows, key = { it.item.id }) { e -> EntryRow(e, kept = e.item.id in state.pinned, showPath = false, open, save, keep, mark = picked?.let { e.item.id in it }) }
             if (state.next != null) item(key = "more") {
-                OutlinedButton(more, Modifier.fillMaxWidth().heightIn(min = BigTarget), enabled = !state.loading) { Text(stringResource(if (state.loading) R.string.erif_loading else R.string.erif_more)) }
+                OutlinedButton(more, Modifier.fillMaxWidth().heightIn(min = BigTarget), enabled = !state.loading && !state.refreshing) { Text(stringResource(if (state.loading) R.string.erif_loading else R.string.erif_more)) }
             }
             if (err != null) item(key = "err") { Message(stringResource(problemRes(ErifRules.problem(err))), retry) }
         }

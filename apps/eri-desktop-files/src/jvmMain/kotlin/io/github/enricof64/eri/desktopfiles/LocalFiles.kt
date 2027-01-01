@@ -17,6 +17,8 @@ import io.github.enricof64.eri.files.EditorLoad
 import io.github.enricof64.eri.files.FileItem
 import io.github.enricof64.eri.files.FilesBackend
 import io.github.enricof64.eri.files.FilesError
+import io.github.enricof64.eri.files.LocalFile
+import io.github.enricof64.eri.files.LocalFileIndex
 import io.github.enricof64.eri.files.PreviewKind
 import io.github.enricof64.eri.files.UploadSource
 import io.github.enricof64.eri.filesui.LocalFileHost
@@ -52,7 +54,12 @@ import org.jetbrains.compose.resources.stringResource
 class MacLocalFileHost(
     private val cacheDir: File,
     private val open: (List<String>) -> Unit = ::runOpen,
-    private val maxAgeDays: Long = 30,
+    /**
+     * The shared index of the local copies (the same one the phones use): a copy's last use, the pins that protect it, the size quota
+     * and the "keep opened files for" days all live there. Null (a test, the demo) = no bookkeeping and no clean-up.
+     */
+    private val index: LocalFileIndex? = null,
+    private val nowMs: () -> Long = { System.currentTimeMillis() },
     private val pdf: PdfEngine = MacPdfEngine,
     /** Opens an address in the default browser; false when nothing could. Injected so a test starts no browser. */
     private val browse: (String) -> Boolean = ::runBrowse,
@@ -66,7 +73,12 @@ class MacLocalFileHost(
             val folder = File(cacheDir, safeBase(space, item)).apply { mkdirs() }
             val out = File(folder, leaf(item.name))
             gate.lockFor(out.path).withLock {
-                if (out.isFile && out.length() == item.size) { out.setLastModified(System.currentTimeMillis()); return@withLock out.path }
+                if (out.isFile && out.length() == item.size) {
+                    out.setLastModified(System.currentTimeMillis())
+                    // the use is noted in the index (a copy made before the index existed is adopted here)
+                    index?.let { ix -> if (ix.find(space, item.id, item.etag, nowMs()) == null) drop(ix.record(indexed(space, item, out))) }
+                    return@withLock out.path
+                }
                 val part = File(folder, ".part")
                 try {
                     var offset = if (part.isFile) part.length().coerceAtMost(item.size) else 0L
@@ -81,6 +93,7 @@ class MacLocalFileHost(
                     }
                     if (offset != item.size) throw FilesError.Other("local_copy", 0, "the server stopped before the end of the file")
                     finishLocalCopy(part, out, item.size)
+                    index?.let { ix -> runCatching { drop(ix.record(indexed(space, item, out))) } }
                 } catch (e: CancellationException) {
                     part.delete()
                     throw e
@@ -89,16 +102,49 @@ class MacLocalFileHost(
             }
         }
 
+    /** The index row of the copy [out]: the name is `<folder>/<file>` inside [cacheDir], so a row names one folder to delete. */
+    private fun indexed(space: String, item: FileItem, out: File) =
+        LocalFile(space, item.id, item.etag, "${safeBase(space, item)}/${out.name}", out.length(), nowMs())
+
+    /** Deletes what the index let go: the copy's folder and the preview PDF next to it. */
+    private fun drop(files: List<String>) {
+        for (f in files) {
+            val base = f.substringBefore('/')
+            if (base.isEmpty() || base == "." || base == "..") continue
+            File(cacheDir, base).deleteRecursively()
+            File(cacheDir, "$base.preview.pdf").delete()
+        }
+    }
+
     override fun forget(space: String, itemId: String) {
+        index?.forget(space, itemId)
         cacheDir.listFiles { f -> f.name.startsWith("${safe(space)}_${safe(itemId)}_") }?.forEach { it.deleteRecursively() }
     }
 
-    /** Removes copies not used for [maxAgeDays] days. Call once when the app opens. */
-    fun prune(nowMs: Long = System.currentTimeMillis()) {
-        val limit = nowMs - TimeUnit.DAYS.toMillis(maxAgeDays)
-        cacheDir.listFiles { f -> f.isDirectory }?.filter { d -> (d.listFiles()?.maxOfOrNull { it.lastModified() } ?: d.lastModified()) < limit }?.forEach { it.deleteRecursively() }
-        // the preview PDFs of office files are plain files next to the folders
-        cacheDir.listFiles { f -> f.isFile && f.name.contains(".preview.pdf") && f.lastModified() < limit }?.forEach { it.delete() }
+    /**
+     * "Keep opened files for": removes the copies unused past the chosen days and over the quota, through the shared index, so a pinned
+     * file is never removed (the old per-folder rule ignored pins). Then what the index does not know, if it is old, is cleaned too:
+     * folders and preview PDFs made before the index existed, or that belong to no copy (the preview of an office file is not
+     * indexed). Those use the chosen days, or 30 when the choice is "always". Items that are pinned are kept. Call at start and about
+     * once a day.
+     */
+    override suspend fun sweepExpired() {
+        val ix = index ?: return
+        withContext(Dispatchers.IO) { sweep(ix, nowMs()) }
+    }
+
+    internal fun sweep(ix: LocalFileIndex, now: Long) {
+        runCatching { drop(ix.sweep(now)) }
+        val days = ix.keep.days.takeIf { it > 0 } ?: UNINDEXED_DAYS
+        val limit = now - TimeUnit.DAYS.toMillis(days.toLong())
+        val known = ix.knownFiles().map { it.substringBefore('/') }.toSet()
+        val pinned = ix.pinnedItems().map { (space, id) -> "${safe(space)}_${safe(id)}_" }
+        cacheDir.listFiles().orEmpty().forEach { f ->
+            val base = f.name.removeSuffix(".preview.pdf")
+            if (base in known || pinned.any { base.startsWith(it) }) return@forEach
+            val used = if (f.isDirectory) (f.listFiles()?.maxOfOrNull { it.lastModified() } ?: f.lastModified()) else f.lastModified()
+            if (used < limit) f.deleteRecursively()
+        }
     }
 
     override fun canShow(kind: PreviewKind) = kind == PreviewKind.IMAGE || kind == PreviewKind.PDF
@@ -164,6 +210,8 @@ class MacLocalFileHost(
 
     companion object {
         const val MAX_IMAGE_BYTES = 64L * 1024 * 1024
+        /** How long a folder or preview the index does not know stays when the choice is "always" (only the quota limits the indexed ones). */
+        const val UNINDEXED_DAYS = 30
 
         private fun safe(s: String) = s.map { if (it.isLetterOrDigit() || it == '-') it else '_' }.joinToString("")
         private fun safeBase(space: String, item: FileItem) = "${safe(space)}_${safe(item.id)}_${safe(item.etag)}"

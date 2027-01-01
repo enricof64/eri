@@ -40,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
+import kotlinx.coroutines.launch
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -141,6 +142,7 @@ internal fun FilesSettingsScreen(env: FilesEnv, openServer: () -> Unit, openDevi
     val hasInvitations = rememberHasInvitations(env)
     val hasLinks = Capability.EXTERNAL_LINKS in env.backend.capabilities
     var confirmSignOut by remember { mutableStateOf(false) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize().screenInsets()) {
             BrainTopBar(stringResource(Res.string.settings_title), onBack = close, backLabel = stringResource(Res.string.back))
@@ -156,6 +158,7 @@ internal fun FilesSettingsScreen(env: FilesEnv, openServer: () -> Unit, openDevi
                 }
                 HorizontalDivider(Modifier.padding(vertical = 8.dp))
                 BrainThemeSettingCard(stringResource(Res.string.theme_title), stringResource(Res.string.theme_blurb), stringArrayResource(Res.array.theme_options), Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+                env.keep?.let { KeepSettingCard(it, { scope.launch { env.local.sweepExpired() } }, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
                 Text(stringResource(Res.string.settings_files), Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 ListItem(headlineContent = { Text(stringResource(Res.string.server_title)) }, leadingContent = { Icon(Icons.Rounded.Settings, null) }, modifier = Modifier.clickable(onClick = openServer))
                 if (hasInvitations) {

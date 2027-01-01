@@ -128,6 +128,7 @@ internal class FilesRuntime(private val dev: DevLaunchConfig?) {
             account = account, onExitDemo = onExitDemo, connect = if (demo) null else connect, downloadsLabel = io.github.enricof64.eri.files.DeviceLabel.IPHONE,
             devices = if (demo) null else netDevices,
             locale = platform.Foundation.NSLocale.preferredLanguages.firstOrNull()?.toString()?.take(2),
+            keep = if (demo) null else io.github.enricof64.eri.files.KeepDays(db, owner),
         )
 
     /** Forgets what this phone kept of [owner]: cached listings, pins, offline copies, previews and queued uploads. The files on the server are not touched. */

@@ -129,6 +129,11 @@ class IosLocalFileHost(
             }
         }
 
+    /** "Keep opened files for": copies unused past the chosen days (pinned ones never) and over the quota go; see [LocalFileIndex.sweep]. */
+    override suspend fun sweepExpired() {
+        withContext(Dispatchers.Default) { runCatching { index.sweep(nowMs()).forEach(::dropCopy) } }
+    }
+
     /** The index names `<revision>/<name>`: the whole revision folder goes. */
     private fun dropCopy(file: String) = IosFiles.delete("$dir/${file.substringBefore('/')}")
 

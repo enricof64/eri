@@ -50,6 +50,14 @@
     <string name="shared_empty">Nessuno spazio è condiviso con te.</string>
     <string name="shared_note">Qui compaiono gli spazi e le cartelle condivisi con te.</string>
     <string name="offline_banner">Copia offline, salvata %1$s fa</string>
+    <string name="files_refreshing">Sto aggiornando…</string>
+    <string name="files_updated_ago">Aggiornato %1$s fa</string>
+    <string name="keep_title">Tieni i file aperti per</string>
+    <string name="keep_blurb">Un file che apri resta su questo dispositivo per questo tempo dall'ultimo uso, poi viene tolto da qui e resta nel cloud. I file che tieni offline non vengono mai tolti. Vale sempre anche un limite di spazio.</string>
+    <string name="keep_1d">1 giorno</string>
+    <string name="keep_7d">7 giorni</string>
+    <string name="keep_30d">30 giorni</string>
+    <string name="keep_always">Sempre (solo limite di spazio)</string>
     <string name="age_now">pochi istanti</string>
     <string name="age_minutes">%1$d min</string>
     <string name="age_hours">%1$d h</string>

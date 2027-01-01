@@ -13,6 +13,8 @@ import io.github.enricof64.eri.files.FilesRepository
 import io.github.enricof64.eri.files.FilesSchema
 import io.github.enricof64.eri.files.FilesSessionProvider
 import io.github.enricof64.eri.files.GatedBackend
+import io.github.enricof64.eri.files.KeepDays
+import io.github.enricof64.eri.files.LocalFileIndex
 import io.github.enricof64.eri.files.MacNameNormalizer
 import io.github.enricof64.eri.files.NativeBackend
 import io.github.enricof64.eri.files.SessionExchange
@@ -57,12 +59,15 @@ class MacContainer(val dirs: AppDirs, val config: ConfigStore = ConfigStore(dirs
                 changed()
             }
         }
-        val host = MacLocalFileHost(File(dirs.root, "local").also { it.mkdirs() }).also { it.prune() }
+        // the same index the phones use: last use, pins that protect a copy, the quota and "keep opened files for" (cleared by the screen at start and daily)
+        val pins = SqlPinStore(db, owner)
+        val host = MacLocalFileHost(File(dirs.root, "local").also { it.mkdirs() }, index = LocalFileIndex(db, owner, pins), nowMs = now)
         // the queue lives in the same database as the cache; the Files screen runs it while it is open (there is no background worker)
         val uploads = UploadManager(backend, SqlUploadStore(db, owner), host.uploadSource(), now, names = MacNameNormalizer).also { it.start() }
         return FilesEnv(
             backend, FilesRepository(backend, owner, SqlFilesCache(db), backendId = "native", now = now),
-            SqlPinStore(db, owner), host, now, false, uploads, null, address, MacNameNormalizer,
+            pins, host, now, false, uploads, null, address, MacNameNormalizer,
+            keep = KeepDays(db, owner),
         )
     }
 
