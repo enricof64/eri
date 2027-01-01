@@ -510,3 +510,35 @@ fn what_the_scan_cannot_read_is_never_part_of_a_set_nor_confirmable_with_it() {
         );
     }
 }
+
+/// The simulation with the guard as shipped and a person who confirms each held set: the no-delete generator keeps I8 (no
+/// file nobody deleted ends in the server's trash or as `deleted_on_server`), and the ordinary generator keeps every invariant.
+/// `ERI_SIM_GUARD_SEEDS` (default 2000 each).
+#[test]
+fn the_simulation_with_the_guard_on_keeps_its_invariants() {
+    use eri_sync_core::sim::scenario::{ModelSim, Opts, run_scenario};
+    let n = std::env::var("ERI_SIM_GUARD_SEEDS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(2000u64);
+    for no_delete in [true, false] {
+        let opts = Opts {
+            guard: true,
+            no_delete,
+            ..Opts::default()
+        };
+        let mut fails = Vec::new();
+        for seed in 0..n {
+            let mut srv = ModelSim::new();
+            if let Err(e) = run_scenario(seed, &mut srv, &opts) {
+                fails.push(e);
+            }
+        }
+        assert!(
+            fails.is_empty(),
+            "no_delete={no_delete}: {} of {n} seeds failed; first:\n{}",
+            fails.len(),
+            fails[0]
+        );
+    }
+}

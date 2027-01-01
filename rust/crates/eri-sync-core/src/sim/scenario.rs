@@ -389,6 +389,9 @@ pub struct Opts {
     /// The folders fail too: unreadable entries (permission, I/O, cloud placeholder), symlinks in place of entries, a
     /// permission taken away in the middle of a round. Off by default, so the recorded seeds keep their streams.
     pub fs_faults: bool,
+    /// The mass-delete guard as shipped (floor, share, cap, and every deletion of a resync held), with a person who confirms
+    /// each held set by its digest at the next round. Off by default (the guard is then out of the way, as it always was here).
+    pub guard: bool,
 }
 
 impl Default for Opts {
@@ -401,6 +404,7 @@ impl Default for Opts {
             suite: ("sim_model", "replay"),
             no_delete: false,
             fs_faults: false,
+            guard: false,
         }
     }
 }
@@ -479,10 +483,14 @@ impl<S: SimServer> Scenario<'_, S> {
             plan: PlanCfg {
                 device: format!("d{}", self.clients.len()),
                 ci_volume: ci,
-                mass_min: 1000,
-                // the simulation checks convergence and loss; holding a resync's deletions for a person is the guard's job,
-                // tested on its own (tests/mass_guard.rs)
-                hold_resync_deletes: false,
+                // the simulation checks convergence and loss; holding deletions for a person is the guard's job, tested on
+                // its own (tests/mass_guard.rs), and here only with `Opts::guard`
+                mass_min: if self.opts.guard {
+                    PlanCfg::default().mass_min
+                } else {
+                    1000
+                },
+                hold_resync_deletes: self.opts.guard,
                 ..PlanCfg::default()
             },
             first_sync: true,
@@ -1098,7 +1106,20 @@ impl<S: SimServer> Scenario<'_, S> {
                 if self.i8() {
                     self.check_no_phantom_delete(c);
                 }
-                if rep.guard.is_some() {
+                if self.opts.guard {
+                    // the person looks at the held set and says yes to exactly that one; the answer goes with the next rounds
+                    let d = &mut self.clients[c].engine.cfg.plan.mass_decision;
+                    match (&rep.guard, &rep.mass) {
+                        (Some(_), Some(m)) => {
+                            *d = Some(crate::plan::MassDecision::new(
+                                &m.digest,
+                                crate::plan::MassAction::Confirm,
+                            ))
+                        }
+                        _ if rep.quiet => *d = None,
+                        _ => {}
+                    }
+                } else if rep.guard.is_some() {
                     self.bad
                         .borrow_mut()
                         .push("a mass-delete guard tripped in a small scenario".into());
