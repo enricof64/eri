@@ -155,6 +155,9 @@
     <string name="share_in_started">Puoi chiudere. Il caricamento continua in background.</string>
     <string name="share_in_demo">Nella demo i caricamenti non sono disponibili</string>
     <string name="share_in_none">Niente da inviare</string>
+    <string name="reason_no_space">Il server ha finito lo spazio su disco.</string>
+    <string name="reason_busy">Il server è occupato.</string>
+    <string name="reason_internal">Il server ha avuto un problema.</string>
     <string name="share_status_retrying">Riproverà da solo.</string>
     <string name="share_in_keep_open">Tieni aperta l'app finché è caricato.</string>
     <string name="share_status_network">In attesa della rete</string>

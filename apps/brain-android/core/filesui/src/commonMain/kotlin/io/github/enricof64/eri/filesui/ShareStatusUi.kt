@@ -144,7 +144,7 @@ internal fun ShareStatus(
             // a full server or space keeps the file in the queue: say why, and that it tries again by itself
             track.retrying?.let { code ->
                 Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
-                    Text(stringResource(errorTextResource(FilesError.Other(code, 0))), style = BrainType.bodySmall, color = MaterialTheme.colorScheme.error)
+                    Text(stringResource(retryReasonResource(code)), style = BrainType.bodySmall, color = MaterialTheme.colorScheme.error)
                     Text(stringResource(Res.string.share_status_retrying), style = BrainType.bodySmall, color = BrainTheme.colors.t2)
                 }
             }

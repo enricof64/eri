@@ -155,6 +155,9 @@
     <string name="share_in_started">You can close this. The upload keeps going in the background.</string>
     <string name="share_in_demo">Uploads are not available in the demo</string>
     <string name="share_in_none">Nothing to send</string>
+    <string name="reason_no_space">The server is out of disk space.</string>
+    <string name="reason_busy">The server is busy.</string>
+    <string name="reason_internal">The server had a problem.</string>
     <string name="share_status_retrying">It will try again by itself.</string>
     <string name="share_in_keep_open">Keep the app open until it is uploaded.</string>
     <string name="share_status_network">Waiting for the network</string>

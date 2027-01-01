@@ -19,3 +19,10 @@ class ComposeStringsGuardTest {
         assertTrue(bad.isEmpty(), "a literal %% in a Compose resource is shown twice: $bad")
     }
 }
+
+class RetryReasonTest {
+    @Test fun aReasonThatIsRetriedByItselfHasNoTryAgainLaterOfItsOwn() {
+        assertTrue(retryReasonResource("no_space") != errorTextResource(io.github.enricof64.eri.files.FilesError.Other("no_space", 0)))
+        assertTrue(retryReasonResource("busy") != errorTextResource(io.github.enricof64.eri.files.FilesError.Other("busy", 0)))
+    }
+}

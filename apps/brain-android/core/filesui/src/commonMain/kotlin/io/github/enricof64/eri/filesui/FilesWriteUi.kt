@@ -149,6 +149,13 @@ internal fun UploadList(jobs: List<UploadJob>, onCancel: (String) -> Unit, onRet
                 TextButton({ live.forEach { onCancel(it.localId) } }) { Text(stringResource(Res.string.upload_cancel)) }
             }
             if (!sum.confirming) LinearProgressIndicator(progress = { sum.percent / 100f }, modifier = Modifier.fillMaxWidth())
+            // a problem that is retried by itself (full server, full space): say why nothing moves, once, for the first such file
+            live.firstNotNullOfOrNull { it.lastError?.takeIf { c -> !c.endsWith("network") } }?.let { code ->
+                Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
+                    Text(stringResource(retryReasonResource(code)), style = BrainType.meta, color = MaterialTheme.colorScheme.error)
+                    Text(stringResource(Res.string.share_status_retrying), style = BrainType.meta, color = BrainTheme.colors.t2)
+                }
+            }
         }
     }
     for (j in sum.blocked) {

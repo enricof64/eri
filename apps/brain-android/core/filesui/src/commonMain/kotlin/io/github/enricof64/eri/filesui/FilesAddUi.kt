@@ -177,7 +177,7 @@ internal fun SpacesAddButton(env: FilesEnv, spaces: List<Space>, modifier: Modif
             mine.all { it.state == UploadState.DONE } -> stringResource(Res.string.add_uploaded, name)
             // the last attempt failed for lack of network: say it waits for the network, not that it is about to leave
             mine.any { it.lastError?.endsWith("network") == true } -> stringResource(Res.string.add_waiting_network, name)
-            mine.any { it.lastError != null } -> stringResource(Res.string.add_retrying, stringResource(errorTextResource(FilesError.Other(mine.first { it.lastError != null }.lastError.orEmpty(), 0))))
+            mine.any { it.lastError != null } -> stringResource(Res.string.add_retrying, stringResource(retryReasonResource(mine.first { it.lastError != null }.lastError.orEmpty())))
             else -> stringResource(Res.string.add_in_queue, name)
         }
         val close = { queued = null; queuedIds = emptyList() }
