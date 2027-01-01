@@ -113,4 +113,39 @@ class LocalOpsTest {
             assertFalse(File(done.file, "link").exists())
         } finally { outside.deleteRecursively() }
     }
+
+    private val noRename: (File, File) -> Boolean = { _, _ -> false }
+
+    @Test fun crossVolumeMoveCopiesThenRemovesTheOriginal() {
+        file("src/a.txt", "one")
+        val r = LocalOps.move(File(tmp, "src"), dir("dst"), noRename) { it.deleteRecursively() }
+        val done = assertIs<LocalOps.Result.Done>(r)
+        assertEquals("one", File(done.file, "a.txt").readText())
+        assertFalse(File(tmp, "src").exists())
+    }
+
+    @Test fun removalFailingHalfWayKeepsTheWholeCopy() {
+        file("src/a.txt", "aaaa"); file("src/b.txt", "bbbb")
+        // removes one file, then fails: the original is part gone
+        val r = LocalOps.move(File(tmp, "src"), dir("dst"), noRename) { File(it, "a.txt").delete(); false }
+        val p = assertIs<LocalOps.Result.Partial>(r)
+        assertEquals("aaaa", File(p.file, "a.txt").readText())
+        assertEquals("bbbb", File(p.file, "b.txt").readText())
+        assertTrue(File(tmp, "src/b.txt").exists(), "what could not be removed stays")
+    }
+
+    @Test fun removalFailingBeforeTouchingAnythingDropsTheCopyAndKeepsTheOriginal() {
+        file("src/a.txt", "aaaa")
+        val r = LocalOps.move(File(tmp, "src"), dir("dst"), noRename) { false }
+        assertEquals(LocalOps.Result.Failed(LocalOps.Why.DENIED), r)
+        assertEquals("aaaa", File(tmp, "src/a.txt").readText())
+        assertEquals(0, File(tmp, "dst").listFiles()!!.size, "one coherent copy: the original")
+    }
+
+    @Test fun aRemovalThatThrowsNeverLeavesZeroCopies() {
+        file("src/a.txt", "aaaa"); file("src/b.txt", "bbbb")
+        val r = LocalOps.move(File(tmp, "src"), dir("dst"), noRename) { File(it, "a.txt").delete(); error("busy") }
+        assertIs<LocalOps.Result.Partial>(r)
+        assertTrue(File(tmp, "dst/src/a.txt").exists() && File(tmp, "dst/src/b.txt").exists())
+    }
 }

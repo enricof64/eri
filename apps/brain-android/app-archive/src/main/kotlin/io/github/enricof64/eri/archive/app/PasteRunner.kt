@@ -27,6 +27,7 @@ internal object PasteRunner {
         var done = 0
         var failed = 0
         var why: LocalOps.Why? = null
+        var partial = false
         val root = File(src.root)
         for (rel in src.paths) {
             currentCoroutineContext().ensureActive()
@@ -34,9 +35,13 @@ internal object PasteRunner {
             // a clipboard path is data: it must stay inside the volume, and never point into another app's folders
             val r = if (!inVolume(root, f) || LocalOps.isProtected(root, f) || LocalOps.isProtected(root, destDir)) LocalOps.Result.Failed(LocalOps.Why.PROTECTED)
             else if (mode == ClipMode.MOVE) LocalOps.move(f, destDir) else LocalOps.copy(f, destDir)
-            if (r is LocalOps.Result.Done) done++ else { failed++; if (why == null) why = (r as LocalOps.Result.Failed).why }
+            when (r) {
+                is LocalOps.Result.Done -> done++
+                is LocalOps.Result.Partial -> { done++; partial = true } // the copy is whole; leftovers of the original stay
+                is LocalOps.Result.Failed -> { failed++; if (why == null) why = r.why }
+            }
         }
-        OpSummary(done, failed, why)
+        OpSummary(done, failed, why, originalsStay = partial)
     }
 
     /** Two path parts, either of which may be empty. */

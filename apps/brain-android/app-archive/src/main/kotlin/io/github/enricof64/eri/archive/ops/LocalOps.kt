@@ -18,6 +18,8 @@ object LocalOps {
 
     sealed interface Result {
         data class Done(val file: File) : Result
+        /** The copy at [file] is whole and kept, but the original could not be removed completely: what is left of it stays. Recoverable, nothing is lost. */
+        data class Partial(val file: File) : Result
         data class Failed(val why: Why) : Result
     }
 
@@ -95,19 +97,32 @@ object LocalOps {
      * Moves [src] into [destDir]. The same folder is a no-op. On the same volume it is a rename; across volumes it is a copy, and the
      * original is removed only when the copy is whole.
      */
-    fun move(src: File, destDir: File): Result {
+    fun move(src: File, destDir: File): Result = move(src, destDir, File::renameTo, ::removeTree)
+
+    /**
+     * [move] with the rename and the removal of the original injectable (tests force the cross-volume path and a removal that fails
+     * half way). Rule: the copy is verified whole BEFORE the original is touched, and once the original has been touched the copy is
+     * never deleted. If the removal fails while the original is still whole, the copy is dropped (one coherent copy, the original); if
+     * it fails after some of the original is gone, the copy stays and the result is [Result.Partial]. Never zero copies.
+     */
+    internal fun move(src: File, destDir: File, rename: (File, File) -> Boolean, remove: (File) -> Boolean): Result {
         if (!src.exists()) return Result.Failed(Why.NOT_FOUND)
         if (!destDir.isDirectory) return Result.Failed(Why.NOT_FOUND)
         if (src.isDirectory && inside(destDir, src)) return Result.Failed(Why.INTO_ITSELF)
         if (runCatching { src.canonicalFile.parentFile == destDir.canonicalFile }.getOrDefault(false)) return Result.Done(src)
         val target = File(destDir, uniqueName(destDir, src.name))
-        if (src.renameTo(target)) return Result.Done(target)
+        if (rename(src, target)) return Result.Done(target)
         val copied = copy(src, destDir)
         if (copied !is Result.Done) return copied
-        val removed = runCatching { if (src.isDirectory) src.deleteRecursively() else src.delete() }.getOrDefault(false)
-        if (!removed) { copied.file.deleteRecursively(); return Result.Failed(Why.DENIED) }
-        return copied
+        val expected = sizeOf(copied.file)
+        val removed = runCatching { remove(src) }.getOrDefault(false)
+        if (removed || !src.exists()) return copied
+        // the original may be part gone now: only a still-whole original lets the copy go
+        if (sizeOf(src) == expected) { copied.file.deleteRecursively(); return Result.Failed(Why.DENIED) }
+        return Result.Partial(copied.file)
     }
+
+    private fun removeTree(f: File): Boolean = if (f.isDirectory) f.deleteRecursively() else f.delete()
 
     /** Renames [f] inside its folder. A name that is taken is refused, never replaced; a change of case only is allowed. */
     fun rename(f: File, newName: String): Result {
