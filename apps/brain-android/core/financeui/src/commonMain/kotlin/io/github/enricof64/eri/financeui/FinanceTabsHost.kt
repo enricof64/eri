@@ -33,6 +33,7 @@ private fun tabLabel(tab: FinanceTab, budgetOn: Boolean): String = stringResourc
         FinanceTab.CASHFLOW -> if (budgetOn) Res.string.bg_tab_budget else Res.string.tab_cashflow
         FinanceTab.SPENDING -> Res.string.tab_spending
         FinanceTab.PLAN -> Res.string.tab_plan
+        FinanceTab.INVESTMENTS -> Res.string.tab_investments
         FinanceTab.BENI -> Res.string.tab_beni
         FinanceTab.TOTALS -> Res.string.tab_totals
         FinanceTab.SPLIT -> Res.string.tab_split
@@ -45,25 +46,29 @@ private fun tabLabel(tab: FinanceTab, budgetOn: Boolean): String = stringResourc
  */
 @Composable
 internal fun TabsHost(session: FinanceSession, status: FinanceStatus?, scope: FinanceSection, dest: FinanceDest, onOpenAccount: (AccountSummary) -> Unit,
-    backHandler: @Composable (enabled: Boolean, onBack: () -> Unit) -> Unit = { _, _ -> }) {
-    // the bottom bar picks the destination; the tabs inside it (at most one segmented control) are what is left of the old tab strip
-    val tabs = FinanceNav.tabsOf(dest, visibleTabs(status, scope, demo = session.demo)).ifEmpty { listOf(visibleTabs(status, scope, demo = session.demo).first()) }
-    // the cash-flow layer is on (or the demo): the Cashflow tab becomes Budget, with Flows kept inside it. Off: the tab is the existing Flows screen, unchanged.
+    backHandler: @Composable (enabled: Boolean, onBack: () -> Unit) -> Unit = { _, _ -> }, onGoto: (FinanceTab) -> Unit = {}) {
+    // the cash-flow layer is on (or the demo): the Cashflow tab becomes Budget, with Flows kept inside it, and the Plan lives in Budget too. Off: the tab is the existing Flows screen, unchanged.
     val budgetOn = cashTabMode(status, scope, session.demo) == CashTabMode.BUDGET
+    // the bottom bar picks the destination; the tabs inside it (at most one segmented control) are what is left of the old tab strip
+    val all = visibleTabs(status, scope, demo = session.demo)
+    val tabs = FinanceNav.tabsOf(dest, all, budgetOn).ifEmpty { listOf(all.first()) }
+    val investTab = FinanceTab.INVESTMENTS in all
     var sel by rememberSaveable(scope.name, dest.name) { mutableStateOf(tabs.first().name) }
     val current = tabs.firstOrNull { it.name == sel } ?: tabs.first()
     Column(verticalArrangement = Arrangement.spacedBy(Space.cardGap)) {
         if (tabs.size > 1) Segmented(tabs, current, { tabLabel(it, budgetOn) }, { sel = it.name }, Modifier.fillMaxWidth())
         when (current) {
-            FinanceTab.OVERVIEW -> HomeScreen(session, onOpenAccount, extra = { NetWorthHistoryCard(session); OverviewCards(session) })
+            FinanceTab.OVERVIEW -> HomeScreen(session, onOpenAccount, hideInvestmentAccounts = investTab, extra = { NetWorthHistoryCard(session); OverviewCards(session, investmentsTab = investTab, onOpenInvestments = { onGoto(FinanceTab.INVESTMENTS) }) })
             FinanceTab.CASHFLOW -> {
                 val envelopes = session.demo || status?.envelopesVisible() == true
                 if (budgetOn) BudgetZone(session, envelopes, editable = session.demo || status?.cashflowEditable() == true)
                 else CashflowScreen(session, envelopes)
             }
             FinanceTab.SPENDING -> SpendingScreen(session)
+            FinanceTab.INVESTMENTS -> InvestmentsScreen(session, onOpenAccount)
             FinanceTab.PLAN -> PlanScreen(
                 session,
+                backHandler = backHandler,
                 subs = session.demo || status?.subscriptionsVisible() == true,
                 afford = session.demo || status?.affordabilityVisible() == true,
                 rules = session.demo || status?.rulesVisible() == true,

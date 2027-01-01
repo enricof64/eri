@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tab_investments">Investments</string>
+    <string name="inv_invested">Invested</string>
+    <string name="inv_chart_title">Value over time</string>
+    <string name="inv_chart_desc">Investment value from %1$s on %2$s to %3$s on %4$s</string>
+    <string name="inv_chart_note">The line includes the money you paid in, so a rise is not all gain. Returns are in each account.</string>
+    <string name="inv_too_short">Not enough history yet to draw the line.</string>
+    <string name="inv_accounts_title">Investment accounts</string>
+    <string name="inv_accounts_empty">No investment account is linked yet.</string>
+    <string name="inv_accounts_hint">Open an account for its holdings, performance, lots, movements and dividends.</string>
+    <string name="inv_card_desc">Investments, %1$s. Opens the Investments tab.</string>
+    <string name="inv_card_open">Open Investments</string>
+    <string name="pl_entry_open">Open %1$s</string>
+</resources>

@@ -14,8 +14,11 @@ import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.PieChart
 import androidx.compose.material.icons.rounded.Timeline
+import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.runtime.CompositionLocalProvider
 import io.github.enricof64.eri.finance.visibleTabs
+import io.github.enricof64.eri.finance.CashTabMode
+import io.github.enricof64.eri.finance.cashTabMode
 import io.github.enricof64.eri.ui.components.BrainTabBar
 import io.github.enricof64.eri.ui.components.NavSlot
 import io.github.enricof64.eri.ui.theme.PhoneColumnMaxWidth
@@ -274,7 +277,9 @@ private fun Shell(env: FinanceAppEnv, session: FinanceSession, account: FinanceA
     val current = FinanceSection.entries.firstOrNull { it.name == scopeSel }?.takeIf { it in sections } ?: FinanceSection.HOME
     val tabs = visibleTabs((loaded as? FinanceLoad.Ready)?.data, current, demo = session.demo)
     var destSel by rememberSaveable { mutableStateOf(FinanceDest.OVERVIEW.name) }
-    val dest = FinanceNav.resolve(destSel, tabs)
+    // the cash-flow layer decides where the Plan and the Investments live (see FinanceNav): inside Budget / its own place, or the wrapper layout
+    val budgetOn = cashTabMode((loaded as? FinanceLoad.Ready)?.data, current, session.demo) == CashTabMode.BUDGET
+    val dest = FinanceNav.resolve(destSel, tabs, budgetOn)
     val body = when {
         loaded is FinanceLoad.Loading && !session.demo -> ShellBody.LOADING
         loaded is FinanceLoad.Unavailable && !session.demo -> ShellBody.UNAVAILABLE
@@ -308,15 +313,15 @@ private fun Shell(env: FinanceAppEnv, session: FinanceSession, account: FinanceA
                             ShellBody.LOADING -> LoadingSkeleton()
                             ShellBody.UNAVAILABLE -> StateCard((loaded as FinanceLoad.Unavailable).reason, onRetry = { reload++ })
                             ShellBody.OFF -> StateCard((loaded as FinanceLoad.Ready<FinanceStatus>).data.offReason(), onRetry = { reload++ })
-                            else -> TabsHost(session, (loaded as? FinanceLoad.Ready)?.data, current, dest, session.portfolio::open, env.backHandler)
+                            else -> TabsHost(session, (loaded as? FinanceLoad.Ready)?.data, current, dest, session.portfolio::open, env.backHandler, onGoto = { t -> destSel = FinanceNav.destOf(t, budgetOn).name })
                         }
                     }
                 }
             }
         }
         }
-        if (body == ShellBody.TABS && FinanceNav.barVisible(tabs)) {
-            val on = FinanceNav.destinations(tabs)
+        if (body == ShellBody.TABS && FinanceNav.barVisible(tabs, budgetOn)) {
+            val on = FinanceNav.destinations(tabs, budgetOn)
             BrainTabBar(on.map { navSlot(it) }, on.indexOf(dest), { destSel = on[it].name })
         }
     }
@@ -338,5 +343,6 @@ private fun navSlot(d: FinanceDest): NavSlot = when (d) {
     FinanceDest.OVERVIEW -> NavSlot(stringResource(Res.string.tab_overview), Icons.Rounded.Dashboard)
     FinanceDest.BUDGET -> NavSlot(stringResource(Res.string.bg_tab_budget), Icons.Rounded.PieChart)
     FinanceDest.PLAN -> NavSlot(stringResource(Res.string.tab_plan), Icons.Rounded.Timeline)
+    FinanceDest.INVESTMENTS -> NavSlot(stringResource(Res.string.tab_investments), Icons.AutoMirrored.Rounded.TrendingUp)
     FinanceDest.ASSETS -> NavSlot(stringResource(Res.string.tab_beni), Icons.Rounded.AccountBalance)
 }

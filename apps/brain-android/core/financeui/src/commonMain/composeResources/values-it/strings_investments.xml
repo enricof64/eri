@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tab_investments">Investimenti</string>
+    <string name="inv_invested">Investito</string>
+    <string name="inv_chart_title">Valore nel tempo</string>
+    <string name="inv_chart_desc">Valore degli investimenti da %1$s del %2$s a %3$s del %4$s</string>
+    <string name="inv_chart_note">La linea include i soldi che hai versato, quindi una salita non è tutta guadagno. I rendimenti sono in ogni conto.</string>
+    <string name="inv_too_short">Non c'è ancora abbastanza storico per tracciare la linea.</string>
+    <string name="inv_accounts_title">Conti di investimento</string>
+    <string name="inv_accounts_empty">Nessun conto di investimento collegato per ora.</string>
+    <string name="inv_accounts_hint">Apri un conto per vedere posizioni, rendimenti, lotti, movimenti e dividendi.</string>
+    <string name="inv_card_desc">Investimenti, %1$s. Apre la scheda Investimenti.</string>
+    <string name="inv_card_open">Apri Investimenti</string>
+    <string name="pl_entry_open">Apri %1$s</string>
+</resources>
