@@ -8,7 +8,9 @@ import io.github.enricof64.eri.files.FakeBackend
 import io.github.enricof64.eri.files.FilesAddressStore
 import io.github.enricof64.eri.files.FilesBackend
 import io.github.enricof64.eri.files.FilesConnectionTest
+import io.github.enricof64.eri.files.FilesAccountGuard
 import io.github.enricof64.eri.files.FilesEndpoint
+import io.github.enricof64.eri.files.FilesOwnerData
 import io.github.enricof64.eri.files.FilesRepository
 import io.github.enricof64.eri.files.FilesSchema
 import io.github.enricof64.eri.files.FilesSessionProvider
@@ -34,6 +36,12 @@ import java.io.File
  * provider per account. The ERI token goes to brain-assist ONLY; the Files host gets a short-lived session (an `erif_` device
  * token is the Files host's own credential and goes to it as it is).
  */
+private const val OWNER = "mac"
+
+/** Which account the database holds: a hash of the server and the credential (the credential itself is never stored). */
+internal fun accountKey(c: MacConfig): String =
+    java.security.MessageDigest.getInstance("SHA-256").digest("${c.serverUrl.trim().trimEnd('/')}|${c.token}".toByteArray()).joinToString("") { "%02x".format(it) }
+
 class MacContainer(val dirs: AppDirs, val config: ConfigStore = ConfigStore(dirs)) {
     val http = brainHttpClient()
     private val db: SqlDb by lazy { openMacSqlDb(dirs.ensure().db.path, FilesSchema) }
@@ -48,7 +56,9 @@ class MacContainer(val dirs: AppDirs, val config: ConfigStore = ConfigStore(dirs
         val provider = FilesSessionProvider(mint = { eri -> SessionExchange(c.serverUrl, { eri }, http).mint(eri) }, nowMs = now)
         val token: suspend () -> String = { provider.tokenFor(c.token) }
         val backend: FilesBackend = GatedBackend(NativeBackend(base, token, http, onUnauthorized = { provider.rejected() }))
-        val owner = "mac"
+        val owner = OWNER
+        // one fixed owner name: another account must never see this one's cached lists, pins or copies
+        if (FilesAccountGuard.claim(db, owner, accountKey(c)) != null) File(dirs.root, "local").deleteRecursively()
         val address = object : FilesAddressStore {
             override val serverUrl: String = c.serverUrl
             override val filesUrl: String? = c.filesUrl
@@ -69,6 +79,12 @@ class MacContainer(val dirs: AppDirs, val config: ConfigStore = ConfigStore(dirs
             pins, host, now, false, uploads, null, address, MacNameNormalizer,
             keep = KeepDays(db, owner),
         )
+    }
+
+    /** Forgets what this Mac kept of the account: cached lists, pins, copies, the queue (sign-out). The files on the server are not touched. */
+    fun wipeLocal() {
+        runCatching { FilesOwnerData.wipe(db, OWNER) }
+        File(dirs.root, "local").deleteRecursively()
     }
 
     /** The filing notices of the account: brain-assist with the person's ERI token; in the demo, invented lines. */

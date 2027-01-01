@@ -63,8 +63,7 @@ object FilesOwnerData {
     fun wipe(db: SqlDb, owner: String): Wiped {
         val copies = db.query("SELECT file FROM local_file WHERE owner = ?", listOf(owner)) { it.string("file") }
         val sources = SqlUploadStore(db, owner).load().map { it.source }
-        val like = (owner + "|").replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
-        db.execute("DELETE FROM cache WHERE key LIKE ? ESCAPE '\\'", like)
+        clearCache(db, owner)
         db.execute("DELETE FROM pin WHERE owner = ?", owner)
         db.execute("DELETE FROM local_file WHERE owner = ?", owner)
         db.execute("DELETE FROM upload_job WHERE owner = ?", owner)
@@ -72,7 +71,41 @@ object FilesOwnerData {
         return Wiped(copies, sources)
     }
 
+    /** Deletes only the owner's cached answers (lists, spaces): what a screen may show before the server answers. */
+    fun clearCache(db: SqlDb, owner: String) {
+        val like = (owner + "|").replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        db.execute("DELETE FROM cache WHERE key LIKE ? ESCAPE '\\'", like)
+    }
+
     class Wiped(val localCopies: List<String>, val uploadSources: List<String>)
+}
+
+/**
+ * A host with ONE fixed owner name (the Mac app: `mac`) must not show one account's cached lists to the next account. [claim] records
+ * which account the owner's data belongs to ([accountKey]: a hash of server and credential, never the credential itself). Another
+ * account wipes everything of the owner; a file from before this existed (no key) only loses its cached answers, so pins and kept
+ * copies of the person's own survive an update. Hosts whose owner is already unique per profile (Android, iOS) need no claim.
+ */
+object FilesAccountGuard {
+    private const val NAME = "account_key"
+
+    /** The wipe to carry out on disk, or null when nothing besides cached answers was removed. */
+    fun claim(db: SqlDb, owner: String, accountKey: String): FilesOwnerData.Wiped? {
+        val had = db.query("SELECT value FROM setting WHERE owner = ? AND name = ?", listOf(owner, NAME)) { it.string("value") }.firstOrNull()
+        if (had == accountKey) return null
+        val wiped = if (had == null) { FilesOwnerData.clearCache(db, owner); null } else FilesOwnerData.wipe(db, owner)
+        db.execute("INSERT OR REPLACE INTO setting(owner, name, value) VALUES (?, ?, ?)", owner, NAME, accountKey)
+        return wiped
+    }
+}
+
+/** The one rule of "unused for N days", for the files a host keeps outside the index (office previews, older layouts). */
+object KeepExpiry {
+    /** What "always" means for a file the quota does not cover: a month. */
+    const val UNINDEXED_DAYS = 30
+
+    fun isExpired(usedMs: Long, nowMs: Long, keepDays: Int, pinned: Boolean): Boolean =
+        !pinned && usedMs < nowMs - (keepDays.takeIf { it > 0 } ?: UNINDEXED_DAYS) * LocalFileIndex.DAY_MS
 }
 
 /** [FilesCache] over SQLite. Keys already carry the owner and the backend (see [FilesRepository]), so entries never mix. */
@@ -215,16 +248,17 @@ class LocalFileIndex(
      * Returns the file names to delete. Pinned items are never touched; a row in [protect] (a copy a viewer has open) stays. Call when the
      * app opens and about every 24 hours while it is open. With "always" (0 days) only the quota applies.
      */
-    fun sweep(now: Long, protect: Set<String> = emptySet()): List<String> {
+    fun sweep(now: Long, protect: Set<String> = emptySet(), usedAt: (LocalFile) -> Long = { it.lastUsedMs }): List<String> {
         val days = keep.days
         val gone = ArrayList<String>()
         if (days > 0) {
             val limit = now - days * DAY_MS
             val pinned = pinnedKeys()
-            val old = db.query("SELECT * FROM local_file WHERE owner = ? AND last_used < ?", listOf(owner, limit.toString())) {
+            // the row's last use is a lower bound: a host that knows a later use (the file was touched elsewhere) says so in [usedAt]
+            val old = db.query("SELECT * FROM local_file WHERE owner = ?", listOf(owner)) {
                 LocalFile(it.string("space"), it.string("item_id"), it.string("etag"), it.string("file"), it.long("size"), it.long("last_used"))
             }
-                .filter { (it.space + "/" + it.itemId) !in pinned && key(it) !in protect }
+                .filter { (it.space + "/" + it.itemId) !in pinned && key(it) !in protect && maxOf(it.lastUsedMs, usedAt(it)) < limit }
             for (r in old) {
                 db.execute("DELETE FROM local_file WHERE owner = ? AND space = ? AND item_id = ? AND etag = ?", owner, r.space, r.itemId, r.etag)
                 gone += r.file

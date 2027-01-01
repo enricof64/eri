@@ -136,4 +136,33 @@ class BrowseCacheFirstTest {
         gate.complete(Unit); slowGo.join()
         assertEquals(1, ctl.state.value.crumbs.size)
     }
+
+    @Test fun aFolderNeverOpenedOfflineShowsTheErrorAloneNotTheBannerOfTheFolderBefore() = runTest(UnconfinedTestDispatcher()) {
+        primeCache()
+        val alice = fake.spaces().first { it.name == "alice" }
+        val ctl = controller()
+        fake.failures.add(FilesError.Unreachable())
+        ctl.openSpace(alice)
+        assertNotNull(ctl.state.value.offline, "the cached folder shows the offline banner")
+        val taxes = ctl.state.value.entries.first { it.item.name == "Taxes" }   // never opened: no cache
+        fake.failures.add(FilesError.Unreachable())
+        ctl.open(taxes)
+        val s = ctl.state.value
+        assertNull(s.offline, "no stale banner next to the error")
+        assertNotNull(s.error); assertTrue(s.entries.isEmpty())
+    }
+
+    @Test fun whileAnUncachedFolderLoadsTheBannerOfTheFolderBeforeIsGone() = runTest(UnconfinedTestDispatcher()) {
+        primeCache()
+        val alice = fake.spaces().first { it.name == "alice" }
+        val ctl = controller()
+        fake.failures.add(FilesError.Unreachable())
+        ctl.openSpace(alice)
+        val taxes = ctl.state.value.entries.first { it.item.name == "Taxes" }
+        val gate = CompletableDeferred<Unit>().also { slow.gate = it }
+        val job = launch { ctl.open(taxes) }
+        runCurrent()
+        assertNull(ctl.state.value.offline); assertTrue(ctl.state.value.loading)
+        gate.complete(Unit); job.join()
+    }
 }

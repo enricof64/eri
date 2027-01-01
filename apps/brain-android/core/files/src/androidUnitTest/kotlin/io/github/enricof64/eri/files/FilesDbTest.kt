@@ -224,6 +224,39 @@ class FilesDbTest {
         assertEquals(7, KeepDays(db, "alice").days, "sign-out forgets the choice")
     }
 
+    @Test fun aLaterFileDateKeepsACopyThatWasLastOpenedLongAgo() {
+        val idx = LocalFileIndex(db, "alice", SqlPinStore(db, "alice"))
+        idx.record(LocalFile("alice", "a", "1", "fa", 10, 0)); idx.record(LocalFile("alice", "b", "1", "fb", 10, 0))
+        assertEquals(listOf("fb"), idx.sweep(30 * day, usedAt = { if (it.file == "fa") 29 * day else 0 }))
+    }
+
+    @Test fun anotherAccountNeverSeesTheCacheOfTheOneBefore() {
+        val pins = SqlPinStore(db, "mac")
+        SqlFilesCache(db).put("mac|native|folder|alice||", CachedEntry("[1]", 1))
+        pins.put(Pin("alice", "i1", "a.pdf", "1-aa", 10, 5))
+        LocalFileIndex(db, "mac", pins).record(LocalFile("alice", "i1", "1-aa", "f1", 10, 5))
+        // first run of this code over an existing file: no key yet, only the cached answers go
+        assertNull(FilesAccountGuard.claim(db, "mac", "k1"))
+        assertNull(SqlFilesCache(db).get("mac|native|folder|alice||"))
+        assertEquals(1, pins.all().size)
+        // the same account again: nothing happens
+        SqlFilesCache(db).put("mac|native|folder|alice||", CachedEntry("[1]", 1))
+        assertNull(FilesAccountGuard.claim(db, "mac", "k1"))
+        assertEquals("[1]", SqlFilesCache(db).get("mac|native|folder|alice||")?.json)
+        // another account: everything of the owner goes, the files to delete are named
+        val wiped = FilesAccountGuard.claim(db, "mac", "k2")
+        assertEquals(listOf("f1"), wiped?.localCopies)
+        assertNull(SqlFilesCache(db).get("mac|native|folder|alice||")); assertTrue(pins.all().isEmpty())
+        assertNull(FilesAccountGuard.claim(db, "mac", "k2"))
+    }
+
+    @Test fun theRuleForFilesOutsideTheIndex() {
+        assertTrue(KeepExpiry.isExpired(0, 8 * day, 7, pinned = false))
+        assertTrue(!KeepExpiry.isExpired(0, 8 * day, 7, pinned = true))
+        assertTrue(!KeepExpiry.isExpired(0, 29 * day, 0, pinned = false), "always: a month for what the quota does not cover")
+        assertTrue(KeepExpiry.isExpired(0, 31 * day, 0, pinned = false))
+    }
+
     /** A version 2 file (before this setting) opens with the new table and keeps what it had. */
     @Test fun aVersion2DatabaseGainsTheSettingTable() {
         val name = "files-v2-${System.nanoTime()}.db"

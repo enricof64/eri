@@ -76,8 +76,8 @@ fun MacApp(container: MacContainer, engine: SyncEngine, texts: MacTexts = MacTex
         Box(Modifier.fillMaxSize().padding(0.dp)) {
             when {
                 env == null && config == null -> Connect(texts, onConnect = { container.config.save(it); config = it }, onDemo = { demo = true })
-                env == null -> Message(if (config?.let { TransportPolicy.refusesAny(it.serverUrl, it.filesUrl) } == true) texts.plainHttpRefused else texts.notConfigured, texts.signOut) { container.config.clear(); config = null }
-                else -> Shell(env, config, demo, texts, engine, remember(config, demo) { container.noticesFor(config, demo) }, onSignOut = { engine.stopAll(); container.config.clear(); config = null; demo = false })
+                env == null -> Message(if (config?.let { TransportPolicy.refusesAny(it.serverUrl, it.filesUrl) } == true) texts.plainHttpRefused else texts.notConfigured, texts.signOut) { container.wipeLocal(); container.config.clear(); config = null }
+                else -> Shell(env, config, demo, texts, engine, remember(config, demo) { container.noticesFor(config, demo) }, onSignOut = { engine.stopAll(); container.wipeLocal(); container.config.clear(); config = null; demo = false })
             }
         }
       }

@@ -61,6 +61,14 @@ internal object IosFiles {
 
     fun delete(path: String) { fm.removeItemAtPath(path, null) }
 
+    /** The names inside [path] (empty when there is none). */
+    fun list(path: String): List<String> = (fm.contentsOfDirectoryAtPath(path, null) ?: emptyList<Any?>()).mapNotNull { it as? String }
+
+    /** When [path] was last modified, in epoch milliseconds (now when unknown: an unreadable date never expires a file). */
+    fun modifiedMs(path: String): Long =
+        (fm.attributesOfItemAtPath(path, null)?.get(platform.Foundation.NSFileModificationDate) as? platform.Foundation.NSDate)
+            ?.let { (it.timeIntervalSince1970 * 1000).toLong() } ?: Long.MAX_VALUE
+
     fun mkdirs(path: String) { fm.createDirectoryAtPath(path, true, null, null) }
 
     fun move(from: String, to: String): Boolean { fm.removeItemAtPath(to, null); return fm.moveItemAtPath(from, to, null) }

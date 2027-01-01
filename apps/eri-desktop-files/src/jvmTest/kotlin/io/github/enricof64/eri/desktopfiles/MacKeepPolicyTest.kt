@@ -29,6 +29,9 @@ class MacKeepPolicyTest {
 
     @AfterTest fun close() { db.close(); root.deleteRecursively() }
 
+    /** The file's own date is the real clock's: pin it to the test clock so the tests do not depend on today's date. */
+    private fun stamp(path: String, at: Long = now): String = path.also { File(it).setLastModified(at) }
+
     private fun index(cap: Long = LocalFileIndex.DEFAULT_CAP) = LocalFileIndex(db, "mac", pins, cap)
     private fun host(ix: LocalFileIndex) = MacLocalFileHost(File(root, "local"), open = {}, index = ix, nowMs = { now })
 
@@ -41,7 +44,7 @@ class MacKeepPolicyTest {
     @Test fun aCopyNotUsedForTheChosenDaysGoesAndStaysInTheCloud(): Unit = runBlocking {
         val ix = index(); val h = host(ix)
         val a = item("a.bin")
-        val path = h.fetch(fake, "alice", a) {}
+        val path = stamp(h.fetch(fake, "alice", a) {})
         val preview = File(path).parentFile.parentFile.resolve(File(path).parentFile.name + ".preview.pdf").apply { writeText("pdf") }
         now += 6 * day
         h.sweep(ix, now)
@@ -55,10 +58,21 @@ class MacKeepPolicyTest {
         assertTrue(File(h.fetch(fake, "alice", a) {}).isFile)
     }
 
+    @Test fun aCopyEditedInAnotherAppCountsAsUsedByItsFileDate(): Unit = runBlocking {
+        val ix = index(); val h = host(ix)
+        val edited = stamp(h.fetch(fake, "alice", item("e.bin")) {})
+        val untouched = stamp(h.fetch(fake, "alice", item("u.bin")) {})
+        now += 8 * day
+        File(edited).setLastModified(now - 2 * day)   // changed elsewhere two days ago; last opened here 8 days ago
+        h.sweep(ix, now)
+        assertTrue(File(edited).isFile, "the later file date wins over the last open")
+        assertFalse(File(untouched).exists())
+    }
+
     @Test fun usingACopyRestartsItsClock(): Unit = runBlocking {
         val ix = index(); val h = host(ix)
         val a = item("a.bin")
-        val path = h.fetch(fake, "alice", a) {}
+        val path = stamp(h.fetch(fake, "alice", a) {})
         now += 6 * day
         h.fetch(fake, "alice", a) {}   // opened again
         now += 6 * day
@@ -69,7 +83,7 @@ class MacKeepPolicyTest {
     @Test fun aPinnedFileIsNeverRemovedByTimeOrByQuota(): Unit = runBlocking {
         val ix = index(cap = 1_000); val h = host(ix)
         val a = item("a.bin", 2_000)
-        val path = h.fetch(fake, "alice", a) {}
+        val path = stamp(h.fetch(fake, "alice", a) {})
         pins.put(Pin("alice", a.id, "Docs/a.bin", a.etag, a.size, now))
         ix.keep.days = 1
         now += 400 * day
@@ -101,16 +115,16 @@ class MacKeepPolicyTest {
     @Test fun theQuotaRemovesTheLeastRecentlyUsedFirst(): Unit = runBlocking {
         val ix = index(cap = 3_000); val h = host(ix)
         val a = item("a.bin", 2_000); val b = item("b.bin", 2_000)
-        val pa = h.fetch(fake, "alice", a) {}
+        val pa = stamp(h.fetch(fake, "alice", a) {})
         now += 1_000
-        val pb = h.fetch(fake, "alice", b) {}   // 4000 > 3000: the older one goes
+        val pb = stamp(h.fetch(fake, "alice", b) {})   // 4000 > 3000: the older one goes
         assertFalse(File(pa).exists()); assertTrue(File(pb).isFile)
     }
 
     @Test fun aCopyMadeBeforeTheIndexIsAdoptedWhenOpened(): Unit = runBlocking {
         val ix = index(); val h = host(ix)
         val a = item("a.bin", 2_000)
-        val path = h.fetch(fake, "alice", a) {}
+        val path = stamp(h.fetch(fake, "alice", a) {})
         db.execute("DELETE FROM local_file")   // as if the copy had never been indexed
         assertEquals(path, h.fetch(fake, "alice", a) {})
         assertTrue(ix.knownFiles().isNotEmpty(), "it is in the index now, so the clock and the quota cover it")
@@ -122,5 +136,13 @@ class MacKeepPolicyTest {
         h.fetch(fake, "alice", a) {}
         h.forget("alice", a.id)
         assertTrue(ix.knownFiles().isEmpty())
+    }
+
+    @Test fun theAccountKeyTellsAccountsApartWithoutHoldingTheToken() {
+        val a = MacConfig("https://files.example.test/", null, "erif_tokenA")
+        assertEquals(accountKey(a), accountKey(a.copy(serverUrl = "https://files.example.test", filesUrl = "https://other.example.test")), "a changed files address is the same account")
+        assertFalse(accountKey(a) == accountKey(a.copy(token = "erif_tokenB")))
+        assertFalse(accountKey(a) == accountKey(a.copy(serverUrl = "https://files2.example.test")))
+        assertFalse("tokenA" in accountKey(a))
     }
 }

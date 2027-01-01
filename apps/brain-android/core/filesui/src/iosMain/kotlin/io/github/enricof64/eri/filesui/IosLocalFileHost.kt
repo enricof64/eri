@@ -21,6 +21,7 @@ import io.github.enricof64.eri.files.FileItem
 import io.github.enricof64.eri.files.FilesBackend
 import io.github.enricof64.eri.files.IosNameNormalizer
 import io.github.enricof64.eri.files.LocalFile
+import io.github.enricof64.eri.files.KeepExpiry
 import io.github.enricof64.eri.files.LocalFileIndex
 import io.github.enricof64.eri.files.PreviewKind
 import io.github.enricof64.eri.files.UploadSource
@@ -131,7 +132,20 @@ class IosLocalFileHost(
 
     /** "Keep opened files for": copies unused past the chosen days (pinned ones never) and over the quota go; see [LocalFileIndex.sweep]. */
     override suspend fun sweepExpired() {
-        withContext(Dispatchers.Default) { runCatching { index.sweep(nowMs()).forEach(::dropCopy) } }
+        withContext(Dispatchers.Default) {
+            runCatching { index.sweep(nowMs()).forEach(::dropCopy) }
+            runCatching { sweepPreviews() }
+        }
+    }
+
+    /** The office preview PDFs are not in the index: each item's preview folder follows the same days (a month for "always"), pinned items excepted. */
+    private fun sweepPreviews() {
+        val now = nowMs(); val days = index.keep.days
+        val pinned = index.pinnedItems().map { (space, id) -> safeBase(space, id) }.toSet()
+        for (name in IosFiles.list(previews)) {
+            val path = "$previews/$name"
+            if (KeepExpiry.isExpired(IosFiles.modifiedMs(path), now, days, pinned = name in pinned)) IosFiles.delete(path)
+        }
     }
 
     /** The index names `<revision>/<name>`: the whole revision folder goes. */

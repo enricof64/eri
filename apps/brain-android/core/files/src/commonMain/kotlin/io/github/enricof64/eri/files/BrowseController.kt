@@ -154,7 +154,7 @@ class BrowseController(
             )
         } else {
             _state.value = _state.value.copy(
-                crumbs = crumbs, loading = true, refreshing = false, error = null, entries = emptyList(), next = null, stale = null, updatedAtMs = null,
+                crumbs = crumbs, loading = true, refreshing = false, error = null, entries = emptyList(), next = null, offline = null, stale = null, updatedAtMs = null,
             )
         }
         val r = repo.folder(c.space, c.id, c.path)
@@ -163,7 +163,7 @@ class BrowseController(
         when (r) {
             // a refusal (sign-in, forbidden, gone) is never masked by the old list that was shown while asking
             is FilesLoad.Failed -> _state.value = _state.value.copy(
-                loading = false, refreshing = false, stale = null, entries = emptyList(), next = null, error = r.error,
+                loading = false, refreshing = false, offline = null, stale = null, entries = emptyList(), next = null, error = r.error,
             )
             is FilesLoad.Ready -> {
                 _state.value = BrowseState(

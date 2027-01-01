@@ -134,7 +134,8 @@ class MacLocalFileHost(
     }
 
     internal fun sweep(ix: LocalFileIndex, now: Long) {
-        runCatching { drop(ix.sweep(now)) }
+        // a copy edited in another app and not reopened here is still in use: its file date counts when it is later than the last open
+        runCatching { drop(ix.sweep(now, usedAt = { f -> File(cacheDir, f.file).lastModified() })) }
         val days = ix.keep.days.takeIf { it > 0 } ?: UNINDEXED_DAYS
         val limit = now - TimeUnit.DAYS.toMillis(days.toLong())
         val known = ix.knownFiles().map { it.substringBefore('/') }.toSet()
