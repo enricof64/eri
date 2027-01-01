@@ -87,6 +87,8 @@
   "error.files.timeout": "Il server ci ha messo troppo a rispondere.",
   "error.files.decode": "La risposta del server non è stata capita: forse serve aggiornare l'app.",
   "error.files.capability_missing": "Questo archivio non supporta l'azione.",
+  "error.files.local_copy": "Non è stato possibile salvare questo file sul dispositivo. Controlla che ci sia spazio libero e riprova.",
+  "error.files.no_app": "Nessuna app su questo dispositivo può aprire questo tipo di file.",
   "error.files.lifetime_cap": "Questo link ha già la durata massima consentita. Creane uno nuovo.",
   "error.files.not_active": "Questo link è terminato (scaduto o revocato) e non si può modificare. Creane uno nuovo.",
   "error.files.changed": "Un file è cambiato mentre il link veniva creato. Riprova.",

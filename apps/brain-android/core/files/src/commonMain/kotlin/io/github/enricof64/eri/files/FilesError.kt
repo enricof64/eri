@@ -62,6 +62,10 @@ sealed class FilesError(val code: String, val retry: Retry, message: String, cau
     class Unreachable(m: String = "", cause: Throwable? = null) : FilesError("network", Retry.LATER, m, cause)
     class Timeout(m: String = "", cause: Throwable? = null) : FilesError("timeout", Retry.LATER, m, cause)
     class Decode(m: String = "", cause: Throwable? = null) : FilesError("decode", Retry.NEVER, m, cause)
+    /** The copy on this device could not be made or kept (disk full, storage error, a short download): nothing usable was left behind. */
+    class LocalCopy(m: String = "", cause: Throwable? = null) : FilesError("local_copy", Retry.LATER, m, cause)
+    /** No app on this device opens this kind of file ("Open with"). */
+    class NoApp(m: String = "", cause: Throwable? = null) : FilesError("no_app", Retry.NEVER, m, cause)
     /** The backend lacks [capability]: the UI should have hidden the action; this is the safety net. */
     class CapabilityMissing(val capability: Capability) : FilesError("capability_missing", Retry.NEVER, "backend lacks $capability")
     class Other(code: String, val status: Int, m: String = "") : FilesError(code, if (status >= 500) Retry.LATER else Retry.NEVER, m)
@@ -72,7 +76,7 @@ sealed class FilesError(val code: String, val retry: Retry, message: String, cau
             "stale_revision", "item_mismatch", "name_exists", "parent_missing", "cycle", "not_found", "invalid_name", "external_change",
             "op_id_reused", "dir_rev_required", "quota", "no_space", "too_large", "size_mismatch", "hash_mismatch", "locked", "offset",
             "resync", "forbidden", "unauthorized", "client_render", "unsupported", "busy", "internal", "network", "timeout", "decode",
-            "capability_missing",
+            "capability_missing", "local_copy", "no_app",
             // public links (`/v1/share-links`): codes that only these routes have
             "lifetime_cap", "not_active", "changed", "blocked", "too_many_files", "bad_name", "scan_unavailable", "unscanned",
         )

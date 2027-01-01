@@ -84,20 +84,30 @@ class IosLocalFileHost(
                     while (offset < item.size) {
                         val b = backend.readContent(space, item.id, offset, minOf(chunk, item.size - offset))
                         if (b.isEmpty()) break
-                        IosFiles.append(part, b); offset += b.size
+                        // a failed write throws: a truncated file is never counted as progress
+                        try { IosFiles.append(part, b) } catch (e: Exception) { IosFiles.delete(part); throw e }
+                        offset += b.size
                         onProgress(if (item.size > 0) offset.toFloat() / item.size else 1f)
                     }
-                    if (offset != item.size) throw FilesError.Other("local_copy", 0, "the server stopped before the end of the file")
+                    if (offset != item.size) throw FilesError.LocalCopy("the server stopped before the end of the file")
+                    // what is on disk, not what the loop counted, decides
+                    if (IosFiles.size(part) != item.size) throw FilesError.LocalCopy("the file on disk is shorter than it should be")
                     // a failed move is not fatal when the finished copy is already there; otherwise it is an error the caller handles
                     if (!IosFiles.move(part, out)) {
                         if (IosFiles.exists(out) && IosFiles.size(out) == item.size) IosFiles.delete(part)
-                        else throw FilesError.Other("local_copy", 0, "cannot finish the local copy")
+                        else throw FilesError.LocalCopy("cannot finish the local copy")
                     }
+                    index.record(LocalFile(space, item.id, item.etag, "$base/${IosNameNormalizer.nfc(item.name)}", IosFiles.size(out), nowMs()))
+                        .filter { it.substringBefore('/') != base }.forEach(::dropCopy)
+                    if (!IosFiles.exists(out) || IosFiles.size(out) != item.size) throw FilesError.LocalCopy("the local copy is gone")
                 } catch (e: CancellationException) {
                     IosFiles.delete(part)
                     throw e
+                } catch (e: Exception) {
+                    // a partial file of a failed write is removed, so the next try starts clean and no truncated copy is ever indexed
+                    if (e !is FilesError) { IosFiles.delete(part); IosFiles.delete(out) }
+                    throw e.toFilesError()
                 }
-                index.record(LocalFile(space, item.id, item.etag, "$base/${IosNameNormalizer.nfc(item.name)}", IosFiles.size(out), nowMs())).forEach(::dropCopy)
                 out
             }
         }
@@ -129,8 +139,7 @@ class IosLocalFileHost(
         IosFiles.delete(folder)
         IosFiles.mkdirs(folder)
         val out = "$folder/${clean(item.etag)}.pdf"
-        IosFiles.append(out, pdf)
-        check(IosFiles.size(out) == pdf.size.toLong()) { "cannot keep the preview" }
+        try { IosFiles.append(out, pdf) } catch (e: Exception) { IosFiles.delete(folder); throw e }
         out
     }.getOrNull()
 
@@ -237,7 +246,8 @@ class IosLocalFileHost(
         val folder = "$outgoing/${NSUUID().UUIDString}"
         IosFiles.mkdirs(folder)
         val to = "$folder/$clean"
-        return runCatching { IosFiles.append(to, bytes); PickedFile(clean, IosFiles.size(to), to) }.getOrNull()
+        // a write that fails leaves nothing behind: no truncated file is queued for upload
+        return runCatching { IosFiles.append(to, bytes); PickedFile(clean, IosFiles.size(to), to) }.onFailure { IosFiles.delete(folder) }.getOrNull()
     }
 
     // "Scan a document": the system document camera, one PDF (spec 1017); null where there is no camera (simulator)

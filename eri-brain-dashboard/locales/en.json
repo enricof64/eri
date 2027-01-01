@@ -258,6 +258,8 @@
       "timeout": "The server took too long to answer.",
       "decode": "The server's answer was not understood — the app may need an update.",
       "capability_missing": "This storage does not support that action.",
+      "local_copy": "This file could not be saved on this device. Check that there is free space, then try again.",
+      "no_app": "No app on this device can open this kind of file.",
       "lifetime_cap": "This link already has the longest life it can have. Create a new link instead.",
       "not_active": "This link has ended (expired or revoked) and cannot be changed. Create a new link instead.",
       "changed": "A file changed while the link was being made. Try again.",

@@ -132,7 +132,7 @@ class ArchiveContainer(private val context: Context) {
         val wiped = withContext(Dispatchers.IO) { FilesOwnerData.wipe(db, id) }
         withContext(Dispatchers.IO) {
             // the copies kept on the phone and the incoming files that were waiting to be sent: they belong to the profile that is leaving
-            wiped.localCopies.forEach { java.io.File(context.cacheDir, "eri-files/$it").delete() }
+            wiped.localCopies.forEach { java.io.File(context.cacheDir, "eri-files/$it").delete(); java.io.File(context.filesDir, "eri-files-pinned/$it").delete() }
             wiped.uploadSources.forEach { incoming.discard(it) }
         }
         accounts.logout(id) { p ->
@@ -141,6 +141,7 @@ class ArchiveContainer(private val context: Context) {
                 if (profiles.state.value.profiles.isEmpty()) {
                     // nobody is left: the partial downloads and every incoming copy go too
                     java.io.File(context.cacheDir, "eri-files").deleteRecursively()
+                    java.io.File(context.filesDir, "eri-files-pinned").deleteRecursively()
                     incoming.deleteAll()
                 }
             }

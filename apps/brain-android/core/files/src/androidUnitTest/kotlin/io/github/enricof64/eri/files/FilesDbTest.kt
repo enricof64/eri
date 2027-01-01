@@ -146,6 +146,16 @@ class FilesDbTest {
         assertEquals(listOf("fb"), gone, "the oldest, in use, is skipped; the next one goes")
         assertEquals("fopen", idx.find("alice", "open", "1", 5)?.file)
     }
+
+    @Test fun pinnedFilesAreTheCopiesOfPinnedItemsOnly() {
+        val pins = SqlPinStore(db, "alice")
+        val idx = LocalFileIndex(db, "alice", pins)
+        idx.record(LocalFile("s", "i1", "1-a", "f1", 5, 1)); idx.record(LocalFile("s", "i2", "1-b", "f2", 5, 2))
+        assertTrue(idx.pinnedFiles().isEmpty()); assertTrue(!idx.isPinned("s", "i1"))
+        pins.put(Pin("s", "i1", "a.pdf", "1-a", 5, 3))
+        assertTrue(idx.isPinned("s", "i1")); assertTrue(!idx.isPinned("s", "i2"))
+        assertEquals(listOf("f1"), idx.pinnedFiles().map { it.file })
+    }
 }
 
 /** The prefix scan the offline search reads the cached folders with. */
