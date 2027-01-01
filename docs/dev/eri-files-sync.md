@@ -332,7 +332,17 @@ with and without the file uploaded first; racing versions where the move lands a
 round; the shrunk schedule), `sim_model` `no_phantom_delete` (20,000 seeds; `ERI_SIM_ND_SEEDS=1000000` for the long run)
 and `no_phantom_delete_at_every_checkpoint` (a kill at every checkpoint of the first 12 rounds), planner unit tests in
 `plan.rs`, and the `selfdel` round trip in `sqlite.rs`. Before the fix the racing sweeps fail and the property fails in
-about 2% of seeds.
+about 2% of seeds. After it: I8 holds in 1,000,000 no-delete scenarios (0 failures) and in the crash sweep (100 seeds, a kill
+at every checkpoint of the first 12 rounds), and the default strict million still passes (0 of 1,000,000).
+
+**Open (found by the same generator, not a deletion):** 13 of 1,000,000 no-delete scenarios end with a client whose view of
+the server tree misses one item (I2/I3: the item is on the server, not in that folder; seeds 65345, 122405, 161521, 169190,
+285049, 452845, 452873, 489590, 577781, 607433, 726299, 759356, 807656). The same seeds fail the same way on the code before
+this change (169190 failed I8 first). The traces share a create whose answer was lost, retried with the same operation id,
+then the file renamed and its folder moved by the other client: the client forgets the item and uploads the renamed file as
+a new one, so the server ends with both copies. Nothing is lost; it is a duplicate and a client that is not in step. Not
+fixed here. `ERI_SIM_I8=1` on the default generator (which deletes on purpose, so its ledger is incomplete) reports 55 of
+20,000 seeds (27 with a client without file ids): a diagnostic only, not a gate.
 
 Not reproduced in the simulation: the **server restart** of the real run (the model has no restart and no server-side
 scan of its tree). A server scan that marks an item as vanished while a client moves it would also produce
