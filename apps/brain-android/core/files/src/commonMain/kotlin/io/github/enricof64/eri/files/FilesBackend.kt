@@ -63,6 +63,11 @@ interface FilesBackend {
     // ---- read (READ, THUMBNAILS, PREVIEW) ----
     /** [length] null = to the end. Callers read in chunks; streaming types come with the HTTP client (S1). */
     suspend fun readContent(space: String, id: String, offset: Long = 0, length: Long? = null): ByteArray
+    /**
+     * A piece of the revision [etag] of an item, for a download made in pieces. An answer that belongs to ANOTHER revision (the file was
+     * replaced between two pieces) is [FilesError.Stale], never mixed in. A backend that cannot tell just reads the range.
+     */
+    suspend fun readContentOf(space: String, id: String, etag: String, offset: Long, length: Long?): ByteArray = readContent(space, id, offset, length)
     suspend fun thumbnail(space: String, id: String, size: Int): ByteArray
     suspend fun preview(space: String, id: String): Preview
 

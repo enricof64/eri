@@ -285,6 +285,7 @@
     <string name="about_version">ERI Files %1$s</string>
     <string name="sign_out">Esci dall'account</string>
     <string name="sign_out_confirm">Uscire da questo profilo? I file sul server restano dove sono.</string>
+    <string name="sign_out_confirm_pending">Uscire da questo profilo? %1$d file non sono ancora stati caricati e andranno persi. I file sul server restano dove sono.</string>
     <string name="exit_demo">Esci dalla modalità prova</string>
     <string name="demo_exit_hint">Per vedere i tuoi file, esci dalla modalità prova e collegati al tuo server.</string>
     <string name="settings_account">Account</string>
@@ -308,4 +309,10 @@
     <string name="pin_badge">Disponibile offline</string>
     <string name="pane_empty_title">Seleziona un file</string>
     <string name="pane_empty_body">L'anteprima si apre qui.</string>
+    <string name="trash_done">Spostato nel cestino</string>
+    <string name="trash_undo">Annulla</string>
+    <string name="trash_restored">Ripristinato</string>
+    <string name="trash_open_item">Apri</string>
+    <string name="trash_pick_space">Quale spazio?</string>
+    <string name="preview_unknown_hint_view">Puoi comunque vederne i dettagli.</string>
 </resources>

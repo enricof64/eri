@@ -47,6 +47,9 @@ class AppTrash internal constructor(
         val folder = file.isDirectory
         val size = sizeOf(file)
         if (!dir.mkdirs()) return null
+        // the description first: a process that stops between the move and this line would leave data nobody can see or restore
+        val item = TrashItem(id, file.name, file.absolutePath, folder, size, now, now + keepMs)
+        if (!runCatching { writeMeta(dir, item) }.getOrDefault(false)) { dir.deleteRecursively(); return null }
         if (!rename(file, data)) {
             // another volume (a card, a USB drive): copy, verify, then remove the original. The copy is never deleted once the original
             // has been touched: a removal that stops half way leaves the whole copy here and what is left of the original where it was.
@@ -55,14 +58,12 @@ class AppTrash internal constructor(
             val removed = runCatching { remove(file) }.getOrDefault(false)
             if (!removed && file.exists() && sizeOf(file) == size) { dir.deleteRecursively(); return null }
         }
-        val item = TrashItem(id, file.name, file.absolutePath, folder, size, now, now + keepMs)
-        writeMeta(dir, item)
         return item
     }
 
     /** What is in the trash, newest first. A damaged entry (no `meta`) is skipped, never shown half. */
     fun list(): List<TrashItem> =
-        (root.listFiles { f -> f.isDirectory }.orEmpty()).mapNotNull { readMeta(it) }.sortedWith(compareByDescending<TrashItem> { it.trashedAt }.thenBy { it.id })
+        (root.listFiles { f -> f.isDirectory }.orEmpty()).filter { File(it, DATA).exists() }.mapNotNull { readMeta(it) }.sortedWith(compareByDescending<TrashItem> { it.trashedAt }.thenBy { it.id })
 
     /** Whole days left before [item] is removed for good, at least 0. */
     fun daysLeft(item: TrashItem): Int = (((item.expiresAt - clock()) + DAY_MS - 1) / DAY_MS).coerceAtLeast(0).toInt()
@@ -94,9 +95,10 @@ class AppTrash internal constructor(
         val now = clock()
         var n = 0
         for (it in list()) if (now >= it.expiresAt && deleteForever(it.id)) n++
-        // an entry without a readable `meta` can never be shown or restored: it goes too, once old enough to not be a move in progress
+        // an entry with no data is an empty shell (a move that never happened): it goes once old enough to not be a move in progress.
+        // One that holds data but has no readable `meta` is KEPT: the bytes are the person's, and deleting them for a missing note is the worse mistake.
         for (d in root.listFiles { f -> f.isDirectory }.orEmpty()) {
-            if (readMeta(d) == null && now - d.lastModified() > DAY_MS) { d.deleteRecursively(); n++ }
+            if (!File(d, DATA).exists() && now - d.lastModified() > DAY_MS) { d.deleteRecursively(); n++ }
         }
         return n
     }
@@ -130,7 +132,7 @@ class AppTrash internal constructor(
 
     private fun sizeOf(f: File): Long = if (f.isDirectory) f.walkTopDown().filter { it.isFile }.sumOf { it.length() } else f.length()
 
-    private fun writeMeta(dir: File, i: TrashItem) {
+    private fun writeMeta(dir: File, i: TrashItem): Boolean {
         val p = Properties()
         p["name"] = i.name
         p["path"] = i.originalPath
@@ -139,6 +141,7 @@ class AppTrash internal constructor(
         p["at"] = i.trashedAt.toString()
         p["until"] = i.expiresAt.toString()
         File(dir, META).outputStream().use { p.store(it, null) }
+        return true
     }
 
     private fun readMeta(dir: File): TrashItem? = runCatching {

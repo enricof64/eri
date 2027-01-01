@@ -10,7 +10,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import io.github.enricof64.eri.ui.components.BrainIconAction
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -196,16 +203,35 @@ private sealed interface TrashConfirm {
 @Composable
 private fun TrashRow(e: TrashEntry, canRestore: Boolean, canPurge: Boolean, onRestore: () -> Unit, onPurge: () -> Unit) {
     val place = TrashController.place(e)
+    var menu by remember { mutableStateOf(false) }
     ListItem(
         headlineContent = { Text(TrashController.title(e), maxLines = 1, overflow = TextOverflow.Ellipsis) },
         supportingContent = { Text(if (place.isEmpty()) stringResource(Res.string.trash_from_top) else stringResource(Res.string.trash_from, place), maxLines = 1, overflow = TextOverflow.Ellipsis) },
         leadingContent = { Icon(if (e.isDir) Icons.Rounded.Folder else Icons.Rounded.Description, null) },
         trailingContent = if (canRestore || canPurge) ({
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (canRestore) TextButton(onRestore) { Text(stringResource(Res.string.trash_restore)) }
-                if (canPurge) TextButton(onPurge) { Text(stringResource(Res.string.trash_delete_forever)) }
+                // one button: the way back. "Delete for good" is behind the menu, away from it
+                if (canRestore) TextButton(onRestore, Modifier.heightIn(min = 48.dp)) { Text(stringResource(Res.string.trash_restore)) }
+                if (canPurge) Box {
+                    BrainIconAction(Icons.Rounded.MoreVert, stringResource(Res.string.more_actions), { menu = true })
+                    DropdownMenu(menu, { menu = false }) {
+                        DropdownMenuItem({ Text(stringResource(Res.string.trash_delete_forever)) }, { menu = false; onPurge() })
+                    }
+                }
             }
         }) else null,
+    )
+}
+
+/** From the spaces list: the trash is per space, so the person says which one. */
+@Composable
+internal fun TrashSpacePicker(names: List<String>, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+    AlertDialog(
+        onDismiss,
+        title = { Text(stringResource(Res.string.trash_pick_space)) },
+        text = { Column { for (n in names) TextButton({ onPick(n) }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(n, Modifier.fillMaxWidth()) } } },
+        confirmButton = {},
+        dismissButton = { TextButton(onDismiss) { Text(stringResource(Res.string.dialog_cancel)) } },
     )
 }
 

@@ -92,6 +92,7 @@
     <string name="add_last_used">Usato l'ultima volta</string>
     <string name="add_queued">Fatto. Inviato in "%1$s". Apri quello spazio per vederlo.</string>
     <string name="add_in_queue">In coda per "%1$s". Sta partendo: tieni aperta l'app finché non è caricato.</string>
+    <string name="add_waiting_network">In coda per "%1$s", in attesa della rete. Parte quando torna la connessione; tieni aperta l'app.</string>
     <string name="add_uploaded">Caricato in "%1$s".</string>
     <string name="add_blocked">Non ancora caricato. Apri "%1$s" per vedere perché.</string>
     <string name="add_unknown">Il server non ha risposto. Apri lo spazio e controlla prima di riprovare.</string>

@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
+import io.github.enricof64.eri.files.ContentCheck
 import io.github.enricof64.eri.files.FileItem
 import io.github.enricof64.eri.files.FilesBackend
 import io.github.enricof64.eri.files.IosNameNormalizer
@@ -91,9 +92,13 @@ class IosLocalFileHost(
                     var offset = if (IosFiles.exists(part)) IosFiles.size(part).coerceAtMost(item.size) else 0L
                     if (offset == 0L) IosFiles.delete(part)
                     val chunk = 1L shl 20
+                    // every piece must be of THIS revision, and the whole must match the server's hash
+                    val check = ContentCheck(item.hash)
+                    if (offset > 0) check.feedExisting(offset) { o, max -> IosFiles.read(part, o, max) }
                     while (offset < item.size) {
-                        val b = backend.readContent(space, item.id, offset, minOf(chunk, item.size - offset))
+                        val b = backend.readContentOf(space, item.id, item.etag, offset, minOf(chunk, item.size - offset))
                         if (b.isEmpty()) break
+                        check.feed(b)
                         // a failed write throws: a truncated file is never counted as progress
                         try { IosFiles.append(part, b) } catch (e: Exception) { IosFiles.delete(part); throw e }
                         offset += b.size
@@ -102,6 +107,7 @@ class IosLocalFileHost(
                     if (offset != item.size) throw FilesError.LocalCopy("the server stopped before the end of the file")
                     // what is on disk, not what the loop counted, decides
                     if (IosFiles.size(part) != item.size) throw FilesError.LocalCopy("the file on disk is shorter than it should be")
+                    check.verify()
                     // a failed move is not fatal when the finished copy is already there; otherwise it is an error the caller handles
                     if (!IosFiles.move(part, out)) {
                         if (IosFiles.exists(out) && IosFiles.size(out) == item.size) IosFiles.delete(part)
@@ -116,6 +122,7 @@ class IosLocalFileHost(
                 } catch (e: Exception) {
                     // a partial file of a failed write is removed, so the next try starts clean and no truncated copy is ever indexed
                     if (e !is FilesError) { IosFiles.delete(part); IosFiles.delete(out) }
+                    else if (e is FilesError.Stale || e is FilesError.HashMismatch) IosFiles.delete(part)
                     throw e.toFilesError()
                 }
                 out

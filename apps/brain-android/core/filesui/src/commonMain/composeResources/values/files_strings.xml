@@ -287,6 +287,7 @@
     <string name="about_version">ERI Files %1$s</string>
     <string name="sign_out">Sign out</string>
     <string name="sign_out_confirm">Sign out of this profile? The files on the server stay where they are.</string>
+    <string name="sign_out_confirm_pending">Sign out of this profile? %1$d files are not uploaded yet and will be lost. The files on the server stay where they are.</string>
     <string name="exit_demo">Exit demo mode</string>
     <string name="demo_exit_hint">To see your own files, exit the demo and connect to your server.</string>
     <string name="settings_account">Account</string>
@@ -310,4 +311,10 @@
     <string name="pin_badge">Available offline</string>
     <string name="pane_empty_title">Select a file</string>
     <string name="pane_empty_body">Its preview opens here.</string>
+    <string name="trash_done">Moved to trash</string>
+    <string name="trash_undo">Undo</string>
+    <string name="trash_restored">Restored</string>
+    <string name="trash_open_item">Open</string>
+    <string name="trash_pick_space">Which space?</string>
+    <string name="preview_unknown_hint_view">You can still see its details.</string>
 </resources>

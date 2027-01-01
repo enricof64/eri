@@ -98,6 +98,8 @@ class FilesS3Test {
         openAlice()
         rule.onNodeWithContentDescription("Trash").performClick()
         waitText("shopping.md")
+        // the destructive action is behind the row's menu, away from "Restore"
+        rule.onAllNodesWithContentDescription("More actions").let { it[it.fetchSemanticsNodes().size - 1].performClick() }
         rule.onNodeWithText("Delete for good").performClick()
         waitText("Delete shopping.md for good? This cannot be undone.")
         assertEquals(1, runBlocking { fake.trash("alice") }.size)       // nothing yet: the question comes first

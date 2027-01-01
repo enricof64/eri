@@ -244,6 +244,8 @@ object UploadMachine {
 /** Where jobs live between runs. The platform implements it (SQLite in `:core:store`); [MemoryUploadStore] is for tests. */
 interface UploadStore {
     fun load(): List<UploadJob>
+    /** One job; a store may answer without reading the whole queue. */
+    fun get(localId: String): UploadJob? = load().firstOrNull { it.localId == localId }
     fun save(job: UploadJob)
     fun remove(localId: String)
 }
@@ -262,7 +264,10 @@ data class RunConditions(val online: Boolean, val metered: Boolean = false, val 
 
 sealed interface EnqueueResult {
     data class Queued(val job: UploadJob, val superseded: List<String> = emptyList()) : EnqueueResult
-    data class Rejected(val reason: BlockReason, val with: String? = null) : EnqueueResult
+    data class Rejected(val reason: BlockReason, val with: String? = null) : EnqueueResult {
+        /** What to tell the person: the phone's own storage failed (the queue could not be written), or a name problem. */
+        fun error(): FilesError = if (reason == BlockReason.INTERNAL) FilesError.LocalCopy("the upload queue could not be saved") else FilesError.NameExists()
+    }
 }
 
 /**

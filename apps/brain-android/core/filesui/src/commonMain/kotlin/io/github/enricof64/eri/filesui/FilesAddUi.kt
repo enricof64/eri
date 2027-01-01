@@ -85,7 +85,7 @@ internal fun SpacesAddButton(env: FilesEnv, spaces: List<Space>, modifier: Modif
         val t = target ?: return
         if (uploads == null) return
         val r = uploads.enqueue(t.name, folderPath, f.name, f.size, f.ref)
-        if (r is EnqueueResult.Rejected) notice = WriteNotice.Failed(FilesError.NameExists())
+        if (r is EnqueueResult.Rejected) notice = WriteNotice.Failed(r.error())
         else { queued = t.name; if (r is EnqueueResult.Queued) queuedIds = queuedIds + r.job.localId }
         env.kickUploads?.invoke()
     }
@@ -175,6 +175,8 @@ internal fun SpacesAddButton(env: FilesEnv, spaces: List<Space>, modifier: Modif
             mine.any { it.state == UploadState.BLOCKED } -> stringResource(Res.string.add_blocked, name)
             // a finished job leaves the list, so "not in the list any more" is "arrived"
             mine.all { it.state == UploadState.DONE } -> stringResource(Res.string.add_uploaded, name)
+            // the last attempt failed for lack of network: say it waits for the network, not that it is about to leave
+            mine.any { it.lastError?.endsWith("network") == true } -> stringResource(Res.string.add_waiting_network, name)
             else -> stringResource(Res.string.add_in_queue, name)
         }
         val close = { queued = null; queuedIds = emptyList() }
