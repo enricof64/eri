@@ -12,14 +12,22 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
+import io.github.enricof64.eri.files.EditSession
+import io.github.enricof64.eri.files.EditorLoad
 import io.github.enricof64.eri.files.FileItem
 import io.github.enricof64.eri.files.FilesBackend
 import io.github.enricof64.eri.files.FilesError
 import io.github.enricof64.eri.files.PreviewKind
 import io.github.enricof64.eri.files.UploadSource
 import io.github.enricof64.eri.filesui.LocalFileHost
+import io.github.enricof64.eri.filesui.PdfEngine
+import io.github.enricof64.eri.filesui.PdfPagesView
+import io.github.enricof64.eri.filesui.canDraw
 import io.github.enricof64.eri.filesui.PickedFile
 import io.github.enricof64.eri.filesui.resources.Res
+import io.github.enricof64.eri.filesui.resources.office_browser_page_direct
+import io.github.enricof64.eri.filesui.resources.office_browser_page_note
+import io.github.enricof64.eri.filesui.resources.office_browser_title
 import io.github.enricof64.eri.filesui.resources.preview_cannot
 import java.awt.FileDialog
 import java.awt.Frame
@@ -45,6 +53,9 @@ class MacLocalFileHost(
     private val cacheDir: File,
     private val open: (List<String>) -> Unit = ::runOpen,
     private val maxAgeDays: Long = 30,
+    private val pdf: PdfEngine = MacPdfEngine,
+    /** Opens an address in the default browser; false when nothing could. Injected so a test starts no browser. */
+    private val browse: (String) -> Boolean = ::runBrowse,
 ) : LocalFileHost {
 
     /** One download per destination at a time: two callers used to share one `.part` file and trample each other. */
@@ -79,22 +90,61 @@ class MacLocalFileHost(
         }
 
     override fun forget(space: String, itemId: String) {
-        cacheDir.listFiles { f -> f.isDirectory && f.name.startsWith("${safe(space)}_${safe(itemId)}_") }?.forEach { it.deleteRecursively() }
+        cacheDir.listFiles { f -> f.name.startsWith("${safe(space)}_${safe(itemId)}_") }?.forEach { it.deleteRecursively() }
     }
 
     /** Removes copies not used for [maxAgeDays] days. Call once when the app opens. */
     fun prune(nowMs: Long = System.currentTimeMillis()) {
         val limit = nowMs - TimeUnit.DAYS.toMillis(maxAgeDays)
         cacheDir.listFiles { f -> f.isDirectory }?.filter { d -> (d.listFiles()?.maxOfOrNull { it.lastModified() } ?: d.lastModified()) < limit }?.forEach { it.deleteRecursively() }
+        // the preview PDFs of office files are plain files next to the folders
+        cacheDir.listFiles { f -> f.isFile && f.name.contains(".preview.pdf") && f.lastModified() < limit }?.forEach { it.delete() }
     }
 
-    override fun canShow(kind: PreviewKind) = kind == PreviewKind.IMAGE
+    override fun canShow(kind: PreviewKind) = kind == PreviewKind.IMAGE || kind == PreviewKind.PDF
 
-    override fun canRender(kind: PreviewKind, handle: String): Boolean =
-        kind == PreviewKind.IMAGE && File(handle).let { it.isFile && it.length() <= MAX_IMAGE_BYTES } && decode(handle) != null
+    override val canStagePreviewPdf: Boolean get() = true
+
+    /** One preview PDF per item and revision next to the downloads (`<space>_<id>_<n>.preview.pdf`); a newer revision's copy replaces the old. */
+    override fun stagePreviewPdf(space: String, item: FileItem, pdf: ByteArray): String? = runCatching {
+        val prefix = "${safe(space)}_${safe(item.id)}_"
+        val keep = "${safeBase(space, item)}.preview.pdf"
+        cacheDir.mkdirs()
+        cacheDir.listFiles { f -> f.isFile && f.name.startsWith(prefix) && f.name.endsWith(".preview.pdf") && f.name != keep }?.forEach { it.delete() }
+        val out = File(cacheDir, keep)
+        val part = File(cacheDir, "$keep.part")
+        part.writeBytes(pdf)
+        out.delete()
+        check(part.renameTo(out)) { "cannot keep the preview" }
+        out.absolutePath
+    }.getOrNull()
+
+    override fun canRender(kind: PreviewKind, handle: String): Boolean = when (kind) {
+        PreviewKind.IMAGE -> File(handle).let { it.isFile && it.length() <= MAX_IMAGE_BYTES } && decode(handle) != null
+        PreviewKind.PDF -> File(handle).isFile && pdf.canDraw(handle)
+        else -> false
+    }
+
+    override suspend fun pdfThumbnail(handle: String, widthPx: Int): ImageBitmap? = MacPdfEngine.firstPage(handle, widthPx)
+
+    // ---- the document editor: the default browser, through a page of this app on the loopback interface (OfficeBrowserSession)
+
+    override val canEditOffice: Boolean get() = true
+
+    @Composable
+    override fun OfficeEditorView(
+        load: EditorLoad, renewed: EditSession?, renewCount: Int, saveTick: Int,
+        onLoaded: () -> Unit, onFailed: () -> Unit, modifier: Modifier,
+    ) {
+        val texts = BrowserEditorTexts(
+            stringResource(Res.string.office_browser_title), stringResource(Res.string.office_browser_page_note), stringResource(Res.string.office_browser_page_direct),
+        )
+        BrowserEditorPanel(load, texts, renewed, renewCount, saveTick, onLoaded, onFailed, browse, modifier)
+    }
 
     @Composable
     override fun View(kind: PreviewKind, handle: String, name: String, modifier: Modifier) {
+        if (kind == PreviewKind.PDF) { PdfPagesView(pdf, handle, modifier); return }
         val bmp by produceState<ImageBitmap?>(null, handle) { value = withContext(Dispatchers.Default) { decode(handle) } }
         bmp?.let { Image(it, name, modifier, contentScale = ContentScale.Fit) } ?: Text(stringResource(Res.string.preview_cannot), modifier.padding(24.dp))
     }
@@ -122,6 +172,12 @@ class MacLocalFileHost(
         fun leaf(name: String): String = name.replace('/', '_').replace(':', '_').trim().ifEmpty { "file" }.let { if (it == "." || it == "..") "file" else it }
 
         private fun decode(path: String): ImageBitmap? = runCatching { org.jetbrains.skia.Image.makeFromEncoded(File(path).readBytes()).toComposeImageBitmap() }.getOrNull()
+
+        /** The default browser; false when there is none (the screen then says so). */
+        internal fun runBrowse(url: String): Boolean = runCatching {
+            if (System.getProperty("os.name").orEmpty().startsWith("Mac")) ProcessBuilder("/usr/bin/open", url).start()
+            else java.awt.Desktop.getDesktop().browse(java.net.URI(url))
+        }.isSuccess
 
         private fun runOpen(args: List<String>) {
             runCatching {
