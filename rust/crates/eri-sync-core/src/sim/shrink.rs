@@ -33,6 +33,8 @@ pub fn tag(msg: &str) -> &'static str {
         "I5"
     } else if msg.starts_with("I7") {
         "I7"
+    } else if msg.starts_with("I8") {
+        "I8"
     } else if msg.starts_with("no convergence") {
         "NOCONV"
     } else if msg.starts_with("stuck") {

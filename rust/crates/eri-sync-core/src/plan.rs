@@ -692,7 +692,9 @@ impl<'a> P<'a> {
             .collect();
         for e in self.local.values() {
             let Some(h) = e.hash else { continue };
-            if e.is_dir || e.fid.is_some() {
+            // a local file with an id that some base entry already claims is that entry's; an id nobody claims does not
+            // stop a base entry WITHOUT an id (one whose identity was never learned) from following its bytes
+            if e.is_dir || e.fid.is_some_and(|f| fid_rid.contains_key(&f)) {
                 continue;
             }
             // free, or standing on the old name of an item whose bytes it does not have (replaced by a renamed file)
@@ -1229,6 +1231,31 @@ impl<'a> P<'a> {
             // its place on the server is behind an entry that cannot be read here: whatever is decided for it waits
             return;
         }
+        // (only where the folder would go in ONE recursive delete: everything below known and unmoved. Where something below
+        // has changed or moved in, the folder is brought back here instead and nothing below it is deleted with it.)
+        if r.is_dir
+            && self.dir_subtree_state(r) == (true, false)
+            && let Some(kept) = self.child_kept_here(r)
+        {
+            // the folder is gone from here, but something it holds on the server still stands in this folder elsewhere (moved
+            // out of it, or the folder was renamed where the client cannot follow folders). A recursive delete now would take
+            // that item off the server with it, and its bytes would then read as deleted on purpose. The item's own move
+            // goes first; the folder is decided when nothing of it is kept here.
+            match self.local.get(kept.as_str()) {
+                // not settled yet: its move comes in a later round
+                Some(e) if !e.stable => self.deferred += 1,
+                // held back here for good (an ignored or invalid name, a collision, a quarantine): its move is never planned,
+                // so the folder stays on the server and says why
+                _ if self.skip.contains(&kept) || self.under_skipped(&kept) => {
+                    self.out.blocked.push((
+                        rpath.clone(),
+                        format!("not_synced_here: it still holds {kept}, which is not synced"),
+                    ))
+                }
+                _ => self.deferred += 1,
+            }
+            return;
+        }
         if r.is_dir {
             // deleted here. If everything under it is known and unchanged, one guarded delete;
             // otherwise the known-unchanged files go one by one and the survivors bring the folder back.
@@ -1301,6 +1328,35 @@ impl<'a> P<'a> {
                 vec![to, rpath],
             );
         }
+    }
+
+    /// The local path of an item below the server folder `d` that this folder still holds (somewhere else, since `d` itself is
+    /// missing here), if there is one.
+    fn child_kept_here(&self, d: &RItem) -> Option<String> {
+        let mut stack: Vec<&RItem> = self
+            .rkids
+            .get(&d.id)
+            .map(|v| v.to_vec())
+            .unwrap_or_default();
+        while let Some(x) = stack.pop() {
+            // only an item the SERVER left where both sides last agreed: the person moved it out of the folder here, so its
+            // move goes up and lands. One the server moved (into this folder, or within it) follows the ordinary rules
+            // (the server's place, the folder made again for it), as before.
+            if let Some(b) = self.st.base.get(&x.id)
+                && x.parent.as_ref() == Some(&b.parent)
+                && same_name(&x.name, &b.name)
+                && let Some(p) = self.lpath_of.get(&x.id)
+                && self.local.contains_key(p.as_str())
+                // (a transient swap name is the engine's own step aside: that item goes back to its place in the folder)
+                && !base_name(p).starts_with(SWAP_PREFIX)
+            {
+                return Some(p.clone());
+            }
+            if let Some(k) = self.rkids.get(&x.id) {
+                stack.extend(k.iter().copied());
+            }
+        }
+        None
     }
 
     /// For a folder missing locally: (every item below is known to the base, some item below must stay).
@@ -2501,6 +2557,120 @@ mod tests {
             s.apply(&Delta::BasePut(b.clone()));
         }
         s
+    }
+
+    fn ld(path: &str, fid: u64) -> LocalEntry {
+        LocalEntry {
+            path: path.into(),
+            is_dir: true,
+            hash: None,
+            size: 0,
+            mtime_ns: 0,
+            fid: Some(fid),
+            stable: true,
+            unreadable: None,
+        }
+    }
+
+    fn deletes(p: &Plan) -> Vec<&Op> {
+        p.ops
+            .iter()
+            .filter(|o| matches!(o, Op::DeleteRemote { .. }))
+            .collect()
+    }
+
+    /// A folder that is gone here while one of its files still stands here elsewhere (moved out of it first) is not deleted
+    /// on the server with that file inside: the file's move goes first, the folder waits.
+    #[test]
+    fn a_folder_is_not_deleted_while_a_file_of_it_stands_here_elsewhere() {
+        let d = dir("2", "root", "Old");
+        let f = file("3", "2", "a.txt", b"alpha");
+        let s = st(
+            &[d.clone(), f.clone()],
+            &[base_of(&d, Some(20)), base_of(&f, Some(30))],
+        );
+        // the person moved a.txt into a new folder and then removed Old
+        let local = [ld("New", 40), lf("New/a.txt", b"alpha", 30)];
+        let p = plan(&local, &s, &PlanCfg::default());
+        assert!(deletes(&p).is_empty(), "{:?}", p.ops);
+        assert!(p.deferred > 0);
+        // once the file has moved on the server, the folder goes (nothing of it is kept here any more)
+        let f2 = RItem {
+            parent: Some(rid("4")),
+            place_rev: 2,
+            ..f.clone()
+        };
+        let n = dir("4", "root", "New");
+        let s = st(
+            &[d.clone(), n.clone(), f2.clone()],
+            &[
+                base_of(&d, Some(20)),
+                base_of(&n, Some(40)),
+                base_of(&f2, Some(30)),
+            ],
+        );
+        let p = plan(&local, &s, &PlanCfg::default());
+        assert!(
+            matches!(deletes(&p).as_slice(), [Op::DeleteRemote { rid, is_dir: true, .. }] if *rid == d.id),
+            "{:?}",
+            p.ops
+        );
+    }
+
+    /// The same, when the file that is kept stands under an ignored name: its move is never planned, so the folder is kept
+    /// on the server and reported (it used to be deleted with the file in it).
+    #[test]
+    fn a_folder_holding_a_file_kept_here_under_an_ignored_name_is_kept_and_reported() {
+        let d = dir("2", "root", "Old");
+        let f = file("3", "2", "a.pdf", b"alpha");
+        let s = st(
+            &[d.clone(), f.clone()],
+            &[base_of(&d, Some(20)), base_of(&f, Some(30))],
+        );
+        let cfg = PlanCfg {
+            ignore: crate::ignore::IgnoreRules::new(&["*.tmp"]),
+            ..PlanCfg::default()
+        };
+        let p = plan(&[lf("a.tmp", b"alpha", 30)], &s, &cfg);
+        assert!(deletes(&p).is_empty(), "{:?}", p.ops);
+        assert!(
+            p.blocked
+                .iter()
+                .any(|(path, why)| path == "Old" && why.starts_with("not_synced_here")),
+            "{:?}",
+            p.blocked
+        );
+    }
+
+    /// A base entry whose local identity was never learned (no inode recorded) follows its bytes, as on a client without
+    /// file ids: a renamed file is a move, not a deletion of the old name.
+    #[test]
+    fn a_base_file_without_an_id_follows_its_bytes_to_a_renamed_file() {
+        let f = file("3", "root", "n20.txt", b"alpha");
+        let s = st(std::slice::from_ref(&f), &[base_of(&f, None)]);
+        let p = plan(&[lf("m30.txt", b"alpha", 77)], &s, &PlanCfg::default());
+        assert!(deletes(&p).is_empty(), "{:?}", p.ops);
+        assert!(
+            p.ops
+                .iter()
+                .any(|o| matches!(o, Op::MoveRemote { to, .. } if to == "m30.txt")),
+            "{:?}",
+            p.ops
+        );
+        // an inode another base entry claims is that entry's, not a candidate
+        let g = file("4", "root", "other.txt", b"beta");
+        let s = st(
+            &[f.clone(), g.clone()],
+            &[base_of(&f, None), base_of(&g, Some(77))],
+        );
+        let p = plan(&[lf("m30.txt", b"alpha", 77)], &s, &PlanCfg::default());
+        assert!(
+            !p.ops
+                .iter()
+                .any(|o| matches!(o, Op::MoveRemote { rid, .. } if *rid == f.id)),
+            "{:?}",
+            p.ops
+        );
     }
 
     #[test]

@@ -37,6 +37,20 @@ pub struct MemFs {
     pub unstable: BTreeSet<String>,
     /// What the sync removed or replaced: path and bytes.
     pub trash: Vec<(String, Vec<u8>)>,
+    /// The real folder's settle rule: a file is read as stable only when the previous scan saw it at the SAME path with the
+    /// same identity and time (or the sync installed it itself). So a new file is not uploaded on its first scan, and a file
+    /// that was moved or renamed, or sits in a folder that was, waits one scan. Off by default (the recorded seeds keep their
+    /// behaviour); the no-delete generator turns it on.
+    pub settle: bool,
+    seen: BTreeMap<String, (u64, i64)>,
+    own: BTreeSet<(u64, i64)>,
+    /// A person who acts WHILE a sync round runs: just before the round's `.0`-th call into the folder, `.1` is renamed to `.2`
+    /// (between the scan and an operation, or between sending a request and recording its result).
+    pub race: Option<(u32, String, String)>,
+    /// Calls into the folder in the current round (the clock of `race`).
+    pub calls: u32,
+    /// Whether the racing rename happened in the last round.
+    pub raced: bool,
     /// Entries that cannot be read (a folder hides what it holds): path -> why. A symlink is a node (an empty file) here.
     pub unreadable: BTreeMap<String, Unreadable>,
     /// Become unreadable at the end of the next scan (a permission taken away between the scan and the operations).
@@ -372,6 +386,7 @@ impl Staged for MemStaged<'_> {
             _ => return Err(FsErr::Changed),
         }
         let (m, fid) = (fs.tick(), fs.fid());
+        fs.own.insert((fid, m));
         let size = buf.len() as u64;
         let path = fs.canon(&path);
         fs.nodes.insert(
@@ -397,14 +412,40 @@ impl Staged for MemStaged<'_> {
     fn abort(self: Box<Self>) {}
 }
 
+impl MemFs {
+    /// One call into the folder by the engine: a person racing it acts first.
+    fn tick_call(&mut self) {
+        self.calls += 1;
+        if let Some((at, from, to)) = self.race.clone()
+            && at == self.calls
+        {
+            self.race = None;
+            self.raced = self.user_rename(&from, &to);
+        }
+    }
+}
+
 impl LocalFs for MemFs {
     fn scan(&mut self) -> FResult<Vec<LocalEntry>> {
+        self.tick_call();
         if self.root_gone {
             return Err(FsErr::RootMissing);
         }
         // (an entry the person removed or renamed since takes its marker with it)
         let nodes = &self.nodes;
         self.unreadable.retain(|p, _| nodes.contains_key(p));
+        let seen: BTreeMap<String, (u64, i64)> = self
+            .nodes
+            .iter()
+            .filter(|(_, n)| !n.is_dir)
+            .map(|(p, n)| (p.clone(), (n.fid, n.mtime)))
+            .collect();
+        let prev = std::mem::replace(&mut self.seen, seen);
+        let settle = self.settle;
+        let own = &self.own;
+        let settled = |p: &String, n: &Node| {
+            n.is_dir || own.contains(&(n.fid, n.mtime)) || prev.get(p) == Some(&(n.fid, n.mtime))
+        };
         let out = self
             .nodes
             .iter()
@@ -431,7 +472,7 @@ impl LocalFs for MemFs {
                     size: n.data.len() as u64,
                     mtime_ns: n.mtime,
                     fid,
-                    stable: !self.unstable.contains(p),
+                    stable: !self.unstable.contains(p) && (!settle || settled(p, n)),
                     unreadable: None,
                 }
             })
@@ -445,6 +486,7 @@ impl LocalFs for MemFs {
     }
 
     fn stat(&mut self, path: &str) -> FResult<Option<LocalEntry>> {
+        self.tick_call();
         if let Some(why) = self.unreadable.get(path).copied() {
             let n = &self.nodes[path];
             let fid = if self.no_fid { None } else { Some(n.fid) };
@@ -477,6 +519,7 @@ impl LocalFs for MemFs {
     }
 
     fn open(&mut self, path: &str) -> FResult<Box<dyn Read>> {
+        self.tick_call();
         self.guard("open", &[path])?;
         match self.nodes.get(path) {
             Some(n) if !n.is_dir => Ok(Box::new(Cursor::new(n.data.clone()))),
@@ -485,6 +528,7 @@ impl LocalFs for MemFs {
     }
 
     fn begin_write(&mut self, path: &str, _size_hint: u64) -> FResult<Box<dyn Staged + '_>> {
+        self.tick_call();
         self.guard("write", &[path])?;
         if self.full {
             return Err(FsErr::NoSpace);
@@ -497,6 +541,7 @@ impl LocalFs for MemFs {
     }
 
     fn mkdir(&mut self, path: &str) -> FResult<()> {
+        self.tick_call();
         self.guard("mkdir", &[path])?;
         if self.full {
             return Err(FsErr::NoSpace);
@@ -530,6 +575,7 @@ impl LocalFs for MemFs {
     }
 
     fn trash(&mut self, path: &str, expect: Option<&Hash>) -> FResult<()> {
+        self.tick_call();
         self.guard("trash", &[path])?;
         let n = self.nodes.get(path).ok_or(FsErr::NotFound)?.clone();
         if n.is_dir {
