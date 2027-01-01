@@ -30,6 +30,22 @@ impl SqliteState {
     }
 }
 
+impl SqliteState {
+    /// How many batches have been committed to this database, by any process (kept in `meta/gen`, bumped in the batch's own
+    /// transaction). A process that sees a number other than the one it loaded knows its in-memory state is out of date.
+    pub fn generation(&self) -> u64 {
+        self.c
+            .query_row(
+                "SELECT val FROM kv WHERE kind='meta' AND key='gen'",
+                [],
+                |r| r.get::<_, String>(0),
+            )
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0)
+    }
+}
+
 fn js<T: serde::Serialize>(v: &T) -> String {
     serde_json::to_string(v).unwrap_or_default()
 }
@@ -183,6 +199,38 @@ impl StateStore for SqliteState {
         for d in deltas {
             apply(&tx, d).map_err(|e| e.to_string())?;
         }
+        if !deltas.is_empty() {
+            tx.execute(
+                "INSERT INTO kv(kind,key,val) VALUES('meta','gen','1')
+                 ON CONFLICT(kind,key) DO UPDATE SET val=CAST(CAST(val AS INTEGER)+1 AS TEXT)",
+                [],
+            )
+            .map_err(|e| e.to_string())?;
+        }
         tx.commit().map_err(|e| e.to_string())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use eri_sync_core::state::Delta;
+
+    #[test]
+    fn every_batch_moves_the_generation_and_an_empty_one_does_not() {
+        let dir = std::env::temp_dir().join(format!("erisync-gen-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut a = SqliteState::open(&dir.join("state.sqlite")).unwrap();
+        let b = SqliteState::open(&dir.join("state.sqlite")).unwrap();
+        assert_eq!(a.generation(), 0);
+        a.commit(&[]).unwrap();
+        assert_eq!(a.generation(), 0);
+        a.commit(&[Delta::SetRevoked(false), Delta::SetRevoked(true)])
+            .unwrap();
+        a.commit(&[Delta::SetRevoked(false)]).unwrap();
+        // a second connection (another process) sees the same number, and the meta row does not leak into the loaded state
+        assert_eq!(b.generation(), 2);
+        assert!(!a.load().unwrap().revoked);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -48,9 +48,8 @@ import io.github.enricof64.eri.ui.onboarding.OnboardingScreen
 import io.github.enricof64.eri.ui.onboarding.QrScanResult
 import io.github.enricof64.eri.ui.onboarding.rememberQrScanner
 import io.github.enricof64.eri.ui.platform.rememberToaster
-import io.github.enricof64.eri.ui.theme.BrainTheme
+import io.github.enricof64.eri.ui.theme.BrainStoredTheme
 import io.github.enricof64.eri.ui.theme.PhoneColumnMaxWidth
-import io.github.enricof64.eri.ui.theme.ThemeMode
 
 /** What the platform side gives the shared screens. */
 class FilesAppEnv(
@@ -74,6 +73,8 @@ class FilesAppEnv(
     val invitationLink: kotlinx.coroutines.flow.StateFlow<Boolean> = kotlinx.coroutines.flow.MutableStateFlow(false),
     /** The screen took the link: it is cleared, so a later switch of profile does not open the inbox again. */
     val invitationLinkSeen: () -> Unit = {},
+    /** Where the theme choice (System / Light / Dark) is kept on this device; null = no picker, the app follows the system. */
+    val themeStorage: io.github.enricof64.eri.ui.theme.ThemeStorage? = null,
 )
 
 /** The words of the shell around the shared screens (the screens themselves are Compose resources, en + it). */
@@ -111,10 +112,10 @@ class FilesAppTexts(
 /** ERI Files on iOS: the shared screens (:core:filesui) on the active profile, or the demo. */
 @Composable
 fun FilesIosApp(env: FilesAppEnv) {
-    BrainTheme(ThemeMode.SYSTEM, maxContentWidth = PhoneColumnMaxWidth) {
+    BrainStoredTheme(env.themeStorage, maxContentWidth = PhoneColumnMaxWidth) {
         var ready by remember { mutableStateOf(false) }
         LaunchedEffect(Unit) { env.devPrepare(); ready = true }
-        if (!ready) return@BrainTheme
+        if (!ready) return@BrainStoredTheme
         var demo by remember { mutableStateOf(env.devDemo) }
         var adding by remember { mutableStateOf(false) }
         var pasting by remember { mutableStateOf(false) }

@@ -113,29 +113,36 @@ object OfficeEditing {
      * the page can call back). The message names are the editor's postMessage API; they are kept in ONE place because they could not
      * be tried against a real editor yet (docs/dev/eri-files-wopi.md, "Apps"). [origin] is the only target the message may reach.
      */
-    fun tokenScript(s: EditSession, origin: String): String {
-        val msg = kotlinx.serialization.json.buildJsonObject {
-            put("MessageId", JsonPrimitive("Action_ResetAccessToken"))
-            put("SendTime", JsonPrimitive(0))
-            put("Values", kotlinx.serialization.json.buildJsonObject {
-                put("token", JsonPrimitive(s.accessToken))
-                put("token_ttl", JsonPrimitive(s.accessTokenTtl))
-            })
-        }
-        return "(function(){window.postMessage(JSON.stringify(${FilesJson.encodeToString(JsonElement.serializer(), msg)}),${FilesJson.encodeToString(JsonElement.serializer(), JsonPrimitive(origin))});})();"
+    fun tokenScript(s: EditSession, origin: String): String = script(tokenObject(s), origin)
+
+    /** The postMessage text (JSON) that hands the editor a new token: what a host page sends to the editor's frame (the Mac), same names as [tokenScript]. */
+    fun tokenMessage(s: EditSession): String = FilesJson.encodeToString(JsonElement.serializer(), tokenObject(s))
+
+    private fun tokenObject(s: EditSession): JsonElement = kotlinx.serialization.json.buildJsonObject {
+        put("MessageId", JsonPrimitive("Action_ResetAccessToken"))
+        put("SendTime", JsonPrimitive(0))
+        put("Values", kotlinx.serialization.json.buildJsonObject {
+            put("token", JsonPrimitive(s.accessToken))
+            put("token_ttl", JsonPrimitive(s.accessTokenTtl))
+        })
     }
 
+    private fun script(msg: JsonElement, origin: String): String =
+        "(function(){window.postMessage(JSON.stringify(${FilesJson.encodeToString(JsonElement.serializer(), msg)}),${FilesJson.encodeToString(JsonElement.serializer(), JsonPrimitive(origin))});})();"
+
     /** The script that asks the editor to save before the screen closes (same channel and same caveat as [tokenScript]). */
-    fun saveScript(origin: String): String {
-        val msg = kotlinx.serialization.json.buildJsonObject {
-            put("MessageId", JsonPrimitive("Action_Save"))
-            put("SendTime", JsonPrimitive(0))
-            put("Values", kotlinx.serialization.json.buildJsonObject {
-                put("DontTerminateEdit", JsonPrimitive(true))
-                put("DontSaveIfUnmodified", JsonPrimitive(true))
-            })
-        }
-        return "(function(){window.postMessage(JSON.stringify(${FilesJson.encodeToString(JsonElement.serializer(), msg)}),${FilesJson.encodeToString(JsonElement.serializer(), JsonPrimitive(origin))});})();"
+    fun saveScript(origin: String): String = script(saveObject(), origin)
+
+    /** The postMessage text (JSON) that asks the editor to save: see [tokenMessage]. */
+    fun saveMessage(): String = FilesJson.encodeToString(JsonElement.serializer(), saveObject())
+
+    private fun saveObject(): JsonElement = kotlinx.serialization.json.buildJsonObject {
+        put("MessageId", JsonPrimitive("Action_Save"))
+        put("SendTime", JsonPrimitive(0))
+        put("Values", kotlinx.serialization.json.buildJsonObject {
+            put("DontTerminateEdit", JsonPrimitive(true))
+            put("DontSaveIfUnmodified", JsonPrimitive(true))
+        })
     }
 
     /** Reasons the editor could not be opened, in the person's terms; the screen has one text per reason. */

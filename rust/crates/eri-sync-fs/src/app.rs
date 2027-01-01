@@ -350,6 +350,33 @@ pub fn pass_lock(area: &Path) -> Result<std::fs::File, String> {
     }
 }
 
+/// Exit code of `watch` when another `watch` already holds the folder.
+pub const EXIT_ALREADY_WATCHING: u8 = 6;
+
+/// The error text that goes with [`EXIT_ALREADY_WATCHING`] (the shell matches the code, a person reads this).
+pub const ALREADY_WATCHING: &str = "another eri-sync watch is already running on";
+
+/// One `watch` per folder for the whole life of the process, across processes: taken when `watch` starts and held until it ends
+/// (the system releases it when the process dies, whatever the way, so there is never a stale PID file to judge). Separate from
+/// [`pass_lock`], which only keeps single passes apart (`once`, `release` still run next to a `watch`). The error is
+/// [`ALREADY_WATCHING`] + the state folder; `Ok` must be kept alive (not dropped) as long as the watch runs.
+pub fn watch_lock(area: &Path) -> Result<std::fs::File, String> {
+    std::fs::create_dir_all(area).map_err(|e| e.to_string())?;
+    let f = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(area.join("watch.lock"))
+        .map_err(|e| e.to_string())?;
+    match f.try_lock() {
+        Ok(()) => Ok(f),
+        Err(std::fs::TryLockError::WouldBlock) => {
+            Err(format!("{ALREADY_WATCHING} {}", area.display()))
+        }
+        Err(std::fs::TryLockError::Error(e)) => Err(e.to_string()),
+    }
+}
+
 /// Written by `release` so that a running `watch` reads the new state before its next pass.
 fn reopen_marker(area: &Path) -> PathBuf {
     area.join("reopen")
@@ -413,6 +440,8 @@ pub struct Session {
     pub store: SqliteState,
     pub tr: Box<dyn Transport>,
     pub engine: Engine,
+    /// The database generation `engine.st` was loaded at (or last written at by this process).
+    loaded_gen: u64,
 }
 
 impl Session {
@@ -434,6 +463,8 @@ impl Session {
             return Err("the sync configuration has no token".into());
         }
         let mut store = SqliteState::open(&place.area.join("state.sqlite"))?;
+        // read BEFORE the state is: a batch committed in between only makes the next pass reload once more
+        let loaded_gen = store.generation();
         let plan = PlanCfg {
             device: c.device.clone(),
             ci_volume: c.case_insensitive,
@@ -476,15 +507,30 @@ impl Session {
                 }
             },
             engine,
+            loaded_gen,
         })
+    }
+
+    /// Under the pass lock: if another process committed to the database since this one loaded it (a `once`, a `release`, a
+    /// `watch` that held the folder before this one), plan from what is on disk now, not from a stale copy.
+    fn reload_if_stale(&mut self) -> Result<(), String> {
+        let now = self.store.generation();
+        if now != self.loaded_gen {
+            let cfg = self.engine.cfg.clone();
+            self.engine = Engine::open(&mut self.store, cfg)?;
+            self.loaded_gen = now;
+        }
+        Ok(())
     }
 
     /// Rounds until the folder, the server and the base agree (or `max_rounds`). A network error ends the
     /// attempt (the caller retries later with the same operation ids).
     pub fn sync_once(&mut self, max_rounds: u32) -> Result<Outcome, String> {
         let _pass = pass_lock(&self.place.area)?;
+        self.reload_if_stale()?;
         self.publish("syncing", None, &Outcome::default());
         let out = self.sync_rounds(max_rounds);
+        self.loaded_gen = self.store.generation(); // our own commits, made under the lock
         match &out {
             Ok(o) => {
                 let r = &o.last;
@@ -618,6 +664,7 @@ impl Session {
     /// (the server's deletion record, an ambiguous resync) says. The marker goes once the file is bound.
     pub fn release(&mut self, path: &str) -> Result<bool, String> {
         let _pass = pass_lock(&self.place.area)?; // not in the middle of a pass of another process
+        self.reload_if_stale()?;
         let Some(q) = self.engine.st.quarantine.get(path) else {
             return Ok(false);
         };
@@ -630,6 +677,7 @@ impl Session {
         );
         self.store.commit(std::slice::from_ref(&d))?;
         self.engine.st.apply(&d);
+        self.loaded_gen = self.store.generation();
         let _ = std::fs::write(reopen_marker(&self.place.area), b"1"); // a running `watch` picks the decision up
         Ok(true)
     }

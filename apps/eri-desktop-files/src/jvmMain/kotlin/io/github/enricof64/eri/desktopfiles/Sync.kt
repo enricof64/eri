@@ -96,8 +96,26 @@ data class SyncStatus(
 @Serializable
 data class StatusPath(val path: String = "", val why: String = "")
 
+/**
+ * Writes [text] to [file] so that a crash in the middle leaves the old content or the new one, never half: a temporary file in the
+ * same folder (so the rename stays on one volume), flushed to disk, then moved over the target in one step.
+ */
+fun writeAtomically(file: File, text: String) {
+    val dir = file.absoluteFile.parentFile?.also { it.mkdirs() }
+    val tmp = File.createTempFile(file.name + ".", ".tmp", dir)
+    try {
+        java.io.FileOutputStream(tmp).use { o -> o.write(text.toByteArray()); o.fd.sync() }
+        java.nio.file.Files.move(tmp.toPath(), file.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+    } finally {
+        tmp.delete()
+    }
+}
+
+/** Exit code of `eri-sync watch` when another watch already holds the folder (one watch per folder, enforced by the engine). */
+const val WATCH_ALREADY_RUNNING = 6
+
 /** The list of synced folders, kept in `folders.json` (the folders themselves hold the truth; this is only the list). */
-class SyncRegistry(private val file: File) {
+class SyncRegistry(val file: File) {
     fun load(): List<SyncFolder> = runCatching { json.decodeFromString<List<SyncFolder>>(file.readText()) }.getOrDefault(emptyList())
 
     fun add(f: SyncFolder) = save(load().filterNot { it.dir == f.dir } + f)
@@ -106,7 +124,7 @@ class SyncRegistry(private val file: File) {
 
     private fun save(l: List<SyncFolder>) {
         file.absoluteFile.parentFile?.mkdirs()
-        file.writeText(json.encodeToString(l))
+        writeAtomically(file, json.encodeToString(l))
     }
 }
 
@@ -152,6 +170,19 @@ class SyncEngine(val registry: SyncRegistry, private val binary: () -> File?) : 
 
     private val running = HashMap<String, Process>()
 
+    /** A `watch` left by an earlier run of the app (it was killed, or crashed) that is taken over instead of started again. */
+    private val adopted = HashMap<String, ProcessHandle>()
+
+    /** Folders whose watch was refused by the engine because somebody else holds the folder: not asked again before the time (ms) given. */
+    private val refusedUntil = HashMap<String, Long>()
+
+    /** Once the app is closing no watch is started any more (a loop that restarts one in the middle of the quit leaves an orphan). */
+    @Volatile private var closing = false
+
+    /** Where the PID of each watch is kept (beside the folder list): what lets the next run of the app find a watcher that outlived it. */
+    private val pidDir get() = File(registry.file.absoluteFile.parentFile, "watch-pids")
+    private fun pidFile(dir: String) = File(pidDir, accountFor(dir) + ".pid")
+
     /** What this build of the engine can do: asked once (`eri-sync capabilities`); an engine that does not know the word has none of it. */
     override val features: EngineFeatures by lazy {
         val bin = binary() ?: return@lazy EngineFeatures.NONE
@@ -169,28 +200,86 @@ class SyncEngine(val registry: SyncRegistry, private val binary: () -> File?) : 
     val available: Boolean get() = binary()?.canExecute() == true
 
     @Synchronized
-    fun isRunning(dir: String) = running[dir]?.isAlive == true
+    fun isRunning(dir: String) = running[dir]?.isAlive == true || adopted[dir]?.isAlive == true
 
     @Synchronized
     fun start(dir: String): Boolean {
+        if (closing) return false
         if (isRunning(dir)) return true
         // a LaunchAgent keeps this folder: a second watcher would only be refused by the engine's lock, and started again every 15 seconds
         if (agents?.isInstalled(dir) == true) return true
         val bin = binary() ?: return false
-        running[dir] = ProcessBuilder(listOf(bin.path) + SyncCommands.watch(dir)).redirectErrorStream(true)
+        // a watcher of an earlier run that is still alive: taken over (the same engine) or ended (an older copy of it), never doubled
+        if (adoptOrphan(dir, bin)) return true
+        // the engine refused the last one: somebody else (a watch started by hand) holds the folder; do not ask again at once
+        running[dir]?.takeIf { !it.isAlive && it.exitValue() == WATCH_ALREADY_RUNNING }?.let {
+            refusedUntil[dir] = System.currentTimeMillis() + REFUSED_PAUSE_MS
+            running.remove(dir)
+        }
+        if ((refusedUntil[dir] ?: 0L) > System.currentTimeMillis()) return true
+        val p = ProcessBuilder(listOf(bin.path) + SyncCommands.watch(dir)).redirectErrorStream(true)
             .redirectOutput(ProcessBuilder.Redirect.DISCARD).start()
+        running[dir] = p
+        recordPid(dir, p.toHandle())
         return true
+    }
+
+    private fun recordPid(dir: String, h: ProcessHandle) {
+        runCatching {
+            val started = h.info().startInstant().orElse(null)?.toEpochMilli() ?: return
+            writeAtomically(pidFile(dir), "${h.pid()}\n$started\n")
+        }
+    }
+
+    /**
+     * The PID file of [dir] names a process that is alive, is the same one (its start time matches: a PID that the system gave to
+     * something else is not it) and runs THIS engine: it is kept as the folder's watcher. Running an older copy of the engine, it is
+     * ended, so that the folder gets one of the current one. True = there is a watcher for the folder now.
+     */
+    private fun adoptOrphan(dir: String, bin: File): Boolean {
+        val f = pidFile(dir).takeIf { it.isFile } ?: return false
+        val lines = runCatching { f.readLines() }.getOrDefault(emptyList())
+        val pid = lines.getOrNull(0)?.trim()?.toLongOrNull()
+        val started = lines.getOrNull(1)?.trim()?.toLongOrNull()
+        val h = if (pid != null && started != null) ProcessHandle.of(pid).orElse(null) else null
+        val same = h != null && h.isAlive && h.info().startInstant().map { kotlin.math.abs(it.toEpochMilli() - started!!) <= 2000 }.orElse(false)
+        if (!same || h == null) { f.delete(); return false }
+        // this engine = the binary is the process itself, or (a script stand-in, an interpreter) is named in its arguments
+        val cmd = h.info().command().orElse(null)
+        fun isBin(p: String) = runCatching { File(p).canonicalPath == bin.canonicalPath }.getOrDefault(false)
+        if (cmd != null && !isBin(cmd) && h.info().arguments().orElse(emptyArray<String>()).none(::isBin)) {
+            terminate(h)
+            f.delete()
+            return false
+        }
+        adopted[dir] = h
+        return true
+    }
+
+    private fun terminate(h: ProcessHandle) {
+        h.destroy()
+        val gone = runCatching { h.onExit().get(5, TimeUnit.SECONDS) }.isSuccess
+        if (!gone && h.isAlive) { h.destroyForcibly(); runCatching { h.onExit().get(5, TimeUnit.SECONDS) } }
     }
 
     @Synchronized
     fun stop(dir: String) {
         running.remove(dir)?.let { p ->
             p.destroy()
-            if (!p.waitFor(5, TimeUnit.SECONDS)) p.destroyForcibly()
+            if (!p.waitFor(5, TimeUnit.SECONDS)) { p.destroyForcibly(); p.waitFor(5, TimeUnit.SECONDS) }
         }
+        adopted.remove(dir)?.let(::terminate)
+        refusedUntil.remove(dir)
+        pidFile(dir).delete()
     }
 
-    fun stopAll() = synchronized(this) { running.keys.toList() }.forEach(::stop)
+    fun stopAll() = synchronized(this) { (running.keys + adopted.keys).toList() }.forEach(::stop)
+
+    /** The app is quitting: every watcher it holds (its own children and the ones it took over) ends, and none is started again. */
+    fun shutdown() {
+        closing = true
+        stopAll()
+    }
 
     /** Starts what should run: every registered folder. Call when the app opens and now and then. */
     fun ensureRunning() {
@@ -309,6 +398,8 @@ class SyncEngine(val registry: SyncRegistry, private val binary: () -> File?) : 
         File(dir, ".eri-sync/status.json").takeIf { it.isFile }?.let { SyncStatus.parse(it.readText()) } ?: SyncStatus()
 
     companion object {
+        private const val REFUSED_PAUSE_MS = 5 * 60 * 1000L
+
         /** `ERI_SYNC_BIN`, then next to the app (`Contents/app/eri-sync`), then the usual places. */
         fun find(): File? {
             val candidates = buildList {
