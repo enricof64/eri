@@ -11,7 +11,11 @@
 //! * I4 a request delivered twice has the effect of one;
 //! * I5 an edit on one side and a rename on the other never produce a conflict copy;
 //! * I6 a crash at any checkpoint is recovered by simply running again;
-//! * I7 the journal has no gaps and a resync never resurrects what was deleted.
+//! * I7 the journal has no gaps and a resync never resurrects what was deleted;
+//! * with `Opts::fs_faults`, the folder also fails (entries become unreadable, folders are replaced by symlinks, a
+//!   permission goes in the middle of a round): nothing is ever deleted on the server at or below an entry the client's scan
+//!   could not read, the client never calls its folder on (or through) such an entry, and once everything is readable again
+//!   the ordinary invariants hold.
 
 use super::memfs::MemFs;
 use super::model::{ModelHandle, ModelServer};
@@ -22,7 +26,7 @@ use crate::names::{is_under, key};
 use crate::plan::PlanCfg;
 use crate::state::MemStore;
 use crate::transport::{Changes, Head, Page, PutBase, TErr, TResult, Transport};
-use crate::types::{Hash, RItem, Rid};
+use crate::types::{Hash, RItem, Rid, Unreadable};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Read, Write};
@@ -156,6 +160,8 @@ struct Faulty {
     own: BTreeSet<Hash>,
     /// Uploads whose response was lost after the server applied them.
     lost_acks: Rc<std::cell::Cell<u32>>,
+    /// What the client's folder could not read when the round began: never deleted on the server.
+    held: Vec<String>,
 }
 
 impl Faulty {
@@ -244,6 +250,12 @@ impl Transport for Faulty {
         self.roll(true, &mut |t| t.mv(op, from, to, base))
     }
     fn delete(&mut self, op: &str, path: &str, bc: Option<i64>, bd: Option<i64>) -> TResult<RItem> {
+        let p = path.trim_matches('/');
+        if let Some(h) = self.held.iter().find(|h| is_under(p, h)) {
+            self.bad.borrow_mut().push(format!(
+                "A1: deleted {p} on the server, at or below {h}, which the folder could not read"
+            ));
+        }
         let before = (self.tree)();
         let r = self.roll(true, &mut |t| t.delete(op, path, bc, bd));
         // a delete that reached the server is "on purpose": its bytes must not come back
@@ -348,6 +360,9 @@ pub struct Opts {
     pub trace: bool,
     /// Where a failure tells you to replay it: the test file and the replay test in it.
     pub suite: (&'static str, &'static str),
+    /// The folders fail too: unreadable entries (permission, I/O, cloud placeholder), symlinks in place of entries, a
+    /// permission taken away in the middle of a round. Off by default, so the recorded seeds keep their streams.
+    pub fs_faults: bool,
 }
 
 impl Default for Opts {
@@ -358,6 +373,7 @@ impl Default for Opts {
             crash_at: None,
             trace: false,
             suite: ("sim_model", "replay"),
+            fs_faults: false,
         }
     }
 }
@@ -386,6 +402,8 @@ pub struct Scenario<'a, S: SimServer> {
     opts: Opts,
     created: BTreeSet<Hash>,
     legit_lost: BTreeSet<Hash>,
+    /// Bytes a person moved out of a folder (and left a symlink in their place): they exist, outside every folder.
+    outside: BTreeSet<Hash>,
     deleted: BTreeSet<Hash>,
     deleted_log: Rc<RefCell<BTreeSet<Hash>>>,
     lost_acks: Rc<std::cell::Cell<u32>>,
@@ -785,14 +803,71 @@ impl<S: SimServer> Scenario<'_, S> {
             Step::Unstable { c, path } => {
                 self.clients[c].fs.unstable.insert(path);
             }
+            Step::Unreadable {
+                c,
+                path,
+                why,
+                after_scan,
+            } => {
+                let w = match why.as_str() {
+                    "io" => Unreadable::Io,
+                    "dataless" => Unreadable::Dataless,
+                    _ => Unreadable::Permission,
+                };
+                let fs = &mut self.clients[c].fs;
+                if after_scan {
+                    fs.unreadable_after_scan.insert(path.clone(), w);
+                } else {
+                    fs.make_unreadable(&path, w);
+                }
+                self.note(format!(
+                    "c{c} unreadable {path} ({why}, after_scan={after_scan})"
+                ));
+            }
+            Step::Link { c, path } => {
+                // the entry goes somewhere outside the folder: its bytes still exist there
+                let old = self.hashes_under(c, &path);
+                if self.clients[c].fs.user_symlink(&path) {
+                    self.outside.extend(old);
+                    self.note(format!("c{c} symlink in place of {path}"));
+                }
+            }
             Step::Heal => {
                 self.heal();
             }
         }
     }
 
+    /// A failure of the folder (with `Opts::fs_faults`).
+    fn gen_fs_fault(&mut self, c: usize) -> Option<Step> {
+        let path = self.pick_node(c, None)?;
+        Some(match self.rng.below(100) {
+            0..=79 => {
+                let why = match self.rng.below(10) {
+                    0..=4 => "permission",
+                    5..=7 => "io",
+                    _ => "dataless",
+                };
+                Step::Unreadable {
+                    c,
+                    path,
+                    why: why.into(),
+                    after_scan: self.rng.pct(30),
+                }
+            }
+            _ => Step::Link { c, path },
+        })
+    }
+
     fn gen_step(&mut self) {
         let c = self.rng.below(self.clients.len());
+        // (drawn only when asked for: the default stream, and every recorded seed, stay what they were)
+        if self.opts.fs_faults && self.rng.pct(10) {
+            if let Some(s) = self.gen_fs_fault(c) {
+                self.run(s);
+            }
+            return;
+        }
         let s = match self.rng.below(100) {
             0..=39 => self.gen_user(c),
             40..=69 => Some(self.gen_sync(c, true)),
@@ -830,6 +905,14 @@ impl<S: SimServer> Scenario<'_, S> {
             .filter(|n| !n.is_dir)
             .map(|n| Hash::of(&n.data))
             .collect();
+        // (a marker whose entry the person deleted or renamed since is not held: the scan drops it)
+        let fs = &self.clients[c].fs;
+        let held: Vec<String> = fs
+            .unreadable
+            .keys()
+            .filter(|p| fs.nodes.contains_key(*p))
+            .cloned()
+            .collect();
         let mut tr = Faulty {
             inner: self.srv.transport(c),
             rng: Rng::new(fseed),
@@ -840,6 +923,7 @@ impl<S: SimServer> Scenario<'_, S> {
             deleted_log: self.deleted_log.clone(),
             own,
             lost_acks: self.lost_acks.clone(),
+            held,
         };
         let mut env = SimEnv {
             cps: 0,
@@ -853,6 +937,11 @@ impl<S: SimServer> Scenario<'_, S> {
             .engine
             .round(&mut tr, &mut cl.fs, &mut cl.store, &mut env);
         self.env_ids = env.ids.max(self.env_ids) + 1;
+        for t in std::mem::take(&mut cl.fs.touched_unreadable) {
+            self.bad.borrow_mut().push(format!(
+                "A1/A3: the client called its folder on an entry its scan could not read: {t}"
+            ));
+        }
         self.rep.rounds += 1;
         self.rep.checkpoints_last_round = env.cps;
         if self.opts.trace {
@@ -965,6 +1054,7 @@ impl<S: SimServer> Scenario<'_, S> {
             self.clients[c].fs.root_gone = false;
             self.clients[c].fs.full = false;
             self.clients[c].fs.unstable.clear();
+            self.clients[c].fs.heal_unreadable();
             self.srv.set_revoked(c, false);
         }
         // a fault-free quiet tail: several passes in a row where every client is quiet and the journal does not move
@@ -1086,7 +1176,11 @@ impl<S: SimServer> Scenario<'_, S> {
             }
         }
         for h in &self.created {
-            if !self.legit_lost.contains(h) && !held.contains(h) && !self.srv.has_hash(h) {
+            if !self.legit_lost.contains(h)
+                && !held.contains(h)
+                && !self.outside.contains(h)
+                && !self.srv.has_hash(h)
+            {
                 bad.push(format!("I1 data loss: content {h:?} is nowhere"));
             }
         }
@@ -1298,6 +1392,7 @@ pub fn drive<S: SimServer>(
         opts: opts.clone(),
         created: BTreeSet::new(),
         legit_lost: BTreeSet::new(),
+        outside: BTreeSet::new(),
         deleted: BTreeSet::new(),
         deleted_log: Rc::new(RefCell::new(BTreeSet::new())),
         lost_acks: Rc::new(std::cell::Cell::new(0)),
