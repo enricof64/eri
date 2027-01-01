@@ -19,12 +19,13 @@
 //!
 //! Exit codes of `once`: 0 in sync, 2 not yet (network or work left), 3 the folder's sentinel is missing
 //! (nothing was done), 4 the space is no longer visible (nothing was deleted), 5 a mass delete waits for
-//! `--confirm-mass-delete`.
+//! `--confirm-mass-delete`, 6 the volume of the folder or of the state vanished (`status.json` says `volume_lost`; nothing was sent
+//! to the server; start again once the volume is back). `watch` ends with 6 in the same case.
 
 use eri_sync_core::ignore::DEFAULT_IGNORE;
 use eri_sync_fs::app::{
-    Config, KeychainRef, Place, Session, init, keychain_token, load_config, read_status, rebind,
-    resolve_folder, wait,
+    Config, KeychainRef, Place, Session, VOLUME_LOST, init, keychain_token, load_config,
+    read_status, rebind, resolve_folder, wait,
 };
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -201,6 +202,10 @@ fn run(a: &[String]) -> Result<ExitCode, String> {
                             eprintln!("eri-sync: {}", o.last.guard.unwrap_or_default())
                         }
                         Ok(_) => {}
+                        Err(e) if e.starts_with(VOLUME_LOST) => {
+                            eprintln!("eri-sync: {e}");
+                            return Ok(ExitCode::from(6));
+                        }
                         Err(e) => eprintln!("eri-sync: {e}"),
                     }
                     if failures > 0 {
@@ -218,7 +223,13 @@ fn run(a: &[String]) -> Result<ExitCode, String> {
                     }
                 }
             }
-            let o = s.sync_once(rounds)?;
+            let o = match s.sync_once(rounds) {
+                Err(e) if e.starts_with(VOLUME_LOST) => {
+                    eprintln!("eri-sync: {e}");
+                    return Ok(ExitCode::from(6));
+                }
+                o => o?,
+            };
             let r = &o.last;
             println!(
                 "rounds={} converged={} quarantined={} blocked={}",
