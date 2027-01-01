@@ -66,8 +66,11 @@ pub enum Unreadable {
     /// Neither a file nor a folder (a pipe, a socket, a device).
     Special,
     /// A folder on another volume than the synced folder (a mount point), or a folder that was one and is now empty (the
-    /// volume went away): never synced into, never taken for emptied.
+    /// volume went away, whatever it holds since): never synced into, never taken for emptied, until a person releases it.
     Mount,
+    /// A folder found emptied of everything it held by the first scan after an older client (what a volume unmounted before
+    /// the upgrade looks like): held until a person releases it or its files are back.
+    SuspectEmpty,
 }
 
 impl Unreadable {
@@ -80,6 +83,7 @@ impl Unreadable {
             Unreadable::Symlink => "symlink",
             Unreadable::Special => "special",
             Unreadable::Mount => "mount",
+            Unreadable::SuspectEmpty => "suspect_empty",
         }
     }
 
@@ -88,7 +92,10 @@ impl Unreadable {
     pub fn may_pass(self) -> bool {
         matches!(
             self,
-            Unreadable::Permission | Unreadable::Io | Unreadable::Dataless
+            Unreadable::Permission
+                | Unreadable::Io
+                | Unreadable::Dataless
+                | Unreadable::SuspectEmpty
         )
     }
 

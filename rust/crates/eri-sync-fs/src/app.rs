@@ -590,9 +590,11 @@ impl Session {
                 space: c.as_ref().map(|c| c.space.clone()).unwrap_or_default(),
                 device: c.map(|c| c.device).unwrap_or_default(),
                 rounds: o.rounds,
+                // (a released file is not waiting for anybody: it is uploaded, and its marker goes once it is bound)
                 quarantined: st
                     .quarantine
                     .iter()
+                    .filter(|(_, q)| q.why != eri_sync_core::plan::WHY_RELEASED)
                     .map(|(p, q)| StatusPath {
                         path: p.clone(),
                         why: q.why.clone(),
@@ -662,6 +664,16 @@ impl Session {
 
     /// Let a quarantined file be decided: it is marked `released` and the next round uploads it, whatever the evidence
     /// (the server's deletion record, an ambiguous resync) says. The marker goes once the file is bound.
+    /// Let a folder held as a mount point (or as suspiciously empty) be an ordinary folder again. `Ok(false)`: it was not held.
+    pub fn release_held(&mut self, path: &str) -> Result<bool, String> {
+        let _pass = pass_lock(&self.place.area)?;
+        if !self.fs.release_held(path.trim_matches('/')) {
+            return Ok(false);
+        }
+        let _ = std::fs::write(reopen_marker(&self.place.area), b"1"); // a running `watch` forgets it too
+        Ok(true)
+    }
+
     pub fn release(&mut self, path: &str) -> Result<bool, String> {
         let _pass = pass_lock(&self.place.area)?; // not in the middle of a pass of another process
         self.reload_if_stale()?;

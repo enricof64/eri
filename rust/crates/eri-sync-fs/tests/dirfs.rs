@@ -524,26 +524,80 @@ fn the_reason_comes_from_the_error() {
 }
 
 #[test]
-fn a_folder_that_was_a_mount_point_and_is_now_empty_or_gone_is_reported_not_emptied() {
+fn a_folder_that_was_a_mount_point_stays_held_whatever_it_holds_until_released() {
     let d = dir("mount");
     std::fs::create_dir_all(d.join("Vol")).unwrap();
     std::fs::create_dir_all(d.join(".eri-sync")).unwrap();
-    std::fs::write(d.join(".eri-sync/mounts.json"), "[\"Vol\"]").unwrap();
+    std::fs::write(
+        d.join(".eri-sync/mounts.json"),
+        r#"{"v":2,"mounts":{"Vol":4242}}"#,
+    )
+    .unwrap();
     let all = scanned(&mut DirFs::new(&d));
     assert_eq!(all["Vol"].unreadable, Some(Unreadable::Mount));
-    std::fs::remove_dir(d.join("Vol")).unwrap();
+    // content written into the placeholder is not the volume's
+    std::fs::write(d.join("Vol/.DS_Store"), "f").unwrap();
+    std::fs::write(d.join("Vol/mine.txt"), "m").unwrap();
+    let all = scanned(&mut DirFs::new(&d));
+    assert_eq!(all["Vol"].unreadable, Some(Unreadable::Mount));
+    assert!(!all.contains_key("Vol/mine.txt"));
+    std::fs::remove_dir_all(d.join("Vol")).unwrap();
     let all = scanned(&mut DirFs::new(&d));
     assert_eq!(
         all["Vol"].unreadable,
         Some(Unreadable::Mount),
         "remembered even when gone"
     );
-    // a folder there again with content of its own (the person's): an ordinary folder, and forgotten as a mount point
+    // a person releases it: an ordinary folder again
     std::fs::create_dir_all(d.join("Vol")).unwrap();
     std::fs::write(d.join("Vol/mine.txt"), "m").unwrap();
-    let all = scanned(&mut DirFs::new(&d));
+    let mut fs = DirFs::new(&d);
+    assert!(fs.release_held("Vol"));
+    assert!(!fs.release_held("Vol"));
+    let all = scanned(&mut fs);
     assert_eq!(all["Vol"].unreadable, None);
     assert!(all.contains_key("Vol/mine.txt"));
+}
+
+#[test]
+fn a_folder_emptied_before_the_first_scan_after_an_older_client_is_suspect() {
+    let d = dir("suspect");
+    std::fs::create_dir_all(d.join("Disk")).unwrap();
+    std::fs::create_dir_all(d.join("Kept")).unwrap();
+    for i in 0..3 {
+        std::fs::write(d.join(format!("Disk/f{i}.txt")), "d").unwrap();
+    }
+    std::fs::write(d.join("Kept/k.txt"), "k").unwrap();
+    scanned(&mut DirFs::new(&d));
+    // the same folder under this client: an emptied folder is just emptied
+    for i in 0..3 {
+        std::fs::remove_file(d.join(format!("Disk/f{i}.txt"))).unwrap();
+    }
+    let all = scanned(&mut DirFs::new(&d));
+    assert_eq!(all["Disk"].unreadable, None);
+    // the state an older client left: it does not know mount points
+    for i in 0..3 {
+        std::fs::write(d.join(format!("Disk/f{i}.txt")), "d").unwrap();
+    }
+    scanned(&mut DirFs::new(&d));
+    std::fs::remove_file(d.join(".eri-sync/mounts.json")).unwrap();
+    for i in 0..3 {
+        std::fs::remove_file(d.join(format!("Disk/f{i}.txt"))).unwrap();
+    }
+    let all = scanned(&mut DirFs::new(&d));
+    assert_eq!(all["Disk"].unreadable, Some(Unreadable::SuspectEmpty));
+    assert_eq!(
+        all["Kept"].unreadable, None,
+        "a folder that still holds its files is not suspect"
+    );
+    // remembered by the next process
+    let all = scanned(&mut DirFs::new(&d));
+    assert_eq!(all["Disk"].unreadable, Some(Unreadable::SuspectEmpty));
+    // one of its files is back: an ordinary folder again
+    std::fs::write(d.join("Disk/f1.txt"), "d").unwrap();
+    let all = scanned(&mut DirFs::new(&d));
+    assert_eq!(all["Disk"].unreadable, None);
+    assert!(all.contains_key("Disk/f1.txt"));
 }
 
 #[test]

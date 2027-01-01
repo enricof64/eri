@@ -87,6 +87,18 @@ convergence -> I2 (and "no convergence"). I1 (no loss) guards all of them.
   so when the entry can be read again the ordinary rules apply: no quarantine, no release. While a `permission`, `io` or
   `dataless` entry lasts the folder is not in step (`waiting`, exit 2); a link, a special file or such a name stays reported
   and the folder can be `idle`.
+* **Volumes mounted inside the folder are never synced into.** A folder on another device than the synced folder is
+  `unreadable: mount`, and the scan remembers it (`mounts.json` in the state folder). When the volume goes away the placeholder
+  folder stays held, empty or not (a `.DS_Store` or a note written into it is not the volume's content), and so does a
+  placeholder that is removed, until a person runs `eri-sync release --dir D <folder>`; from then on what is missing in it is
+  an ordinary deletion. The first scan over a state left by a client that did not know mount points also holds a folder found
+  emptied of every file that client saw in it (`unreadable: suspect_empty`, not in step) until a person releases it or one of
+  those files is back. A folder emptied under this client is an ordinary deletion.
+* **Deleted elsewhere while unreadable here.** If another device deletes a file while this folder cannot read it, the
+  deletion is applied here once the entry is readable again, or the file is held in quarantine as `deleted_on_server`. Both
+  are the prudent outcome: the file is never uploaded again silently.
+* A file a person released (`eri-sync release`) is not listed under `quarantined` in `status.json` any more: it is uploaded
+  by the next pass.
 * **Links are never followed below the folder.** Every path is opened one component at a time from the folder with
   `O_NOFOLLOW` (`openat`), and every write (a folder made, a staged download and its install, a rename, the trash) goes
   through the descriptor of its parent folder, so a link that stands where a folder was never makes a write land outside. The

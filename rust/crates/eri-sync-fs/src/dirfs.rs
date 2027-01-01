@@ -61,6 +61,24 @@ pub const DEFAULT_SETTLE_SECS: i64 = 10;
 /// What a scan saw of a file: (size, mtime in ns, inode).
 type Seen = (u64, i64, u64);
 
+/// The version of `Held` this scanner writes. A state without it was scanned by a client that did not know mount points.
+const HELD_V: u32 = 2;
+
+/// Folders the scan holds whatever they contain (`.eri-sync/mounts.json`), until a person releases them (`eri-sync release`).
+#[derive(Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+struct Held {
+    #[serde(default)]
+    v: u32,
+    /// Folders seen on another volume than the root (path -> the volume's device): a placeholder left by an unmount, with
+    /// or without content of its own, is never taken for the volume's content.
+    #[serde(default)]
+    mounts: BTreeMap<String, u64>,
+    /// Folders found emptied of everything they held by the first scan after an older client (a volume unmounted before
+    /// the upgrade looks like that): path -> some of the files it held. Cleared when one of those files is back.
+    #[serde(default)]
+    suspect: BTreeMap<String, Vec<String>>,
+}
+
 pub struct DirFs {
     pub root: PathBuf,
     /// Where the sync keeps its own files (state, trash, uploads, observations). By default `<root>/.eri-sync`.
@@ -82,8 +100,8 @@ pub struct DirFs {
     /// (path, size, mtime_ns, inode) -> hash, so a rescan of 10,000 unchanged files reads none of them.
     cache: BTreeMap<String, (u64, i64, u64, Hash)>,
     trash_n: u64,
-    /// Folders below the root that were seen on another volume (a mount point), as last saved in `.eri-sync/mounts.json`.
-    mounts: Option<BTreeSet<String>>,
+    /// Folders held because of what they were (`.eri-sync/mounts.json`), as last saved.
+    held: Option<Held>,
 }
 
 pub fn map_io(e: &std::io::Error) -> FsErr {
@@ -280,7 +298,7 @@ impl DirFs {
             own_saved: BTreeSet::new(),
             cache: BTreeMap::new(),
             trash_n: 0,
-            mounts: None,
+            held: None,
         }
     }
 
@@ -439,31 +457,43 @@ impl DirFs {
         self.area().join("mounts.json")
     }
 
-    fn load_mounts(&mut self) -> BTreeSet<String> {
-        if self.mounts.is_none() {
-            self.mounts = Some(
+    fn load_held(&mut self) -> Held {
+        if self.held.is_none() {
+            self.held = Some(
                 fs::read(self.mounts_path())
                     .ok()
                     .and_then(|b| serde_json::from_slice(&b).ok())
                     .unwrap_or_default(),
             );
         }
-        self.mounts.clone().unwrap_or_default()
+        self.held.clone().unwrap_or_default()
     }
 
-    fn save_mounts(&mut self, m: BTreeSet<String>) {
-        if self.mounts.as_ref() == Some(&m) {
+    fn save_held(&mut self, h: Held) {
+        if self.held.as_ref() == Some(&h) {
             return;
         }
         let p = self.mounts_path();
         let tmp = p.with_extension("json.tmp");
-        if let Ok(b) = serde_json::to_vec(&m)
+        if let Ok(b) = serde_json::to_vec(&h)
             && fs::create_dir_all(self.area()).is_ok()
             && fs::write(&tmp, b).is_ok()
         {
             let _ = fs::rename(tmp, p);
         }
-        self.mounts = Some(m);
+        self.held = Some(h);
+    }
+
+    /// A person says a folder held as a mount point (or as suspiciously empty) is an ordinary folder now: from the next
+    /// scan on what is missing under it counts as deleted. `false`: the folder was not held.
+    pub fn release_held(&mut self, rel: &str) -> bool {
+        self.held = None; // what is on disk, not what this process remembers
+        let mut h = self.load_held();
+        let hit = h.mounts.remove(rel).is_some() | h.suspect.remove(rel).is_some();
+        if hit {
+            self.save_held(h);
+        }
+        hit
     }
 
     fn seen_path(&self) -> PathBuf {
@@ -631,8 +661,15 @@ impl LocalFs for DirFs {
             return Err(FsErr::RootMissing);
         }
         self.load_seen();
-        let was_mount = self.load_mounts();
-        let mut mounts: BTreeSet<String> = BTreeSet::new();
+        let mut held = self.load_held();
+        // the first scan over a state an older client left: it did not know mount points, so a folder it synced from a
+        // volume that is not mounted now is an empty folder here
+        let upgrade = held.v < HELD_V;
+        let before: BTreeMap<String, Seen> = if upgrade {
+            self.seen.clone().unwrap_or_default()
+        } else {
+            BTreeMap::new()
+        };
         let root_dev = self
             .open_root()
             .and_then(|fd| rustix::fs::fstat(&fd))
@@ -662,17 +699,48 @@ impl LocalFs for DirFs {
                     continue;
                 }
             };
-            // a folder that was a mount point and is now an empty folder of the root's volume: the volume is away, and its
-            // files are not deleted (they are simply not here)
-            if was_mount.contains(&dir)
-                && names.iter().all(|n| is_hidden(&String::from_utf8_lossy(n)))
-            {
-                if let Some(&i) = dir_at.get(&dir) {
-                    let fid = out[i].fid;
-                    out[i] = LocalEntry::unreadable(dir.clone(), true, fid, Unreadable::Mount);
+            if !dir.is_empty() {
+                let why = if held.mounts.contains_key(&dir) {
+                    // was a mount point: the volume is away, and whatever the folder holds now is not its content
+                    Some(Unreadable::Mount)
+                } else if let Some(had) = held.suspect.get(&dir) {
+                    let back = had
+                        .iter()
+                        .any(|f| fs::symlink_metadata(self.root.join(f)).is_ok());
+                    if back {
+                        held.suspect.remove(&dir);
+                        None
+                    } else {
+                        Some(Unreadable::SuspectEmpty)
+                    }
+                } else if upgrade {
+                    let under = format!("{dir}/");
+                    let had: Vec<String> = before
+                        .range(under.clone()..)
+                        .take_while(|(k, _)| k.starts_with(&under))
+                        .map(|(k, _)| k.clone())
+                        .collect();
+                    let gone = !had.is_empty()
+                        && had
+                            .iter()
+                            .all(|f| fs::symlink_metadata(self.root.join(f)).is_err());
+                    if gone {
+                        held.suspect
+                            .insert(dir.clone(), had.into_iter().take(200).collect());
+                        Some(Unreadable::SuspectEmpty)
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                };
+                if let Some(why) = why {
+                    if let Some(&i) = dir_at.get(&dir) {
+                        let fid = out[i].fid;
+                        out[i] = LocalEntry::unreadable(dir.clone(), true, fid, why);
+                    }
+                    continue;
                 }
-                mounts.insert(dir.clone());
-                continue;
             }
             for raw in names {
                 let lossy = String::from_utf8_lossy(&raw).into_owned();
@@ -703,7 +771,7 @@ impl LocalFs for DirFs {
                 };
                 if md.is_dir() && md.dev != root_dev {
                     // another volume mounted inside the folder: not the folder's content (it can go away at any moment)
-                    mounts.insert(rel.clone());
+                    held.mounts.insert(rel.clone(), md.dev);
                     out.push(LocalEntry::unreadable(
                         rel,
                         true,
@@ -725,27 +793,25 @@ impl LocalFs for DirFs {
                 out.push(le);
             }
         }
-        // a mount point that is not there at all any more (the volume's folder went with it): still not a deletion
+        // a held folder that is not there at all any more (the volume's folder went with it): still not a deletion
         let present: BTreeSet<&str> = out.iter().map(|e| e.path.as_str()).collect();
-        let ghosts: Vec<String> = was_mount
-            .iter()
-            .filter(|m| !mounts.contains(*m) && !present.contains(m.as_str()))
-            .filter(|m| {
+        let ghosts: Vec<(String, Unreadable)> = held
+            .mounts
+            .keys()
+            .map(|m| (m, Unreadable::Mount))
+            .chain(held.suspect.keys().map(|m| (m, Unreadable::SuspectEmpty)))
+            .filter(|(m, _)| !present.contains(m.as_str()))
+            .filter(|(m, _)| {
                 let p = m.rsplit_once('/').map_or("", |x| x.0);
                 p.is_empty() || dir_at.contains_key(p) && present.contains(p)
             })
-            .cloned()
+            .map(|(m, w)| (m.clone(), w))
             .collect();
-        for m in ghosts {
-            out.push(LocalEntry::unreadable(
-                m.clone(),
-                true,
-                None,
-                Unreadable::Mount,
-            ));
-            mounts.insert(m);
+        for (m, w) in ghosts {
+            out.push(LocalEntry::unreadable(m, true, None, w));
         }
-        self.save_mounts(mounts);
+        held.v = HELD_V;
+        self.save_held(held);
         self.cache.retain(|k, _| seen.contains(k));
         let live: BTreeSet<Seen> = observed.values().copied().collect();
         self.own.retain(|k| live.contains(k));

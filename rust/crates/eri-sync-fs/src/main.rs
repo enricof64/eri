@@ -304,11 +304,16 @@ fn run(a: &[String]) -> Result<ExitCode, String> {
             let p = place(a)?;
             let path = a.last().cloned().ok_or("PATH is required")?;
             let mut s = Session::open(&p, false)?;
-            if s.release(&path)? {
+            if s.release_held(&path)? {
+                println!(
+                    "released {path}: an ordinary folder from the next sync on (what is missing in it counts as deleted)"
+                );
+                Ok(ExitCode::SUCCESS)
+            } else if s.release(&path)? {
                 println!("released {path}: the next sync uploads it");
                 Ok(ExitCode::SUCCESS)
             } else {
-                Err(format!("{path} is not quarantined"))
+                Err(format!("{path} is neither quarantined nor held"))
             }
         }
         _ => {
