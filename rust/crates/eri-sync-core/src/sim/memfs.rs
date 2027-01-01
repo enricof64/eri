@@ -443,8 +443,9 @@ impl LocalFs for MemFs {
         let prev = std::mem::replace(&mut self.seen, seen);
         let settle = self.settle;
         let own = &self.own;
-        let settled =
-            |p: &String, n: &Node| n.is_dir || own.contains(&(n.fid, n.mtime)) || prev.get(p) == Some(&(n.fid, n.mtime));
+        let settled = |p: &String, n: &Node| {
+            n.is_dir || own.contains(&(n.fid, n.mtime)) || prev.get(p) == Some(&(n.fid, n.mtime))
+        };
         let out = self
             .nodes
             .iter()

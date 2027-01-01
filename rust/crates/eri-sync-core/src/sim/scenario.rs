@@ -990,15 +990,15 @@ impl<S: SimServer> Scenario<'_, S> {
             .round(&mut tr, &mut cl.fs, &mut cl.store, &mut env);
         // a racing rename belongs to this round only
         cl.fs.race = None;
-        if cl.fs.raced
-            && let Some((at, from, to)) = race
-        {
+        let raced = cl.fs.raced;
+        let touched = std::mem::take(&mut cl.fs.touched_unreadable);
+        if raced && let Some((at, from, to)) = race {
             self.note(format!(
                 "c{c} rename {from} -> {to} (during the round, call {at})"
             ));
         }
         self.env_ids = env.ids.max(self.env_ids) + 1;
-        for t in std::mem::take(&mut cl.fs.touched_unreadable) {
+        for t in touched {
             self.bad.borrow_mut().push(format!(
                 "A1/A3: the client called its folder on an entry its scan could not read: {t}"
             ));
