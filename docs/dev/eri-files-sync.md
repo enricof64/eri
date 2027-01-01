@@ -79,6 +79,18 @@ convergence -> I2 (and "no convergence"). I1 (no loss) guards all of them.
   (its mtime must be older than 10 s *and* its size, mtime and inode the same as the last scan saw them, in this process or an
   earlier one: `.eri-sync/seen.json`; a file the engine installed itself counts as settled); a share revoked mid-way ends the
   sync and deletes nothing.
+* **What the scan cannot read is reported, never left out.** An entry the scan sees but cannot read is an unreadable entry with
+  its reason: `permission` (mode, access list, a privacy setting), `io` (a disk or a share that answers with an error, a listing
+  cut short), `dataless` (a cloud placeholder, never opened), `symlink`, `special` (pipe, socket, device), `not_utf8` (reported
+  under its lossy spelling). It holds its name, and nothing is deleted, uploaded, downloaded, moved or forgotten at it or below it,
+  on either side, in the normal plan and in a resync; it is reported as `blocked: unreadable: <why>`. The base keeps what it knew,
+  so when the entry can be read again the ordinary rules apply: no quarantine, no release. While a `permission`, `io` or
+  `dataless` entry lasts the folder is not in step (`waiting`, exit 2); a link, a special file or such a name stays reported
+  and the folder can be `idle`.
+* **Links are never followed below the folder.** Every path is opened one component at a time from the folder with
+  `O_NOFOLLOW` (`openat`), and every write (a folder made, a staged download and its install, a rename, the trash) goes
+  through the descriptor of its parent folder, so a link that stands where a folder was never makes a write land outside. The
+  folder itself may be reached through a link of its own.
 * **Ignore rules** (`eri_sync_core::ignore`): globs over one name (`*`, `?`, case-insensitive; a pattern with a `/` is anchored at
   the folder's root). A match, or a folder above it that matches, is never uploaded, never downloaded, never deleted, never
   quarantined and never waited for (a stalled `.crdownload` does not keep the folder out of `idle`); it is listed but never read.

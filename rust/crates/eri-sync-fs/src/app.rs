@@ -596,14 +596,15 @@ impl Session {
                 );
             }
             let stop = r.quiet || r.net_error || r.root_missing || r.revoked || r.guard.is_some();
-            out.converged = r.quiet;
+            // quiet, but an entry that could not be read is not in step: "waiting", with the paths in `blocked`
+            out.converged = r.quiet && r.unreadable == 0;
             out.last = r;
             if stop {
                 break;
             }
         }
         // the first sync is done: a later lost database is no longer "the user's files"
-        if out.converged && self.engine.cfg.first_sync {
+        if out.last.quiet && self.engine.cfg.first_sync {
             self.engine.cfg.first_sync = false;
             if let Ok(mut c) = load_config(&self.place.area) {
                 c.first_sync = false;

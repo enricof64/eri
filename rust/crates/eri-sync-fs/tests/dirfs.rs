@@ -4,7 +4,7 @@
 //! test runs with the privilege to mount one).
 
 use eri_sync_core::transport::{FResult, FsErr, LocalFs, Staged};
-use eri_sync_core::types::{Hash, LocalEntry};
+use eri_sync_core::types::{Hash, LocalEntry, Unreadable};
 use eri_sync_fs::dirfs::{DirFs, SENTINEL};
 use std::io::Write;
 use std::path::PathBuf;
@@ -82,11 +82,17 @@ fn a_missing_sentinel_stops_the_scan_and_hidden_names_are_not_scanned() {
     std::fs::write(d.join("y.txt.eri-part"), "half").unwrap();
     std::fs::create_dir_all(d.join("sub")).unwrap();
     std::os::unix::fs::symlink("x.txt", d.join("link")).unwrap();
-    let names: Vec<String> = fs.scan().unwrap().into_iter().map(|e| e.path).collect();
+    let all = fs.scan().unwrap();
+    let names: Vec<(String, Option<Unreadable>)> =
+        all.into_iter().map(|e| (e.path, e.unreadable)).collect();
     assert_eq!(
         names,
-        vec!["sub".to_owned(), "x.txt".to_owned()],
-        "no sentinel file, no staging file, no symlink"
+        vec![
+            ("link".to_owned(), Some(Unreadable::Symlink)),
+            ("sub".to_owned(), None),
+            ("x.txt".to_owned(), None)
+        ],
+        "no sentinel file, no staging file; a symlink is reported, never followed"
     );
     std::fs::remove_file(d.join(SENTINEL)).unwrap();
     assert_eq!(fs.scan().unwrap_err(), FsErr::RootMissing);
@@ -336,4 +342,235 @@ fn a_path_that_leaves_the_folder_or_has_odd_components_is_refused_by_every_opera
     fs.mkdir("sub").unwrap();
     install(&mut fs, "sub/in.txt", b"y", None).unwrap();
     assert!(fs.stat("sub/in.txt").unwrap().is_some());
+}
+
+fn scanned(fs: &mut DirFs) -> std::collections::BTreeMap<String, LocalEntry> {
+    fs.scan()
+        .unwrap()
+        .into_iter()
+        .map(|e| (e.path.clone(), e))
+        .collect()
+}
+
+fn outside(tag: &str) -> PathBuf {
+    let p = dir(tag).with_extension("outside");
+    let _ = std::fs::remove_dir_all(&p);
+    std::fs::create_dir_all(&p).unwrap();
+    std::fs::write(p.join("theirs.txt"), "not the folder's").unwrap();
+    p
+}
+
+fn names_in(p: &std::path::Path) -> Vec<String> {
+    let mut v: Vec<String> = std::fs::read_dir(p)
+        .unwrap()
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .collect();
+    v.sort();
+    v
+}
+
+#[test]
+fn a_symlink_to_a_folder_outside_is_reported_and_nothing_is_read_or_written_through_it() {
+    let d = dir("link-out");
+    let out = outside("link-out");
+    let mut fs = DirFs::new(&d);
+    std::os::unix::fs::symlink(&out, d.join("Foo")).unwrap();
+    std::fs::write(d.join("x.txt"), "x").unwrap();
+    std::os::unix::fs::symlink("x.txt", d.join("lnk")).unwrap();
+    let all = scanned(&mut fs);
+    assert_eq!(all["Foo"].unreadable, Some(Unreadable::Symlink));
+    assert!(!all["Foo"].is_dir && all["Foo"].hash.is_none());
+    assert_eq!(all["lnk"].unreadable, Some(Unreadable::Symlink));
+    assert!(!all.contains_key("Foo/theirs.txt"), "never followed");
+    // every write through the link, or onto it, is refused
+    assert!(fs.mkdir("Foo").is_err(), "a link is not a folder");
+    assert!(fs.mkdir("Foo/sub").is_err());
+    assert!(fs.begin_write("Foo/new.txt", 1).is_err());
+    assert!(install(&mut fs, "lnk", b"over the link", Some(&Hash::of(b"x"))).is_err());
+    assert!(fs.trash("Foo", None).is_err());
+    assert!(fs.trash("Foo/theirs.txt", None).is_err());
+    assert!(fs.rename("Foo/theirs.txt", "stolen.txt").is_err());
+    assert!(fs.rename("x.txt", "Foo/x.txt").is_err());
+    assert!(fs.open("Foo/theirs.txt").is_err());
+    assert!(
+        fs.open("lnk").is_err(),
+        "an open never follows the last name either"
+    );
+    assert!(fs.stat("Foo/theirs.txt").is_err());
+    assert_eq!(
+        fs.stat("Foo").unwrap().and_then(|e| e.unreadable),
+        Some(Unreadable::Symlink)
+    );
+    // outside, nothing changed; inside, the links are still links and the file is intact
+    assert_eq!(names_in(&out), vec!["theirs.txt".to_owned()]);
+    assert!(
+        std::fs::symlink_metadata(d.join("lnk"))
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
+    assert_eq!(std::fs::read(d.join("x.txt")).unwrap(), b"x");
+    assert!(!d.join("lnk.eri-part").exists());
+}
+
+#[test]
+fn a_folder_replaced_by_a_link_between_scan_and_write_is_not_written_through() {
+    let d = dir("link-swap");
+    let out = outside("link-swap");
+    let mut fs = DirFs::new(&d);
+    std::fs::create_dir_all(d.join("Foo")).unwrap();
+    let mut staged = fs.begin_write("Foo/new.txt", 3).unwrap();
+    staged.writer().write_all(b"new").unwrap();
+    // the folder goes, a link to elsewhere takes its name; the staged file's folder was opened before
+    std::fs::rename(d.join("Foo"), d.join("Foo.moved")).unwrap();
+    std::os::unix::fs::symlink(&out, d.join("Foo")).unwrap();
+    let _ = staged.finish(&Hash::of(b"new"), None);
+    assert_eq!(
+        names_in(&out),
+        vec!["theirs.txt".to_owned()],
+        "nothing landed outside"
+    );
+    // later writes by path are refused outright
+    assert!(install(&mut fs, "Foo/other.txt", b"o", None).is_err());
+    assert_eq!(names_in(&out), vec!["theirs.txt".to_owned()]);
+}
+
+#[test]
+fn special_files_and_names_that_are_not_utf8_are_reported_not_left_out() {
+    let d = dir("special");
+    let mut fs = DirFs::new(&d);
+    let _sock = std::os::unix::net::UnixListener::bind(d.join("app.sock")).unwrap();
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        std::fs::write(
+            d.join(std::ffi::OsStr::from_bytes(b"caf\xe9.txt")),
+            "latin-1",
+        )
+        .unwrap();
+    }
+    let all = scanned(&mut fs);
+    assert_eq!(all["app.sock"].unreadable, Some(Unreadable::Special));
+    #[cfg(target_os = "linux")]
+    assert_eq!(
+        all["caf\u{fffd}.txt"].unreadable,
+        Some(Unreadable::NotUtf8),
+        "{:?}",
+        all.keys().collect::<Vec<_>>()
+    );
+}
+
+/// Running as root ignores file modes: such a test can only say so.
+fn mode_is_enforced(p: &std::path::Path) -> bool {
+    let denied = std::fs::File::open(p).is_err();
+    if !denied {
+        eprintln!("skipped: file modes are not enforced here (running as root)");
+    }
+    denied
+}
+
+/// Gives the permissions back whatever happens, so the test folder can be removed.
+struct Restore(Vec<PathBuf>);
+
+impl Drop for Restore {
+    fn drop(&mut self) {
+        use std::os::unix::fs::PermissionsExt;
+        for p in &self.0 {
+            let _ = std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o755));
+        }
+    }
+}
+
+#[test]
+fn a_file_or_folder_that_cannot_be_read_is_reported_not_left_out() {
+    use std::os::unix::fs::PermissionsExt;
+    let d = dir("perm");
+    std::fs::create_dir_all(d.join("sub")).unwrap();
+    std::fs::write(d.join("sub/in.txt"), "in").unwrap();
+    std::fs::write(d.join("locked.txt"), "l").unwrap();
+    std::fs::write(d.join("open.txt"), "o").unwrap();
+    let _r = Restore(vec![d.join("sub"), d.join("locked.txt")]);
+    for p in ["sub", "locked.txt"] {
+        std::fs::set_permissions(d.join(p), std::fs::Permissions::from_mode(0o000)).unwrap();
+    }
+    if !mode_is_enforced(&d.join("locked.txt")) {
+        return;
+    }
+    let all = scanned(&mut DirFs::new(&d));
+    assert_eq!(all["sub"].unreadable, Some(Unreadable::Permission));
+    assert!(
+        all["sub"].is_dir,
+        "a folder that cannot be listed is still a folder"
+    );
+    assert_eq!(all["locked.txt"].unreadable, Some(Unreadable::Permission));
+    assert_eq!(all["open.txt"].hash, Some(Hash::of(b"o")));
+    assert!(!all.contains_key("sub/in.txt"));
+    // readable again: an ordinary scan
+    drop(_r);
+    let all = scanned(&mut DirFs::new(&d));
+    assert!(all.values().all(|e| e.unreadable.is_none()), "{all:?}");
+    assert_eq!(all["sub/in.txt"].hash, Some(Hash::of(b"in")));
+}
+
+#[test]
+fn the_reason_comes_from_the_error() {
+    use eri_sync_fs::dirfs::why_unreadable;
+    let e = std::io::Error::from_raw_os_error;
+    assert_eq!(why_unreadable(&e(13)), Unreadable::Permission); // EACCES
+    assert_eq!(why_unreadable(&e(1)), Unreadable::Permission); // EPERM
+    assert_eq!(why_unreadable(&e(5)), Unreadable::Io); // EIO
+    assert_eq!(why_unreadable(&std::io::Error::other("x")), Unreadable::Io);
+}
+
+#[test]
+fn a_folder_that_was_a_mount_point_and_is_now_empty_or_gone_is_reported_not_emptied() {
+    let d = dir("mount");
+    std::fs::create_dir_all(d.join("Vol")).unwrap();
+    std::fs::create_dir_all(d.join(".eri-sync")).unwrap();
+    std::fs::write(d.join(".eri-sync/mounts.json"), "[\"Vol\"]").unwrap();
+    let all = scanned(&mut DirFs::new(&d));
+    assert_eq!(all["Vol"].unreadable, Some(Unreadable::Mount));
+    std::fs::remove_dir(d.join("Vol")).unwrap();
+    let all = scanned(&mut DirFs::new(&d));
+    assert_eq!(
+        all["Vol"].unreadable,
+        Some(Unreadable::Mount),
+        "remembered even when gone"
+    );
+    // a folder there again with content of its own (the person's): an ordinary folder, and forgotten as a mount point
+    std::fs::create_dir_all(d.join("Vol")).unwrap();
+    std::fs::write(d.join("Vol/mine.txt"), "m").unwrap();
+    let all = scanned(&mut DirFs::new(&d));
+    assert_eq!(all["Vol"].unreadable, None);
+    assert!(all.contains_key("Vol/mine.txt"));
+}
+
+#[test]
+fn a_volume_mounted_inside_is_never_scanned_into() {
+    // the real thing needs `mount -t tmpfs`, which needs privileges: it runs only where they are given
+    let d = dir("mount-real");
+    std::fs::create_dir_all(d.join("Vol")).unwrap();
+    let ok = std::process::Command::new("mount")
+        .args(["-t", "tmpfs", "-o", "size=64k", "tmpfs"])
+        .arg(d.join("Vol"))
+        .status()
+        .is_ok_and(|s| s.success());
+    if !ok {
+        eprintln!("skipped: no privilege to mount a tmpfs here");
+        return;
+    }
+    std::fs::write(d.join("Vol/on-volume.txt"), "v").unwrap();
+    let all = scanned(&mut DirFs::new(&d));
+    let _ = std::process::Command::new("umount")
+        .arg(d.join("Vol"))
+        .status();
+    assert_eq!(all["Vol"].unreadable, Some(Unreadable::Mount));
+    assert!(!all.contains_key("Vol/on-volume.txt"));
+    let all = scanned(&mut DirFs::new(&d));
+    assert_eq!(
+        all["Vol"].unreadable,
+        Some(Unreadable::Mount),
+        "unmounted: empty, remembered"
+    );
 }
