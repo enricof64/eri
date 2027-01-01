@@ -25,7 +25,12 @@ class UploadManager(
     private val names: NameNormalizer = NoNormalizer,
     chunkBytes: Int = UploadDriver.DEFAULT_CHUNK,
 ) {
-    private val driver = UploadDriver(backend, store, source, nowMs, chunkBytes)
+    private var lastProgressMs = Long.MIN_VALUE
+    /** While a file is on its way the observed [jobs] follow the saved offsets, at most every [PROGRESS_EVERY_MS] (each refresh reads the store). */
+    private val driver = UploadDriver(backend, store, source, nowMs, chunkBytes, onStep = {
+        val t = nowMs()
+        if (lastProgressMs == Long.MIN_VALUE || t - lastProgressMs >= PROGRESS_EVERY_MS) { lastProgressMs = t; refresh() }
+    })
     private val _jobs = MutableStateFlow(store.load())
     val jobs: StateFlow<List<UploadJob>> = _jobs.asStateFlow()
     private val _finished = MutableStateFlow(0)
@@ -168,6 +173,8 @@ class UploadManager(
     }
 
     private fun refresh() { _jobs.value = store.load() }
+
+    companion object { const val PROGRESS_EVERY_MS = 250L }
 }
 
 /** A file another app sent: [ref] is what [UploadSource.read] reads (the platform copied it to private storage first: the sender's grant ends with the receiving screen). */

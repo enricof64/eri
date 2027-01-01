@@ -155,6 +155,8 @@
     <string name="share_in_started">Puoi chiudere. Il caricamento continua in background.</string>
     <string name="share_in_demo">Nella demo i caricamenti non sono disponibili</string>
     <string name="share_in_none">Niente da inviare</string>
+    <string name="share_in_keep_open">Tieni aperta l'app finché è caricato.</string>
+    <string name="share_status_network">In attesa della rete</string>
     <string name="share_sort_action">Salva in %1$s</string>
     <string name="share_in_search">Cerca spazi e cartelle</string>
     <string name="share_in_folders">Cartelle</string>

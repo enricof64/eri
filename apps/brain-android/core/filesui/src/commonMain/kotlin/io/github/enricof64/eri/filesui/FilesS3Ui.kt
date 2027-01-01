@@ -454,6 +454,8 @@ fun ShareToFilesScreen(
     openFolder: ((Destination) -> Unit)? = null, reduceMotion: Boolean = false,
     onFinished: () -> Unit,
 ) {
+    // where the platform has no background worker (iOS) nobody else runs the queue while this screen is up; with a worker this only wakes it
+    UploadPump(env)
     var spaces by remember { mutableStateOf<FilesLoad<List<Space>>?>(null) }
     var reload by remember { mutableStateOf(0) }
     var message by remember { mutableStateOf<String?>(null) }

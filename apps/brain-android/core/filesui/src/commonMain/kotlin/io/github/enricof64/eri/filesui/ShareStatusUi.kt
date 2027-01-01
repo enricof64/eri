@@ -88,10 +88,14 @@ internal fun ShareStatus(
     val phase = if (track.total == 0 && jobIds.isNotEmpty()) SharePhase.DONE else if (track.total == 0) SharePhase.QUEUED else track.phase
     val percent = if (phase == SharePhase.DONE) 100 else track.percent
     val progress by animateFloatAsState(percent / 100f, if (reduceMotion) snap() else tween(400), label = "share-progress")
-    val live = when (phase) {
+    val offline = track.waitingForNetwork
+    val live = when {
+        offline -> stringResource(Res.string.share_status_network)
+        else -> when (phase) {
         SharePhase.SENDING -> stringResource(Res.string.share_status_sending, percent)
         SharePhase.FAILED -> stringResource(Res.string.share_status_failed)
         else -> stepLabel(phase)
+        }
     }
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         // files: name and size; a few names, then "+N more"
@@ -138,7 +142,7 @@ internal fun ShareStatus(
         } else LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
         // the one line a screen reader announces at every change
         Text(live, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = BrainType.label)
-        if (phase != SharePhase.DONE && phase != SharePhase.FAILED) Text(stringResource(Res.string.share_in_started), style = BrainType.bodySmall, color = BrainTheme.colors.t2)
+        if (phase != SharePhase.DONE && phase != SharePhase.FAILED) Text(stringResource(if (env.kickUploads != null) Res.string.share_in_started else Res.string.share_in_keep_open), style = BrainType.bodySmall, color = BrainTheme.colors.t2)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             if (phase == SharePhase.FAILED && uploads != null) Button({ track.failed.forEach { uploads.retry(it.localId) }; env.kickUploads?.invoke() }, Modifier.heightIn(min = 48.dp)) { Text(stringResource(Res.string.retry)) }
             else if (openFolder != null) Button({ openFolder(dest) }, Modifier.heightIn(min = 48.dp)) { Text(stringResource(Res.string.share_open_folder)) }

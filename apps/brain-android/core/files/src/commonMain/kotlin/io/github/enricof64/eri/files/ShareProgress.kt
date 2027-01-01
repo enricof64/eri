@@ -36,6 +36,9 @@ class ShareTrack private constructor(private val seen: Map<String, UploadJob>, p
         return if (SharePhase.FAILED in all) SharePhase.FAILED else all.minBy { it.ordinal }
     }
 
+    /** The last attempt of a file that is still to go failed for lack of network: the screen says it waits for the network (same test as the Add flow). */
+    val waitingForNetwork: Boolean get() = seen.any { (id, j) -> phaseOf(id, j).let { it == SharePhase.QUEUED || it == SharePhase.SENDING } && j.lastError?.endsWith("network") == true }
+
     /** Files that are through / that stopped. */
     val doneCount: Int get() = seen.count { (id, j) -> phaseOf(id, j) == SharePhase.DONE }
     val failed: List<UploadJob> get() = seen.filter { (id, j) -> phaseOf(id, j) == SharePhase.FAILED }.values.toList()

@@ -155,6 +155,8 @@
     <string name="share_in_started">You can close this. The upload keeps going in the background.</string>
     <string name="share_in_demo">Uploads are not available in the demo</string>
     <string name="share_in_none">Nothing to send</string>
+    <string name="share_in_keep_open">Keep the app open until it is uploaded.</string>
+    <string name="share_status_network">Waiting for the network</string>
     <string name="share_sort_action">Save to %1$s</string>
     <string name="share_in_search">Search spaces and folders</string>
     <string name="share_in_folders">Folders</string>
