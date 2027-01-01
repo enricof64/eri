@@ -39,8 +39,7 @@ class SingleWatcherTest {
         // the app is killed with kill -9: nothing ran stop(); the child lives on, and a new run of the app opens
         val second = engine(d, bin)
         assertTrue(second.start(folder))
-        Thread.sleep(500)
-        assertEquals(1, starts(d), "no second watcher is started")
+        assertFalse(waitFor(600) { starts(d) > 1 }, "no second watcher is started")
         assertTrue(second.isRunning(folder))
         assertTrue(ProcessHandle.of(pid).get().isAlive)
         // closing the app normally ends the one it took over
@@ -61,6 +60,7 @@ class SingleWatcherTest {
         val folder = File(d, "f").apply { mkdirs() }.path
         val first = engine(d, old)
         first.start(folder)
+        assertTrue(waitFor { starts(d) == 1 }, "the first watcher is really up before the next run looks at it")
         val pid = File(d, "watch-pids").listFiles()!!.single().readLines()[0].toLong()
         val current = watcher(d, "eri-sync")
         val second = engine(d, current)
@@ -99,12 +99,11 @@ class SingleWatcherTest {
         val e = engine(d, bin)
         assertTrue(e.start(folder))
         assertTrue(waitFor { starts(d) == 1 })
-        Thread.sleep(300)
+        assertTrue(waitFor { !e.isRunning(folder) })
         e.start(folder) // sees that it was refused (6) and backs off
         e.start(folder)
         e.start(folder)
-        Thread.sleep(300)
-        assertEquals(1, starts(d), "somebody else holds the folder: the app does not ask every 15 seconds")
+        assertFalse(waitFor(600) { starts(d) > 1 }, "somebody else holds the folder: the app does not ask every 15 seconds")
         e.shutdown()
         d.deleteRecursively()
     }
