@@ -333,6 +333,11 @@ What a UI (the Mac shell, or any other) may rely on. All of it is verified on an
   `eri-sync` on the same folder (a leftover child after a force quit, a hand-run command) is refused with "another eri-sync is already
   working on ..." and `watch` tries again at its next turn. The lock is the file's, so a killed owner frees it. `release` writes
   `.eri-sync/reopen` so that a running `watch` reads the decision before its next pass.
+* **A vanished volume ends the process cleanly.** The state database uses a rollback journal with no memory mapping (WAL's mapped
+  `-shm` file would SIGBUS the process when an external disk is force-detached). Before every pass, and after a failed one, the
+  folder and the state folder are checked (reachable, same device as at the start); if not, `.eri-sync/status.json` (when still
+  writable) says `volume_lost` with the reason, nothing is sent to the server, and `once` / `watch` exit with code **7**. Start again
+  once the volume is back; a shell that restarts the engine after any other exit retries as for any stop.
 * **One `watch` per folder, for its whole life.** `watch` takes a second advisory lock, `.eri-sync/watch.lock`, before it opens the
   state and keeps it until it ends (the system frees it when the process dies, so there is no PID file to judge). A second `watch`
   on the same folder prints "another eri-sync watch is already running on ..." and exits with code **6**. `once` and `release` are

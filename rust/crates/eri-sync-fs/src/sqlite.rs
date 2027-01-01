@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 //! The client database: one SQLite file in the synced folder's `.eri-sync/`. A batch of deltas is one
-//! transaction (WAL, `synchronous=FULL`), so a power cut leaves the last committed state, and the
+//! transaction (rollback journal, `synchronous=FULL`), so a power cut leaves the last committed state, and the
 //! engine re-plans from there. Losing the file is survivable by design (the engine then resyncs and
 //! quarantines what it cannot vouch for), so the schema is a plain key/value table of JSON rows.
 
@@ -21,8 +21,12 @@ impl SqliteState {
             std::fs::create_dir_all(p).map_err(|e| e.to_string())?;
         }
         let c = Connection::open(path).map_err(|e| e.to_string())?;
+        // Rollback journal, no memory mapping: WAL keeps a memory-mapped `-shm` file next to the database, and when the volume
+        // holding it vanishes (a force-detached external disk) the next touch of a mapped page is a SIGBUS that kills the
+        // process. With `journal_mode=DELETE` and `mmap_size=0` a vanished volume is an ordinary I/O error the caller can
+        // report. One writer and whole-batch transactions: WAL's concurrent readers are worth nothing here.
         c.execute_batch(
-            "PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA busy_timeout=5000;",
+            "PRAGMA mmap_size=0; PRAGMA journal_mode=DELETE; PRAGMA synchronous=FULL; PRAGMA busy_timeout=5000;",
         )
         .map_err(|e| e.to_string())?;
         c.execute_batch(SCHEMA).map_err(|e| e.to_string())?;
@@ -214,7 +218,40 @@ impl StateStore for SqliteState {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use eri_sync_core::state::Delta;
+
+    #[test]
+    fn no_wal_and_no_shm_file_so_a_vanished_volume_cannot_sigbus() {
+        let d = std::env::temp_dir().join(format!(
+            "eri-sqlite-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let mut s = SqliteState::open(&d.join("state.sqlite")).unwrap();
+        s.commit(&[Delta::SetRoot(Rid("r".into()))]).unwrap();
+        let mode: String =
+            s.c.query_row("PRAGMA journal_mode", [], |r| r.get(0))
+                .unwrap();
+        assert_eq!(mode, "delete");
+        let mm: i64 = s.c.query_row("PRAGMA mmap_size", [], |r| r.get(0)).unwrap();
+        assert_eq!(mm, 0);
+        assert!(!d.join("state.sqlite-shm").exists());
+        assert!(!d.join("state.sqlite-wal").exists());
+        // a database left in WAL by an older client is converted on open
+        drop(s);
+        Connection::open(d.join("state.sqlite"))
+            .unwrap()
+            .execute_batch("PRAGMA journal_mode=WAL;")
+            .unwrap();
+        let s = SqliteState::open(&d.join("state.sqlite")).unwrap();
+        let mode: String =
+            s.c.query_row("PRAGMA journal_mode", [], |r| r.get(0))
+                .unwrap();
+        assert_eq!(mode, "delete");
+        drop(s);
+        let _ = std::fs::remove_dir_all(d);
+    }
 
     #[test]
     fn every_batch_moves_the_generation_and_an_empty_one_does_not() {
