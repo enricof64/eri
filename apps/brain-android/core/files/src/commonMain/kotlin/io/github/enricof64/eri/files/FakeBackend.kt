@@ -202,7 +202,7 @@ class FakeBackend(
         st.journal.add(Change(seq, op, n.id, n.isDir, n.parent?.id, n.name, n.contentRev, n.placeRev, n.bytes.size.toLong(), hashOf(n), clockSec(), "fake"))
     }
 
-    private fun hashOf(n: Node): String? = if (n.isDir) null else "b3" + n.bytes.fold(7L) { h, b -> h * 31 + b }.toULong().toString(16).padStart(14, '0')
+    private fun hashOf(n: Node): String? = if (n.isDir) null else Blake3.hex(Blake3.hash(n.bytes))
     private fun etagOf(n: Node) = if (n.isDir) "d${n.dirRev}" else "${n.contentRev}-${hashOf(n)!!.take(16)}"
 
     private fun json(n: Node, st: SpaceState, path: String? = null, detail: Boolean = false) = FileItem(

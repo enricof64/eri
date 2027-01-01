@@ -435,13 +435,13 @@ fn only_the_digest_of_the_set_held_confirms_or_restores_it() {
     assert!(out.contains("needs the digest"), "{out}");
     // a digest of another set answers nothing
     let (code, out) = a.once(&["--confirm-mass-delete=0123456789abcdef"]);
-    assert_eq!(code, 7, "{out}");
+    assert_eq!(code, 8, "{out}");
     assert_eq!(status_json(&a)["mass_delete_answer"]["result"], "stale");
     assert_eq!(files_at_top(&s.tree()), 40);
     // the set grows while the person looks: the digest they saw no longer applies
     delete_files(&a, 20, 21);
     let (code, out) = a.once(&["--confirm-mass-delete", &d1]);
-    assert_eq!(code, 7, "{out}");
+    assert_eq!(code, 8, "{out}");
     assert_eq!(files_at_top(&s.tree()), 40, "nothing of the grown set went");
     let d2 = mass_digest(&a);
     assert_ne!(d1, d2);

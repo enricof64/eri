@@ -77,16 +77,20 @@ object ErifRules {
      */
     suspend fun download(backend: FilesBackend, space: String, item: FileItem, out: OutputStream, onProgress: (Float) -> Unit) {
         var offset = 0L
+        val check = io.github.enricof64.eri.files.ContentCheck(item.hash)
         onProgress(0f)
         while (offset < item.size) {
             currentCoroutineContext().ensureActive()
-            val chunk = backend.readContent(space, item.id, offset, minOf(CHUNK, item.size - offset))
+            // a piece of another revision (the file was replaced meanwhile) is an error, never mixed in
+            val chunk = backend.readContentOf(space, item.id, item.etag, offset, minOf(CHUNK, item.size - offset))
             if (chunk.isEmpty()) throw FilesError.SizeMismatch("the file ended at $offset of ${item.size}")
+            check.feed(chunk)
             out.write(chunk)
             offset += chunk.size
             onProgress((offset.toDouble() / item.size).toFloat().coerceIn(0f, 1f))
         }
         out.flush()
+        check.verify()
         onProgress(1f)
     }
 }

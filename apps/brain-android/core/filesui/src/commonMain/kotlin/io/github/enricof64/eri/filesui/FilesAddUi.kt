@@ -71,7 +71,7 @@ internal fun SpacesAddButton(env: FilesEnv, spaces: List<Space>, modifier: Modif
         val t = target ?: return
         if (uploads == null) return
         val r = uploads.enqueue(t.name, folderPath, f.name, f.size, f.ref)
-        if (r is EnqueueResult.Rejected) notice = WriteNotice.Failed(FilesError.NameExists()) else queued = t.name
+        if (r is EnqueueResult.Rejected) notice = WriteNotice.Failed(r.error()) else queued = t.name
         env.kickUploads?.invoke()
     }
     val pick = if (uploads != null && targets.isNotEmpty()) env.local.rememberFilePicker { files -> files.forEach { queue(it) } } else null

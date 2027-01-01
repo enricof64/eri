@@ -119,7 +119,7 @@ sealed class FilesError(val code: String, val retry: Retry, message: String, cau
                 "offset" -> OffsetMismatch(offsetOf(cur), m)
                 "resync" -> Resync(env?.epoch ?: 0, env?.head ?: 0, env?.cursor.orEmpty(), m)
                 "client_render" -> ClientRender(m)
-                "busy" -> Busy(m)
+                "busy", "upload_busy" -> Busy(m)
                 "bad_cursor", "bad_request", "bad_date", "range" -> BadRequest(code, m)
                 "forbidden" -> Forbidden(m)
                 "not_found" -> NotFound(m)

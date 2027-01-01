@@ -109,6 +109,10 @@ class SqlUploadStore(private val db: SqlDb, private val owner: String) : UploadS
         db.query("SELECT json FROM upload_job WHERE owner = ? ORDER BY enqueued_at, local_id", listOf(owner)) { it.string("json") }
             .mapNotNull { runCatching { FilesJson.decodeFromString(UploadJob.serializer(), it) }.getOrNull() }
 
+    override fun get(localId: String): UploadJob? =
+        db.query("SELECT json FROM upload_job WHERE owner = ? AND local_id = ?", listOf(owner, localId)) { it.string("json") }
+            .firstNotNullOfOrNull { runCatching { FilesJson.decodeFromString(UploadJob.serializer(), it) }.getOrNull() }
+
     override fun save(job: UploadJob) = db.execute(
         "INSERT OR REPLACE INTO upload_job(owner, local_id, json, enqueued_at) VALUES (?, ?, ?, ?)",
         owner, job.localId, FilesJson.encodeToString(UploadJob.serializer(), job), job.enqueuedAtMs,

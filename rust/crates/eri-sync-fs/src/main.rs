@@ -12,7 +12,7 @@
 //!                     [--confirm-mass-delete=DIGEST | --restore-mass-delete=DIGEST]
 //!                                                                        answer for the set of deletions held (`mass_delete` in
 //!                                                                        status.json): apply exactly that set, or undo it (the files
-//!                                                                        come back). A set that changed since is not answered (exit 7)
+//!                                                                        come back). A set that changed since is not answered (exit 8)
 //!     eri-sync watch  --dir D [--interval 10] [--no-events]              sync forever: a scan every INTERVAL s, sooner when the
 //!                                                                        system reports a change (FSEvents on macOS)
 //!     eri-sync status --dir D [--json]                                   quarantined files and the journal position; `--json`
@@ -23,16 +23,18 @@
 //!
 //! Exit codes of `once`: 0 in sync, 2 not yet (network or work left), 3 the folder's sentinel is missing
 //! (nothing was done), 4 the space is no longer visible (nothing was deleted), 5 a set of deletions is held for a person
-//! (`--confirm-mass-delete=DIGEST` or `--restore-mass-delete=DIGEST`), 7 the answer given names a set that is no longer the
-//! one held (it changed: nothing was deleted or restored, the new set is in status.json).
-//! Exit code of `watch`: 6 when another `watch` already runs on the folder (one per folder, held by a lock the system frees when
-//! its owner dies). Every pass reloads the state if another process committed to the database in the meantime.
+//! (`--confirm-mass-delete=DIGEST` or `--restore-mass-delete=DIGEST`), 7 the volume of the folder or of the state vanished
+//! (`status.json` says `volume_lost`; nothing was sent to the server; start again once the volume is back), 8 the answer given
+//! names a set that is no longer the one held (it changed: nothing was deleted or restored, the new set is in status.json).
+//! Exit codes of `watch`: 6 when another `watch` already runs on the folder (one per folder, held by a lock the system frees when
+//! its owner dies), 7 as for `once` when the volume vanished. Every pass reloads the state if another process committed to the
+//! database in the meantime.
 
 use eri_sync_core::ignore::DEFAULT_IGNORE;
 use eri_sync_core::plan::MassDecision;
 use eri_sync_fs::app::{
-    ALREADY_WATCHING, Config, EXIT_ALREADY_WATCHING, KeychainRef, Place, Session, init,
-    keychain_token, load_config, mass_decision, read_status, rebind, resolve_folder, wait,
+    ALREADY_WATCHING, Config, EXIT_ALREADY_WATCHING, KeychainRef, Place, Session, VOLUME_LOST,
+    init, keychain_token, load_config, mass_decision, read_status, rebind, resolve_folder, wait,
     watch_lock,
 };
 use std::path::PathBuf;
@@ -111,6 +113,9 @@ fn mass_answer(a: &[String]) -> Result<Option<MassDecision>, String> {
     };
     mass_decision(action, &d).map(Some)
 }
+
+/// Exit code of `once` and `watch` when the folder's or the state's volume vanished.
+const EXIT_VOLUME_LOST: u8 = 7;
 
 fn dir(a: &[String]) -> Result<PathBuf, String> {
     arg(a, "dir")
@@ -268,6 +273,10 @@ fn run(a: &[String]) -> Result<ExitCode, String> {
                             eprintln!("eri-sync: {}", o.last.guard.unwrap_or_default())
                         }
                         Ok(_) => {}
+                        Err(e) if e.starts_with(VOLUME_LOST) => {
+                            eprintln!("eri-sync: {e}");
+                            return Ok(ExitCode::from(EXIT_VOLUME_LOST));
+                        }
                         Err(e) => eprintln!("eri-sync: {e}"),
                     }
                     if failures > 0 {
@@ -285,7 +294,13 @@ fn run(a: &[String]) -> Result<ExitCode, String> {
                     }
                 }
             }
-            let o = s.sync_once(rounds)?;
+            let o = match s.sync_once(rounds) {
+                Err(e) if e.starts_with(VOLUME_LOST) => {
+                    eprintln!("eri-sync: {e}");
+                    return Ok(ExitCode::from(EXIT_VOLUME_LOST));
+                }
+                o => o?,
+            };
             let r = &o.last;
             println!(
                 "rounds={} converged={} quarantined={} blocked={}",
@@ -304,7 +319,7 @@ fn run(a: &[String]) -> Result<ExitCode, String> {
                 eprintln!("{g}");
                 return Ok(ExitCode::from(
                     if answered && o.mass_applied.is_none() && r.mass.is_some() {
-                        7
+                        8
                     } else {
                         5
                     },

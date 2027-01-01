@@ -59,10 +59,36 @@ class LocalCopyStoreTest {
             val end = minOf(data.size.toLong(), offset + minOf(length ?: Long.MAX_VALUE, chunkLimit.toLong())).toInt()
             return data.copyOfRange(offset.toInt().coerceAtMost(data.size), end)
         }
+        override suspend fun readContentOf(space: String, id: String, etag: String, offset: Long, length: Long?): ByteArray = readContent(space, id, offset, length)
     }
 
     private fun fetch(b: FilesBackend, i: LocalFileIndex, it: FileItem, name: String = "n1") =
         runBlocking { fetchLocalCopy(store, i, b, "alice", it, name, { 1L }) {} }
+
+    @Test fun bytesThatDoNotMatchTheServersHashAreNeverKeptAsACopy() {
+        val data = ByteArray(40) { it.toByte() }
+        val wrong = FileItem(id = "i1", name = "a.bin", size = 40, etag = "1-aa", hash = "0".repeat(64))
+        val e = assertFailsWith<FilesError.HashMismatch> { fetch(serving(data), index(), wrong) }
+        assertEquals("hash_mismatch", e.code)
+        assertFalse(File(cache, "n1").exists()); assertFalse(File(cache, "n1.part").exists())
+        assertEquals(null, index().find("alice", "i1", "1-aa", 1L))
+    }
+
+    @Test fun bytesThatMatchTheHashBecomeTheCopy() {
+        val data = ByteArray(40) { it.toByte() }
+        val ok = FileItem(id = "i1", name = "a.bin", size = 40, etag = "1-aa", hash = io.github.enricof64.eri.files.Blake3().also { it.update(data) }.hexDigest())
+        assertTrue(fetch(serving(data), index(), ok).readBytes().contentEquals(data))
+    }
+
+    @Test fun aPieceOfAnotherRevisionStopsTheDownloadAndDropsThePartial() {
+        val data = ByteArray(40) { it.toByte() }
+        val changed = object : FilesBackend by serving(data) {
+            override suspend fun readContentOf(space: String, id: String, etag: String, offset: Long, length: Long?): ByteArray =
+                throw FilesError.Stale(null, "the file changed")
+        }
+        assertFailsWith<FilesError.Stale> { fetch(changed, index(), item(40)) }
+        assertFalse(File(cache, "n1.part").exists())
+    }
 
     @Test fun aFileAboveTheCapIsKeptAndExists() {
         val data = ByteArray(50) { it.toByte() }

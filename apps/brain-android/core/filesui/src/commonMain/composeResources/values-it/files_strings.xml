@@ -275,6 +275,7 @@
     <string name="about_version">ERI Files %1$s</string>
     <string name="sign_out">Esci dall'account</string>
     <string name="sign_out_confirm">Uscire da questo profilo? I file sul server restano dove sono.</string>
+    <string name="sign_out_confirm_pending">Uscire da questo profilo? %1$d file non sono ancora stati caricati e andranno persi. I file sul server restano dove sono.</string>
     <string name="exit_demo">Esci dalla modalità prova</string>
     <string name="demo_exit_hint">Per vedere i tuoi file, esci dalla modalità prova e collegati al tuo server.</string>
     <string name="settings_account">Account</string>

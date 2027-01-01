@@ -102,7 +102,7 @@ convergence -> I2 (and "no convergence"). I1 (no loss) guards all of them.
     files back; a download-only copy sends its files back), and it never overwrites: a download lands only on a free name.
   An answer applies only when the set planned now is exactly the one named (later rounds of the same pass may finish a part
   of it). If the set changed in the meantime (one more file deleted, one file back), nothing is deleted or restored, the
-  command exits with **7** and `status.json` holds the new set and digest. A bare `--confirm-mass-delete` (no digest) is
+  command exits with **8** and `status.json` holds the new set and digest. A bare `--confirm-mass-delete` (no digest) is
   refused, and `watch` takes no answer: a blind yes would also cover whatever the set grows into. The library (Android)
   takes the same answers as `confirm_mass_delete_digest` / `restore_mass_delete_digest` (`eri_sync.h`); its old boolean
   `confirm_mass_delete` is still parsed and confirms nothing.
@@ -364,7 +364,7 @@ What a UI (the Mac shell, or any other) may rely on. All of it is verified on an
   (`why: "window"`); `why` is `share`, `cap`, `window` or `resync`. `paths` lists at most 50 deletions sorted by path (a folder
   is one entry with its `files`), `more` how many are not listed. The screen answers with `eri-sync once --dir D
   --confirm-mass-delete=<digest>` ("Confirm") or `--restore-mass-delete=<digest>` ("Restore"): exit 0 or 2 as for any pass
-  when the answer was applied, **5** when a set is still (or again) held, **7** when the set changed and the answer named the
+  when the answer was applied, **5** when a set is still (or again) held, **8** when the set changed and the answer named the
   old one. After an answer, `mass_delete_answer: {"digest", "action": "confirm"|"restore", "result": "applied"|"stale"|
   "nothing_held"}` says what became of it (until the next pass without an answer). While a pass runs (`syncing`) the last
   `mass_delete` stays in the file.
@@ -382,6 +382,11 @@ What a UI (the Mac shell, or any other) may rely on. All of it is verified on an
   `eri-sync` on the same folder (a leftover child after a force quit, a hand-run command) is refused with "another eri-sync is already
   working on ..." and `watch` tries again at its next turn. The lock is the file's, so a killed owner frees it. `release` writes
   `.eri-sync/reopen` so that a running `watch` reads the decision before its next pass.
+* **A vanished volume ends the process cleanly.** The state database uses a rollback journal with no memory mapping (WAL's mapped
+  `-shm` file would SIGBUS the process when an external disk is force-detached). Before every pass, and after a failed one, the
+  folder and the state folder are checked (reachable, same device as at the start); if not, `.eri-sync/status.json` (when still
+  writable) says `volume_lost` with the reason, nothing is sent to the server, and `once` / `watch` exit with code **7**. Start again
+  once the volume is back; a shell that restarts the engine after any other exit retries as for any stop.
 * **One `watch` per folder, for its whole life.** `watch` takes a second advisory lock, `.eri-sync/watch.lock`, before it opens the
   state and keeps it until it ends (the system frees it when the process dies, so there is no PID file to judge). A second `watch`
   on the same folder prints "another eri-sync watch is already running on ..." and exits with code **6**. `once` and `release` are

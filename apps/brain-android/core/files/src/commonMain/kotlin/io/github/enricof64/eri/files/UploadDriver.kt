@@ -42,14 +42,17 @@ class UploadDriver(
     }
 
     suspend fun step(localId: String): Step {
-        val job = store.load().firstOrNull { it.localId == localId } ?: return Step.Idle
+        val job = store.get(localId) ?: return Step.Idle
         val now = nowMs()
         val effect = UploadMachine.effectFor(job, now)
         val space = job.space
         suspend fun answer(f: suspend () -> UploadEvent) {
-            val ev = try { f() } catch (e: CancellationException) { throw e } catch (e: FilesError) { UploadEvent.Failed(e, nowMs()) }
+            // a 401 is often a passing moment (a restart, a rotated key): the backend has dropped its session, so one more try mints a new one
+            val ev = try {
+                try { f() } catch (e: FilesError.Unauthorized) { f() }
+            } catch (e: CancellationException) { throw e } catch (e: FilesError) { UploadEvent.Failed(e, nowMs()) }
             // reload: the job may have been cancelled or resolved by a person while the request was in flight
-            val cur = store.load().firstOrNull { it.localId == localId } ?: return
+            val cur = store.get(localId) ?: return
             store.save(UploadMachine.reduce(cur, ev))
         }
         when (effect) {
@@ -61,7 +64,7 @@ class UploadDriver(
                 var open = job
                 if (hashContent && job.request.hash == null && !job.hashSkipped) {
                     val h = try { contentHash(job.source, job.request.size) } catch (e: CancellationException) { throw e } catch (e: FilesError) {
-                        val cur = store.load().firstOrNull { it.localId == localId } ?: return Step.Idle
+                        val cur = store.get(localId) ?: return Step.Idle
                         store.save(UploadMachine.reduce(cur, UploadEvent.Failed(e, nowMs())))
                         return Step.Progressed
                     }
@@ -78,7 +81,7 @@ class UploadDriver(
                         // operation id before the commit, so the same session is opened again without it, and the job remembers.
                         if (request.hash == null || !e.message.orEmpty().contains("hash", ignoreCase = true)) throw e
                         val plain = request.copy(hash = null)
-                        store.load().firstOrNull { it.localId == localId }?.let { store.save(it.copy(request = plain, hashSkipped = true)) }
+                        store.get(localId)?.let { store.save(it.copy(request = plain, hashSkipped = true)) }
                         UploadEvent.Opened(backend.openUpload(space, plain))
                     }
                 }
@@ -116,7 +119,7 @@ class UploadDriver(
     }
 
     /** Steps until the job is finished, blocked or waiting; [maxSteps] only guards a bug (a loop that does not converge fails loudly). */
-    suspend fun run(localId: String, maxSteps: Int = 100_000): Step {
+    suspend fun run(localId: String, maxSteps: Int = maxStepsFor(store.get(localId)?.request?.size ?: 0L)): Step {
         var n = 0
         while (true) {
             when (val s = step(localId)) {
@@ -128,7 +131,7 @@ class UploadDriver(
 
     /** A person cancels: the job is cancelled first, then the session (if any) is dropped on the server, best effort. */
     suspend fun cancel(localId: String) {
-        val job = store.load().firstOrNull { it.localId == localId } ?: return
+        val job = store.get(localId) ?: return
         // a commit may be on its way or applied: only the lookup settles that, a tap on "cancel" must not hide it
         if (job.state == UploadState.COMMITTING || job.state == UploadState.CHECKING) return
         store.save(UploadMachine.reduce(job, UploadEvent.Cancel))
@@ -138,6 +141,9 @@ class UploadDriver(
 
     companion object {
         const val DEFAULT_CHUNK = 256 * 1024
+
+        /** One step per block plus room for the opening, the commit and a few retries: proportional to the size, so a very large file is not stopped by a fixed cap. */
+        fun maxStepsFor(size: Long, chunk: Int = DEFAULT_CHUNK): Int = (size / chunk * 2 + 1_000).coerceAtMost(Int.MAX_VALUE.toLong()).toInt().coerceAtLeast(100_000)
         private const val HASH_PIECE = 1024 * 1024
     }
 }
