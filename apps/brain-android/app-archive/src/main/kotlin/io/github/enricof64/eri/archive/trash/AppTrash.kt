@@ -24,7 +24,16 @@ data class TrashItem(
  * One folder per item: `<root>/<id>/data` (the file or folder) and `<root>/<id>/meta` (a small properties file). The clock is injected
  * so the 30 days are tested without waiting.
  */
-class AppTrash(private val root: File, private val clock: () -> Long = System::currentTimeMillis, private val keepDays: Int = KEEP_DAYS) {
+class AppTrash internal constructor(
+    private val root: File,
+    private val clock: () -> Long,
+    private val keepDays: Int,
+    private val rename: (File, File) -> Boolean,
+    private val remove: (File) -> Boolean,
+) {
+    constructor(root: File, clock: () -> Long = System::currentTimeMillis, keepDays: Int = KEEP_DAYS) :
+        this(root, clock, keepDays, File::renameTo, { if (it.isDirectory) it.deleteRecursively() else it.delete() })
+
     private val keepMs get() = keepDays * DAY_MS
     private var serial = 0L
 
@@ -38,13 +47,13 @@ class AppTrash(private val root: File, private val clock: () -> Long = System::c
         val folder = file.isDirectory
         val size = sizeOf(file)
         if (!dir.mkdirs()) return null
-        if (!file.renameTo(data)) {
-            // another volume (a card, a USB drive): copy, then remove the original only when the copy is whole
+        if (!rename(file, data)) {
+            // another volume (a card, a USB drive): copy, verify, then remove the original. The copy is never deleted once the original
+            // has been touched: a removal that stops half way leaves the whole copy here and what is left of the original where it was.
             val ok = runCatching { if (folder) file.copyRecursively(data, overwrite = false) else { file.copyTo(data); true } }.getOrDefault(false)
-            if (!ok || sizeOf(data) != size || !runCatching { if (folder) file.deleteRecursively() else file.delete() }.getOrDefault(false)) {
-                dir.deleteRecursively()
-                return null
-            }
+            if (!ok || sizeOf(data) != size) { dir.deleteRecursively(); return null }
+            val removed = runCatching { remove(file) }.getOrDefault(false)
+            if (!removed && file.exists() && sizeOf(file) == size) { dir.deleteRecursively(); return null }
         }
         val item = TrashItem(id, file.name, file.absolutePath, folder, size, now, now + keepMs)
         writeMeta(dir, item)

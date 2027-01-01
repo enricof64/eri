@@ -122,6 +122,30 @@ class FilesDbTest {
         assertTrue(FilesNames.collide("café.md", "café.md", AndroidNameNormalizer))
         assertTrue(!FilesNames.collide("Straße", "STRASSE", AndroidNameNormalizer))
     }
+
+    @Test fun aFileBiggerThanTheCapIsKeptAndTheOthersGo() {
+        val idx = LocalFileIndex(db, "alice", SqlPinStore(db, "alice"), capBytes = 250)
+        idx.record(LocalFile("alice", "a", "1", "fa", 100, 1))
+        val gone = idx.record(LocalFile("alice", "big", "1", "fbig", 700, 2))
+        assertEquals(listOf("fa"), gone, "the new 700 > 250 stays, the older one goes")
+        assertEquals("fbig", idx.find("alice", "big", "1", 3)?.file)
+    }
+
+    @Test fun aBigFileAloneIsNeverEvicted() {
+        val idx = LocalFileIndex(db, "alice", SqlPinStore(db, "alice"), capBytes = 250)
+        assertEquals(emptyList(), idx.record(LocalFile("alice", "big", "1", "fbig", 700, 1)))
+        assertEquals("fbig", idx.find("alice", "big", "1", 2)?.file)
+    }
+
+    @Test fun aCopyInUseSurvivesAConcurrentRecord() {
+        val pins = SqlPinStore(db, "alice")
+        val open = LocalFile("alice", "open", "1", "fopen", 200, 1)
+        LocalFileIndex(db, "alice", pins, capBytes = 1000).also { it.record(open); it.record(LocalFile("alice", "b", "1", "fb", 100, 2)) }
+        val idx = LocalFileIndex(db, "alice", pins, capBytes = 250)
+        val gone = idx.evict(protect = setOf(LocalFileIndex.key(open)))
+        assertEquals(listOf("fb"), gone, "the oldest, in use, is skipped; the next one goes")
+        assertEquals("fopen", idx.find("alice", "open", "1", 5)?.file)
+    }
 }
 
 /** The prefix scan the offline search reads the cached folders with. */

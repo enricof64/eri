@@ -106,4 +106,33 @@ class AppTrashTest {
         assertNotNull(trash.moveIn(file("two.txt")))
         assertEquals(2, trash.list().size)
     }
+
+    private fun crossVolume(remove: (File) -> Boolean) = AppTrash(File(tmp, "trash2"), { 1_000L }, 30, { _, _ -> false }, remove)
+
+    @Test fun crossVolumeMoveInRemovesTheOriginalAfterAWholeCopy() {
+        val f = file("x.txt", "keep me")
+        val t = crossVolume { it.delete() }
+        val item = assertNotNull(t.moveIn(f))
+        assertFalse(f.exists())
+        assertEquals("keep me", File(File(tmp, "trash2"), "${item.id}/data").readText())
+    }
+
+    @Test fun aRemovalFailingHalfWayKeepsTheCopyInTheTrash() {
+        val d = File(docs, "folder").apply { mkdirs() }
+        File(d, "a.txt").writeText("aaaa"); File(d, "b.txt").writeText("bbbb")
+        val t = crossVolume { File(it, "a.txt").delete(); false }
+        val item = assertNotNull(t.moveIn(d), "the copy is whole: it is in the trash, not deleted")
+        val data = File(File(tmp, "trash2"), "${item.id}/data")
+        assertEquals("aaaa", File(data, "a.txt").readText())
+        assertEquals("bbbb", File(data, "b.txt").readText())
+        assertEquals(1, t.list().size)
+    }
+
+    @Test fun aRemovalFailingBeforeTouchingAnythingLeavesOnlyTheOriginal() {
+        val f = file("y.txt", "stay")
+        val t = crossVolume { false }
+        assertNull(t.moveIn(f))
+        assertEquals("stay", f.readText())
+        assertTrue(t.list().isEmpty())
+    }
 }

@@ -146,12 +146,16 @@ class LocalFileIndex(private val db: SqlDb, private val owner: String, private v
         db.query("SELECT file FROM local_file WHERE owner = ? AND space = ? AND item_id = ? AND etag <> ?", listOf(owner, f.space, f.itemId, f.etag)) { it.string("file") }
             .also { drop += it }
         db.execute("DELETE FROM local_file WHERE owner = ? AND space = ? AND item_id = ? AND etag <> ?", owner, f.space, f.itemId, f.etag)
-        drop += evict()
+        drop += evict(protect = setOf(key(f)))
         return drop
     }
 
-    /** Removes the rows (not the files) that bring the unpinned total under the cap; returns the file names. */
-    fun evict(): List<String> {
+    /**
+     * Removes the rows (not the files) that bring the unpinned total under the cap; returns the file names. A row in [protect]
+     * (keys from [key]: the copy just recorded, or one a viewer has open) is never evicted, even when it alone is above the cap:
+     * it stays and the others go instead.
+     */
+    fun evict(protect: Set<String> = emptySet()): List<String> {
         val pinned = pins.all().map { it.space + "/" + it.itemId }.toSet()
         val rows = db.query("SELECT * FROM local_file WHERE owner = ? ORDER BY last_used", listOf(owner)) {
             LocalFile(it.string("space"), it.string("item_id"), it.string("etag"), it.string("file"), it.long("size"), it.long("last_used"))
@@ -160,7 +164,7 @@ class LocalFileIndex(private val db: SqlDb, private val owner: String, private v
         val gone = ArrayList<String>()
         for (r in rows) {
             if (total <= capBytes) break
-            if ((r.space + "/" + r.itemId) in pinned) continue
+            if ((r.space + "/" + r.itemId) in pinned || key(r) in protect) continue
             db.execute("DELETE FROM local_file WHERE owner = ? AND space = ? AND item_id = ? AND etag = ?", owner, r.space, r.itemId, r.etag)
             gone += r.file
             total -= r.size
@@ -175,5 +179,9 @@ class LocalFileIndex(private val db: SqlDb, private val owner: String, private v
         return files
     }
 
-    companion object { const val DEFAULT_CAP = 512L * 1024 * 1024 }
+    companion object {
+        const val DEFAULT_CAP = 512L * 1024 * 1024
+        /** Identity of one copy, for [evict]'s `protect`. */
+        fun key(f: LocalFile): String = f.space + "/" + f.itemId + "/" + f.etag
+    }
 }
