@@ -421,6 +421,37 @@ fn the_guard_holds_a_tenth_of_nothing_but_more_than_ten_and_a_fifth_or_more_than
 }
 
 #[test]
+fn a_set_another_device_deleted_on_the_server_is_held_here_and_restore_sends_it_back() {
+    let s = Server::start();
+    let a = synced_folder(&s, 40);
+    let b = Folder::new(&s, false);
+    b.until_synced();
+    let before = a.tree();
+    // B deletes half and confirms its own set: the server follows
+    delete_files(&b, 0, 20);
+    assert_eq!(b.once(&[]).0, 5);
+    let d = mass_digest(&b);
+    assert_eq!(b.once(&[&format!("--confirm-mass-delete={d}")]).0, 0);
+    assert_eq!(files_at_top(&s.tree()), 20);
+    // A sees 20 deletions coming from the server: held, nothing goes to its trash
+    assert_eq!(a.once(&[]).0, 5);
+    let st = status_json(&a);
+    assert_eq!(st["mass_delete"]["here"], 20, "{st}");
+    assert_eq!(st["mass_delete"]["on_server"], 0);
+    assert_eq!(a.tree(), before);
+    // restore on A: the files go back to the server, A is untouched, and B gets them again
+    let d = mass_digest(&a);
+    let (code, out) = a.once(&[&format!("--restore-mass-delete={d}")]);
+    assert_eq!(code, 0, "{out}");
+    assert_eq!(a.tree(), before);
+    assert_eq!(files_at_top(&s.tree()), 40);
+    let st = status_json(&a);
+    assert!(st["quarantined"].as_array().unwrap().is_empty(), "{st}");
+    b.until_synced();
+    assert_eq!(files_at_top(&b.tree()), 40);
+}
+
+#[test]
 fn only_the_digest_of_the_set_held_confirms_or_restores_it() {
     let s = Server::start();
     let a = synced_folder(&s, 40);

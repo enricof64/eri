@@ -276,6 +276,9 @@ impl Engine {
         for path in &p.unquarantine {
             d.push(Delta::QDel(path.clone()));
         }
+        for rid in &p.forget {
+            d.push(Delta::BaseDel(rid.clone()));
+        }
         self.commit(cx.store, d)?;
         rep.quarantined = self
             .st

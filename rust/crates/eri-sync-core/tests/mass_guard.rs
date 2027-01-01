@@ -4,7 +4,7 @@
 //! (its digest) applies it or undoes it. Driven through the engine against the model server and the in-memory folder.
 //! Invented names only.
 
-use eri_sync_core::engine::{Engine, EngineCfg, Env, RoundReport};
+use eri_sync_core::engine::{Crash, Engine, EngineCfg, EngineErr, Env, RoundReport};
 use eri_sync_core::plan::{Direction, MassAction, MassDecision, PlanCfg};
 use eri_sync_core::sim::memfs::MemFs;
 use eri_sync_core::sim::model::{ModelHandle, ModelServer};
@@ -16,9 +16,22 @@ use std::rc::Rc;
 struct Clock {
     n: u64,
     now: i64,
+    /// Kill the process at this `before_op` checkpoint (counted from 1), once.
+    crash_at: Option<u64>,
+    ops: u64,
 }
 
 impl Env for Clock {
+    fn checkpoint(&mut self, label: &'static str) -> Result<(), Crash> {
+        if label == "before_op" {
+            self.ops += 1;
+            if self.crash_at == Some(self.ops) {
+                self.crash_at = None;
+                return Err(Crash);
+            }
+        }
+        Ok(())
+    }
     fn new_op_id(&mut self) -> String {
         self.n += 1;
         format!("00000000-0000-4000-8000-{:012x}", self.n)
@@ -94,6 +107,8 @@ fn world_with(n: usize, in_dir: usize, direction: Direction) -> World {
         env: Clock {
             n: 0,
             now: 1_800_000_000,
+            crash_at: None,
+            ops: 0,
         },
     };
     let r = w.sync();
@@ -385,4 +400,85 @@ fn a_resync_never_deletes_from_absence_without_a_person() {
     assert!(w.answer(&d, MassAction::Confirm).quiet);
     assert_eq!(w.on_server(), 28);
     assert!(w.eng.st.resync.is_none());
+}
+
+impl World {
+    /// A pass with an answer that is killed at the `k`-th operation; the process starts again from what the store holds.
+    fn answer_cut(&mut self, digest: &str, action: MassAction, k: u64) {
+        self.eng.cfg.plan.mass_decision = Some(MassDecision::new(digest, action));
+        self.env.crash_at = Some(k);
+        self.env.ops = 0;
+        let mut crashed = false;
+        for _ in 0..40 {
+            match self
+                .eng
+                .round(&mut self.tr, &mut self.fs, &mut self.store, &mut self.env)
+            {
+                Err(EngineErr::Crash) => {
+                    crashed = true;
+                    break;
+                }
+                Ok(r) if r.quiet || r.guard.is_some() => break,
+                Ok(_) => {}
+                Err(e) => panic!("{e:?}"),
+            }
+        }
+        assert!(crashed, "the pass was cut");
+        let mut cfg = self.eng.cfg.clone();
+        cfg.plan.mass_decision = None; // a new process: the answer is gone with the old one
+        self.eng = Engine::open(&mut self.store, cfg).unwrap();
+    }
+}
+
+#[test]
+fn a_restore_cut_halfway_never_turns_into_deletions() {
+    for k in [1, 2, 5, 17, 29, 30] {
+        // files deleted here: what is not back yet is not deleted on the server by the next pass either
+        let mut w = world(40);
+        let before = w.fs.contents();
+        w.delete_here(0, 30);
+        let d = digest(&w.sync());
+        w.answer_cut(&d, MassAction::Restore, k);
+        let r = w.sync();
+        assert_eq!(w.on_server(), 40, "k={k}: nothing deleted on the server");
+        assert!(r.quiet, "k={k}: {r:?}");
+        assert_eq!(w.fs.contents(), before, "k={k}: every file is back");
+        // files the server deleted: what is not back yet on the server is still uploaded, not quarantined
+        let mut w = world(40);
+        let before = w.fs.contents();
+        w.delete_on_server(0, 30);
+        let d = digest(&w.sync());
+        w.answer_cut(&d, MassAction::Restore, k);
+        let r = w.sync();
+        assert!(r.quiet, "k={k}: {r:?}");
+        assert_eq!(w.fs.contents(), before, "k={k}");
+        assert_eq!(
+            w.on_server(),
+            40,
+            "k={k}: every file is on the server again"
+        );
+        assert!(
+            w.eng.st.quarantine.is_empty(),
+            "k={k}: {:?}",
+            w.eng.st.quarantine
+        );
+    }
+}
+
+#[test]
+fn a_restore_cut_halfway_in_a_mirror_keeps_the_rest_on_the_server() {
+    for k in [1, 10, 29] {
+        let mut w = world_with(40, 0, Direction::UploadOnly);
+        w.delete_here(0, 30);
+        let d = digest(&w.sync());
+        w.answer_cut(&d, MassAction::Restore, k);
+        let r = w.sync();
+        assert!(r.guard.is_none(), "k={k}: {r:?}");
+        assert_eq!(
+            w.on_server(),
+            40,
+            "k={k}: a mirror deletes nothing it did not bring back"
+        );
+        assert!(w.here() >= 10 + (k as usize - 1).min(30), "k={k}");
+    }
 }

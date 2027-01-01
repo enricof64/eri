@@ -355,6 +355,25 @@ impl<'a> P<'a> {
                 if self.local_by_key(&lpath).is_some() {
                     return; // something stands there now: nothing is overwritten, the next round decides
                 }
+                // the base forgets what it knew first, in one commit before any operation (`Plan::forget`): if the pass is cut before every file is back, the next one sees items
+                // it never had here (brought down again, or left on the server by a mirror), never known files to delete
+                let mut forget = vec![rid.clone()];
+                if *is_dir {
+                    let mut st = vec![rid.clone()];
+                    while let Some(d) = st.pop() {
+                        for c in self.rkids.get(&d).into_iter().flatten() {
+                            forget.push(c.id.clone());
+                            if c.is_dir {
+                                st.push(c.id.clone());
+                            }
+                        }
+                    }
+                }
+                for f in forget {
+                    if self.st.base.contains_key(&f) {
+                        self.out.forget.push(f);
+                    }
+                }
                 if !*is_dir {
                     self.push(
                         Op::Download {
@@ -419,7 +438,7 @@ impl<'a> P<'a> {
                     return;
                 };
                 if let Some(rid) = rid {
-                    self.push(Op::Forget { rid: rid.clone() }, Kind::Create, 0, vec![]);
+                    self.out.forget.push(rid.clone());
                 }
                 if *is_dir {
                     self.push(
@@ -432,6 +451,15 @@ impl<'a> P<'a> {
                         vec![rpath],
                     );
                 } else if let Some(h) = expect.or(l.hash) {
+                    // released first: if the pass is cut before the upload, the next one uploads it as the person decided
+                    // instead of quarantining bytes the server has in its trash
+                    self.out.quarantine.push((
+                        lpath.clone(),
+                        crate::state::Quarantined {
+                            hash: Some(h),
+                            why: super::WHY_RELEASED.to_owned(),
+                        },
+                    ));
                     self.push(
                         Op::Upload {
                             lpath: lpath.clone(),

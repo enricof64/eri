@@ -108,7 +108,7 @@ fn mass_answer(a: &[String]) -> Result<Option<MassDecision>, String> {
     let Some(d) = v else {
         return Err(format!(
             "--{action}-mass-delete needs the digest of the held set: --{action}-mass-delete=<digest> (`mass_delete.digest` in \
-             status.json, or the last word of the message)"
+             status.json, or the word after \"set\" in the message)"
         ));
     };
     mass_decision(action, &d).map(Some)

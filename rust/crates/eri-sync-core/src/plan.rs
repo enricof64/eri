@@ -303,6 +303,9 @@ pub struct Plan {
     pub mass: Option<MassHeld>,
     /// A person's answer matched the set planned now and was applied to it.
     pub mass_applied: Option<MassAction>,
+    /// Base entries to drop in ONE commit before any operation runs (a restore: the items it brings back are no longer
+    /// "known here", so a pass cut halfway never reads the ones not yet back as deletions).
+    pub forget: Vec<Rid>,
     /// Every operation key of this plan before the parked ones were removed (only filled when something is parked).
     pub op_keys: std::collections::BTreeSet<String>,
     /// The resync pass has nothing left to do (the normal plan is what follows in `ops`).
@@ -732,7 +735,7 @@ impl<'a> P<'a> {
                     }
                     if l.is_dir {
                         rebind.push(b.rid.clone()); // decided after the children
-                    } else if l.hash == b.hash && l.stable {
+                    } else if l.hash == b.hash && l.stable && !self.is_released(&l.path, l.hash) {
                         local_deletes.push((
                             depth(&l.path),
                             Op::DeleteLocal {
@@ -744,7 +747,8 @@ impl<'a> P<'a> {
                             l.path.clone(),
                         ));
                     } else if l.stable {
-                        // edited here, deleted there: the edit wins, the file is created again
+                        // edited here, deleted there: the edit wins, the file is created again (and so does a file a person
+                        // released: a restore of a set the server deleted that a cut pass left half done)
                         self.push(Op::Forget { rid: b.rid.clone() }, Kind::Create, 0, vec![]);
                         self.bound.remove(&l.path);
                     }
@@ -850,7 +854,17 @@ impl<'a> P<'a> {
             match self.local.get(path.as_str()) {
                 // released: a new file like any other, whatever the evidence says; the marker goes once it is bound
                 // (also when the path is bound to an item: the release covers the upload of an edit)
-                Some(e) if e.hash == q.hash && q.why == WHY_RELEASED => {}
+                Some(e) if e.hash == q.hash && q.why == WHY_RELEASED => {
+                    // bound to an item that holds exactly these bytes: the release has done its job
+                    if self
+                        .bound
+                        .get(path)
+                        .and_then(|r| st.remote.get(r))
+                        .is_some_and(|r| r.hash == e.hash)
+                    {
+                        self.out.unquarantine.push(path.clone());
+                    }
+                }
                 // (a file held back as an edit onto a bound name stays held too: it is the same decision)
                 Some(e)
                     if (!self.bound.contains_key(path) || q.why == WHY_AMBIGUOUS)
