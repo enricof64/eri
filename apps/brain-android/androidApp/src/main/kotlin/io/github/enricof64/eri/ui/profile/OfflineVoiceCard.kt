@@ -227,6 +227,21 @@ fun OfflineVoiceCard(modifier: Modifier = Modifier) {
                 }
             }
             if (settings.wakeWord) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(io.github.enricof64.eri.R.string.wake_two_stage_title), style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            stringResource(io.github.enricof64.eri.R.string.wake_two_stage_text),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(checked = settings.twoStage, onCheckedChange = { v ->
+                        voice.update { it.copy(twoStage = v) }
+                        WakeWordService.start(ctx, explicit = true)
+                    })
+                }
+            }
+            if (settings.wakeWord) {
                 // User-initiated only: nothing is requested until the person taps.
                 val ignoring = remember(refresh) { WakeWordLiveness.isIgnoringBatteryOptimizations(ctx) }
                 Text(

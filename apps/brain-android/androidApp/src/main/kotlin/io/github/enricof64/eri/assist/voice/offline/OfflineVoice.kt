@@ -56,6 +56,8 @@ data class OfflineVoiceSettings(
     val wakeWord: Boolean = false,
     /** «Battery saver listening»: speech gate in front of the wake-word model + background thread priority. On by default since 2026-12-29 (app-wide drain with the mode off was estimated at ~49 mAh/h on one phone). */
     val batterySaver: Boolean = true,
+    /** «Extra check» (experimental): a second stage re-examines each wake-word trigger. For now it only counts and logs; it never rejects. Off by default. */
+    val twoStage: Boolean = false,
     /** «Pause in a pocket»: stop listening while the screen is off and the proximity sensor is covered. Off by default. */
     val pocketPause: Boolean = false,
     /** Quale parola di attivazione ([VoicePacks.WAKE_WORDS], per id). */
@@ -143,6 +145,7 @@ class OfflineVoice(private val context: Context, private val appScope: Coroutine
         wifiOnly = prefs.getBoolean("wifi_only", true),
         wakeWord = prefs.getBoolean("wake_word", false),
         batterySaver = prefs.getBoolean("wake_battery_saver", true),
+        twoStage = prefs.getBoolean("wake_two_stage", false),
         pocketPause = prefs.getBoolean("wake_pocket_pause", false),
         // un valore salvato non più nel catalogo diventa la predefinita (VoicePacks.migrateWakeWordId)
         wakePhrase = VoicePacks.migrateWakeWordId(prefs.getString("wake_phrase", null)),
@@ -213,6 +216,7 @@ class OfflineVoice(private val context: Context, private val appScope: Coroutine
             .putBoolean("wifi_only", s.wifiOnly)
             .putBoolean("wake_word", s.wakeWord)
             .putBoolean("wake_battery_saver", s.batterySaver)
+            .putBoolean("wake_two_stage", s.twoStage)
             .putBoolean("wake_pocket_pause", s.pocketPause)
             .putString("wake_phrase", s.wakePhrase)
             .putString("lang", s.lang?.code)
