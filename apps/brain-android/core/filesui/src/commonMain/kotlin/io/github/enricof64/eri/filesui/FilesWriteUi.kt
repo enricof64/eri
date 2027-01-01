@@ -67,7 +67,7 @@ internal sealed interface WriteNotice {
 }
 
 /** How often a waiting write is asked again. */
-private const val WAITING_RETRY_MS = 10_000L
+internal const val WAITING_RETRY_MS = 10_000L
 
 /** What a lost answer becomes: a new folder waits for the network and retries by itself; the rest keeps the "check again" question. */
 internal fun lostAnswer(op: FileOp): WriteNotice = if (op is FileOp.Mkdir) WriteNotice.Waiting(op) else WriteNotice.Unknown(op)
