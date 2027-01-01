@@ -15,7 +15,7 @@ plugins {
 }
 
 val core = "../brain-android/core"
-val shared = listOf("model", "network", "store", "designsystem", "files", "filesui")
+val shared = listOf("model", "network", "store", "designsystem", "files", "devices", "filesui")
 
 kotlin {
     jvmToolchain(17)
@@ -46,6 +46,8 @@ kotlin {
             implementation(libs.ktor.client.okhttp)
             // the SQLite of the offline cache (the phones use the system one)
             implementation("androidx.sqlite:sqlite-bundled:${libs.versions.androidx.sqlite.get()}")
+            // draws PDF pages (the office previews of the server and PDF files): Apache PDFBox, Apache-2.0, pure Java
+            implementation("org.apache.pdfbox:pdfbox:3.0.6")
         }
         jvmTest.dependencies {
             implementation(kotlin("test"))

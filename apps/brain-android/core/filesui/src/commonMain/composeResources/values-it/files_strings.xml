@@ -299,4 +299,10 @@
     <string name="pin_badge">Disponibile offline</string>
     <string name="pane_empty_title">Seleziona un file</string>
     <string name="pane_empty_body">L'anteprima si apre qui.</string>
+    <string name="trash_done">Spostato nel cestino</string>
+    <string name="trash_undo">Annulla</string>
+    <string name="trash_restored">Ripristinato</string>
+    <string name="trash_open_item">Apri</string>
+    <string name="trash_pick_space">Quale spazio?</string>
+    <string name="preview_unknown_hint_view">Puoi comunque vederne i dettagli.</string>
 </resources>

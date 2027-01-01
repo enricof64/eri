@@ -102,6 +102,13 @@ The Android Files app (`core/filesui`, shared by every Android app that embeds F
 * **Not verified against a real editor** (none in CI, none on a device when this was written): the postMessage names used to hand over a renewed
   token (`Action_ResetAccessToken`) and to ask for a save (`Action_Save`), both in `OfficeEditing.tokenScript` / `saveScript`, and whether the editor
   accepts the form POST from a WebView. Check them first against the lab editor.
+* **Mac (ERI Files, `apps/eri-desktop-files`).** No maintained WebView exists for Compose Desktop, so the editor opens in the default browser through a
+  page the app serves for the length of the screen (`OfficeBrowserSession`): loopback only, an unguessable path, `GET` only, a `Host` check, a CSP
+  that allows the editor's origin and nothing else. The page POSTs the session `form` into a frame (the token stays out of every address) and relays
+  over a long-poll the same two messages the phones send (`OfficeEditing.tokenMessage` / `saveMessage`), so renewal, save-on-leave and the revision
+  check are the shared `OfficeEditController` flow. If the editor refuses a frame, the page offers the editor on its own page (no renewal then).
+  Preview: the server's page-for-page PDF (spec 1015) is staged as `<space>_<id>_<etag>.preview.pdf` and drawn by the shared viewer on Apache PDFBox.
+  **Not tried on a real Mac or against a real editor**, like the phone ones.
 * **Web page.** The preview of the Files page gets Edit / "Open to view" when `edit_office` is on; the session is requested with `fetch` and the form
   is submitted to a new tab, so the token is not in a link either.
 

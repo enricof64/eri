@@ -35,4 +35,9 @@
     <string name="office_preview_note">This is a text-only preview: layout, colours and images are not shown. Open the document to see it as it is.</string>
     <string name="office_preview_empty">There is nothing to read in this preview. Open the document to see it as it is.</string>
     <string name="office_preview_preparing">Preparing the preview of the document</string>
+    <string name="office_browser_title">The editor is open in your browser</string>
+    <string name="office_browser_text">Edit the document there: changes are saved to your server as you type. Keep this window open, it keeps the editor connected. When you are done, close this screen: it saves and ends the session.</string>
+    <string name="office_browser_again">Open the editor again</string>
+    <string name="office_browser_page_note">Connected to ERI Files. Keep this tab open while you edit.</string>
+    <string name="office_browser_page_direct">The editor does not show? Open it on its own page (it will not reconnect by itself).</string>
 </resources>

@@ -1199,3 +1199,73 @@ fn capabilities_answers_one_json_object_the_shell_reads() {
         .unwrap();
     assert!(!bad.status.success());
 }
+
+fn watch_cmd(f: &Folder) -> Command {
+    let mut c = Command::new(SYNC);
+    c.args([
+        "watch",
+        "--interval",
+        "600",
+        "--no-events",
+        "--dir",
+        &f.dir.display().to_string(),
+    ])
+    .stdin(Stdio::null())
+    .stdout(Stdio::null());
+    c
+}
+
+/// Waits (at most `secs`) for the child to end; None = it is still running.
+fn exit_within(c: &mut Child, secs: u64) -> Option<i32> {
+    let t = Instant::now();
+    while t.elapsed() < Duration::from_secs(secs) {
+        if let Ok(Some(st)) = c.try_wait() {
+            return Some(st.code().unwrap_or(-1));
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    None
+}
+
+#[test]
+fn a_second_watch_on_one_folder_is_refused_and_a_killed_one_frees_the_place() {
+    let s = Server::start();
+    let f = Folder::new(&s, true);
+    f.until_synced();
+    let mut first = watch_cmd(&f).stderr(Stdio::null()).spawn().unwrap();
+    std::thread::sleep(Duration::from_secs(2));
+    assert!(
+        first.try_wait().unwrap().is_none(),
+        "the first watch must run"
+    );
+    // the second one says so and stops at once, with the code of its own
+    let o = watch_cmd(&f).stderr(Stdio::piped()).output().unwrap();
+    assert_eq!(
+        o.status.code(),
+        Some(6),
+        "{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    assert!(
+        String::from_utf8_lossy(&o.stderr).contains("already running"),
+        "{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    assert!(
+        first.try_wait().unwrap().is_none(),
+        "the refusal must not touch the first watch"
+    );
+    // `once` is not a watch: it still runs next to it
+    assert_eq!(f.once(&[]).0, 0);
+    // kill -9 of the owner: no PID file to judge, the place is free at once
+    first.kill().unwrap();
+    let _ = first.wait();
+    let mut third = watch_cmd(&f).stderr(Stdio::null()).spawn().unwrap();
+    assert_eq!(
+        exit_within(&mut third, 3),
+        None,
+        "the new watch must keep running"
+    );
+    let _ = third.kill();
+    let _ = third.wait();
+}

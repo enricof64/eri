@@ -38,6 +38,20 @@ class TrashAndPickerTest {
         assertEquals(1, assertIs<TrashController.Listing.Ready>(c.list()).entries.size)
     }
 
+    @Test fun undoPutsTheJustTrashedFileBackAndOnlyThatOne() = runTest {
+        trashed("Notes/shopping.md"); trashed("Notes/Café menu.txt")
+        val c = TrashController(gated, "alice", writer())
+        assertIs<WriteResult.Done>(c.undoDelete("Notes/shopping.md"))
+        val left = assertIs<TrashController.Listing.Ready>(c.list()).entries
+        assertEquals(listOf("Café menu.txt"), left.map { TrashController.title(it) })
+        assertTrue(fake.listFolder("alice", fake.listFolder("alice", null).items.first { it.name == "Notes" }.id).items.any { it.name == "shopping.md" })
+    }
+
+    @Test fun undoOfSomethingNotInTheTrashIsANotFoundNotAGuess() = runTest {
+        val r = TrashController(gated, "alice", writer()).undoDelete("Notes/never-deleted.md")
+        assertIs<FilesError.NotFound>(assertIs<WriteResult.Failed>(r).error)
+    }
+
     @Test fun purgeAndEmptyDeleteForGoodOnlyWhereTheBackendCan() = runTest {
         trashed("Notes/shopping.md"); trashed("Notes/Café menu.txt")
         val c = TrashController(gated, "alice", writer())

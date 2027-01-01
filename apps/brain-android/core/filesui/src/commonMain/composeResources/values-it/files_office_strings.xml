@@ -35,4 +35,9 @@
     <string name="office_preview_note">Questa è solo un'anteprima del testo: impaginazione, colori e immagini non si vedono. Apri il documento per vederlo com'è.</string>
     <string name="office_preview_empty">In questa anteprima non c'è niente da leggere. Apri il documento per vederlo com'è.</string>
     <string name="office_preview_preparing">Preparo l'anteprima del documento</string>
+    <string name="office_browser_title">L'editor è aperto nel browser</string>
+    <string name="office_browser_text">Modifica il documento lì: le modifiche vengono salvate sul tuo server mentre scrivi. Tieni aperta questa finestra, mantiene l'editor collegato. Quando hai finito, chiudi questa schermata: salva e termina la sessione.</string>
+    <string name="office_browser_again">Riapri l'editor</string>
+    <string name="office_browser_page_note">Collegato a ERI Files. Tieni aperta questa scheda mentre modifichi.</string>
+    <string name="office_browser_page_direct">L'editor non compare? Aprilo in una pagina a sé (non si ricollegherà da solo).</string>
 </resources>

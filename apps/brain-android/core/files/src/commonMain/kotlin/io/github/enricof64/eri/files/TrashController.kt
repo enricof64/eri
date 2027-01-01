@@ -25,6 +25,17 @@ class TrashController(
     /** Back to where it was. A name taken meanwhile is the server's `name_exists`: shown as it is, the person renames and tries again. */
     suspend fun restore(entry: TrashEntry): WriteResult = writer.restoreFromTrash(entry)
 
+    /**
+     * "Undo" right after moving [path] to the trash: the newest trash entry of that path is put back. The delete answer carries no
+     * trash id, so the entry is looked up by its former path; nothing found means it is already gone (or restored), never a guess.
+     */
+    suspend fun undoDelete(path: String): WriteResult {
+        val entry = try {
+            backend.trash(space).filter { it.path == path }.maxWithOrNull(compareBy<TrashEntry> { it.ts }.thenBy { it.id })
+        } catch (e: CancellationException) { throw e } catch (e: FilesError) { return WriteResult.Failed(e) }
+        return if (entry == null) WriteResult.Failed(FilesError.NotFound("not in the trash")) else restore(entry)
+    }
+
     suspend fun purge(entry: TrashEntry): WriteResult = purgeCall { backend.purgeTrash(space, entry.id) }
 
     /** Every entry, for good. */
