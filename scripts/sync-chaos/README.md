@@ -48,7 +48,7 @@ with the reason) or `78` (ran, but only partly covers the plan). `run-all.sh` pr
 `known-failing.txt` lists the scenarios that reproduce a bug whose fix is not in `main` yet. While such a scenario fails it is
 shown as `known-failing` and does not turn the run red; `--strict` turns it red. When the fix lands the scenario passes and
 the table says `FIXED?`: remove its line from `known-failing.txt` in the same PR as the fix (and the `#[ignore]` of the S8
-tests in `chaos_inode_reuse.rs`). **Data loss is never excused** by that file.
+tests in `chaos_inode_reuse.rs`). **Data loss is never excused** by that file. S4 (hostile proxy, fixed by the strict HTTP client) and S6 (two watchers, fixed by the single-process lock) were removed from the list once they passed on a tree that contains those fixes.
 
 ## Adding a scenario
 

@@ -5,6 +5,4 @@ S1 unreadable entry is taken for a deletion (A1)
 S2 symlink in place of a folder (A3)
 S3 mass-delete guard has gaps and no confirmation flow (A2)
 S8 reused inode number binds a new file to the old item (M1)
-S4 a damaged-but-valid answer (200 with an empty object or HTML) can park uploads for good while the state says idle, and a file was seen moved to the local trash (A5); found by this suite, not yet triaged
 S7 a write error (ENOSPC) while downloading is reported as offline instead of disk_full; found by this suite, not yet triaged
-S6 two watch processes on one folder can multiply "(conflict ...)" copies (A4); a race, so an occasional green run is luck, not a fix
