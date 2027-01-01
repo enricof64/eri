@@ -27,6 +27,8 @@ class MacTexts(
     val keepWhenClosed: String, val keepWhenClosedHint: String, val localFolderOpen: String, val agentFailed: String,
     val plainHttpRefused: String, val presets: PresetTexts, val notices: NoticeTexts, val finder: FinderTexts, val downloads: DownloadsTexts,
     val downloadsRail: String,
+    val signOutAsk: String = "Sign out of ERI Files on this Mac? Your files stay on the server.",
+    val leaveDemoAsk: String = "Leave the demo?",
 ) {
     companion object {
         fun forLocale(l: Locale = Locale.getDefault()) = if (l.language == "it") ITALIAN else ENGLISH
@@ -147,6 +149,8 @@ class MacTexts(
                 "Mostra i file nascosti", "Nascondi i file nascosti", "Apri la cartella Download", "Scarico...", "Non è stato possibile scaricare il file.", "questo Mac",
             ),
             "Download",
+            signOutAsk = "Uscire da ERI Files su questo Mac? I tuoi file restano sul server.",
+            leaveDemoAsk = "Uscire dalla demo?",
         )
     }
 }
