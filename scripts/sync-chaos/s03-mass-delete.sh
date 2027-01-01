@@ -5,6 +5,7 @@
 # person (exit code 5, the server keeps everything). Cases a small delete in a big folder (must go through) are included
 # so a guard that simply blocks everything does not pass.
 # Case list "files:deleted:must_hold": S3_BIG=1 adds a 10,000-file folder (slow).
+set -u   # not -e: a scenario records failed expectations and keeps going (see lib.sh)
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 sc_begin S3-mass-delete
 cases="10:10:no 40:40:yes 40:20:yes 300:300:yes 300:20:no 1200:230:yes"

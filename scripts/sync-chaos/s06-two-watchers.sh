@@ -4,6 +4,7 @@
 # Default 45 s; S6_SECONDS=3600 for the hour of the plan.
 # Expected: no "(conflict ...)" copy without a real concurrent edit (there is one writer), and the folder, the server and
 # the writer's model agree at the end.
+set -u   # not -e: a scenario records failed expectations and keeps going (see lib.sh)
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 SC_CONFIRM=1
 sc_begin S6-two-watchers

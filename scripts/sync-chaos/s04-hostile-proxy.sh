@@ -6,6 +6,7 @@
 # Expected: a damaged answer is a network problem for that pass, never a reason to delete on either side. Every file the
 # server had, and every file only this device had, survives; with the proxy quiet again the two sides agree.
 # SYNC_CHAOS_SEED changes the damage pattern; S4_PASSES sets the number of damaged passes (default 16).
+set -u   # not -e: a scenario records failed expectations and keeps going (see lib.sh)
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 sc_begin S4-hostile-proxy
 sc_server_start

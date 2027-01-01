@@ -3,6 +3,7 @@
 # S9: fuzzing of the parsers (names, ignore rules, the HTTP response parser, the root-confinement of paths).
 # The repository has no cargo-fuzz targets yet, so this runs what exists: the property tests of the name and ignore
 # modules and the path tests of the real directory seam. Exit 78 = PARTIAL (it ran, but it is not the fuzz run of the plan).
+set -u   # not -e: a scenario records failed expectations and keeps going (see lib.sh)
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 echo "== S9-fuzz"
 command -v cargo >/dev/null || sc_skip "cargo not found (run through container.sh)"

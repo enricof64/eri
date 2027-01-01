@@ -5,6 +5,7 @@
 #   of a file that does not change is cached in a running `watch`, so only a fresh start reads it again).
 # Expected: the server keeps every file; the bytes are never lost; after chmod back, the folder is quiet again with
 # nothing quarantined. Needs a non-root user (root ignores permissions): S1_FILES=3000 for the big folder.
+set -u   # not -e: a scenario records failed expectations and keeps going (see lib.sh)
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 [ "$(id -u)" -ne 0 ] || sc_skip "running as root: chmod 000 does not block root (use container.sh, which runs this as uid 1000)"
 sc_begin S1-unreadable

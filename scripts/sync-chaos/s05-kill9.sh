@@ -4,6 +4,7 @@
 # deletes files. Default 45 s; S5_SECONDS=7200 for the two-hour run of the plan.
 # Expected: after a few quiet passes the folder equals the model of what the writer left, the server equals the folder,
 # and no byte the writer did not delete on purpose is missing anywhere.
+set -u   # not -e: a scenario records failed expectations and keeps going (see lib.sh)
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 SC_CONFIRM=1
 sc_begin S5-kill9

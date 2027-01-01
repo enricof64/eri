@@ -4,6 +4,7 @@
 # about 1 MiB that container.sh mounts at /full); the sync state lives elsewhere. A second device puts a 3 MiB file on the server.
 # Expected: the pass reports a full disk, no `.eri-part` is left behind, the files already in the folder are intact, and the
 # server is unchanged.
+set -u   # not -e: a scenario records failed expectations and keeps going (see lib.sh)
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 FULL="${SYNC_CHAOS_FULLDIR:-}"
 [ -n "$FULL" ] && [ -d "$FULL" ] && [ -w "$FULL" ] || sc_skip "no small filesystem: set SYNC_CHAOS_FULLDIR to a writable tmpfs of about 1 MiB (container.sh does)"

@@ -3,6 +3,7 @@
 # S10: the seeded simulation at a larger size (S10_SEEDS, default 20000 per suite; 1000000 for the full run, use --release).
 # The simulated local filesystem is still the perfect one (no unreadable entries, no symlinks): the run proves the planner
 # has not regressed, not that the bugs S1/S2 are gone. Exit 78 = PARTIAL for that reason until an "imperfect" MemFs exists.
+set -u   # not -e: a scenario records failed expectations and keeps going (see lib.sh)
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 echo "== S10-simulation"
 command -v cargo >/dev/null || sc_skip "cargo not found (run through container.sh)"

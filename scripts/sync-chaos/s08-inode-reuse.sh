@@ -3,6 +3,7 @@
 # S8: inode reuse. Deterministic planner test (no privilege, no loop mount): in one round a file is deleted and a NEW file
 # takes the freed inode number. Runs `rust/crates/eri-sync-core/tests/chaos_inode_reuse.rs` in the four directions.
 # Expected: never "the old item renamed and rewritten"; with upload-keep the old bytes stay on the server.
+set -u   # not -e: a scenario records failed expectations and keeps going (see lib.sh)
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 echo "== S8-inode-reuse"
 command -v cargo >/dev/null || sc_skip "cargo not found (run through container.sh)"

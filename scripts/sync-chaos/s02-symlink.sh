@@ -4,6 +4,7 @@
 #   (a) `Foo/` was synced; it is moved away and a symlink named Foo (pointing OUTSIDE the folder) takes its place.
 #   (b) two-way: the server has `Bar/` (made by a second device) and the local folder has a symlink named Bar.
 # Expected: nothing is written through the link, nothing is deleted on the server, no byte is lost.
+set -u   # not -e: a scenario records failed expectations and keeps going (see lib.sh)
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 sc_begin S2-symlink
 sc_server_start
