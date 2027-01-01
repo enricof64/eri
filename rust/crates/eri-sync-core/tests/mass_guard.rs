@@ -503,6 +503,10 @@ fn what_the_scan_cannot_read_is_never_part_of_a_set_nor_confirmable_with_it() {
         assert!(m.paths.iter().all(|p| !p.path.starts_with("Box")), "{m:?}");
         let d = m.digest.clone();
         w2.answer(&d, MassAction::Confirm);
-        assert_eq!(w2.on_server(), 50, "{why:?}: only the 20 went; Box keeps its 30");
+        assert_eq!(
+            w2.on_server(),
+            50,
+            "{why:?}: only the 20 went; Box keeps its 30"
+        );
     }
 }

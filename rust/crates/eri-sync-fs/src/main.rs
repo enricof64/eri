@@ -38,9 +38,8 @@ use eri_sync_core::ignore::DEFAULT_IGNORE;
 use eri_sync_core::plan::MassDecision;
 use eri_sync_fs::app::{
     ALREADY_WATCHING, Config, EXIT_ALREADY_WATCHING, KeychainRef, MountRelease, Place, Session,
-    VOLUME_LOST, init, keychain_token, load_config, mass_decision, read_status, rebind, resolve_folder,
-    wait,
-    watch_lock,
+    VOLUME_LOST, init, keychain_token, load_config, mass_decision, read_status, rebind,
+    resolve_folder, wait, watch_lock,
 };
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -413,7 +412,7 @@ fn run(a: &[String]) -> Result<ExitCode, String> {
         "release-mount" => {
             let p = place(a)?;
             let path = positional(a).ok_or("FOLDER is required")?;
-            let mut s = Session::open(&p, false)?;
+            let mut s = Session::open(&p, None)?;
             match s.release_mount(&path, flag(a, "confirm-delete"))? {
                 MountRelease::NotHeld => Err(format!(
                     "{path} is not held as a mount point nor as suspiciously empty: nothing changed"

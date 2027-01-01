@@ -3094,11 +3094,26 @@ mod tests {
                 p.ops
             );
         }
-        // the same resync with the file missing: the person deleted it (known, unchanged), which is what the hint says
+        // the same resync with the file missing: the person deleted it (known, unchanged), which is what the hint says; a
+        // resync's deletion from absence waits for a person (the mass-delete guard, reason `resync`)
+        let missing = [ldir("docs", 10), lf("docs/b", b"b", 12)];
+        let p = plan(&missing, &s, &PlanCfg::default());
+        let m = p.mass.as_ref().expect("held for a person");
+        assert_eq!(m.why, MASS_WHY_RESYNC);
+        assert!(m.paths.iter().any(|x| x.path == "docs/a"), "{m:?}");
+        assert!(
+            !p.ops.iter().any(|o| matches!(o, Op::DeleteRemote { .. })),
+            "{:?}",
+            p.ops
+        );
+        // and it is the deletion the planner proposes once that hold is off
         let p = plan(
-            &[ldir("docs", 10), lf("docs/b", b"b", 12)],
+            &missing,
             &s,
-            &PlanCfg::default(),
+            &PlanCfg {
+                hold_resync_deletes: false,
+                ..PlanCfg::default()
+            },
         );
         assert!(
             p.ops
