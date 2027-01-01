@@ -336,12 +336,138 @@ fn a_mass_delete_stops_and_asks() {
         80,
         "nothing was deleted on the server"
     );
-    let (code, out) = a.once(&["--confirm-mass-delete"]);
+    let d = mass_digest(&a);
+    let (code, out) = a.once(&[&format!("--confirm-mass-delete={d}")]);
     assert_eq!(code, 0, "{out}");
     assert!(
         !s.tree().keys().any(|k| k.starts_with("many/f")),
         "after confirmation the files went (to the server's trash)"
     );
+}
+
+/// The digest of the set held now, as the shell reads it from `status.json`.
+fn mass_digest(f: &Folder) -> String {
+    let st = status_json(f);
+    assert_eq!(st["state"], "needs_confirmation", "{st}");
+    assert_eq!(st["reason"], "mass_delete_held", "{st}");
+    st["mass_delete"]["digest"]
+        .as_str()
+        .expect("a digest")
+        .to_owned()
+}
+
+fn files_at_top(t: &BTreeMap<String, Option<Vec<u8>>>) -> usize {
+    t.iter()
+        .filter(|(k, v)| v.is_some() && !k.contains('/'))
+        .count()
+}
+
+/// A folder of `n` synced files `f00000.txt`...
+fn synced_folder(s: &Server, n: usize) -> Folder {
+    let a = Folder::new(s, true);
+    for i in 0..n {
+        a.write(&format!("f{i:05}.txt"), &format!("file {i}"));
+    }
+    a.until_synced();
+    assert_eq!(files_at_top(&s.tree()), n);
+    a
+}
+
+fn delete_files(f: &Folder, from: usize, to: usize) {
+    for i in from..to {
+        std::fs::remove_file(f.dir.join(format!("f{i:05}.txt"))).unwrap();
+    }
+}
+
+#[test]
+fn the_guard_holds_a_tenth_of_nothing_but_more_than_ten_and_a_fifth_or_more_than_two_hundred() {
+    // (files, deleted in one go, held?). `ERI_SYNC_TEST_BIG=1` adds 10,000 files with 2,000 deleted (slow).
+    let mut cases = vec![
+        (10, 10, false),
+        (40, 40, true),
+        (40, 20, true),
+        (300, 300, true),
+        (300, 20, false),
+        (1200, 230, true),
+    ];
+    if std::env::var_os("ERI_SYNC_TEST_BIG").is_some() {
+        cases.push((10_000, 2_000, true));
+    }
+    for (n, dels, held) in cases {
+        let s = Server::start();
+        let a = synced_folder(&s, n);
+        delete_files(&a, 0, dels);
+        let (code, out) = a.once(&[]);
+        let left = files_at_top(&s.tree());
+        if held {
+            assert_eq!(code, 5, "{n}/{dels}: {out}");
+            assert_eq!(left, n, "{n}/{dels}: the server keeps everything");
+            let st = status_json(&a);
+            let m = &st["mass_delete"];
+            assert_eq!(m["count"], dels, "{st}");
+            assert_eq!(m["on_server"], dels);
+            assert_eq!(m["here"], 0);
+            assert_eq!(m["known"], n);
+            assert_eq!(m["percent"], dels * 100 / n);
+            assert_eq!(m["paths"].as_array().unwrap().len(), dels.min(50));
+            assert_eq!(m["more"], dels - dels.min(50));
+            assert_eq!(m["digest"].as_str().unwrap().len(), 16);
+        } else {
+            assert_eq!(code, 0, "{n}/{dels}: {out}");
+            assert_eq!(left, n - dels);
+            assert!(status_json(&a).get("mass_delete").is_none());
+        }
+    }
+}
+
+#[test]
+fn only_the_digest_of_the_set_held_confirms_or_restores_it() {
+    let s = Server::start();
+    let a = synced_folder(&s, 40);
+    let before = a.tree();
+    delete_files(&a, 0, 20);
+    let (code, _) = a.once(&[]);
+    assert_eq!(code, 5);
+    let d1 = mass_digest(&a);
+    // a yes without the set's digest is refused outright
+    let (code, out) = a.once(&["--confirm-mass-delete"]);
+    assert_eq!(code, 1, "{out}");
+    assert!(out.contains("needs the digest"), "{out}");
+    // a digest of another set answers nothing
+    let (code, out) = a.once(&["--confirm-mass-delete=0123456789abcdef"]);
+    assert_eq!(code, 7, "{out}");
+    assert_eq!(status_json(&a)["mass_delete_answer"]["result"], "stale");
+    assert_eq!(files_at_top(&s.tree()), 40);
+    // the set grows while the person looks: the digest they saw no longer applies
+    delete_files(&a, 20, 21);
+    let (code, out) = a.once(&["--confirm-mass-delete", &d1]);
+    assert_eq!(code, 7, "{out}");
+    assert_eq!(files_at_top(&s.tree()), 40, "nothing of the grown set went");
+    let d2 = mass_digest(&a);
+    assert_ne!(d1, d2);
+    assert_eq!(status_json(&a)["mass_delete"]["count"], 21);
+    // restore: the files come back from the server, with their bytes
+    let (code, out) = a.once(&[&format!("--restore-mass-delete={d2}")]);
+    assert_eq!(code, 0, "{out}");
+    assert_eq!(a.tree(), before);
+    let st = status_json(&a);
+    assert_eq!(st["state"], "idle", "{st}");
+    assert_eq!(st["mass_delete_answer"]["result"], "applied");
+    assert_eq!(st["mass_delete_answer"]["action"], "restore");
+    assert!(st.get("mass_delete").is_none() && st.get("reason").is_none());
+    // and a yes for the set held applies exactly it
+    delete_files(&a, 0, 30);
+    assert_eq!(a.once(&[]).0, 5);
+    let d3 = mass_digest(&a);
+    let (code, out) = a.once(&[&format!("--confirm-mass-delete={d3}")]);
+    assert_eq!(code, 0, "{out}");
+    assert_eq!(files_at_top(&s.tree()), 10);
+    // an answer is for `once`; a watch would carry it into every later pass
+    let o = Command::new(SYNC)
+        .args(["watch", "--dir", &a.dir.display().to_string(), "--confirm-mass-delete", &d3])
+        .output()
+        .unwrap();
+    assert_eq!(o.status.code(), Some(1));
 }
 
 #[test]

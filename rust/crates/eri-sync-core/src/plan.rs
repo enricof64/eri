@@ -17,9 +17,9 @@
 //!   conflict name. Names are never rewritten otherwise;
 //! * a local file the server does not know after a `410`/epoch change/lost database is quarantined
 //!   (never uploaded as "new" without evidence, never deleted), so a deleted file is not resurrected;
-//! * a burst of deletions (more than `mass_pct`% and more than `mass_min` files) stops and asks, and so do many small ones over a day:
-//!   what this client already deleted in the last 24 hours (`recent_deletes`) counts with the round's (more than `window_min` files and
-//!   more than `mass_pct`% together);
+//! * a large set of deletions is held as one set until a person answers for exactly that set (`guard`): more than
+//!   `mass_min` files and more than `mass_pct`% of the folder, or more than `mass_cap` files, in one round (also the first);
+//!   the same over 24 hours with what this client already deleted (`recent_deletes`, `window_min`); every deletion of a resync;
 //! * a folder is deleted remotely only against the folder revision seen, and only when nothing the
 //!   client does not know about is inside.
 //!
@@ -34,6 +34,12 @@ use crate::names::{
 use crate::state::{Quarantined, State};
 use crate::types::{BaseEntry, Hash, LocalEntry, RItem, Rid};
 use std::collections::{BTreeMap, BTreeSet};
+
+mod guard;
+pub use guard::{
+    MASS_LIST_MAX, MASS_WHY_CAP, MASS_WHY_RESYNC, MASS_WHY_SHARE, MASS_WHY_WINDOW, MassAction, MassDecision, MassHeld,
+    MassPath, digest_of,
+};
 
 pub const WHY_AMBIGUOUS: &str = "ambiguous_after_resync";
 pub const WHY_NO_HISTORY: &str = "no_sync_history";
@@ -119,10 +125,20 @@ pub struct PlanCfg {
     pub ci_volume: bool,
     /// Refuse names the platform cannot hold (`:` on macOS).
     pub strict_names: bool,
+    /// The guard's floor: a round with this many deletions or fewer never trips it on its own (10).
     pub mass_min: usize,
+    /// Above the floor, a round that deletes more than this share of the files the folder knows trips it (20).
     pub mass_pct: usize,
-    /// The person confirmed the mass delete.
+    /// Above the floor, a round that deletes more than this many files trips it whatever the share (200).
+    pub mass_cap: usize,
+    /// A blind yes to every mass delete: for the core's own tests and the simulation only. The command line and the
+    /// library never set it: a person answers for one set (`mass_decision`).
     pub confirm_mass: bool,
+    /// A person's answer for one held set (by its digest): apply it, or undo it.
+    pub mass_decision: Option<MassDecision>,
+    /// Every deletion a resync would make from absence is held for a person (the simulation turns it off: it checks
+    /// convergence, the guard has its own tests).
+    pub hold_resync_deletes: bool,
     /// Files this client deleted (or asked the server to delete) in the last 24 hours without a person's confirmation: the engine fills it
     /// from its own log. Together with the deletions of this round they are held to `mass_pct` and `window_min`, so a slow trickle of
     /// deletions (or a small folder) is not waved through round by round.
@@ -154,9 +170,12 @@ impl Default for PlanCfg {
             stamp: "stamp".into(),
             ci_volume: false,
             strict_names: false,
-            mass_min: 50,
+            mass_min: 10,
             mass_pct: 20,
+            mass_cap: 200,
             confirm_mass: false,
+            mass_decision: None,
+            hold_resync_deletes: true,
             recent_deletes: 0,
             window_min: 10,
             tombstoned: Default::default(),
@@ -280,6 +299,10 @@ pub struct Plan {
     /// (path, why): not synchronizable here (invalid name, case collision).
     pub blocked: Vec<(String, String)>,
     pub guard: Option<String>,
+    /// The set of deletions the guard holds (with `guard`), or the set a person's answer was applied to (with `mass_applied`).
+    pub mass: Option<MassHeld>,
+    /// A person's answer matched the set planned now and was applied to it.
+    pub mass_applied: Option<MassAction>,
     /// Every operation key of this plan before the parked ones were removed (only filled when something is parked).
     pub op_keys: std::collections::BTreeSet<String>,
     /// The resync pass has nothing left to do (the normal plan is what follows in `ops`).
@@ -302,7 +325,8 @@ pub fn plan(local: &[LocalEntry], st: &State, cfg: &PlanCfg) -> Plan {
         let mut p = P::new(local, st, cfg);
         p.resync();
         let first = p.finish();
-        if !first.is_quiet() {
+        // held deletions leave the resync plan empty, but it is not done: it waits for the person
+        if !first.is_quiet() || first.guard.is_some() {
             return first;
         }
         // nothing left of the resync itself: what remains is ordinary work, planned from the state without the flag
@@ -2171,47 +2195,8 @@ impl<'a> P<'a> {
             let d = self.cfg.direction;
             items.retain(|i| d.allows(&i.op));
         }
-        // mass delete guard
-        let total = self.st.base.values().filter(|b| !b.is_dir).count().max(1);
-        // a folder delete carries every file below it
-        let mut dels = 0usize;
-        for i in &items {
-            match &i.op {
-                // an item that LEFT the folder (moved out, still alive elsewhere) is not a deletion: its local copy goes to the
-                // sync trash all the same, but it never trips the guard
-                Op::DeleteLocal { rid: Some(r), .. } if self.st.left.contains(r) => {}
-                Op::DeleteRemote { is_dir: false, .. } | Op::DeleteLocal { is_dir: false, .. } => {
-                    dels += 1
-                }
-                Op::DeleteRemote {
-                    is_dir: true, rid, ..
-                } => dels += self.files_below(rid),
-                _ => {}
-            }
-        }
-        let mut tripped = false;
-        let window = self.cfg.recent_deletes + dels;
-        let burst = dels > self.cfg.mass_min && dels * 100 > total * self.cfg.mass_pct;
-        let cumulative = dels > 0
-            && self.cfg.recent_deletes > 0
-            && window > self.cfg.window_min
-            && window * 100 > total * self.cfg.mass_pct;
-        if !self.cfg.confirm_mass && (burst || cumulative) {
-            tripped = true;
-            self.out.guard = Some(if burst {
-                format!("{dels} deletions of {total} files: confirm before they are applied")
-            } else {
-                format!(
-                    "{window} deletions of {total} files in the last 24 hours: confirm before more are applied"
-                )
-            });
-            let left = &self.st.left;
-            items.retain(|i| match &i.op {
-                Op::DeleteLocal { rid: Some(r), .. } => left.contains(r),
-                Op::DeleteRemote { .. } | Op::DeleteLocal { .. } => false,
-                _ => true,
-            });
-        }
+        // mass delete guard: the round's deletions are held, applied or undone as one set
+        self.mass_guard(&mut items);
         // keep what commutes; the rest waits one round
         // moves are selected first (they decide where everything beneath them lives), then deletions, then the rest
         let prio = |k: Kind| match k {
@@ -2253,7 +2238,6 @@ impl<'a> P<'a> {
                 kept.push(it);
             }
         }
-        let _ = tripped;
         kept.sort_by_key(|i| (i.phase, i.order));
         let left = &self.st.left;
         self.out.del_weights = kept

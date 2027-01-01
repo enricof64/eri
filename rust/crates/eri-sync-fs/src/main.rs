@@ -8,7 +8,11 @@
 //!                                                                        [--ignore a,b | --ignore-add a,b | --no-ignore] [--settle-secs N]
 //!                                                                        [--direction two-way|upload-only|upload-keep|download-only]
 //!                                                                        [--folder PATH]   sync only that folder of the space (e.g. "Inbox/Downloads")
-//!     eri-sync once   --dir D [--rounds 40] [--confirm-mass-delete]     sync until quiet, then exit
+//!     eri-sync once   --dir D [--rounds 40]                              sync until quiet, then exit
+//!                     [--confirm-mass-delete=DIGEST | --restore-mass-delete=DIGEST]
+//!                                                                        answer for the set of deletions held (`mass_delete` in
+//!                                                                        status.json): apply exactly that set, or undo it (the files
+//!                                                                        come back). A set that changed since is not answered (exit 7)
 //!     eri-sync watch  --dir D [--interval 10] [--no-events]              sync forever: a scan every INTERVAL s, sooner when the
 //!                                                                        system reports a change (FSEvents on macOS)
 //!     eri-sync status --dir D [--json]                                   quarantined files and the journal position; `--json`
@@ -18,16 +22,18 @@
 //!     eri-sync release --dir D PATH                                      let a quarantined file be uploaded
 //!
 //! Exit codes of `once`: 0 in sync, 2 not yet (network or work left), 3 the folder's sentinel is missing
-//! (nothing was done), 4 the space is no longer visible (nothing was deleted), 5 a mass delete waits for
-//! `--confirm-mass-delete`.
+//! (nothing was done), 4 the space is no longer visible (nothing was deleted), 5 a set of deletions is held for a person
+//! (`--confirm-mass-delete=DIGEST` or `--restore-mass-delete=DIGEST`), 7 the answer given names a set that is no longer the
+//! one held (it changed: nothing was deleted or restored, the new set is in status.json).
 //! Exit code of `watch`: 6 when another `watch` already runs on the folder (one per folder, held by a lock the system frees when
 //! its owner dies). Every pass reloads the state if another process committed to the database in the meantime.
 
 use eri_sync_core::ignore::DEFAULT_IGNORE;
 use eri_sync_fs::app::{
     ALREADY_WATCHING, Config, EXIT_ALREADY_WATCHING, KeychainRef, Place, Session, init,
-    keychain_token, load_config, read_status, rebind, resolve_folder, wait, watch_lock,
+    keychain_token, load_config, mass_decision, read_status, rebind, resolve_folder, wait, watch_lock,
 };
+use eri_sync_core::plan::MassDecision;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -64,6 +70,43 @@ fn ignore_arg(a: &[String]) -> Option<Vec<String>> {
             Some(l)
         }
     }
+}
+
+/// `--k=v` or `--k v`: `None` when absent, `Some(None)` when given without a value.
+fn arg_value(a: &[String], k: &str) -> Option<Option<String>> {
+    let bare = format!("--{k}");
+    let eq = format!("--{k}=");
+    for (i, x) in a.iter().enumerate() {
+        if let Some(v) = x.strip_prefix(&eq) {
+            return Some(Some(v.to_owned()).filter(|v| !v.is_empty()));
+        }
+        if x == &bare {
+            return Some(a.get(i + 1).filter(|v| !v.starts_with("--")).cloned());
+        }
+    }
+    None
+}
+
+/// The person's answer for a held set of deletions. An answer without the set's digest is refused: a blind yes would
+/// also cover whatever the set has grown into since the person looked at it.
+fn mass_answer(a: &[String]) -> Result<Option<MassDecision>, String> {
+    let confirm = arg_value(a, "confirm-mass-delete");
+    let restore = arg_value(a, "restore-mass-delete");
+    let (action, v) = match (confirm, restore) {
+        (None, None) => return Ok(None),
+        (Some(_), Some(_)) => {
+            return Err("--confirm-mass-delete and --restore-mass-delete exclude each other".into());
+        }
+        (Some(v), None) => ("confirm", v),
+        (None, Some(v)) => ("restore", v),
+    };
+    let Some(d) = v else {
+        return Err(format!(
+            "--{action}-mass-delete needs the digest of the held set: --{action}-mass-delete=<digest> (`mass_delete.digest` in \
+             status.json, or the last word of the message)"
+        ));
+    };
+    mass_decision(action, &d).map(Some)
 }
 
 fn dir(a: &[String]) -> Result<PathBuf, String> {
@@ -170,7 +213,13 @@ fn run(a: &[String]) -> Result<ExitCode, String> {
             } else {
                 None
             };
-            let mut s = Session::open(&p, flag(a, "confirm-mass-delete"))?;
+            let answer = mass_answer(a)?;
+            if cmd == "watch" && answer.is_some() {
+                // an answer is for the set a person looked at, once: a watch would carry it into every later pass
+                return Err("answers for a held set go to `once`, not to `watch`".into());
+            }
+            let answered = answer.is_some();
+            let mut s = Session::open(&p, answer)?;
             let rounds = arg(a, "rounds").and_then(|v| v.parse().ok()).unwrap_or(40);
             if cmd == "watch" {
                 let every = arg(a, "interval")
@@ -189,7 +238,7 @@ fn run(a: &[String]) -> Result<ExitCode, String> {
                 let mut failures = 0u32;
                 loop {
                     if s.take_reopen() {
-                        s = Session::open(&p, flag(a, "confirm-mass-delete"))?;
+                        s = Session::open(&p, None)?;
                     }
                     let round = s.sync_once(rounds);
                     failures = if matches!(&round, Ok(o) if !o.last.net_error
@@ -245,9 +294,18 @@ fn run(a: &[String]) -> Result<ExitCode, String> {
             for (p, why) in &r.blocked {
                 println!("blocked {p}: {why}");
             }
+            if let Some(ans) = s.mass_answer(&o) {
+                println!("answer {} {}: {}", ans.action, ans.digest, ans.result);
+            }
             if let Some(g) = &r.guard {
                 eprintln!("{g}");
-                return Ok(ExitCode::from(5));
+                return Ok(ExitCode::from(
+                    if answered && o.mass_applied.is_none() && r.mass.is_some() {
+                        7
+                    } else {
+                        5
+                    },
+                ));
             }
             Ok(ExitCode::from(if r.root_missing {
                 3
@@ -276,7 +334,7 @@ fn run(a: &[String]) -> Result<ExitCode, String> {
         }
         "status" => {
             let p = place(a)?;
-            let s = Session::open(&p, false)?;
+            let s = Session::open(&p, None)?;
             let c = load_config(&p.area)?;
             println!(
                 "space {} at {} (device {}), cursor {:?}, {} items known",
@@ -303,7 +361,7 @@ fn run(a: &[String]) -> Result<ExitCode, String> {
         "release" => {
             let p = place(a)?;
             let path = a.last().cloned().ok_or("PATH is required")?;
-            let mut s = Session::open(&p, false)?;
+            let mut s = Session::open(&p, None)?;
             if s.release(&path)? {
                 println!("released {path}: the next sync uploads it");
                 Ok(ExitCode::SUCCESS)

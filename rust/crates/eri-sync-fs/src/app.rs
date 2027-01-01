@@ -8,7 +8,7 @@ use crate::sqlite::SqliteState;
 use eri_sync_core::PlanCfg;
 use eri_sync_core::engine::{Engine, EngineCfg, EngineErr, Env, RoundReport};
 use eri_sync_core::ignore::IgnoreRules;
-use eri_sync_core::plan::Direction;
+use eri_sync_core::plan::{Direction, MassAction, MassDecision, MassHeld};
 use eri_sync_core::rooted::Rooted;
 use eri_sync_core::state::{Delta, StateStore};
 use eri_sync_core::transport::{TErr, Transport};
@@ -266,6 +266,8 @@ pub struct Outcome {
     pub rounds: u32,
     pub converged: bool,
     pub last: RoundReport,
+    /// The person's answer for a held set was applied in this pass (in some round, not necessarily the last).
+    pub mass_applied: Option<(MassAction, String)>,
 }
 
 /// What the shell shows, written to `.eri-sync/status.json` (atomically) before and after every sync pass. The shell
@@ -297,6 +299,107 @@ pub struct StatusFile {
     /// `two-way`, `upload-only` or `download-only` (empty in a status file written by an older client: two-way).
     #[serde(default)]
     pub direction: String,
+    /// A machine-readable reason next to `state`: `mass_delete_held` while a set of deletions waits for a person (state
+    /// `needs_confirmation`). Absent otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    /// The set of deletions held for a person (with `reason: mass_delete_held`): what a "Confirm / Restore" screen shows.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mass_delete: Option<MassDeleteStatus>,
+    /// What became of the last answer given for a held set (`once --confirm-mass-delete=D` / `--restore-mass-delete=D`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mass_delete_answer: Option<MassDeleteAnswer>,
+}
+
+/// A held set of deletions, as `status.json` describes it.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]
+pub struct MassDeleteStatus {
+    /// What an answer names (`--confirm-mass-delete=<digest>`): 16 hex digits, changes whenever the set does.
+    pub digest: String,
+    /// Files in the set, both sides.
+    pub count: usize,
+    /// Files that would be deleted on the server (they are gone here).
+    pub on_server: usize,
+    /// Files that would be deleted here (the server deleted them), to the sync trash.
+    pub here: usize,
+    /// Files the folder knows; `percent` is `count` of these.
+    pub known: usize,
+    pub percent: u32,
+    /// Deletions already made without a confirmation in the last 24 hours (the `window` reason counts them with the set).
+    pub recent: usize,
+    /// `share` (more than 10 files and more than 20% of the folder), `cap` (more than 200 files), `window` (the same over
+    /// 24 hours) or `resync` (every deletion after a resync waits).
+    pub why: String,
+    /// The first 50 deletions by path.
+    pub paths: Vec<MassDeletePath>,
+    /// Deletions of the set not listed in `paths`.
+    pub more: usize,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]
+pub struct MassDeletePath {
+    pub path: String,
+    /// `server` (gone here, would be deleted on the server) or `here` (gone on the server, would be deleted here).
+    pub side: String,
+    #[serde(default)]
+    pub is_dir: bool,
+    /// Files this entry carries (a folder: every file below it).
+    pub files: usize,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]
+pub struct MassDeleteAnswer {
+    pub digest: String,
+    /// `confirm` or `restore`.
+    pub action: String,
+    /// `applied`: the set matched and the answer was carried out; `stale`: the set changed since (a new digest is in
+    /// `mass_delete`), nothing was deleted or restored; `nothing_held`: no set was waiting any more, the pass ran normally.
+    pub result: String,
+}
+
+impl MassDeleteStatus {
+    pub fn of(m: &MassHeld) -> MassDeleteStatus {
+        MassDeleteStatus {
+            digest: m.digest.clone(),
+            count: m.count,
+            on_server: m.on_server,
+            here: m.here,
+            known: m.known,
+            percent: m.percent,
+            recent: m.recent,
+            why: m.why.to_owned(),
+            paths: m
+                .paths
+                .iter()
+                .map(|p| MassDeletePath {
+                    path: p.path.clone(),
+                    side: p.side.to_owned(),
+                    is_dir: p.is_dir,
+                    files: p.files,
+                })
+                .collect(),
+            more: m.keys.len().saturating_sub(m.paths.len()),
+        }
+    }
+}
+
+/// The reason next to `needs_confirmation` when a set of deletions is held.
+pub const REASON_MASS_DELETE_HELD: &str = "mass_delete_held";
+
+/// Parse `confirm` / `restore` and a digest into an answer (the digest: 16 hex digits, as `status.json` gives it).
+pub fn mass_decision(action: &str, digest: &str) -> Result<MassDecision, String> {
+    let d = digest.trim();
+    if d.len() != 16 || !d.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(format!(
+            "\"{d}\" is not a set digest: use the 16 hex digits of `mass_delete.digest` in status.json"
+        ));
+    }
+    let action = match action {
+        "confirm" => MassAction::Confirm,
+        "restore" => MassAction::Restore,
+        _ => return Err(format!("unknown answer \"{action}\"")),
+    };
+    Ok(MassDecision::new(&d.to_ascii_lowercase(), action))
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]
@@ -445,14 +548,15 @@ pub struct Session {
 }
 
 impl Session {
-    pub fn open(place: &Place, confirm_mass_delete: bool) -> Result<Session, String> {
-        Session::open_with_token(place, confirm_mass_delete, None)
+    /// `mass`: a person's answer for one held set of deletions (by its digest), or none.
+    pub fn open(place: &Place, mass: Option<MassDecision>) -> Result<Session, String> {
+        Session::open_with_token(place, mass, None)
     }
 
     /// `token`: the device token the caller holds, used instead of the one in the file (a folder with `token_external` has none there).
     pub fn open_with_token(
         place: &Place,
-        confirm_mass_delete: bool,
+        mass: Option<MassDecision>,
         token: Option<String>,
     ) -> Result<Session, String> {
         let mut c = load_config(&place.area)?;
@@ -469,7 +573,7 @@ impl Session {
             device: c.device.clone(),
             ci_volume: c.case_insensitive,
             strict_names: cfg!(target_os = "macos"),
-            confirm_mass: confirm_mass_delete,
+            mass_decision: mass,
             ignore: c.ignore_rules(),
             direction: c.direction()?,
             ..PlanCfg::default()
@@ -538,7 +642,7 @@ impl Session {
                     "root_missing"
                 } else if r.revoked {
                     "revoked"
-                } else if r.guard.is_some() {
+                } else if r.guard.is_some() && r.mass.is_some() {
                     "needs_confirmation"
                 } else if r.net_error {
                     "offline"
@@ -554,6 +658,25 @@ impl Session {
             Err(e) => self.publish("waiting", Some(e.clone()), &Outcome::default()),
         }
         out
+    }
+
+    /// What became of the answer this session was opened with (none: no answer was given).
+    pub fn mass_answer(&self, o: &Outcome) -> Option<MassDeleteAnswer> {
+        let d = self.engine.cfg.plan.mass_decision.as_ref()?;
+        let result = match (&o.mass_applied, &o.last.mass, &o.last.guard) {
+            (Some(_), _, _) => "applied",
+            (None, Some(_), Some(_)) => "stale",
+            _ => "nothing_held",
+        };
+        Some(MassDeleteAnswer {
+            digest: d.digest.clone(),
+            action: match d.action {
+                MassAction::Confirm => "confirm",
+                MassAction::Restore => "restore",
+            }
+            .to_owned(),
+            result: result.to_owned(),
+        })
     }
 
     fn publish(&self, state: &str, message: Option<String>, o: &Outcome) {
@@ -600,7 +723,7 @@ impl Session {
                     .collect(),
                 // while a pass is running, the last known list of blocked paths stays
                 blocked: if state == "syncing" {
-                    prev.map(|p| p.blocked).unwrap_or_default()
+                    prev.as_ref().map(|p| p.blocked.clone()).unwrap_or_default()
                 } else {
                     blocked
                 },
@@ -608,6 +731,20 @@ impl Session {
                 pending_ops: st.pending_ops.len(),
                 parked: st.parked.len(),
                 message,
+                reason: (state == "needs_confirmation").then(|| REASON_MASS_DELETE_HELD.to_owned()),
+                // while a pass is running, the set last held stays on screen
+                mass_delete: if state == "syncing" {
+                    prev.as_ref().and_then(|p| p.mass_delete.clone())
+                } else if state == "needs_confirmation" {
+                    o.last.mass.as_ref().map(MassDeleteStatus::of)
+                } else {
+                    None
+                },
+                mass_delete_answer: if state == "syncing" {
+                    None
+                } else {
+                    self.mass_answer(o)
+                },
             },
         );
     }
@@ -628,6 +765,11 @@ impl Session {
                     EngineErr::Fatal(s) => s,
                 })?;
             out.rounds += 1;
+            if let (Some(a), Some(m)) = (r.mass_applied, &r.mass)
+                && out.mass_applied.is_none()
+            {
+                out.mass_applied = Some((a, m.digest.clone()));
+            }
             if std::env::var("ERI_SYNC_DEBUG").is_ok() {
                 eprintln!(
                     "round {}: planned={} done={} replanned={} deferred={} quiet={} net_error={} err={}",

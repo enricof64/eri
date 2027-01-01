@@ -73,12 +73,43 @@ convergence -> I2 (and "no convergence"). I1 (no loss) guards all of them.
   A local file the server lacks is **uploaded only with evidence that it is new** (no hint, or edited since); a known and
   unchanged one is **quarantined** (reported, never uploaded, never deleted). With no history at all (database lost)
   everything local-only is quarantined unless the folder was set up with `--adopt`. A resync never deletes on either side
-  from absence; `eri-sync release PATH` lets a person decide.
-* Guards: the `.eri-root` sentinel must exist (unmounted or emptied folder = nothing happens); more than 20% **and** more
-  than 50 files deleted in one pass stops and asks (`--confirm-mass-delete`), and so does a slow trickle: the files this client deleted without a confirmation in the last 24 hours (logged in its state, `deleted_log`) count with this pass's, and more than 10 together and more than 20% stops and asks, which also covers a small folder (a confirmed batch is not logged, so it is not held against the next ones); a file still being written is not read yet
+  from absence **without a person**: a server file the old base knew at that path with those bytes and that is now missing
+  here is taken for a deletion, but every such deletion is held by the mass-delete guard (reason `resync`, whatever the
+  count) and the resync does not finish until a person confirms or restores the set; `eri-sync release PATH` lets a person
+  decide about a quarantined file.
+* Guards: the `.eri-root` sentinel must exist (unmounted or emptied folder = nothing happens); the **mass-delete guard**
+  (below) holds a large set of deletions for a person; a file still being written is not read yet
   (its mtime must be older than 10 s *and* its size, mtime and inode the same as the last scan saw them, in this process or an
   earlier one: `.eri-sync/seen.json`; a file the engine installed itself counts as settled); a share revoked mid-way ends the
   sync and deletes nothing.
+* **Mass-delete guard** (`eri_sync_core::plan::guard`). The deletions of a round are counted on both sides together (files
+  that would be deleted on the server because they are gone here, and files that would go to the sync trash here because the
+  server deleted them; a folder counts every file below it; an item that only *left* the folder does not count). The round
+  is held when it deletes **more than 10 files and more than 20%** of the files the folder knows, **or more than 200 files**
+  whatever the share (a folder of 10,000 does not lose 2,000 in one go). This does not depend on any history, so it holds on
+  the very first round too. A slow trickle is held the same way: what this client deleted without a confirmation in the last
+  24 hours (`deleted_log`) counts with the round's, against the same floor, share and cap. Every deletion a resync would make
+  from absence is held, whatever the count. The floor is strict: 10 files out of 10 go through.
+  When it trips, **the whole set is held** (none of it is applied; the rest of the plan goes on), the pass ends with state
+  `needs_confirmation`, `reason: "mass_delete_held"`, and `mass_delete` in `status.json` describes the set (see the Mac client
+  contract). Its `digest` (16 hex digits, BLAKE3 of a canonical text of the set: side, item id, path, revisions, kind, files
+  per deletion) is what a person answers for, once, with `eri-sync once`:
+  * `--confirm-mass-delete=<digest>`: apply exactly that set. Confirmed deletions are the person's: they are not logged in the
+    24-hour window.
+  * `--restore-mass-delete=<digest>`: undo it. A file gone here is downloaded again (a folder with everything below it);
+    a file the server deleted is uploaded again as a new file (its old item stays in the server's trash). Restore is a
+    person's explicit undo, so it runs whatever the folder's direction would do on its own (an upload-only mirror gets its
+    files back; a download-only copy sends its files back), and it never overwrites: a download lands only on a free name.
+  An answer applies only when the set planned now is exactly the one named (later rounds of the same pass may finish a part
+  of it). If the set changed in the meantime (one more file deleted, one file back), nothing is deleted or restored, the
+  command exits with **7** and `status.json` holds the new set and digest. A bare `--confirm-mass-delete` (no digest) is
+  refused, and `watch` takes no answer: a blind yes would also cover whatever the set grows into. The library (Android)
+  takes the same answers as `confirm_mass_delete_digest` / `restore_mass_delete_digest` (`eri_sync.h`); its old boolean
+  `confirm_mass_delete` is still parsed and confirms nothing.
+  Not covered yet: a burst of *modifications* (every file of the folder rewritten in minutes, as an encrypting malware does)
+  is uploaded as edits; the server's versions keep the previous bytes, but there is no pause and no "restore the folder as
+  of a date". That guard needs a signal that tells a malicious rewrite from a legitimate one (a checkout, an export) and a
+  server-side restore; it is left for a later step rather than guessed here.
 * **Ignore rules** (`eri_sync_core::ignore`): globs over one name (`*`, `?`, case-insensitive; a pattern with a `/` is anchored at
   the folder's root). A match, or a folder above it that matches, is never uploaded, never downloaded, never deleted, never
   quarantined and never waited for (a stalled `.crdownload` does not keep the folder out of `idle`); it is listed but never read.
@@ -315,10 +346,28 @@ What a UI (the Mac shell, or any other) may rely on. All of it is verified on an
   is an index that can be lost (a lost index is a resync that quarantines instead of guessing: see "model in one page").
 * **`.eri-sync/status.json`** (`eri-sync status --dir D --json` prints it; `state: "never"` before the first pass). The shell reads
   this file, never the database. Written atomically before and after every pass. Fields: `version` (1), `state`, `updated`,
-  `last_in_step`, `space`, `device`, `rounds`, `quarantined[{path,why}]`, `blocked[{path,why}]`, `pending_ops`, `parked`, `message`.
+  `last_in_step`, `space`, `device`, `rounds`, `quarantined[{path,why}]`, `blocked[{path,why}]`, `pending_ops`, `parked`, `message`,
+  and, only when they apply, `reason`, `mass_delete`, `mass_delete_answer`.
   `state` is one of `never`, `syncing`, `idle` (in step), `waiting` (work left), `offline` (server unreachable: nothing is lost,
-  the same operation ids are retried), `revoked`, `root_missing`, `needs_confirmation` (a mass delete waits for
-  `--confirm-mass-delete`), `disk_full`. Adding a field is compatible; removing or renaming one raises `version`.
+  the same operation ids are retried), `revoked`, `root_missing`, `needs_confirmation` (a set of deletions is held:
+  `reason: "mass_delete_held"`), `disk_full`. Adding a field is compatible; removing or renaming one raises `version`.
+* **A held set of deletions** (the mass-delete guard, above) is what a "Confirm / Restore" screen shows:
+  ```json
+  "state": "needs_confirmation", "reason": "mass_delete_held",
+  "message": "40 deletions of 40 files (100%: 40 on the server, 0 here): confirm before they are applied (set 3f9c0a1b2d4e5f60)",
+  "mass_delete": {"digest": "3f9c0a1b2d4e5f60", "count": 40, "on_server": 40, "here": 0, "known": 40, "percent": 100,
+                  "recent": 0, "why": "share",
+                  "paths": [{"path": "Notes/a.txt", "side": "server", "is_dir": false, "files": 1}, ...], "more": 0}
+  ```
+  `count` files in all, `on_server` would be deleted on the server (gone here), `here` would go to the sync trash (gone on the
+  server); `known` files the folder knows and `percent` the share (at most 100); `recent` what the 24-hour window already held
+  (`why: "window"`); `why` is `share`, `cap`, `window` or `resync`. `paths` lists at most 50 deletions sorted by path (a folder
+  is one entry with its `files`), `more` how many are not listed. The screen answers with `eri-sync once --dir D
+  --confirm-mass-delete=<digest>` ("Confirm") or `--restore-mass-delete=<digest>` ("Restore"): exit 0 or 2 as for any pass
+  when the answer was applied, **5** when a set is still (or again) held, **7** when the set changed and the answer named the
+  old one. After an answer, `mass_delete_answer: {"digest", "action": "confirm"|"restore", "result": "applied"|"stale"|
+  "nothing_held"}` says what became of it (until the next pass without an answer). While a pass runs (`syncing`) the last
+  `mass_delete` stays in the file.
 * **Offline** is a state, not an error: a pass that cannot reach the server ends `offline`, the folder keeps being edited,
   `last_in_step` keeps the last good time, and the next pass finishes the same work (test
   `the_status_file_tells_the_shell_what_is_going_on_and_offline_work_is_kept`).

@@ -49,9 +49,16 @@ pub struct PassConfig {
     /// Rounds of one pass (default 40, the command's).
     #[serde(default = "default_rounds")]
     pub rounds: u32,
-    /// The person said yes to a mass delete the engine stopped on.
+    /// Kept so an older app's config still parses; it no longer confirms anything (a blind yes would also cover whatever
+    /// the held set grew into). Use `confirm_mass_delete_digest`.
     #[serde(default)]
     pub confirm_mass_delete: bool,
+    /// The person's yes for exactly the set of deletions held (`status.mass_delete.digest`).
+    #[serde(default)]
+    pub confirm_mass_delete_digest: Option<String>,
+    /// The person's "restore" for exactly the set held: the deletions are undone (the files come back).
+    #[serde(default)]
+    pub restore_mass_delete_digest: Option<String>,
     /// Where the sync keeps its own files (database, status, lock, trash): outside the synced folder, in the app's private
     /// storage, so nothing of ours sits among the person's files. Empty: inside the folder (`<dir>/.eri-sync`). The folder is
     /// then recognised by an identity record; `rebind` (the app's decision) accepts a recreated folder.
@@ -147,7 +154,21 @@ fn pass(cfg: &PassConfig) -> Result<Value, Fail> {
         app::resolve_folder(&mut c, ca.as_deref()).map_err(|e| fail("bad_config", e))?;
         app::init(&place, &c).map_err(|e| fail("io", e))?;
     }
-    let mut s = Session::open_with_token(&place, cfg.confirm_mass_delete, Some(cfg.token.clone()))
+    let answer = match (
+        cfg.confirm_mass_delete_digest.as_deref().filter(|d| !d.is_empty()),
+        cfg.restore_mass_delete_digest.as_deref().filter(|d| !d.is_empty()),
+    ) {
+        (None, None) => None,
+        (Some(_), Some(_)) => {
+            return Err(fail(
+                "bad_argument",
+                "confirm_mass_delete_digest and restore_mass_delete_digest exclude each other",
+            ));
+        }
+        (Some(d), None) => Some(app::mass_decision("confirm", d).map_err(|e| fail("bad_argument", e))?),
+        (None, Some(d)) => Some(app::mass_decision("restore", d).map_err(|e| fail("bad_argument", e))?),
+    };
+    let mut s = Session::open_with_token(&place, answer, Some(cfg.token.clone()))
         .map_err(|e| fail("bad_config", e))?;
     let o = s.sync_once(cfg.rounds.clamp(1, 200)).map_err(|e| {
         if e.contains("already working") {

@@ -42,8 +42,10 @@ the folder; the folder does not exist; the folder is kept by the system's own cl
 are lost); the personal space cannot be told from the others (the person chooses); another synced folder overlaps this one; the server
 could not be reached; a plain `http://` address (the token would cross the network in the clear).
 
-**Guards that are not specific to Desktop but matter most there:** a mass deletion (more than 50 files in a pass, or a slow trickle
-past 10 files and 20% in 24 hours) stops and asks (`--confirm-mass-delete`, shown as "A large deletion waits for you"); a file still
+**Guards that are not specific to Desktop but matter most there:** a mass deletion (more than 10 files and 20% of the folder, or more
+than 200 files, in a pass or over 24 hours) is held whole and waits for a person (`mass_delete` in `status.json`, answered with
+`--confirm-mass-delete=<digest>` or `--restore-mass-delete=<digest>`; see `eri-files-sync.md`), shown as "A large deletion waits
+for you"; a file still
 being written is not read yet; partial downloads, editor lock files, `.DS_Store` and similar are never sent; the sync's own state lives
 outside the folder (`--state-dir`); an unreadable or vanished folder ends the pass with `root_missing`, never with deletions.
 

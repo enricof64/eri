@@ -431,6 +431,9 @@ impl<S: SimServer> Scenario<'_, S> {
                 device: format!("d{}", self.clients.len()),
                 ci_volume: ci,
                 mass_min: 1000,
+                // the simulation checks convergence and loss; holding a resync's deletions for a person is the guard's job,
+                // tested on its own (tests/mass_guard.rs)
+                hold_resync_deletes: false,
                 ..PlanCfg::default()
             },
             first_sync: true,
