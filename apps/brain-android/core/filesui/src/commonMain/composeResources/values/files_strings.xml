@@ -3,6 +3,7 @@
     <string name="action_add">Add</string>
     <string name="action_new_folder">New folder</string>
     <string name="action_upload">Upload files</string>
+    <string name="action_upload_photos">Upload photos</string>
     <string name="action_save_downloads">Save to Downloads</string>
     <string name="action_rename">Rename</string>
     <string name="action_trash">Move to trash</string>
@@ -13,7 +14,15 @@
     <string name="trash_confirm">Move %1$s to the trash? You can restore it from the trash.</string>
     <string name="write_unknown">Could not confirm whether this was done. Check the folder, or check again.</string>
     <string name="write_check_again">Check again</string>
+    <string name="write_waiting">No connection. The new folder will be created when the network is back. Keep the app open: if you close it, this request is lost.</string>
+    <string name="write_try_now">Try now</string>
     <string name="upload_needs_you">Needs your attention</string>
+    <string name="upload_name_taken">A file with this name already exists here.</string>
+    <string name="upload_keep_both">Keep both</string>
+    <plurals name="photos_not_uploaded">
+        <item quantity="one">%1$d photo or video was not uploaded: it could not be read (for example it is only in the cloud and there is no network). Try again when it is available.</item>
+        <item quantity="other">%1$d photos or videos were not uploaded: they could not be read (for example they are only in the cloud and there is no network). Try again when they are available.</item>
+    </plurals>
     <string name="upload_in_doubt">Checking that it arrived</string>
     <string name="upload_dismiss">Dismiss</string>
     <string name="upload_cancel">Cancel upload</string>
@@ -157,7 +166,8 @@
     <string name="share_folder_grant">Share</string>
     <string name="share_folder_remove">Remove access</string>
     <string name="share_folder_no_effect">%1$s already has this access from above: nothing changes.</string>
-    <string name="share_folder_invalid">That is not a name that can be shared with</string>
+    <string name="share_folder_invalid">Enter the sharing name of the person (for example "nova"): letters, digits, - _ . only, no spaces.</string>
+    <string name="share_folder_invalid_email">An email address does not work here. Enter the sharing name of the person (for example "nova"), not the address.</string>
     <string name="share_folder_note">A person sees only this folder and what is in it. You can give read or write access.</string>
     <string name="shared_folders_title">Shared folders</string>
     <string name="shared_folders_empty">No single folder is shared with you yet.</string>
