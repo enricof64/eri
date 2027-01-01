@@ -91,6 +91,9 @@
     <string name="add_pick_space_hint">It goes to the top level of the space. You can move it later.</string>
     <string name="add_last_used">Last used</string>
     <string name="add_queued">Done. Sent to "%1$s". Open that space to see it.</string>
+    <string name="add_in_queue">In queue for "%1$s". It is on its way: keep the app open until it is uploaded.</string>
+    <string name="add_uploaded">Uploaded to "%1$s".</string>
+    <string name="add_blocked">Not uploaded yet. Open "%1$s" to see why.</string>
     <string name="add_unknown">No answer from the server. Open the space and check before trying again.</string>
     <string name="scan_camera_denied">Camera access is off for ERI Files. Allow it in the app settings to scan documents.</string>
     <string name="scan_open_settings">Open settings</string>

@@ -2,6 +2,9 @@
 package io.github.enricof64.eri.files
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -82,6 +85,20 @@ class UploadManager(
             return EnqueueResult.Queued(job, old)
         }
         return r
+    }
+
+    /**
+     * Drives the queue until the caller's scope ends, for a platform with no background worker of its own: drains, forgets what is over,
+     * then waits for the next backoff (or [idleMs] when nothing waits). Runs from the moment the app shows Files, not only while a folder is open,
+     * so a file queued from the spaces list leaves at once.
+     */
+    suspend fun pump(idleMs: Long = 3_000L) {
+        start()
+        while (currentCoroutineContext().isActive) {
+            val wake = drain()
+            store.load().filter { it.state == UploadState.DONE || it.state == UploadState.CANCELLED }.forEach { dismiss(it.localId) }
+            delay(if (wake == null) idleMs else (wake - nowMs()).coerceIn(500L, 30_000L))
+        }
     }
 
     /** Runs what can run now, one job at a time. Returns when the next job may run (a backoff), or null when nothing is waiting. */

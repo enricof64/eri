@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.files
 
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.random.Random
 import kotlin.test.Test
@@ -70,5 +74,16 @@ class UploadManagerTest {
         assertTrue(j.request.createOnly)
         // a job that is not waiting on a name clash is left alone
         assertTrue(!mgr.keepBoth(j.localId, emptyList()))
+    }
+
+    @Test fun pumpSendsAFileQueuedFromTheSpacesListWithNoFolderOpen() = runTest {
+        val pump = launch { mgr.pump(idleMs = 100) }
+        mgr.enqueue("alice", "", "photo.bin", bytes.size.toLong(), "ref-1")
+        advanceTimeBy(1_000)
+        runCurrent()
+        // it arrived on its own: counted as finished, and the finished job left the list
+        assertEquals(1, mgr.finished.value)
+        assertTrue(mgr.jobs.value.isEmpty())
+        pump.cancel()
     }
 }

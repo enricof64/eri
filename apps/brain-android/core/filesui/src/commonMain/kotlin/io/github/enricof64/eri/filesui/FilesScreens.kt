@@ -174,6 +174,7 @@ private enum class Tab { FILES, SEARCH, SHARED }
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun FilesRoot(env: FilesEnv, openAt: String? = null, openInvitations: Boolean = false) {
+    UploadPump(env)
     // a tapped invitation notification opens the inbox on the Shared tab
     // the tab, the open folder and the search text survive a rotation and the death of the process (saved as plain text and numbers)
     var tabIndex by rememberSaveable { mutableStateOf(if (openInvitations) Tab.SHARED.ordinal else Tab.FILES.ordinal) }
@@ -632,17 +633,21 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Uni
         // a job that is over leaves the queue (the worker does it too when it ends): rows never pile up
         val queue by uploads.jobs.collectAsState()
         LaunchedEffect(queue) { if (queue.any { it.terminal }) uploads.dismissFinished() }
-        // with a platform worker (kickUploads) the queue runs in the background and this screen only shows it; without one it drives it
-        // while it is shown. A restart puts what was in flight in the "ask the server first" state (once: start() is idempotent).
-        LaunchedEffect(uploads) {
-            uploads.start()
-            if (env.kickUploads != null) { if (uploads.hasPending()) env.kickUploads.invoke(); return@LaunchedEffect }
-            while (isActive) {
-                val wake = uploads.drain()
-                uploads.jobs.value.filter { it.state == UploadState.DONE || it.state == UploadState.CANCELLED }.forEach { uploads.dismiss(it.localId) }
-                delay(if (wake == null) 3_000L else (wake - env.nowMs()).coerceIn(500L, 30_000L))
-            }
-        }
+    }
+}
+
+/**
+ * Runs the upload queue for as long as ERI Files is on screen, wherever the file was queued (a folder, or the "+" of the spaces list).
+ * With a platform worker (kickUploads) the queue runs in the background and this only wakes it; without one it drives the queue itself.
+ * A restart puts what was in flight in the "ask the server first" state (once: start() is idempotent).
+ */
+@Composable
+internal fun UploadPump(env: FilesEnv) {
+    val uploads = env.uploads ?: return
+    LaunchedEffect(uploads) {
+        uploads.start()
+        if (env.kickUploads != null) { if (uploads.hasPending()) env.kickUploads.invoke(); return@LaunchedEffect }
+        uploads.pump()
     }
 }
 

@@ -21,6 +21,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import io.github.enricof64.eri.files.UploadState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -66,6 +71,9 @@ internal fun SpacesAddButton(env: FilesEnv, spaces: List<Space>, modifier: Modif
     var last by rememberSaveable { mutableStateOf<String?>(null) }
     var notice by remember { mutableStateOf<WriteNotice?>(null) }
     var queued by remember { mutableStateOf<String?>(null) }
+    // the uploads of this round: the message follows them (in the queue, then uploaded, or needs a look) instead of claiming a delivery
+    var queuedIds by remember { mutableStateOf<List<String>>(emptyList()) }
+    val jobsNow = uploads?.jobs?.collectAsState()?.value.orEmpty()
     // where the next picked files go inside the chosen space: the root, or this device's Downloads folder
     var folderPath by remember { mutableStateOf("") }
     // the space a new folder is waiting for the network in
@@ -77,7 +85,8 @@ internal fun SpacesAddButton(env: FilesEnv, spaces: List<Space>, modifier: Modif
         val t = target ?: return
         if (uploads == null) return
         val r = uploads.enqueue(t.name, folderPath, f.name, f.size, f.ref)
-        if (r is EnqueueResult.Rejected) notice = WriteNotice.Failed(FilesError.NameExists()) else queued = t.name
+        if (r is EnqueueResult.Rejected) notice = WriteNotice.Failed(FilesError.NameExists())
+        else { queued = t.name; if (r is EnqueueResult.Queued) queuedIds = queuedIds + r.job.localId }
         env.kickUploads?.invoke()
     }
     val pick = if (uploads != null && targets.isNotEmpty()) env.local.rememberFilePicker { files -> files.forEach { queue(it) } } else null
@@ -160,6 +169,15 @@ internal fun SpacesAddButton(env: FilesEnv, spaces: List<Space>, modifier: Modif
         AlertDialog({ notice = null }, text = { Text(text) }, confirmButton = { TextButton({ notice = null }) { Text(stringResource(Res.string.dialog_ok)) } })
     }
     queued?.let { name ->
-        AlertDialog({ queued = null }, text = { Text(stringResource(Res.string.add_queued, name)) }, confirmButton = { TextButton({ queued = null }) { Text(stringResource(Res.string.dialog_ok)) } })
+        val mine = jobsNow.filter { it.localId in queuedIds }
+        val text = when {
+            queuedIds.isEmpty() -> stringResource(Res.string.add_queued, name)
+            mine.any { it.state == UploadState.BLOCKED } -> stringResource(Res.string.add_blocked, name)
+            // a finished job leaves the list, so "not in the list any more" is "arrived"
+            mine.all { it.state == UploadState.DONE } -> stringResource(Res.string.add_uploaded, name)
+            else -> stringResource(Res.string.add_in_queue, name)
+        }
+        val close = { queued = null; queuedIds = emptyList() }
+        AlertDialog(close, text = { Text(text, Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }, confirmButton = { TextButton(close) { Text(stringResource(Res.string.dialog_ok)) } })
     }
 }
