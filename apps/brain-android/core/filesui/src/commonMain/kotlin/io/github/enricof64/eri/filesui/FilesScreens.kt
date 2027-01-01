@@ -25,6 +25,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -56,6 +57,8 @@ import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material.icons.rounded.NoteAdd
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.MoreVert
@@ -78,6 +81,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -114,6 +122,7 @@ import io.github.enricof64.eri.files.Capability
 import io.github.enricof64.eri.files.FilesGate
 import io.github.enricof64.eri.files.OpIds
 import io.github.enricof64.eri.files.UploadState
+import io.github.enricof64.eri.files.TrashController
 import io.github.enricof64.eri.files.WriteController
 import io.github.enricof64.eri.files.WriteResult
 import io.github.enricof64.eri.files.FilesError
@@ -166,6 +175,8 @@ data class PreviewRequest(val space: String, val files: List<Entry>, val index: 
 
 /** How many rows before the end of the list the next page is asked for. */
 private const val PAGING_LOOKAHEAD = 5
+/** How long "Undo" stays on screen after a file goes to the trash. */
+private const val UNDO_WINDOW_MS = 5_000L
 
 private enum class Tab { FILES, SEARCH, SHARED }
 
@@ -366,10 +377,17 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Uni
     val linksOn = remember(env, capsRev) { Capability.EXTERNAL_LINKS in env.backend.capabilities }
     var linksOpen by remember { mutableStateOf(false) }
     var sortOpen by remember { mutableStateOf(false) }
+    var rootTrash by remember { mutableStateOf<String?>(null) }
+    var rootTrashPick by remember { mutableStateOf(false) }
+    val trashSpaces = ((spaces as? FilesLoad.Ready)?.data.orEmpty()).filter { !it.folderOnly && FilesGate.allowed(FilesAction.RESTORE_TRASH, env.backend.capabilities, FilesGate.roleOf(it)) }
     var sortReload by remember { mutableStateOf(0) }
     if (state.crumbs.isEmpty()) {
         Box(Modifier.fillMaxSize()) {
-            SpacesList(spaces, { reload++ }, openServer, openShared, { ProfileButton(env, openSettings, openAbout) }, {
+            SpacesList(spaces, { reload++ }, openServer, openShared, {
+                // the trash is per space: from here a person picks the space (straight in when only one has a trash they can restore from)
+                if (trashSpaces.isNotEmpty()) BrainIconAction(Icons.Rounded.Delete, stringResource(Res.string.action_open_trash), { if (trashSpaces.size == 1) rootTrash = trashSpaces.first().name else rootTrashPick = true })
+                ProfileButton(env, openSettings, openAbout)
+            }, {
                 SortEntry(env, sortReload) { sortOpen = true }
                 FavouritesBar(env, capsRev) { f -> f.target?.let { t -> scope.launch { ctl.openTarget(t) } } }
                 if (linksOn) TextButton({ linksOpen = true }, Modifier.padding(horizontal = 8.dp)) { Icon(Icons.Rounded.Link, null); Text(stringResource(Res.string.action_my_links), Modifier.padding(start = 8.dp)) }
@@ -379,6 +397,11 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Uni
         }
         if (linksOpen) MyLinksScreen(env) { linksOpen = false }
         if (sortOpen) SortScreen(env) { sortOpen = false; sortReload++ }
+        if (rootTrashPick) TrashSpacePicker(trashSpaces.map { it.name }, { rootTrashPick = false }) { rootTrashPick = false; rootTrash = it }
+        rootTrash?.let { name ->
+            val sp = trashSpaces.firstOrNull { it.name == name }
+            if (sp != null) TrashScreen(env, name, FilesGate.roleOf(sp), { rootTrash = null }) { }
+        }
         return
     }
     val crumb = state.crumbs.last()
@@ -449,13 +472,53 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Uni
     // saved with the screen (a rotation)
     val listState = rememberLazyListState()
     val haptics = rememberBrainHaptics()
+    fun openEntry(e: Entry) {
+        if (e.item.isDir) scope.launch { ctl.open(e) }
+        else {
+            val files = FileKinds.swipeSet(state.entries)
+            open(PreviewRequest(crumb.space, files, files.indexOfFirst { it.item.id == e.item.id }.coerceAtLeast(0)))
+        }
+    }
+    // "Moved to trash · Undo" for about five seconds, then "Restored · Open"; a folder still asks first (see WriteDialog.Trash)
+    val snackbar = remember { SnackbarHostState() }
+    val trashedText = stringResource(Res.string.trash_done)
+    val undoText = stringResource(Res.string.trash_undo)
+    val restoredText = stringResource(Res.string.trash_restored)
+    val openText = stringResource(Res.string.trash_open_item)
+    fun trashWithUndo(item: FileItem, path: String) {
+        scope.launch {
+            when (val r = writer.delete(item, path)) {
+                is WriteResult.Failed -> { notice = WriteNotice.Failed(r.error); return@launch }
+                is WriteResult.Unknown -> { notice = WriteNotice.Unknown(r.op); ctl.refresh(); return@launch }
+                is WriteResult.Done -> { notice = null; ctl.refresh() }
+            }
+            // a newer snackbar replaces the one on screen; the timer ends this one
+            val timer = launch { delay(UNDO_WINDOW_MS); snackbar.currentSnackbarData?.dismiss() }
+            val answer = snackbar.showSnackbar(trashedText, undoText, duration = SnackbarDuration.Indefinite)
+            timer.cancel()
+            if (answer != SnackbarResult.ActionPerformed) return@launch
+            val trash = TrashController(env.backend, crumb.space, writer)
+            when (val u = trash.undoDelete(path)) {
+                is WriteResult.Failed -> notice = WriteNotice.Failed(u.error)
+                is WriteResult.Unknown -> notice = WriteNotice.Unknown(u.op)
+                is WriteResult.Done -> {
+                    ctl.refresh()
+                    val back = ctl.state.value.entries.firstOrNull { it.item.id == item.id }
+                    val timer2 = launch { delay(UNDO_WINDOW_MS); snackbar.currentSnackbarData?.dismiss() }
+                    val a2 = snackbar.showSnackbar(restoredText, if (back != null) openText else null, duration = SnackbarDuration.Indefinite)
+                    timer2.cancel()
+                    if (a2 == SnackbarResult.ActionPerformed && back != null) openEntry(back)
+                }
+            }
+        }
+    }
     fun actionsFor(e: Entry) = EntryActions(
         onRename = if (may(FilesAction.RENAME)) ({ dialog = WriteDialog.Rename(e.item) }) else null,
         onMove = if (may(FilesAction.MOVE)) ({ dialog = WriteDialog.Move(e.item, e.path) }) else null,
         onShare = if (e.item.isDir && may(FilesAction.SHARE_FOLDER)) ({ dialog = WriteDialog.Share(e.item) }) else null,
         onShareLink = if (may(FilesAction.CREATE_EXTERNAL_LINK)) ({ dialog = WriteDialog.ShareLink(e.item) }) else null,
         onFavourite = if (e.item.isDir && may(FilesAction.FAVOURITE)) ({ scope.launch { runCatching { env.repo.addFavourite(crumb.space, e.item.id) } } }) else null,
-        onTrash = if (may(FilesAction.TRASH_ITEM)) ({ dialog = WriteDialog.Trash(e.item, e.path) }) else null,
+        onTrash = if (may(FilesAction.TRASH_ITEM)) ({ if (e.item.isDir) dialog = WriteDialog.Trash(e.item, e.path) else trashWithUndo(e.item, e.path) }) else null,
         onSystemShare = if (!e.item.isDir && env.local !== NoLocalFiles && may(FilesAction.OPEN)) ({ shareFile(e.item) }) else null,
         onInfo = { dialog = WriteDialog.Info(e) },
         officeMode = officeOffer(env, crumb.space, e.item, role, office),
@@ -467,13 +530,6 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Uni
             else env.local.forget(crumb.space, e.item.id)
         }),
     )
-    fun openEntry(e: Entry) {
-        if (e.item.isDir) scope.launch { ctl.open(e) }
-        else {
-            val files = FileKinds.swipeSet(state.entries)
-            open(PreviewRequest(crumb.space, files, files.indexOfFirst { it.item.id == e.item.id }.coerceAtLeast(0)))
-        }
-    }
     // list or grid: automatic (a folder that is mostly pictures opens as a grid), until the person picks one; kept with the screen
     var viewChoice by rememberSaveable { mutableStateOf(FilesGridLogic.CHOICE_AUTO) }
     val grid = FilesGridLogic.useGrid(viewChoice, state.entries)
@@ -562,6 +618,7 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Uni
             if (officeNew) for (k in io.github.enricof64.eri.files.OfficeEditing.NewKind.entries) DropdownMenuItem({ Text(stringResource(officeKindName(k))) }, { addMenu = false; newOffice = k }, leadingIcon = { Icon(Icons.Rounded.Description, null) })
         }
     }
+    SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 80.dp)) { d -> Snackbar(d, modifier = Modifier.padding(horizontal = 16.dp)) }
     if (demoNote) AlertDialog({ demoNote = false }, text = { Text(stringResource(Res.string.share_in_demo)) }, confirmButton = { TextButton({ demoNote = false }) { Text(stringResource(Res.string.dialog_ok)) } })
     if (sharing || shareFailed) Box(Modifier.align(Alignment.BottomCenter)) {
         if (sharing) Banner(stringResource(Res.string.share_preparing))
@@ -599,7 +656,7 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Uni
                 env.kickUploads?.invoke()
             }
         }
-        is WriteDialog.Trash -> ConfirmDialog(stringResource(Res.string.trash_confirm, d.item.name), stringResource(Res.string.action_trash), { dialog = null }) { dialog = null; write { writer.delete(d.item, d.path) } }
+        is WriteDialog.Trash -> ConfirmDialog(stringResource(Res.string.trash_confirm, d.item.name), stringResource(Res.string.action_trash), { dialog = null }) { dialog = null; trashWithUndo(d.item, d.path) }
     }
     newOffice?.let { k ->
         NewOfficeDialog(env, crumb.space, crumb.id, k, { newOffice = null }) { made ->
@@ -796,7 +853,13 @@ private fun PreviewScreen(env: FilesEnv, req: PreviewRequest, embedded: Boolean 
                 current?.name.orEmpty(), onBack = close, backLabel = stringResource(Res.string.back),
                 subtitle = position?.let { pluralStringResource(Res.plurals.preview_position, it.second, it.first, it.second) },
                 actions = {
-                    // one visible action, Share; everything else (edit/view, print, keep on this phone) lives in the overflow menu
+                    // visible: Edit (office files) and Share; print and keep-offline live in the overflow menu, which also keeps Edit
+                    // the primary action of an office file is the editor (or the viewer for a reader): visible, not only in the menu
+                    if (current != null && officeMode != null) BrainIconAction(
+                        if (officeMode == io.github.enricof64.eri.files.EditMode.EDIT) Icons.Rounded.Edit else Icons.Rounded.Visibility,
+                        stringResource(if (officeMode == io.github.enricof64.eri.files.EditMode.EDIT) Res.string.office_edit else Res.string.office_view),
+                        { close(); office?.open?.invoke(OfficeRequest(req.space, current, officeMode)) },
+                    )
                     if (current != null && env.local !== NoLocalFiles) BrainIconAction(Icons.Rounded.Share, stringResource(Res.string.share), {
                         if (!sharing) {
                             sharing = true; shareFailed = false
@@ -945,7 +1008,7 @@ private fun DetailsCard(env: FilesEnv, space: String, entry: Entry, handle: Stri
             OfficeNote(officeAction, empty = true)
         } else {
             Text(stringResource(Res.string.preview_cannot), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
-            Text(stringResource(Res.string.preview_unknown_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(if (env.local !== NoLocalFiles) Res.string.preview_unknown_hint else Res.string.preview_unknown_hint_view), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Column(Modifier.padding(top = 24.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Detail(stringResource(Res.string.details_size), FilesFormat.size(item.size))
@@ -1013,6 +1076,6 @@ internal fun OfficeNote(action: OfficeAction, empty: Boolean) {
     val edit = action.mode == io.github.enricof64.eri.files.EditMode.EDIT
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(stringResource(if (empty) Res.string.office_preview_empty else Res.string.office_preview_note), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
-        Button(action.run, Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(stringResource(if (edit) Res.string.office_edit else Res.string.office_view)) }
+        Button(action.run, Modifier.widthIn(min = 160.dp, max = 320.dp).fillMaxWidth().heightIn(min = 56.dp)) { Text(stringResource(if (edit) Res.string.office_edit else Res.string.office_view)) }
     }
 }

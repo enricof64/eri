@@ -17,9 +17,9 @@ fun main() {
     // a scratch home never installs a LaunchAgent
     val agents = if (scratch == null && System.getProperty("os.name").orEmpty().startsWith("Mac")) LaunchAgents(appDir = dirs.root) else null
     val engine = SyncEngine(SyncRegistry(dirs.folders), SyncEngine::find).also { it.launchAgents = agents; it.secrets = secrets }
-    Runtime.getRuntime().addShutdownHook(Thread { engine.stopAll() })
+    Runtime.getRuntime().addShutdownHook(Thread { engine.shutdown() })
     application {
-        Window(onCloseRequest = { engine.stopAll(); exitApplication() }, title = "ERI Files", state = rememberWindowState(size = DpSize(1100.dp, 760.dp))) {
+        Window(onCloseRequest = { engine.shutdown(); exitApplication() }, title = "ERI Files", state = rememberWindowState(size = DpSize(1100.dp, 760.dp))) {
             MacApp(container, engine)
         }
     }
