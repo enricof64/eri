@@ -62,28 +62,130 @@ impl Resp {
             .find(|(h, _)| h.eq_ignore_ascii_case(k))
             .map(|(_, v)| v.as_str())
     }
-    fn body(mut self) -> std::io::Result<Vec<u8>> {
-        let mut b = Vec::new();
-        match self
-            .header("content-length")
-            .and_then(|v| v.parse::<u64>().ok())
-        {
-            Some(n) => {
-                (&mut self.reader).take(n).read_to_end(&mut b)?;
-                if b.len() as u64 != n {
-                    return Err(std::io::ErrorKind::UnexpectedEof.into());
-                }
+    /// The body as a stream that says when it was cut: by `Content-Length` or chunked framing, and nothing else. A body
+    /// with neither would end "at the end of the connection", which a cut connection cannot be told apart from: refused.
+    fn stream(self) -> std::io::Result<BodyReader> {
+        let chunked = match self.header("transfer-encoding") {
+            None => false,
+            Some(v) if v.eq_ignore_ascii_case("chunked") => true,
+            Some(_) => return Err(bad("unsupported Transfer-Encoding")),
+        };
+        let len = match self.header("content-length") {
+            Some(v) if !chunked => Some(
+                v.parse::<u64>()
+                    .map_err(|_| bad("unreadable Content-Length"))?,
+            ),
+            _ => None,
+        };
+        let state = if chunked {
+            Framing::Chunked {
+                left: 0,
+                done: false,
             }
-            None => {
-                // no length: the end of the connection is the end of the body. Under TLS a server that just closes ends with
-                // "no close_notify" (UnexpectedEof): that is the end here too (a cut body would not parse as what it claims to be)
-                match self.reader.read_to_end(&mut b) {
-                    Err(e) if e.kind() != std::io::ErrorKind::UnexpectedEof => return Err(e),
-                    _ => {}
+        } else if let Some(n) = len {
+            Framing::Length(n)
+        } else if matches!(self.status, 100..=199 | 204 | 304) {
+            Framing::Length(0)
+        } else {
+            return Err(bad("the answer has no Content-Length and is not chunked"));
+        };
+        Ok(BodyReader {
+            r: self.reader,
+            state,
+        })
+    }
+    fn body(self) -> std::io::Result<Vec<u8>> {
+        let mut b = Vec::new();
+        self.stream()?.read_to_end(&mut b)?;
+        Ok(b)
+    }
+}
+
+fn bad(m: &str) -> std::io::Error {
+    std::io::Error::new(std::io::ErrorKind::InvalidData, m.to_owned())
+}
+
+enum Framing {
+    Length(u64),
+    /// `left`: bytes still to come of the current chunk; `done`: the last chunk and its trailer were read.
+    Chunked {
+        left: u64,
+        done: bool,
+    },
+}
+
+/// The body of an answer: ends exactly where the framing says, and a connection that ends before that is an
+/// `UnexpectedEof` error, never a shorter body.
+struct BodyReader {
+    r: BufReader<Box<dyn Read>>,
+    state: Framing,
+}
+
+impl BodyReader {
+    fn eof() -> std::io::Error {
+        std::io::ErrorKind::UnexpectedEof.into()
+    }
+    fn line(&mut self) -> std::io::Result<String> {
+        let mut l = String::new();
+        // a chunk header or trailer line is short; a server sending megabytes of it is not speaking HTTP
+        if (&mut self.r).take(8192).read_line(&mut l)? == 0 || !l.ends_with('\n') {
+            return Err(Self::eof());
+        }
+        Ok(l.trim_end().to_owned())
+    }
+}
+
+impl Read for BodyReader {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        if buf.is_empty() {
+            return Ok(0);
+        }
+        match self.state {
+            Framing::Length(0) => Ok(0),
+            Framing::Length(n) => {
+                let want = buf.len().min(usize::try_from(n).unwrap_or(usize::MAX));
+                let got = self.r.read(&mut buf[..want])?;
+                if got == 0 {
+                    return Err(Self::eof());
                 }
+                self.state = Framing::Length(n - got as u64);
+                Ok(got)
+            }
+            Framing::Chunked { done: true, .. } => Ok(0),
+            Framing::Chunked { left: 0, .. } => {
+                let l = self.line()?;
+                let size = l.split(';').next().unwrap_or("").trim();
+                let size =
+                    u64::from_str_radix(size, 16).map_err(|_| bad("unreadable chunk size"))?;
+                if size == 0 {
+                    // trailer lines, up to the empty one
+                    while !self.line()?.is_empty() {}
+                    self.state = Framing::Chunked {
+                        left: 0,
+                        done: true,
+                    };
+                    return Ok(0);
+                }
+                self.state = Framing::Chunked {
+                    left: size,
+                    done: false,
+                };
+                self.read(buf)
+            }
+            Framing::Chunked { left, .. } => {
+                let want = buf.len().min(usize::try_from(left).unwrap_or(usize::MAX));
+                let got = self.r.read(&mut buf[..want])?;
+                if got == 0 {
+                    return Err(Self::eof());
+                }
+                let left = left - got as u64;
+                if left == 0 && !self.line()?.is_empty() {
+                    return Err(bad("chunk not followed by CRLF"));
+                }
+                self.state = Framing::Chunked { left, done: false };
+                Ok(got)
             }
         }
-        Ok(b)
     }
 }
 
@@ -123,8 +225,44 @@ fn tls_config(pem: &[u8]) -> Result<Arc<rustls::ClientConfig>, String> {
     Ok(Arc::new(cfg))
 }
 
+/// Every transport failure is a `TErr::Net` (retry later, never a verdict on the data) whose text starts with its class:
+/// `tls:` (certificate, handshake), `server:` (429/5xx), `bad_answer:` (an answer that cannot be read) or `net:` (the rest).
+/// 401/403 are `TErr::Forbidden` (class `auth`). See [`error_class`].
+fn classed(class: &str, e: impl std::fmt::Display) -> TErr {
+    TErr::Net(format!("{class}: {e}"))
+}
+
 fn net(e: impl std::fmt::Display) -> TErr {
-    TErr::Net(e.to_string())
+    classed("net", e)
+}
+
+/// A failed read or write: a rustls error inside it is `tls`, a body that cannot be framed is `bad_answer`, the rest `net`.
+fn io_err(e: std::io::Error) -> TErr {
+    if e.get_ref().is_some_and(|i| i.is::<rustls::Error>()) {
+        classed("tls", e)
+    } else if e.kind() == std::io::ErrorKind::InvalidData {
+        classed("bad_answer", e)
+    } else {
+        net(e)
+    }
+}
+
+/// The answer was received but is not what the API sends (unreadable, truncated, fields missing): never "deleted".
+fn unreadable(what: &str) -> TErr {
+    classed("bad_answer", what)
+}
+
+/// What a UI can tell apart: `auth` (401/403, the device is refused), `tls`, `server` (429/5xx), `bad_answer`, `net`;
+/// `other` for the rest.
+pub fn error_class(e: &TErr) -> &'static str {
+    match e {
+        TErr::Forbidden => "auth",
+        TErr::Net(m) => ["tls", "server", "bad_answer"]
+            .into_iter()
+            .find(|c| m.strip_prefix(c).is_some_and(|r| r.starts_with(':')))
+            .unwrap_or("net"),
+        _ => "other",
+    }
 }
 
 /// `localhost`, `127.0.0.0/8` or `::1` (with or without brackets).
@@ -246,17 +384,17 @@ impl HttpTransport {
                 Box::new(rustls::StreamOwned::new(conn, s))
             }
         };
-        s.write_all(head.as_bytes()).map_err(net)?;
+        s.write_all(head.as_bytes()).map_err(io_err)?;
         if let Some(n) = len {
-            let sent = std::io::copy(&mut body.take(n), &mut s).map_err(net)?;
+            let sent = std::io::copy(&mut body.take(n), &mut s).map_err(io_err)?;
             if sent != n {
                 return Err(net("the file ended before its declared size"));
             }
         }
-        s.flush().map_err(net)?;
+        s.flush().map_err(io_err)?;
         let mut r = BufReader::new(Box::new(ReadHalf(s)) as Box<dyn Read>);
         let mut line = String::new();
-        r.read_line(&mut line).map_err(net)?;
+        r.read_line(&mut line).map_err(io_err)?;
         let status: u16 = line
             .split_whitespace()
             .nth(1)
@@ -265,7 +403,7 @@ impl HttpTransport {
         let mut headers = Vec::new();
         loop {
             line.clear();
-            if r.read_line(&mut line).map_err(net)? == 0 {
+            if r.read_line(&mut line).map_err(io_err)? == 0 {
                 return Err(net("connection closed in the headers"));
             }
             let l = line.trim_end();
@@ -300,10 +438,7 @@ impl HttpTransport {
             len,
             &mut bytes.as_deref().unwrap_or(&[]),
         )?;
-        let status = r.status;
-        let b = r.body().map_err(net)?;
-        let v: Value = serde_json::from_slice(&b).unwrap_or(Value::Null);
-        Ok((status, v))
+        answer(r)
     }
 
     fn sp(&self) -> String {
@@ -353,6 +488,28 @@ impl HttpTransport {
     }
 }
 
+/// An answer as `(status, JSON)`. The JSON is what the server said, or an error: a success (2xx) whose body is cut, unframed,
+/// empty or not JSON is a `bad_answer`, never an empty value (an empty value reads as "nothing there"). A refusal is read by
+/// its status; only 404 and 412, whose meaning is in `error.code` ("gone", "someone else changed it"), must carry it. A 401
+/// or 403 is a verdict on the token and needs no body at all.
+fn answer(r: Resp) -> TResult<(u16, Value)> {
+    let status = r.status;
+    let body = r.body();
+    if matches!(status, 401 | 403) {
+        return Ok((status, Value::Null));
+    }
+    let b = body.map_err(io_err)?;
+    let v = serde_json::from_slice::<Value>(&b);
+    match (status, v) {
+        (200..=299, Ok(v)) => Ok((status, v)),
+        (200..=299, Err(_)) => Err(unreadable("the answer is not JSON")),
+        (404 | 412, Ok(v)) if v["error"]["code"].is_string() => Ok((status, v)),
+        (404 | 412, _) => Err(unreadable("a refusal without its code")),
+        (_, Ok(v)) => Ok((status, v)),
+        (_, Err(_)) => Ok((status, Value::Null)),
+    }
+}
+
 fn item_of(v: &Value) -> Option<RItem> {
     Some(RItem {
         id: Rid(v["id"].as_str()?.to_owned()),
@@ -387,7 +544,7 @@ fn refusal(status: u16, v: &Value) -> TErr {
         (401 | 403, _) => TErr::Forbidden,
         (400, "hash_mismatch" | "size_mismatch") => TErr::HashMismatch,
         (400, "invalid_name") => TErr::InvalidName,
-        (429 | 500..=599, _) => TErr::Net(format!("server answered {status}")),
+        (429 | 500..=599, _) => classed("server", format!("server answered {status}")),
         _ => TErr::Other(format!("{status} {code}")),
     }
 }
@@ -400,6 +557,7 @@ impl Transport for HttpTransport {
         }
         let (st, v) = self.json("GET", &q, None)?;
         match st {
+            200 if !v.is_object() => Err(unreadable("the operation answer is unreadable")),
             200 => Ok(OpAnswer::Applied {
                 item: Rid(v["item"].as_str().unwrap_or_default().to_owned()),
                 hash: v["hash"].as_str().and_then(Hash::from_hex),
@@ -434,10 +592,11 @@ impl Transport for HttpTransport {
             if st != 200 {
                 return Err(refusal(st, &v));
             }
-            for (h, r) in chunk
-                .iter()
-                .zip(v["results"].as_array().into_iter().flatten())
-            {
+            let results = v["results"]
+                .as_array()
+                .filter(|a| a.len() == chunk.len())
+                .ok_or_else(|| unreadable("the reconcile answer is unreadable"))?;
+            for (h, r) in chunk.iter().zip(results) {
                 if r["action"] == "quarantine" && r["reason"] == "deleted_on_server" {
                     out.insert(*h);
                 }
@@ -451,14 +610,25 @@ impl Transport for HttpTransport {
         if st != 200 {
             return Err(refusal(st, &v));
         }
-        let me = v["spaces"]
+        // a list of spaces that is missing is an unreadable answer; only a readable list without ours means "revoked"
+        let spaces = v["spaces"]
             .as_array()
-            .and_then(|a| a.iter().find(|s| s["name"] == self.space.as_str()))
+            .ok_or_else(|| unreadable("the list of spaces is unreadable"))?;
+        let me = spaces
+            .iter()
+            .find(|s| s["name"] == self.space.as_str())
             .ok_or(TErr::Forbidden)?;
         Ok(Head {
-            epoch: me["epoch"].as_i64().unwrap_or(0),
-            seq: me["head"].as_i64().unwrap_or(0),
-            root: Rid(me["root"].as_str().ok_or(TErr::Forbidden)?.to_owned()),
+            epoch: me["epoch"]
+                .as_i64()
+                .ok_or_else(|| unreadable("the space has no epoch"))?,
+            seq: me["head"]
+                .as_i64()
+                .ok_or_else(|| unreadable("the space has no head"))?,
+            root: Rid(me["root"]
+                .as_str()
+                .ok_or_else(|| unreadable("the space has no root"))?
+                .to_owned()),
         })
     }
 
@@ -474,14 +644,19 @@ impl Transport for HttpTransport {
         if st != 200 {
             return Err(refusal(st, &v));
         }
+        // every entry must read: one that does not would be missing from the folder, and a missing entry is a deletion
         let items = v["items"]
             .as_array()
-            .map(|a| a.iter().filter_map(item_of).collect())
-            .unwrap_or_default();
-        Ok(Page {
-            items,
-            next: v["next"].as_str().map(str::to_owned),
-        })
+            .ok_or_else(|| unreadable("the folder listing is unreadable"))?
+            .iter()
+            .map(|i| item_of(i).ok_or_else(|| unreadable("a folder entry is unreadable")))
+            .collect::<TResult<Vec<_>>>()?;
+        let next = match &v["next"] {
+            Value::Null => None,
+            Value::String(n) => Some(n.clone()),
+            _ => return Err(unreadable("the page marker is unreadable")),
+        };
+        Ok(Page { items, next })
     }
 
     fn changes(&mut self, epoch: i64, cursor: i64) -> TResult<Changes> {
@@ -495,17 +670,20 @@ impl Transport for HttpTransport {
         }
         let touched = v["changes"]
             .as_array()
-            .map(|a| {
-                a.iter()
-                    .filter_map(|c| c["id"].as_str().map(|s| Rid(s.to_owned())))
-                    .collect()
+            .ok_or_else(|| unreadable("the change list is unreadable"))?
+            .iter()
+            .map(|c| {
+                c["id"]
+                    .as_str()
+                    .map(|s| Rid(s.to_owned()))
+                    .ok_or_else(|| unreadable("a change entry is unreadable"))
             })
-            .unwrap_or_default();
+            .collect::<TResult<_>>()?;
         let cur = v["cursor"]
             .as_str()
             .and_then(|c| c.split_once('.'))
             .and_then(|(_, s)| s.parse::<i64>().ok())
-            .unwrap_or(cursor);
+            .ok_or_else(|| unreadable("the change cursor is unreadable"))?;
         Ok(Changes {
             epoch: v["epoch"].as_i64().unwrap_or(epoch),
             touched,
@@ -517,7 +695,9 @@ impl Transport for HttpTransport {
     fn stat(&mut self, id: &Rid) -> TResult<Option<RItem>> {
         let (st, v) = self.json("GET", &format!("/{}/items/{}", self.sp(), id.0), None)?;
         match st {
-            200 => Ok(item_of(&v)),
+            200 => item_of(&v)
+                .map(Some)
+                .ok_or_else(|| unreadable("the item is unreadable")),
             404 => match refusal(st, &v) {
                 TErr::Forbidden => Err(TErr::Forbidden), // the whole space vanished: not a deletion
                 _ => Ok(None),
@@ -577,33 +757,23 @@ impl Transport for HttpTransport {
             PutBase::Etag(e) => h.push(("If-Match", format!("\"{e}\""))),
         }
         let r = self.send("PUT", &target, &h, Some(size), body)?;
-        let st = r.status;
-        let b = r.body().map_err(net)?;
-        let v: Value = serde_json::from_slice(&b).unwrap_or(Value::Null);
+        let (st, v) = answer(r)?;
         if st == 200 {
-            return item_of(&v).ok_or_else(|| TErr::Other("unreadable item".into()));
+            return item_of(&v).ok_or_else(|| unreadable("the item is unreadable"));
         }
         Err(refusal(st, &v))
     }
 
     fn get(&mut self, id: &Rid, out: &mut dyn Write) -> TResult<()> {
         let target = format!("/v1/files/{}/items/{}/content", self.sp(), id.0);
-        let mut r = self.send("GET", &target, &[], None, &mut std::io::empty())?;
+        let r = self.send("GET", &target, &[], None, &mut std::io::empty())?;
         if r.status != 200 {
-            let st = r.status;
-            let b = r.body().map_err(net)?;
-            return Err(refusal(
-                st,
-                &serde_json::from_slice(&b).unwrap_or(Value::Null),
-            ));
+            let (st, v) = answer(r)?;
+            return Err(refusal(st, &v));
         }
-        let want = r
-            .header("content-length")
-            .and_then(|v| v.parse::<u64>().ok());
-        let n = std::io::copy(&mut r.reader, out).map_err(net)?;
-        if want.is_some_and(|w| w != n) {
-            return Err(net("the transfer was cut"));
-        }
+        // the framing (length or chunks) says where the file ends: a cut transfer is an error, never a shorter file
+        let mut body = r.stream().map_err(io_err)?;
+        std::io::copy(&mut body, out).map_err(io_err)?;
         Ok(())
     }
 }
@@ -620,7 +790,7 @@ impl HttpTransport {
         }
         let r = &v["results"][0];
         if r["ok"].as_bool() == Some(true) {
-            return item_of(&r["item"]).ok_or_else(|| TErr::Other("unreadable item".into()));
+            return item_of(&r["item"]).ok_or_else(|| unreadable("the item is unreadable"));
         }
         let status = r["status"].as_u64().unwrap_or(500) as u16;
         Err(refusal(status, &json!({ "error": r["error"] })))
@@ -791,9 +961,8 @@ impl HttpTransport {
                         .and_then(|v| v.parse().ok())
                         .ok_or_else(|| net("no Upload-Offset"))?;
                 }
-                st => {
-                    let v: Value =
-                        serde_json::from_slice(&r.body().map_err(net)?).unwrap_or(Value::Null);
+                _ => {
+                    let (st, v) = answer(r)?;
                     // 409 offset: the server was still taking in the end of a cut PATCH when this one arrived; ask again where it is
                     if st == 409 && v["error"]["code"] == "offset" && offset_races < 5 {
                         offset_races += 1;
