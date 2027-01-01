@@ -56,9 +56,9 @@ internal fun rememberHasInvitations(env: FilesEnv): Boolean {
 
 /** The two doors at the top of "Shared": the inbox with the number of offers waiting, and the person's devices. Nothing is drawn without the server's routes. */
 @Composable
-internal fun InvitationsDoors(env: FilesEnv, openInbox: () -> Unit, openDevices: () -> Unit) {
+internal fun InvitationsDoors(env: FilesEnv, epoch: Int, openInbox: () -> Unit, openDevices: () -> Unit) {
     if (!rememberHasInvitations(env)) return
-    val waiting by produceState(0, env) { value = runCatching { env.backend.invitations().received.count { it.status == "pending" } }.getOrDefault(0) }
+    val waiting by produceState(0, env, epoch) { value = runCatching { env.backend.invitations().received.count { it.status == "pending" } }.getOrDefault(0) }
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedButton(openInbox) { Text(if (waiting > 0) stringResource(Res.string.invitations_open_n, waiting) else stringResource(Res.string.invitations_open)) }
         TextButton(openDevices) { Text(stringResource(Res.string.devices_open)) }

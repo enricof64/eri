@@ -64,7 +64,7 @@ class WriteController(
     suspend fun send(op: FileOp): WriteResult {
         val sentAt = nowSec()
         val outcome = try {
-            backend.apply(space, listOf(op)).singleOrNull() ?: return WriteResult.Failed(FilesError.Decode("no answer for the operation"))
+            applyOnce(op).singleOrNull() ?: return WriteResult.Failed(FilesError.Decode("no answer for the operation"))
         } catch (e: CancellationException) { throw e } catch (e: FilesError) {
             return if (inDoubt(e)) settle(op, sentAt) else WriteResult.Failed(e)
         }
@@ -72,6 +72,13 @@ class WriteController(
             is OpOutcome.Done -> WriteResult.Done(outcome.item)
             is OpOutcome.Failed -> WriteResult.Failed(outcome.error)
         }
+    }
+
+    /** A 401 is often a passing moment (a restart, a rotated key): the backend has dropped its session, so ONE retry mints a new one. Not applied, so safe to resend. */
+    private suspend fun applyOnce(op: FileOp): List<OpOutcome> = try {
+        backend.apply(space, listOf(op))
+    } catch (e: FilesError.Unauthorized) {
+        backend.apply(space, listOf(op))
     }
 
     /** The request may have been applied: ask. Applied = done; never applied = send the SAME operation again, once; anything else = unknown. */

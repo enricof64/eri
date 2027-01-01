@@ -84,6 +84,34 @@ convergence -> I2 (and "no convergence"). I1 (no loss) guards all of them.
   (its mtime must be older than 10 s *and* its size, mtime and inode the same as the last scan saw them, in this process or an
   earlier one: `.eri-sync/seen.json`; a file the engine installed itself counts as settled); a share revoked mid-way ends the
   sync and deletes nothing.
+* **What the scan cannot read is reported, never left out.** An entry the scan sees but cannot read is an unreadable entry with
+  its reason: `permission` (mode, access list, a privacy setting), `io` (a disk or a share that answers with an error, a listing
+  cut short), `dataless` (a cloud placeholder, never opened), `symlink`, `special` (pipe, socket, device), `not_utf8` (reported
+  under its lossy spelling). It holds its name, and nothing is deleted, uploaded, downloaded, moved or forgotten at it or below it,
+  on either side, in the normal plan and in a resync; it is reported as `blocked: unreadable: <why>`. The base keeps what it knew,
+  so when the entry can be read again the ordinary rules apply: no quarantine, no release. While a `permission`, `io` or
+  `dataless` entry lasts the folder is not in step (`waiting`, exit 2); a link, a special file or such a name stays reported
+  and the folder can be `idle`.
+* **Volumes mounted inside the folder are never synced into.** A folder on another device than the synced folder is
+  `unreadable: mount`, and the scan remembers it (`mounts.json` in the state folder). When the volume goes away the placeholder
+  folder stays held, empty or not (a `.DS_Store` or a note written into it is not the volume's content), and so does a
+  placeholder that is removed, until a person runs `eri-sync release-mount --dir D <folder> --confirm-delete`; from then on
+  what is missing in it is an ordinary deletion, so the files the server holds under it and the folder does not are deleted
+  on the server (into its trash). Without `--confirm-delete` the command only says how many files that would be and changes
+  nothing; on a folder where a volume is mounted right now it says `still mounted: nothing changed`. This is a separate
+  command on purpose: `release` is for quarantined files and means "upload it". The first list of mount points (a JSON array
+  of paths) is still read, and rewritten in the current form. The first scan over a state left by a client that did not know mount points also holds a folder found
+  emptied of every file that client saw in it (`unreadable: suspect_empty`, not in step) until a person releases it the same
+  way (`release-mount`) or one of those files is back. A folder emptied under this client is an ordinary deletion.
+* **Deleted elsewhere while unreadable here.** If another device deletes a file while this folder cannot read it, the
+  deletion is applied here once the entry is readable again, or the file is held in quarantine as `deleted_on_server`. Both
+  are the prudent outcome: the file is never uploaded again silently.
+* A file a person released (`eri-sync release`) is not listed under `quarantined` in `status.json` any more: it is uploaded
+  by the next pass.
+* **Links are never followed below the folder.** Every path is opened one component at a time from the folder with
+  `O_NOFOLLOW` (`openat`), and every write (a folder made, a staged download and its install, a rename, the trash) goes
+  through the descriptor of its parent folder, so a link that stands where a folder was never makes a write land outside. The
+  folder itself may be reached through a link of its own.
 * **Ignore rules** (`eri_sync_core::ignore`): globs over one name (`*`, `?`, case-insensitive; a pattern with a `/` is anchored at
   the folder's root). A match, or a folder above it that matches, is never uploaded, never downloaded, never deleted, never
   quarantined and never waited for (a stalled `.crdownload` does not keep the folder out of `idle`); it is listed but never read.

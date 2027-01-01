@@ -104,11 +104,15 @@ class BrowseController(
     suspend fun more() {
         val s = _state.value; val c = current ?: return; val after = s.next ?: return
         if (s.loading) return
+        val gen = generation
         _state.value = s.copy(loading = true)
-        when (val r = repo.folder(c.space, c.id, c.path, after)) {
+        val r = repo.folder(c.space, c.id, c.path, after)
+        // the person went to another folder while this page was on its way: it belongs to the old one
+        if (gen != generation) return
+        when (r) {
             is FilesLoad.Failed -> _state.value = _state.value.copy(loading = false, error = r.error)
             is FilesLoad.Ready -> _state.value = _state.value.copy(
-                entries = order(s.entries + r.data.entries), next = r.data.next, loading = false, offline = r.offline, error = null,
+                entries = order(_state.value.entries + r.data.entries), next = r.data.next, loading = false, offline = r.offline, error = null,
             )
         }
     }
@@ -122,10 +126,17 @@ class BrowseController(
 
     private fun pinnedIds(space: String) = pins.all().filter { it.space == space }.map { it.itemId }.toSet()
 
+    /** Bumped by every [go]: an answer that finds a newer number is no longer wanted. */
+    private var generation = 0
+
     private suspend fun go(crumbs: List<Crumb>) {
         val c = crumbs.last()
+        val gen = ++generation
         _state.value = _state.value.copy(crumbs = crumbs, loading = true, error = null, entries = emptyList(), next = null)
-        when (val r = repo.folder(c.space, c.id, c.path)) {
+        val r = repo.folder(c.space, c.id, c.path)
+        // only the latest request answers: an earlier folder that arrives late must not replace the one now open
+        if (gen != generation) return
+        when (r) {
             is FilesLoad.Failed -> _state.value = _state.value.copy(loading = false, error = r.error)
             is FilesLoad.Ready -> {
                 _state.value = BrowseState(

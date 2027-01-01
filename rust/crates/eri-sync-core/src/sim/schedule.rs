@@ -92,6 +92,19 @@ pub enum Step {
         from: String,
         to: String,
     },
+    /// The folder cannot read this entry any more (`why`: `permission`, `io`, `dataless`); with `after_scan`, only from the
+    /// end of the client's next scan on (the permission taken away in the middle of a round).
+    Unreadable {
+        c: usize,
+        path: String,
+        why: String,
+        after_scan: bool,
+    },
+    /// A person replaces the entry at `path` (whatever it was) by a symlink to somewhere outside the folder.
+    Link {
+        c: usize,
+        path: String,
+    },
     Heal,
 }
 
@@ -121,7 +134,9 @@ impl Step {
             | RootGone { c }
             | Full { c }
             | Unstable { c, .. }
-            | Race { c, .. } => Some(*c),
+            | Race { c, .. }
+            | Unreadable { c, .. }
+            | Link { c, .. } => Some(*c),
             _ => None,
         }
     }
@@ -150,6 +165,8 @@ impl Step {
             Full { .. } => "disk-full",
             Unstable { .. } => "unstable",
             Race { .. } => "race",
+            Unreadable { .. } => "unreadable",
+            Link { .. } => "link",
             Heal => "heal",
         }
     }
@@ -170,7 +187,9 @@ impl Step {
             | RootGone { c }
             | Full { c }
             | Unstable { c, .. }
-            | Race { c, .. } => *c = to,
+            | Race { c, .. }
+            | Unreadable { c, .. }
+            | Link { c, .. } => *c = to,
             _ => {}
         }
         s
@@ -291,6 +310,17 @@ impl Schedule {
                     esc(from.as_bytes()),
                     esc(to.as_bytes())
                 ),
+                Unreadable {
+                    c,
+                    path,
+                    why,
+                    after_scan,
+                } => format!(
+                    "unreadable {c} {} {why} {}",
+                    esc(path.as_bytes()),
+                    *after_scan as u8
+                ),
+                Link { c, path } => format!("link {c} {}", esc(path.as_bytes())),
                 Heal => "heal".into(),
             };
             o.push_str(&l);
@@ -434,6 +464,16 @@ impl Schedule {
                     at: n(2)? as u32,
                     from: s(3)?,
                     to: s(4)?,
+                },
+                "unreadable" => Unreadable {
+                    c: n(1)?,
+                    path: s(2)?,
+                    why: s(3)?,
+                    after_scan: n(4)? == 1,
+                },
+                "link" => Link {
+                    c: n(1)?,
+                    path: s(2)?,
                 },
                 "heal" => Heal,
                 other => return Err(format!("unknown step `{other}`")),

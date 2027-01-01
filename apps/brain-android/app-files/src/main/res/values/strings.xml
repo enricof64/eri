@@ -6,10 +6,14 @@
     <string name="use_demo">Try with demo data</string>
     <string name="not_configured">The files server is not configured for this profile.</string>
     <string name="share_sign_in">Open ERI Files and sign in first, then send the files again.</string>
+    <string name="share_some_failed">%1$d files could not be copied (not enough space, or the other app closed them). The others are ready.</string>
     <string name="upload_channel_name">Uploads</string>
     <string name="upload_channel_desc">Progress of files being uploaded to ERI Files</string>
     <string name="upload_notif_title">Uploading to ERI Files</string>
     <string name="upload_notif_text">%1$d files left</string>
+    <string name="upload_blocked_channel">Uploads that need you</string>
+    <string name="upload_blocked_title">Some files were not uploaded</string>
+    <string name="upload_blocked_text">%1$d files are waiting for you. Open ERI Files to see why.</string>
     <string name="share_close">Close</string>
     <!-- ERI sign-in and pasted token -->
     <string name="use_eri_profile">Use the ERI Brain profile</string>

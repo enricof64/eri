@@ -250,6 +250,7 @@ internal fun FolderShareDialog(env: FilesEnv, space: String, folder: FileItem, o
     LaunchedEffect(ctl, reload) { sheet = ctl.load() }
     val noEffect = stringResource(Res.string.share_folder_no_effect, who.trim().lowercase())
     val invalid = stringResource(Res.string.share_folder_invalid)
+    val invalidEmail = stringResource(Res.string.share_folder_invalid_email)
     val offered = stringResource(Res.string.share_folder_offered)
     var note by remember { mutableStateOf<String?>(null) }
     Dialog(onClose, FullScreen) {
@@ -288,7 +289,7 @@ internal fun FolderShareDialog(env: FilesEnv, space: String, folder: FileItem, o
                                 FolderSharingController.Outcome.Done -> { who = ""; reload++ }
                                 FolderSharingController.Outcome.Offered -> { who = ""; reload++; note = offered }
                                 is FolderSharingController.Outcome.NoEffect -> message = noEffect
-                                is FolderSharingController.Outcome.Invalid -> message = invalid
+                                is FolderSharingController.Outcome.Invalid -> message = if ('@' in who) invalidEmail else invalid
                                 is FolderSharingController.Outcome.Failed -> failure = o.error
                             }
                         }

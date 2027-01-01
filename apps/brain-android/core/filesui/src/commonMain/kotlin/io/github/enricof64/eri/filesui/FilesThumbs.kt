@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import io.github.enricof64.eri.files.FileItem
 import io.github.enricof64.eri.files.FileKinds
 import io.github.enricof64.eri.files.PreviewKind
+import io.github.enricof64.eri.files.runCatchingCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.jetbrains.compose.resources.decodeToImageBitmap
@@ -84,6 +85,9 @@ object FilesThumbs {
         Glyph.FILE -> Icons.Rounded.InsertDriveFile
     }
 
+    /** The pictures already made, for the session: a list scrolled back and forth asks the server (and draws a PDF) once. */
+    internal val memory = ThumbCache<ImageBitmap>()
+
     /** One PDF at a time: a list that scrolls fast must not start twenty downloads. */
     internal val pdfLock = Mutex()
 }
@@ -91,8 +95,12 @@ object FilesThumbs {
 /** The picture of a file when there is one (a server thumbnail or the first page of a small PDF); null while it loads or if it fails. */
 @Composable
 internal fun rememberThumbBitmap(env: FilesEnv, space: String, item: FileItem): ImageBitmap? {
+    val cacheKey = ThumbCache.key(space, item)
     val bmp by produceState<ImageBitmap?>(null, space, item.id, item.etag) {
-        value = runCatching {
+        // a picture seen before is shown at once; the row that was reused for another file never keeps the old one
+        value = FilesThumbs.memory.get(cacheKey)
+        if (value != null) return@produceState
+        value = runCatchingCancellable {
             when {
                 FilesThumbs.serverHasThumb(item) -> env.backend.thumbnail(space, item.id, 128).decodeToImageBitmap()
                 FilesThumbs.pdfThumbWanted(item) && env.local.canShow(PreviewKind.PDF) -> FilesThumbs.pdfLock.withLock {
@@ -101,7 +109,7 @@ internal fun rememberThumbBitmap(env: FilesEnv, space: String, item: FileItem): 
                 }
                 else -> null
             }
-        }.getOrNull()
+        }.getOrNull()?.also { FilesThumbs.memory.put(cacheKey, it) }
     }
     return bmp
 }

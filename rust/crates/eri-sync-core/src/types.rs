@@ -49,6 +49,65 @@ impl<'de> Deserialize<'de> for Hash {
 #[derive(Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, Debug)]
 pub struct Rid(pub String);
 
+/// Why the scanner saw an entry but could not read it. Such an entry is present with an unknown content: it holds its name,
+/// and nothing is deleted, uploaded, downloaded or moved at it or below it until it can be read again.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+pub enum Unreadable {
+    /// The system refused (file mode, access list, a privacy setting of the platform).
+    Permission,
+    /// Reading failed (a disk, a share or a mount that answers with an error; a listing cut short).
+    Io,
+    /// A placeholder whose bytes live only in a cloud provider (opening it would download it, or fail offline).
+    Dataless,
+    /// A name that is not UTF-8 (the server keeps UTF-8 names only). Its path here is the lossy spelling.
+    NotUtf8,
+    /// A symbolic link: never followed, never synced, never written through.
+    Symlink,
+    /// Neither a file nor a folder (a pipe, a socket, a device).
+    Special,
+    /// A folder on another volume than the synced folder (a mount point), or a folder that was one and is now empty (the
+    /// volume went away, whatever it holds since): never synced into, never taken for emptied, until a person releases it.
+    Mount,
+    /// A folder found emptied of everything it held by the first scan after an older client (what a volume unmounted before
+    /// the upgrade looks like): held until a person releases it or its files are back.
+    SuspectEmpty,
+}
+
+impl Unreadable {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Unreadable::Permission => "permission",
+            Unreadable::Io => "io",
+            Unreadable::Dataless => "dataless",
+            Unreadable::NotUtf8 => "not_utf8",
+            Unreadable::Symlink => "symlink",
+            Unreadable::Special => "special",
+            Unreadable::Mount => "mount",
+            Unreadable::SuspectEmpty => "suspect_empty",
+        }
+    }
+
+    /// A condition that may pass by itself (a permission given back, a disk that answers again, a file downloaded): while
+    /// it lasts the folder is not in step. A link, a special file or a name that is not UTF-8 stays what it is.
+    pub fn may_pass(self) -> bool {
+        matches!(
+            self,
+            Unreadable::Permission
+                | Unreadable::Io
+                | Unreadable::Dataless
+                | Unreadable::SuspectEmpty
+        )
+    }
+
+    /// The reason a plan reports for the path (`blocked`).
+    pub fn why(self) -> String {
+        format!("{WHY_UNREADABLE}{}", self.as_str())
+    }
+}
+
+/// Prefix of the `blocked` reason of an entry the scanner could not read.
+pub const WHY_UNREADABLE: &str = "unreadable: ";
+
 /// One entry of the local folder as the scanner saw it. Paths are relative, `/`-separated,
 /// exactly as the filesystem spelled them.
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -62,6 +121,25 @@ pub struct LocalEntry {
     pub fid: Option<u64>,
     /// Not changed for long enough and not being written: safe to read now.
     pub stable: bool,
+    /// Seen, but not readable (`hash` is then `None`). See [`Unreadable`].
+    pub unreadable: Option<Unreadable>,
+}
+
+impl LocalEntry {
+    /// An entry the scanner saw and could not read. `is_dir` and `fid` are what its own metadata said (`false`/`None` when
+    /// even that could not be read).
+    pub fn unreadable(path: String, is_dir: bool, fid: Option<u64>, why: Unreadable) -> LocalEntry {
+        LocalEntry {
+            path,
+            is_dir,
+            hash: None,
+            size: 0,
+            mtime_ns: 0,
+            fid,
+            stable: true,
+            unreadable: Some(why),
+        }
+    }
 }
 
 /// One item of the server tree.

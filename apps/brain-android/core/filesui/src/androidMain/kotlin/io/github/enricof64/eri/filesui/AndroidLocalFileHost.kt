@@ -4,7 +4,6 @@ package io.github.enricof64.eri.filesui
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.pdf.PdfRenderer
 import android.net.Uri
@@ -281,7 +280,7 @@ class AndroidLocalFileHost(
         when (kind) {
             PreviewKind.PDF -> PdfPagesView(pdf, handle, modifier)
             PreviewKind.IMAGE -> {
-                val bmp by produceState<Bitmap?>(null, handle) { value = withContext(Dispatchers.IO) { BitmapFactory.decodeFile(handle) } }
+                val bmp by produceState<Bitmap?>(null, handle) { value = withContext(Dispatchers.IO) { ImageSampling.decode(handle) } }
                 bmp?.let { Image(it.asImageBitmap(), name, modifier, contentScale = ContentScale.Fit) }
                     ?: Text(stringResource(Res.string.preview_cannot), modifier.padding(24.dp))
             }

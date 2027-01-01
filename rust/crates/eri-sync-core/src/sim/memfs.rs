@@ -3,10 +3,14 @@
 //! (APFS default), no inode numbers, a missing root sentinel, a full disk, files still being
 //! written. A file written by "safe save" gets a NEW inode (that is what editors do); an in-place
 //! edit keeps it. Everything the sync destroys on purpose goes to `trash`, as in the real client.
+//!
+//! It also fails the way real folders fail: an entry can be unreadable (a permission, an I/O error, a cloud placeholder) or
+//! a symlink. The scan reports such an entry (and hides what a folder of that kind holds), every call on it or through it
+//! fails, and a call the sync makes on an entry that its own scan had reported unreadable is recorded as a violation.
 
 use crate::names::{is_under, key};
 use crate::transport::{FResult, FsErr, LocalFs, Staged};
-use crate::types::{Hash, LocalEntry};
+use crate::types::{Hash, LocalEntry, Unreadable};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Cursor, Read, Write};
 
@@ -47,6 +51,14 @@ pub struct MemFs {
     pub calls: u32,
     /// Whether the racing rename happened in the last round.
     pub raced: bool,
+    /// Entries that cannot be read (a folder hides what it holds): path -> why. A symlink is a node (an empty file) here.
+    pub unreadable: BTreeMap<String, Unreadable>,
+    /// Become unreadable at the end of the next scan (a permission taken away between the scan and the operations).
+    pub unreadable_after_scan: BTreeMap<String, Unreadable>,
+    /// What the last scan reported unreadable: the sync must not touch these nor anything below them.
+    scan_held: BTreeSet<String>,
+    /// Calls the sync made on (or through) an entry its scan had reported unreadable. Must stay empty.
+    pub touched_unreadable: Vec<String>,
 }
 
 impl MemFs {
@@ -57,6 +69,96 @@ impl MemFs {
             next_fid: 1,
             ..Default::default()
         }
+    }
+
+    /// The unreadable entry at `path` or on the way to it.
+    /// (by name key only on a case-folding volume: elsewhere `a` and `A` are two entries)
+    fn held_in<'m>(ci: bool, set: impl Iterator<Item = &'m String>, path: &str) -> bool {
+        let k: Vec<String> = path.split('/').map(key).collect();
+        set.into_iter().any(|h| {
+            let hk: Vec<String> = h.split('/').map(key).collect();
+            is_under(path, h) || (ci && k.len() >= hk.len() && k[..hk.len()] == hk[..])
+        })
+    }
+
+    fn is_link(&self, path: &str) -> bool {
+        self.find(path)
+            .is_some_and(|p| self.unreadable.get(&p) == Some(&Unreadable::Symlink))
+    }
+
+    fn held(&self, path: &str) -> bool {
+        Self::held_in(self.ci, self.unreadable.keys(), path)
+    }
+
+    /// A call of the sync on `paths`: refused if any is (or is under) an unreadable entry, and recorded when the sync's own
+    /// scan had said so.
+    fn guard(&mut self, call: &str, paths: &[&str]) -> FResult<()> {
+        let mut refused = false;
+        for p in paths {
+            if Self::held_in(self.ci, self.scan_held.iter(), p) {
+                self.touched_unreadable.push(format!("{call} {p}"));
+            }
+            refused |= self.held(p);
+        }
+        if refused {
+            Err(FsErr::Io(format!("{call}: cannot be read")))
+        } else {
+            Ok(())
+        }
+    }
+
+    /// A person (or the system) makes `path` unreadable.
+    pub fn make_unreadable(&mut self, path: &str, why: Unreadable) -> bool {
+        match self.find(path) {
+            Some(p) => {
+                self.unreadable.insert(p, why);
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// A person replaces `path` (a file or a folder with all it holds) by a symlink to somewhere outside the folder.
+    pub fn user_symlink(&mut self, path: &str) -> bool {
+        let Some(p) = self.find(path) else {
+            return false;
+        };
+        let doomed: Vec<String> = self
+            .nodes
+            .keys()
+            .filter(|k| is_under(k, &p))
+            .cloned()
+            .collect();
+        for d in doomed {
+            self.nodes.remove(&d);
+        }
+        let (m, fid) = (self.tick(), self.fid());
+        self.nodes.insert(
+            p.clone(),
+            Node {
+                is_dir: false,
+                data: vec![],
+                fid,
+                mtime: m,
+            },
+        );
+        self.unreadable.insert(p, Unreadable::Symlink);
+        true
+    }
+
+    /// Everything readable again; a symlink is removed by the person (its target was never the folder's).
+    pub fn heal_unreadable(&mut self) {
+        let links: Vec<String> = self
+            .unreadable
+            .iter()
+            .filter(|(_, w)| **w == Unreadable::Symlink)
+            .map(|(p, _)| p.clone())
+            .collect();
+        for l in links {
+            self.nodes.remove(&l);
+        }
+        self.unreadable.clear();
+        self.unreadable_after_scan.clear();
     }
 
     fn tick(&mut self) -> i64 {
@@ -106,7 +208,8 @@ impl MemFs {
 
     /// Create or edit in place (same inode when it exists).
     pub fn user_write(&mut self, path: &str, data: &[u8]) -> bool {
-        if !self.parent_ok(path) {
+        // (a write onto a symlink lands in its target, outside the folder: nothing changes here)
+        if !self.parent_ok(path) || self.is_link(path) {
             return false;
         }
         let m = self.tick();
@@ -120,6 +223,7 @@ impl MemFs {
                 true
             }
             None => {
+                self.fresh(path);
                 let fid = self.fid();
                 let cp = self.canon(path);
                 self.nodes.insert(
@@ -138,6 +242,9 @@ impl MemFs {
 
     /// Write a temporary and rename over: a NEW inode at the same path.
     pub fn user_safe_save(&mut self, path: &str, data: &[u8]) -> bool {
+        if self.is_link(path) {
+            return false;
+        }
         let Some(p) = self.find(path) else {
             return self.user_write(path, data);
         };
@@ -162,6 +269,7 @@ impl MemFs {
         if !self.parent_ok(path) || self.find(path).is_some() {
             return false;
         }
+        self.fresh(path);
         let (m, fid) = (self.tick(), self.fid());
         let cp = self.canon(path);
         self.nodes.insert(
@@ -190,11 +298,37 @@ impl MemFs {
         for d in doomed {
             self.nodes.remove(&d);
         }
+        self.unreadable.retain(|k, _| !is_under(k, &p));
         true
     }
 
     pub fn user_rename(&mut self, from: &str, to: &str) -> bool {
-        self.rename(from, to).is_ok()
+        let Some(src) = self.find(from) else {
+            return false;
+        };
+        if self.rename_raw(from, to).is_err() {
+            return false;
+        }
+        // what could not be read goes with the entry (a link renamed is still a link)
+        let dst = self.canon(to);
+        let moved: Vec<(String, Unreadable)> = self
+            .unreadable
+            .iter()
+            .filter(|(p, _)| is_under(p, &src))
+            .map(|(p, w)| (p.clone(), *w))
+            .collect();
+        for (p, w) in moved {
+            self.unreadable.remove(&p);
+            self.unreadable
+                .insert(format!("{dst}{}", &p[src.len()..]), w);
+        }
+        true
+    }
+
+    /// A new entry at `path`: whatever could not be read there before was something else.
+    fn fresh(&mut self, path: &str) {
+        let p = self.canon(path);
+        self.unreadable.remove(&p);
     }
 
     pub fn contents(&self) -> BTreeMap<String, (bool, Option<Hash>)> {
@@ -229,6 +363,7 @@ impl Staged for MemStaged<'_> {
     }
     fn finish(self: Box<Self>, expect: &Hash, replace: Option<&Hash>) -> FResult<LocalEntry> {
         let MemStaged { fs, path, buf } = *self;
+        fs.guard("install", &[&path])?;
         if Hash::of(&buf) != *expect {
             return Err(FsErr::Changed);
         }
@@ -271,6 +406,7 @@ impl Staged for MemStaged<'_> {
             mtime_ns: m,
             fid: if fs.no_fid { None } else { Some(fid) },
             stable: true,
+            unreadable: None,
         })
     }
     fn abort(self: Box<Self>) {}
@@ -284,7 +420,7 @@ impl MemFs {
             && at == self.calls
         {
             self.race = None;
-            self.raced = self.rename(&from, &to).is_ok();
+            self.raced = self.user_rename(&from, &to);
         }
     }
 }
@@ -295,6 +431,9 @@ impl LocalFs for MemFs {
         if self.root_gone {
             return Err(FsErr::RootMissing);
         }
+        // (an entry the person removed or renamed since takes its marker with it)
+        let nodes = &self.nodes;
+        self.unreadable.retain(|p, _| nodes.contains_key(p));
         let seen: BTreeMap<String, (u64, i64)> = self
             .nodes
             .iter()
@@ -302,33 +441,65 @@ impl LocalFs for MemFs {
             .map(|(p, n)| (p.clone(), (n.fid, n.mtime)))
             .collect();
         let prev = std::mem::replace(&mut self.seen, seen);
-        let settled = |p: &String, n: &Node| {
-            n.is_dir
-                || self.own.contains(&(n.fid, n.mtime))
-                || prev.get(p) == Some(&(n.fid, n.mtime))
-        };
         let settle = self.settle;
-        Ok(self
+        let own = &self.own;
+        let settled =
+            |p: &String, n: &Node| n.is_dir || own.contains(&(n.fid, n.mtime)) || prev.get(p) == Some(&(n.fid, n.mtime));
+        let out = self
             .nodes
             .iter()
-            .map(|(p, n)| LocalEntry {
-                path: p.clone(),
-                is_dir: n.is_dir,
-                hash: if n.is_dir {
-                    None
-                } else {
-                    Some(Hash::of(&n.data))
-                },
-                size: n.data.len() as u64,
-                mtime_ns: n.mtime,
-                fid: if self.no_fid { None } else { Some(n.fid) },
-                stable: !self.unstable.contains(p) && (!settle || settled(p, n)),
+            // below an unreadable folder nothing is seen
+            .filter(|(p, _)| !self.unreadable.keys().any(|h| *p != h && is_under(p, h)))
+            .map(|(p, n)| {
+                let fid = if self.no_fid { None } else { Some(n.fid) };
+                if let Some(why) = self.unreadable.get(p) {
+                    return LocalEntry::unreadable(
+                        p.clone(),
+                        n.is_dir && *why != Unreadable::Symlink,
+                        fid,
+                        *why,
+                    );
+                }
+                LocalEntry {
+                    path: p.clone(),
+                    is_dir: n.is_dir,
+                    hash: if n.is_dir {
+                        None
+                    } else {
+                        Some(Hash::of(&n.data))
+                    },
+                    size: n.data.len() as u64,
+                    mtime_ns: n.mtime,
+                    fid,
+                    stable: !self.unstable.contains(p) && (!settle || settled(p, n)),
+                    unreadable: None,
+                }
             })
-            .collect())
+            .collect();
+        self.scan_held = self.unreadable.keys().cloned().collect();
+        let later = std::mem::take(&mut self.unreadable_after_scan);
+        for (p, w) in later {
+            self.make_unreadable(&p, w);
+        }
+        Ok(out)
     }
 
     fn stat(&mut self, path: &str) -> FResult<Option<LocalEntry>> {
         self.tick_call();
+        if let Some(why) = self.unreadable.get(path).copied() {
+            let n = &self.nodes[path];
+            let fid = if self.no_fid { None } else { Some(n.fid) };
+            let is_dir = n.is_dir && why != Unreadable::Symlink;
+            return Ok(Some(LocalEntry::unreadable(
+                path.to_owned(),
+                is_dir,
+                fid,
+                why,
+            )));
+        }
+        if self.held(path) {
+            return Err(FsErr::Io("below an entry that cannot be read".into()));
+        }
         let no_fid = self.no_fid;
         Ok(self.nodes.get(path).map(|n| LocalEntry {
             path: path.to_owned(),
@@ -342,11 +513,13 @@ impl LocalFs for MemFs {
             mtime_ns: n.mtime,
             fid: if no_fid { None } else { Some(n.fid) },
             stable: true,
+            unreadable: None,
         }))
     }
 
     fn open(&mut self, path: &str) -> FResult<Box<dyn Read>> {
         self.tick_call();
+        self.guard("open", &[path])?;
         match self.nodes.get(path) {
             Some(n) if !n.is_dir => Ok(Box::new(Cursor::new(n.data.clone()))),
             _ => Err(FsErr::NotFound),
@@ -355,6 +528,7 @@ impl LocalFs for MemFs {
 
     fn begin_write(&mut self, path: &str, _size_hint: u64) -> FResult<Box<dyn Staged + '_>> {
         self.tick_call();
+        self.guard("write", &[path])?;
         if self.full {
             return Err(FsErr::NoSpace);
         }
@@ -367,6 +541,7 @@ impl LocalFs for MemFs {
 
     fn mkdir(&mut self, path: &str) -> FResult<()> {
         self.tick_call();
+        self.guard("mkdir", &[path])?;
         if self.full {
             return Err(FsErr::NoSpace);
         }
@@ -394,6 +569,29 @@ impl LocalFs for MemFs {
     }
 
     fn rename(&mut self, from: &str, to: &str) -> FResult<()> {
+        self.guard("rename", &[from, to])?;
+        self.rename_raw(from, to)
+    }
+
+    fn trash(&mut self, path: &str, expect: Option<&Hash>) -> FResult<()> {
+        self.tick_call();
+        self.guard("trash", &[path])?;
+        let n = self.nodes.get(path).ok_or(FsErr::NotFound)?.clone();
+        if n.is_dir {
+            if self.nodes.keys().any(|k| k != path && is_under(k, path)) {
+                return Err(FsErr::NotEmpty);
+            }
+        } else if expect.is_some_and(|h| Hash::of(&n.data) != *h) {
+            return Err(FsErr::Changed);
+        }
+        self.nodes.remove(path);
+        self.trash.push((path.to_owned(), n.data));
+        Ok(())
+    }
+}
+
+impl MemFs {
+    fn rename_raw(&mut self, from: &str, to: &str) -> FResult<()> {
         let src = self
             .nodes
             .contains_key(from)
@@ -423,21 +621,6 @@ impl LocalFs for MemFs {
             let new = format!("{to}{}", &old[src.len()..]);
             self.nodes.insert(new, n);
         }
-        Ok(())
-    }
-
-    fn trash(&mut self, path: &str, expect: Option<&Hash>) -> FResult<()> {
-        self.tick_call();
-        let n = self.nodes.get(path).ok_or(FsErr::NotFound)?.clone();
-        if n.is_dir {
-            if self.nodes.keys().any(|k| k != path && is_under(k, path)) {
-                return Err(FsErr::NotEmpty);
-            }
-        } else if expect.is_some_and(|h| Hash::of(&n.data) != *h) {
-            return Err(FsErr::Changed);
-        }
-        self.nodes.remove(path);
-        self.trash.push((path.to_owned(), n.data));
         Ok(())
     }
 }
