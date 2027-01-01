@@ -103,14 +103,11 @@ fn a_reused_inode_keeps_the_old_bytes_in_upload_keep() {
     assert_no_rename_and_overwrite(&plans);
     let tree = s;
     assert_eq!(
-        tree.get("old.pdf").and_then(|x| x.1.clone()),
+        tree.get("old.pdf").and_then(|x| x.1),
         Some(Hash::of(OLD)),
         "a local delete stays a server copy in upload-keep"
     );
-    assert_eq!(
-        tree.get("new.zip").and_then(|x| x.1.clone()),
-        Some(Hash::of(NEW))
-    );
+    assert_eq!(tree.get("new.zip").and_then(|x| x.1), Some(Hash::of(NEW)));
 }
 
 #[test]
@@ -120,10 +117,7 @@ fn a_reused_inode_is_a_delete_and_a_create_in_two_way() {
     assert_no_rename_and_overwrite(&plans);
     let tree = s;
     assert!(!tree.contains_key("old.pdf"), "the delete went through");
-    assert_eq!(
-        tree.get("new.zip").and_then(|x| x.1.clone()),
-        Some(Hash::of(NEW))
-    );
+    assert_eq!(tree.get("new.zip").and_then(|x| x.1), Some(Hash::of(NEW)));
 }
 
 #[test]
@@ -131,10 +125,7 @@ fn a_reused_inode_is_a_delete_and_a_create_in_two_way() {
 fn a_reused_inode_is_a_delete_and_a_create_in_upload_only() {
     let (plans, s) = run(Direction::UploadOnly);
     assert_no_rename_and_overwrite(&plans);
-    assert_eq!(
-        s.get("new.zip").and_then(|x| x.1.clone()),
-        Some(Hash::of(NEW))
-    );
+    assert_eq!(s.get("new.zip").and_then(|x| x.1), Some(Hash::of(NEW)));
 }
 
 #[test]
