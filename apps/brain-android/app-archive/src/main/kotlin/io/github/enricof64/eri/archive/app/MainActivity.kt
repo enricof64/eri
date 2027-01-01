@@ -90,7 +90,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Screen { HOME, CONNECT, EXPLAIN, FOLDER, SYNC_SETUP, NOTICES, DOWNLOADS, TRASH, ERIFILES, TRANSFERS, ADD_PLACE, REMOTE, CONFLICTS }
+private enum class Screen { HOME, CONNECT, EXPLAIN, FOLDER, SYNC_SETUP, NOTICES, DOWNLOADS, TRASH, ERIFILES, TRANSFERS, ADD_PLACE, REMOTE, CONFLICTS, MASS_DELETE }
 
 /** Touch targets of the whole app: 56 dp at least (spec 1000.2). */
 internal val BigTarget = 56.dp
@@ -106,7 +106,7 @@ private fun ArchiveApp(app: ArchiveContainer, incoming: List<IncomingFile>, drop
     // the file server being browsed
     var placeId by rememberSaveable { mutableStateOf("") }
     when (screen) {
-        Screen.HOME -> Home(app, conflicts = { screen = Screen.CONFLICTS }, addPlace = { screen = Screen.ADD_PLACE }, openPlace = { id -> placeId = id; path = ""; screen = Screen.REMOTE }, connect = { screen = Screen.CONNECT }, erifiles = { screen = Screen.ERIFILES }, syncSetup = { screen = Screen.SYNC_SETUP }, notices = { screen = Screen.NOTICES }, downloads = { screen = Screen.DOWNLOADS }, trash = { screen = Screen.TRASH }, open = { id ->
+        Screen.HOME -> Home(app, conflicts = { screen = Screen.CONFLICTS }, massReview = { screen = Screen.MASS_DELETE }, addPlace = { screen = Screen.ADD_PLACE }, openPlace = { id -> placeId = id; path = ""; screen = Screen.REMOTE }, connect = { screen = Screen.CONNECT }, erifiles = { screen = Screen.ERIFILES }, syncSetup = { screen = Screen.SYNC_SETUP }, notices = { screen = Screen.NOTICES }, downloads = { screen = Screen.DOWNLOADS }, trash = { screen = Screen.TRASH }, open = { id ->
             rootId = id
             path = ""
             screen = if (app.roots.accessMode() == AccessMode.ALL_FILES) Screen.FOLDER else Screen.EXPLAIN
@@ -115,6 +115,7 @@ private fun ArchiveApp(app: ArchiveContainer, incoming: List<IncomingFile>, drop
         Screen.ERIFILES -> ErifScreen(app, back = { screen = Screen.HOME }, account = { screen = Screen.CONNECT }, transfers = { screen = Screen.TRANSFERS }, incoming = incoming, dropIncoming = dropIncoming)
         Screen.TRANSFERS -> TransfersScreen(app) { screen = Screen.ERIFILES }
         Screen.CONFLICTS -> ConflictsScreen(app) { screen = Screen.HOME }
+        Screen.MASS_DELETE -> MassDeleteScreen(app) { screen = Screen.HOME }
         Screen.ADD_PLACE -> AddPlaceScreen(app, back = { screen = Screen.HOME }, eriFiles = { screen = Screen.CONNECT }, added = { id -> placeId = id; path = ""; screen = Screen.REMOTE })
         Screen.REMOTE -> RemoteScreen(app, placeId, path, go = { path = it }, back = { screen = Screen.HOME }, remove = { screen = Screen.HOME })
         Screen.SYNC_SETUP -> SyncSetup(app) { screen = Screen.HOME }
@@ -127,7 +128,7 @@ private fun ArchiveApp(app: ArchiveContainer, incoming: List<IncomingFile>, drop
 }
 
 @Composable
-private fun Home(app: ArchiveContainer, conflicts: () -> Unit, addPlace: () -> Unit, openPlace: (String) -> Unit, connect: () -> Unit, erifiles: () -> Unit, syncSetup: () -> Unit, notices: () -> Unit, downloads: () -> Unit, trash: () -> Unit, open: (String) -> Unit) {
+private fun Home(app: ArchiveContainer, conflicts: () -> Unit, massReview: () -> Unit, addPlace: () -> Unit, openPlace: (String) -> Unit, connect: () -> Unit, erifiles: () -> Unit, syncSetup: () -> Unit, notices: () -> Unit, downloads: () -> Unit, trash: () -> Unit, open: (String) -> Unit) {
     val profiles by app.profiles.state.collectAsStateWithLifecycle()
     val roots = remember { app.roots.roots() }
     val access = remember { app.roots.accessMode() }
@@ -156,7 +157,7 @@ private fun Home(app: ArchiveContainer, conflicts: () -> Unit, addPlace: () -> U
         val saved = remember(profiles) { app.places.list() }
         saved.forEach { p -> PlaceCard(p.name, p.address.removePrefix("https://").removePrefix("http://").trimEnd('/'), { openPlace(p.id) }) }
         PlaceCard(stringResource(R.string.add_title), stringResource(R.string.add_card), addPlace)
-        SyncCard(app, syncSetup, downloads, conflicts)
+        SyncCard(app, syncSetup, downloads, conflicts, massReview)
         PlaceCard(stringResource(R.string.notices_title), stringResource(R.string.notices_card), notices)
         PlaceCard(stringResource(R.string.trash_title), stringResource(R.string.trash_card), trash)
         Text(

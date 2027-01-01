@@ -346,4 +346,52 @@
     <string name="scan_never_open">Questo file è un programma, uno script o un pacchetto di app. Questa app non lo apre mai. Puoi comunque spostarlo, condividerlo o inviarlo.</string>
     <string name="scan_too_large">Un file oltre i 4 GB è stato lasciato fuori.</string>
     <string name="scan_careful">Un programma o uno script è stato inviato, ma da questa app non si apre mai.</string>
+    <!-- Guardia anti-cancellazione di massa: l'insieme di cancellazioni trattenuto -->
+    <string name="mass_review">Controlla le cancellazioni</string>
+    <string name="mass_title">Sincronizzazione ferma</string>
+    <plurals name="mass_from_server">
+        <item quantity="one">%d file verrebbe cancellato dal server.</item>
+        <item quantity="other">%d file verrebbero cancellati dal server.</item>
+    </plurals>
+    <plurals name="mass_from_here">
+        <item quantity="one">%d file verrebbe cancellato da questo telefono.</item>
+        <item quantity="other">%d file verrebbero cancellati da questo telefono.</item>
+    </plurals>
+    <plurals name="mass_from_both">
+        <item quantity="one">%1$d file verrebbe cancellato: %2$d dal server, %3$d da questo telefono.</item>
+        <item quantity="other">%1$d file verrebbero cancellati: %2$d dal server, %3$d da questo telefono.</item>
+    </plurals>
+    <string name="mass_share">È il %1$d%% di questa cartella.</string>
+    <string name="mass_why_share">È una parte grande della cartella.</string>
+    <string name="mass_why_cap">Sono molti file in una volta.</string>
+    <string name="mass_why_window">Molti file sono stati cancellati nell\'ultimo giorno.</string>
+    <string name="mass_why_resync">Questa cartella ha perso la sua memoria di sincronizzazione, quindi i file sembrano spariti.</string>
+    <string name="mass_why_other">È più del solito.</string>
+    <string name="mass_list">File da cancellare</string>
+    <string name="mass_folder_files">%1$s (%2$d file)</string>
+    <string name="mass_more">e altri %1$d</string>
+    <string name="mass_restore">Ripristina i file</string>
+    <string name="mass_restore_hint">Li riporta indietro. Non si perde nulla. È la scelta sicura.</string>
+    <string name="mass_confirm">Conferma la cancellazione</string>
+    <string name="mass_confirm_hint">Li cancella per sempre qui.</string>
+    <plurals name="mass_sure_title">
+        <item quantity="one">Cancellare %d file?</item>
+        <item quantity="other">Cancellare %d file?</item>
+    </plurals>
+    <plurals name="mass_sure_body">
+        <item quantity="one">%d file verrà cancellato. Da qui non si può annullare.</item>
+        <item quantity="other">%d file verranno cancellati. Da qui non si può annullare.</item>
+    </plurals>
+    <plurals name="mass_sure_do">
+        <item quantity="one">Cancella %d file</item>
+        <item quantity="other">Cancella %d file</item>
+    </plurals>
+    <string name="mass_sure_back">Indietro</string>
+    <string name="mass_working">Un momento, sto lavorando.</string>
+    <string name="mass_applied">Fatto.</string>
+    <string name="mass_changed">L\'elenco è cambiato. Controlla il nuovo elenco.</string>
+    <string name="mass_held_again">Aspetto ancora la tua risposta.</string>
+    <string name="mass_busy">Occupato. Riprova fra poco.</string>
+    <string name="mass_failed">Non ha funzionato. Non è stato cancellato nulla. Riprova.</string>
+    <string name="mass_none">Ora non ti aspetta nulla.</string>
 </resources>
