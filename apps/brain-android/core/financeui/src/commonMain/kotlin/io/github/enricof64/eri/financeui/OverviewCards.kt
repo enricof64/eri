@@ -63,7 +63,7 @@ internal fun OverviewCards(session: FinanceSession, investmentsTab: Boolean = fa
     if (ov != null) {
         GoalsCard(ov.goals, ov.meta.currency)
         val movers = ov.movers
-        if (movers != null && (movers.best.isNotEmpty() || movers.worst.isNotEmpty())) MoversCard(movers.best, movers.worst, ov.meta.currency)
+        if (!investmentsTab && movers != null && (movers.best.isNotEmpty() || movers.worst.isNotEmpty())) MoversCard(movers.best, movers.worst, ov.meta.currency)
     }
 }
 
@@ -259,8 +259,8 @@ private fun InvestmentsEntryCard(session: FinanceSession, onOpen: () -> Unit) {
     val total = (state.accounts as? FinanceLoad.Ready<io.github.enricof64.eri.finance.Accounts>)?.data?.let { InvestmentsMath.invested(it.accounts) }
     val value = total?.let { FinanceFormat.money(it.first, it.second, style) }
     val name = stringResource(Res.string.tab_investments)
-    val label = if (value != null) stringResource(Res.string.inv_card_desc, value) else stringResource(Res.string.inv_card_open)
-    BrainCard(Modifier.semantics(mergeDescendants = true) { contentDescription = label }, onClick = onOpen, onClickLabel = stringResource(Res.string.inv_card_open)) {
+    // one merged node: the name and the amount are read once (from the texts), followed by the action
+    BrainCard(Modifier.semantics(mergeDescendants = true) { }, onClick = onOpen, onClickLabel = stringResource(Res.string.inv_card_open)) {
         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(name, style = BrainType.cardTitle, color = c.t1, modifier = Modifier.weight(1f))
             if (value != null) Text(value, style = BrainType.amount, color = c.t1, maxLines = 1)

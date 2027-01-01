@@ -4,7 +4,10 @@ package io.github.enricof64.eri.financeui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -46,7 +49,7 @@ private fun tabLabel(tab: FinanceTab, budgetOn: Boolean): String = stringResourc
  */
 @Composable
 internal fun TabsHost(session: FinanceSession, status: FinanceStatus?, scope: FinanceSection, dest: FinanceDest, onOpenAccount: (AccountSummary) -> Unit,
-    backHandler: @Composable (enabled: Boolean, onBack: () -> Unit) -> Unit = { _, _ -> }, onGoto: (FinanceTab) -> Unit = {}) {
+    backHandler: @Composable (enabled: Boolean, onBack: () -> Unit) -> Unit = { _, _ -> }, listState: LazyListState? = null, onGoto: (FinanceTab) -> Unit = {}) {
     // the cash-flow layer is on (or the demo): the Cashflow tab becomes Budget, with Flows kept inside it, and the Plan lives in Budget too. Off: the tab is the existing Flows screen, unchanged.
     val budgetOn = cashTabMode(status, scope, session.demo) == CashTabMode.BUDGET
     // the bottom bar picks the destination; the tabs inside it (at most one segmented control) are what is left of the old tab strip
@@ -55,8 +58,9 @@ internal fun TabsHost(session: FinanceSession, status: FinanceStatus?, scope: Fi
     val investTab = FinanceTab.INVESTMENTS in all
     var sel by rememberSaveable(scope.name, dest.name) { mutableStateOf(tabs.first().name) }
     val current = tabs.firstOrNull { it.name == sel } ?: tabs.first()
+    val toTop = rememberCoroutineScope()   // another tab of the same destination starts at its top
     Column(verticalArrangement = Arrangement.spacedBy(Space.cardGap)) {
-        if (tabs.size > 1) Segmented(tabs, current, { tabLabel(it, budgetOn) }, { sel = it.name }, Modifier.fillMaxWidth())
+        if (tabs.size > 1) Segmented(tabs, current, { tabLabel(it, budgetOn) }, { sel = it.name; listState?.let { st -> toTop.launch { st.scrollToItem(0) } } }, Modifier.fillMaxWidth())
         when (current) {
             FinanceTab.OVERVIEW -> HomeScreen(session, onOpenAccount, hideInvestmentAccounts = investTab, extra = { NetWorthHistoryCard(session); OverviewCards(session, investmentsTab = investTab, onOpenInvestments = { onGoto(FinanceTab.INVESTMENTS) }) })
             FinanceTab.CASHFLOW -> {

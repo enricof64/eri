@@ -44,7 +44,7 @@ internal fun InvestmentsScreen(session: FinanceSession, onOpenAccount: (AccountS
             Text(stringResource(Res.string.inv_invested), style = BrainType.overline, color = c.t3)
             if (invested != null) Text(FinanceFormat.money(invested.first, invested.second, style), style = BrainType.amountHero, color = c.t1, modifier = Modifier.padding(top = Space.xs))
             Text(stringResource(Res.string.inv_chart_title), style = BrainType.cardTitle, color = c.t1, modifier = Modifier.padding(top = Space.md))
-            ChipChoice(INVESTMENT_PERIODS, today.period.takeIf { it in INVESTMENT_PERIODS } ?: "ALL", { it }, session.today::setPeriod, Modifier.padding(vertical = Space.xs))
+            ChipChoice(INVESTMENT_PERIODS, today.period.takeIf { it in INVESTMENT_PERIODS } ?: "ALL", { periodLabel(it) }, session.today::setPeriod, Modifier.padding(vertical = Space.xs))
             val date = rememberFriendlyDate()
             if (ov != null) {
                 val pts = InvestmentsMath.portfolioLine(ov.netWorth.history)
@@ -84,3 +84,15 @@ private fun InvestmentAccountsCard(rows: List<AccountSummary>, style: NumberStyl
         }
     }
 }
+
+/** The chip text of a period of the contract in the language of the screen («1Y» and «ALL» are not words in Italian). */
+@Composable
+internal fun periodLabel(p: String): String = stringResource(
+    when (p) {
+        "1M" -> Res.string.period_1m
+        "3M" -> Res.string.period_3m
+        "6M" -> Res.string.period_6m
+        "1Y" -> Res.string.period_1y
+        else -> Res.string.period_all
+    },
+)

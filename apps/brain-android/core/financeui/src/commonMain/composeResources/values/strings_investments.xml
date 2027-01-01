@@ -8,8 +8,12 @@
     <string name="inv_too_short">Not enough history yet to draw the line.</string>
     <string name="inv_accounts_title">Investment accounts</string>
     <string name="inv_accounts_empty">No investment account is linked yet.</string>
-    <string name="inv_accounts_hint">Open an account for its holdings, performance, lots, movements and dividends.</string>
-    <string name="inv_card_desc">Investments, %1$s. Opens the Investments tab.</string>
+    <string name="inv_accounts_hint">Open an account to see its value and its holdings.</string>
     <string name="inv_card_open">Open Investments</string>
     <string name="pl_entry_open">Open %1$s</string>
+    <string name="period_1m">1M</string>
+    <string name="period_3m">3M</string>
+    <string name="period_6m">6M</string>
+    <string name="period_1y">1Y</string>
+    <string name="period_all">All</string>
 </resources>

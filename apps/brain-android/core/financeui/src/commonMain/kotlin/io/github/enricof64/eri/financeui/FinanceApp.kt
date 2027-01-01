@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.Dashboard
@@ -280,6 +281,9 @@ private fun Shell(env: FinanceAppEnv, session: FinanceSession, account: FinanceA
     // the cash-flow layer decides where the Plan and the Investments live (see FinanceNav): inside Budget / its own place, or the wrapper layout
     val budgetOn = cashTabMode((loaded as? FinanceLoad.Ready)?.data, current, session.demo) == CashTabMode.BUDGET
     val dest = FinanceNav.resolve(destSel, tabs, budgetOn)
+    // one scroll position per scope and destination: a tab opens at its top the first time and is found where it was left (also after an account detail)
+    val listStates = FinanceSection.entries.associateWith { sc -> FinanceDest.entries.associateWith { rememberLazyListState() } }
+    val listState = listStates.getValue(current).getValue(dest)
     val body = when {
         loaded is FinanceLoad.Loading && !session.demo -> ShellBody.LOADING
         loaded is FinanceLoad.Unavailable && !session.demo -> ShellBody.UNAVAILABLE
@@ -307,13 +311,13 @@ private fun Shell(env: FinanceAppEnv, session: FinanceSession, account: FinanceA
             val lazy = Modifier.weight(1f).fillMaxWidth()
             when (body) {
                 ShellBody.DETAIL -> DetailScreen(session, open!!, lazy)
-                else -> LazyColumn(lazy, verticalArrangement = Arrangement.spacedBy(Space.cardGap), contentPadding = PaddingValues(horizontal = Space.margin, vertical = Space.sm)) {
+                else -> LazyColumn(lazy, state = listState, verticalArrangement = Arrangement.spacedBy(Space.cardGap), contentPadding = PaddingValues(horizontal = Space.margin, vertical = Space.sm)) {
                     item {
                         when (body) {
                             ShellBody.LOADING -> LoadingSkeleton()
                             ShellBody.UNAVAILABLE -> StateCard((loaded as FinanceLoad.Unavailable).reason, onRetry = { reload++ })
                             ShellBody.OFF -> StateCard((loaded as FinanceLoad.Ready<FinanceStatus>).data.offReason(), onRetry = { reload++ })
-                            else -> TabsHost(session, (loaded as? FinanceLoad.Ready)?.data, current, dest, session.portfolio::open, env.backHandler, onGoto = { t -> destSel = FinanceNav.destOf(t, budgetOn).name })
+                            else -> TabsHost(session, (loaded as? FinanceLoad.Ready)?.data, current, dest, session.portfolio::open, env.backHandler, listState = listState, onGoto = { t -> destSel = FinanceNav.destOf(t, budgetOn).name })
                         }
                     }
                 }
