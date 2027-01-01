@@ -27,8 +27,10 @@ import io.github.enricof64.eri.files.ZipListing
 import io.github.enricof64.eri.filesui.resources.Res
 import io.github.enricof64.eri.filesui.resources.archive_entries
 import io.github.enricof64.eri.filesui.resources.preview_cannot
+import io.github.enricof64.eri.files.FilesError
 import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -75,17 +77,26 @@ class IosLocalFileHost(
                 IosFiles.mkdirs(folder)
                 val part = "$folder/.part"
                 val out = "$folder/${IosNameNormalizer.nfc(item.name)}"
-                var offset = if (IosFiles.exists(part)) IosFiles.size(part).coerceAtMost(item.size) else 0L
-                if (offset == 0L) IosFiles.delete(part)
-                val chunk = 1L shl 20
-                while (offset < item.size) {
-                    val b = backend.readContent(space, item.id, offset, minOf(chunk, item.size - offset))
-                    if (b.isEmpty()) break
-                    IosFiles.append(part, b); offset += b.size
-                    onProgress(if (item.size > 0) offset.toFloat() / item.size else 1f)
+                try {
+                    var offset = if (IosFiles.exists(part)) IosFiles.size(part).coerceAtMost(item.size) else 0L
+                    if (offset == 0L) IosFiles.delete(part)
+                    val chunk = 1L shl 20
+                    while (offset < item.size) {
+                        val b = backend.readContent(space, item.id, offset, minOf(chunk, item.size - offset))
+                        if (b.isEmpty()) break
+                        IosFiles.append(part, b); offset += b.size
+                        onProgress(if (item.size > 0) offset.toFloat() / item.size else 1f)
+                    }
+                    if (offset != item.size) throw FilesError.Other("local_copy", 0, "the server stopped before the end of the file")
+                    // a failed move is not fatal when the finished copy is already there; otherwise it is an error the caller handles
+                    if (!IosFiles.move(part, out)) {
+                        if (IosFiles.exists(out) && IosFiles.size(out) == item.size) IosFiles.delete(part)
+                        else throw FilesError.Other("local_copy", 0, "cannot finish the local copy")
+                    }
+                } catch (e: CancellationException) {
+                    IosFiles.delete(part)
+                    throw e
                 }
-                check(offset == item.size) { "the server stopped before the end of the file" }
-                check(IosFiles.move(part, out)) { "cannot finish the local copy" }
                 index.record(LocalFile(space, item.id, item.etag, "$base/${IosNameNormalizer.nfc(item.name)}", IosFiles.size(out), nowMs())).forEach(::dropCopy)
                 out
             }
