@@ -58,6 +58,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.FileProvider
 import io.github.enricof64.eri.files.FileItem
 import io.github.enricof64.eri.files.FilesBackend
+import io.github.enricof64.eri.files.FilesError
 import io.github.enricof64.eri.files.LocalFile
 import io.github.enricof64.eri.files.LocalFileIndex
 import io.github.enricof64.eri.files.PreviewKind
@@ -66,7 +67,9 @@ import io.github.enricof64.eri.filesui.resources.archive_entries
 import io.github.enricof64.eri.filesui.resources.preview_cannot
 import io.github.enricof64.eri.filesui.resources.dialog_ok
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.stringResource
 import java.io.File
@@ -138,29 +141,39 @@ class AndroidLocalFileHost(
 ) : LocalFileHost {
     private val dir get() = File(context.cacheDir, "eri-files").also { it.mkdirs() }
 
+    /** One download per destination at a time: two callers used to share one `.part` file and trample each other. */
+    private val gate = LocalCopyGate()
+
     override suspend fun fetch(backend: FilesBackend, space: String, item: FileItem, onProgress: (Float) -> Unit): String =
         withContext(Dispatchers.IO) {
-            index.find(space, item.id, item.etag, nowMs())?.let { f ->
-                File(dir, f.file).takeIf { it.isFile && it.length() == f.size }?.let { return@withContext it.absolutePath }
-            }
             val name = safeName(space, item)
-            val part = File(dir, "$name.part")
-            val out = File(dir, name)
-            var offset = if (part.isFile) part.length().coerceAtMost(item.size) else 0L
-            if (offset == 0L) part.delete()
-            val chunk = 1L shl 20
-            FileOutputStream(part, offset > 0).buffered().use { o ->
-                while (offset < item.size) {
-                    val b = backend.readContent(space, item.id, offset, minOf(chunk, item.size - offset))
-                    if (b.isEmpty()) break
-                    o.write(b); offset += b.size
-                    onProgress(if (item.size > 0) offset.toFloat() / item.size else 1f)
+            gate.lockFor(name).withLock {
+                index.find(space, item.id, item.etag, nowMs())?.let { f ->
+                    File(dir, f.file).takeIf { it.isFile && it.length() == f.size }?.let { return@withLock it.absolutePath }
                 }
+                val part = File(dir, "$name.part")
+                val out = File(dir, name)
+                try {
+                    var offset = if (part.isFile) part.length().coerceAtMost(item.size) else 0L
+                    if (offset == 0L) part.delete()
+                    val chunk = 1L shl 20
+                    FileOutputStream(part, offset > 0).buffered().use { o ->
+                        while (offset < item.size) {
+                            val b = backend.readContent(space, item.id, offset, minOf(chunk, item.size - offset))
+                            if (b.isEmpty()) break
+                            o.write(b); offset += b.size
+                            onProgress(if (item.size > 0) offset.toFloat() / item.size else 1f)
+                        }
+                    }
+                    if (offset != item.size) throw FilesError.Other("local_copy", 0, "the server stopped before the end of the file")
+                    finishLocalCopy(part, out, item.size)
+                } catch (e: CancellationException) {
+                    part.delete()
+                    throw e
+                }
+                index.record(LocalFile(space, item.id, item.etag, name, out.length(), nowMs())).forEach { File(dir, it).delete() }
+                out.absolutePath
             }
-            out.delete()
-            check(part.renameTo(out)) { "cannot finish the local copy" }
-            index.record(LocalFile(space, item.id, item.etag, name, out.length(), nowMs())).forEach { File(dir, it).delete() }
-            out.absolutePath
         }
 
     override val canEditOffice: Boolean get() = true

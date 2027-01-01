@@ -14,6 +14,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import io.github.enricof64.eri.files.FileItem
 import io.github.enricof64.eri.files.FilesBackend
+import io.github.enricof64.eri.files.FilesError
 import io.github.enricof64.eri.files.PreviewKind
 import io.github.enricof64.eri.files.UploadSource
 import io.github.enricof64.eri.filesui.LocalFileHost
@@ -26,7 +27,9 @@ import java.io.File
 import java.io.RandomAccessFile
 import java.text.Normalizer
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.stringResource
 
@@ -44,25 +47,35 @@ class MacLocalFileHost(
     private val maxAgeDays: Long = 30,
 ) : LocalFileHost {
 
+    /** One download per destination at a time: two callers used to share one `.part` file and trample each other. */
+    private val gate = LocalCopyGate()
+
     override suspend fun fetch(backend: FilesBackend, space: String, item: FileItem, onProgress: (Float) -> Unit): String =
         withContext(Dispatchers.IO) {
             val folder = File(cacheDir, safeBase(space, item)).apply { mkdirs() }
             val out = File(folder, leaf(item.name))
-            if (out.isFile && out.length() == item.size) { out.setLastModified(System.currentTimeMillis()); return@withContext out.path }
-            val part = File(folder, ".part")
-            var offset = if (part.isFile) part.length().coerceAtMost(item.size) else 0L
-            if (offset == 0L) part.delete()
-            val chunk = 1L shl 20
-            if (item.size == 0L) part.writeBytes(ByteArray(0))
-            while (offset < item.size) {
-                val b = backend.readContent(space, item.id, offset, minOf(chunk, item.size - offset))
-                if (b.isEmpty()) break
-                part.appendBytes(b); offset += b.size
-                onProgress(offset.toFloat() / item.size)
+            gate.lockFor(out.path).withLock {
+                if (out.isFile && out.length() == item.size) { out.setLastModified(System.currentTimeMillis()); return@withLock out.path }
+                val part = File(folder, ".part")
+                try {
+                    var offset = if (part.isFile) part.length().coerceAtMost(item.size) else 0L
+                    if (offset == 0L) part.delete()
+                    val chunk = 1L shl 20
+                    if (item.size == 0L) part.writeBytes(ByteArray(0))
+                    while (offset < item.size) {
+                        val b = backend.readContent(space, item.id, offset, minOf(chunk, item.size - offset))
+                        if (b.isEmpty()) break
+                        part.appendBytes(b); offset += b.size
+                        onProgress(offset.toFloat() / item.size)
+                    }
+                    if (offset != item.size) throw FilesError.Other("local_copy", 0, "the server stopped before the end of the file")
+                    finishLocalCopy(part, out, item.size)
+                } catch (e: CancellationException) {
+                    part.delete()
+                    throw e
+                }
+                out.path
             }
-            check(offset == item.size) { "the server stopped before the end of the file" }
-            check(part.renameTo(out)) { "cannot finish the local copy" }
-            out.path
         }
 
     override fun forget(space: String, itemId: String) {
