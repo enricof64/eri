@@ -14,7 +14,7 @@ PARIS = ZoneInfo("Europe/Paris")
 
 
 @pytest.fixture(autouse=True)
-def _tz(monkeypatch):
+def _tz(monkeypatch, frozen_dates):
     monkeypatch.setenv("ASSIST_TZ", "Europe/Paris")
     config.reset()
     yield
