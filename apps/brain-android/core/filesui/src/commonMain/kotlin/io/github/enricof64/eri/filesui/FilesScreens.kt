@@ -383,16 +383,14 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Uni
     var sortReload by remember { mutableStateOf(0) }
     if (state.crumbs.isEmpty()) {
         Box(Modifier.fillMaxSize()) {
-            SpacesList(spaces, { reload++ }, openServer, openShared, { ProfileButton(env, openSettings, openAbout) }, {
+            SpacesList(spaces, { reload++ }, openServer, openShared, {
+                // the trash is per space: from here a person picks the space (straight in when only one has a trash they can restore from)
+                if (trashSpaces.isNotEmpty()) BrainIconAction(Icons.Rounded.Delete, stringResource(Res.string.action_open_trash), { if (trashSpaces.size == 1) rootTrash = trashSpaces.first().name else rootTrashPick = true })
+                ProfileButton(env, openSettings, openAbout)
+            }, {
                 SortEntry(env, sortReload) { sortOpen = true }
                 FavouritesBar(env, capsRev) { f -> f.target?.let { t -> scope.launch { ctl.openTarget(t) } } }
-                Row(Modifier.padding(horizontal = 8.dp)) {
-                    if (linksOn) TextButton({ linksOpen = true }, Modifier.heightIn(min = 48.dp)) { Icon(Icons.Rounded.Link, null); Text(stringResource(Res.string.action_my_links), Modifier.padding(start = 8.dp)) }
-                    // the trash is per space: from here a person picks the space (straight in when only one has a trash they can restore from)
-                    if (trashSpaces.isNotEmpty()) TextButton({ if (trashSpaces.size == 1) rootTrash = trashSpaces.first().name else rootTrashPick = true }, Modifier.heightIn(min = 48.dp)) {
-                        Icon(Icons.Rounded.Delete, null); Text(stringResource(Res.string.action_open_trash), Modifier.padding(start = 8.dp))
-                    }
-                }
+                if (linksOn) TextButton({ linksOpen = true }, Modifier.padding(horizontal = 8.dp)) { Icon(Icons.Rounded.Link, null); Text(stringResource(Res.string.action_my_links), Modifier.padding(start = 8.dp)) }
             }) { s -> scope.launch { ctl.openSpace(s) } }
             // the "+" of the spaces list: scan, upload or a new folder, after asking which space
             (spaces as? FilesLoad.Ready)?.let { SpacesAddButton(env, it.data, Modifier.align(Alignment.BottomEnd)) }
