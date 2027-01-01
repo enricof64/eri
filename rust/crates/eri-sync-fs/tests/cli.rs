@@ -464,7 +464,13 @@ fn only_the_digest_of_the_set_held_confirms_or_restores_it() {
     assert_eq!(files_at_top(&s.tree()), 10);
     // an answer is for `once`; a watch would carry it into every later pass
     let o = Command::new(SYNC)
-        .args(["watch", "--dir", &a.dir.display().to_string(), "--confirm-mass-delete", &d3])
+        .args([
+            "watch",
+            "--dir",
+            &a.dir.display().to_string(),
+            "--confirm-mass-delete",
+            &d3,
+        ])
         .output()
         .unwrap();
     assert_eq!(o.status.code(), Some(1));

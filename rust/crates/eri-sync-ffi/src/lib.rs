@@ -155,8 +155,12 @@ fn pass(cfg: &PassConfig) -> Result<Value, Fail> {
         app::init(&place, &c).map_err(|e| fail("io", e))?;
     }
     let answer = match (
-        cfg.confirm_mass_delete_digest.as_deref().filter(|d| !d.is_empty()),
-        cfg.restore_mass_delete_digest.as_deref().filter(|d| !d.is_empty()),
+        cfg.confirm_mass_delete_digest
+            .as_deref()
+            .filter(|d| !d.is_empty()),
+        cfg.restore_mass_delete_digest
+            .as_deref()
+            .filter(|d| !d.is_empty()),
     ) {
         (None, None) => None,
         (Some(_), Some(_)) => {
@@ -165,8 +169,12 @@ fn pass(cfg: &PassConfig) -> Result<Value, Fail> {
                 "confirm_mass_delete_digest and restore_mass_delete_digest exclude each other",
             ));
         }
-        (Some(d), None) => Some(app::mass_decision("confirm", d).map_err(|e| fail("bad_argument", e))?),
-        (None, Some(d)) => Some(app::mass_decision("restore", d).map_err(|e| fail("bad_argument", e))?),
+        (Some(d), None) => {
+            Some(app::mass_decision("confirm", d).map_err(|e| fail("bad_argument", e))?)
+        }
+        (None, Some(d)) => {
+            Some(app::mass_decision("restore", d).map_err(|e| fail("bad_argument", e))?)
+        }
     };
     let mut s = Session::open_with_token(&place, answer, Some(cfg.token.clone()))
         .map_err(|e| fail("bad_config", e))?;

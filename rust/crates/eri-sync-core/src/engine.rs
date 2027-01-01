@@ -262,7 +262,8 @@ impl Engine {
         if p.mass_applied.is_some()
             && let (Some(m), Some(d)) = (&p.mass, self.cfg.plan.mass_decision.as_mut())
         {
-            d.approved.extend(m.keys.iter().cloned());
+            d.approved
+                .extend(m.keys.iter().map(|k| crate::plan::loose_key(k)));
         }
         rep.blocked = p.blocked.clone();
         if self.cfg.debug {

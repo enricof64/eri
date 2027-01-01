@@ -161,14 +161,14 @@ fn digest(r: &RoundReport) -> String {
 /// (files in the folder, deleted here in one go, must it wait for a person?). The first deletion round of a fresh folder:
 /// nothing in the 24-hour log, so only the round's own count decides.
 const CASES: &[(usize, usize, bool)] = &[
-    (10, 10, false),  // at the floor: a small folder emptied by hand goes through
-    (40, 40, true),   // all of a small folder
-    (40, 20, true),   // half of it
-    (40, 8, false),   // a few (20%, under the floor)
-    (300, 300, true), // all of it
-    (300, 20, false), // 6.7%: ordinary tidying
-    (300, 61, true),  // 20.3%
-    (1200, 230, true), // 19.2%, over the cap of 200
+    (10, 10, false),    // at the floor: a small folder emptied by hand goes through
+    (40, 40, true),     // all of a small folder
+    (40, 20, true),     // half of it
+    (40, 8, false),     // a few (20%, under the floor)
+    (300, 300, true),   // all of it
+    (300, 20, false),   // 6.7%: ordinary tidying
+    (300, 61, true),    // 20.3%
+    (1200, 230, true),  // 19.2%, over the cap of 200
     (1200, 200, false), // 16.7%, at the cap
 ];
 
@@ -184,7 +184,11 @@ fn the_floor_the_share_and_the_cap_decide_on_the_first_round() {
             let m = r.mass.as_ref().unwrap();
             assert_eq!((m.count, m.on_server, m.here, m.known), (dels, dels, 0, n));
             assert_eq!(m.percent as usize, dels * 100 / n);
-            assert_eq!(w.on_server(), n, "{n}/{dels}: nothing of the set leaves the server");
+            assert_eq!(
+                w.on_server(),
+                n,
+                "{n}/{dels}: nothing of the set leaves the server"
+            );
             assert!(m.paths.len() <= 50 && m.paths.len() == dels.min(50));
         } else {
             assert!(r.guard.is_none() && r.quiet, "{n}/{dels}: {:?}", r.guard);
@@ -213,10 +217,17 @@ fn deletions_on_both_sides_are_counted_together_and_reported_apart() {
     w.delete_here(0, 6);
     w.delete_on_server(20, 26);
     let r = w.sync();
-    let m = r.mass.as_ref().expect("6 + 6 of 40 is over the floor and the share");
+    let m = r
+        .mass
+        .as_ref()
+        .expect("6 + 6 of 40 is over the floor and the share");
     assert_eq!((m.count, m.on_server, m.here), (12, 6, 6));
     assert_eq!(w.on_server(), 34, "the server's own deletions are its own");
-    assert_eq!(w.here(), 34, "nothing here went to the trash: the set is held whole");
+    assert_eq!(
+        w.here(),
+        34,
+        "nothing here went to the trash: the set is held whole"
+    );
     // each side alone would have gone through
     let mut w = world(40);
     w.delete_here(0, 6);
@@ -287,7 +298,11 @@ fn restore_brings_back_files_deleted_here() {
         let r = w.answer(&d, MassAction::Restore);
         assert_eq!(r.mass_applied, None, "the last round is quiet");
         assert!(r.quiet, "{dir:?}: {r:?}");
-        assert_eq!(w.fs.contents(), before, "{dir:?}: every file is back with its bytes");
+        assert_eq!(
+            w.fs.contents(),
+            before,
+            "{dir:?}: every file is back with its bytes"
+        );
         assert_eq!(w.on_server(), 40);
         assert!(w.sync().quiet);
         assert!(w.eng.st.quarantine.is_empty());
@@ -304,7 +319,11 @@ fn restore_sends_back_files_the_server_deleted() {
         let r = w.answer(&d, MassAction::Restore);
         assert!(r.quiet, "{dir:?}: {r:?}");
         assert_eq!(w.fs.contents(), before, "{dir:?}: nothing here was touched");
-        assert_eq!(w.on_server(), 40, "{dir:?}: the files are on the server again");
+        assert_eq!(
+            w.on_server(),
+            40,
+            "{dir:?}: the files are on the server again"
+        );
         assert!(w.sync().quiet);
         assert!(
             w.eng.st.quarantine.is_empty(),
@@ -343,10 +362,16 @@ fn a_resync_never_deletes_from_absence_without_a_person() {
     w.srv.borrow_mut().rebuild(true);
     w.delete_here(0, 1);
     let r = w.sync();
-    let m = r.mass.as_ref().expect("even one deletion after a resync waits");
+    let m = r
+        .mass
+        .as_ref()
+        .expect("even one deletion after a resync waits");
     assert_eq!((m.count, m.why), (1, "resync"));
     assert_eq!(w.on_server(), 30);
-    assert!(w.eng.st.resync.is_some(), "the resync is not done while it waits");
+    assert!(
+        w.eng.st.resync.is_some(),
+        "the resync is not done while it waits"
+    );
     // restore: the file comes back from the server and the resync finishes
     let d = m.digest.clone();
     assert!(w.answer(&d, MassAction::Restore).quiet);

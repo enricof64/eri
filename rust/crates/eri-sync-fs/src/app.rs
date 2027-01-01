@@ -378,7 +378,7 @@ impl MassDeleteStatus {
                     files: p.files,
                 })
                 .collect(),
-            more: m.keys.len().saturating_sub(m.paths.len()),
+            more: m.entries.saturating_sub(m.paths.len()),
         }
     }
 }

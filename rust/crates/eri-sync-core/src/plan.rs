@@ -37,8 +37,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 mod guard;
 pub use guard::{
-    MASS_LIST_MAX, MASS_WHY_CAP, MASS_WHY_RESYNC, MASS_WHY_SHARE, MASS_WHY_WINDOW, MassAction, MassDecision, MassHeld,
-    MassPath, digest_of,
+    MASS_LIST_MAX, MASS_WHY_CAP, MASS_WHY_RESYNC, MASS_WHY_SHARE, MASS_WHY_WINDOW, MassAction,
+    MassDecision, MassHeld, MassPath, digest_of, loose_key,
 };
 
 pub const WHY_AMBIGUOUS: &str = "ambiguous_after_resync";

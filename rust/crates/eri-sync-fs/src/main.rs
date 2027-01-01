@@ -29,11 +29,12 @@
 //! its owner dies). Every pass reloads the state if another process committed to the database in the meantime.
 
 use eri_sync_core::ignore::DEFAULT_IGNORE;
+use eri_sync_core::plan::MassDecision;
 use eri_sync_fs::app::{
     ALREADY_WATCHING, Config, EXIT_ALREADY_WATCHING, KeychainRef, Place, Session, init,
-    keychain_token, load_config, mass_decision, read_status, rebind, resolve_folder, wait, watch_lock,
+    keychain_token, load_config, mass_decision, read_status, rebind, resolve_folder, wait,
+    watch_lock,
 };
-use eri_sync_core::plan::MassDecision;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -95,7 +96,9 @@ fn mass_answer(a: &[String]) -> Result<Option<MassDecision>, String> {
     let (action, v) = match (confirm, restore) {
         (None, None) => return Ok(None),
         (Some(_), Some(_)) => {
-            return Err("--confirm-mass-delete and --restore-mass-delete exclude each other".into());
+            return Err(
+                "--confirm-mass-delete and --restore-mass-delete exclude each other".into(),
+            );
         }
         (Some(v), None) => ("confirm", v),
         (None, Some(v)) => ("restore", v),

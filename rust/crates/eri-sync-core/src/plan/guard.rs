@@ -24,7 +24,7 @@
 //! files back), and it never overwrites: a download lands only on a free name.
 
 use super::{Item, Kind, Op, P, UpBase};
-use crate::names::join;
+use crate::names::{is_under, join};
 use crate::types::{Hash, Rid};
 use std::collections::BTreeSet;
 
@@ -50,8 +50,8 @@ pub enum MassAction {
 pub struct MassDecision {
     pub digest: String,
     pub action: MassAction,
-    /// The keys of the set once it matched (filled by the engine for the rest of the pass, so what the first round could
-    /// not finish still counts as answered). Empty until then.
+    /// The keys of the set once it matched, without revisions (`loose_key`; filled by the engine for the rest of the pass,
+    /// so what the first round could not finish still counts as answered). Empty until then.
     pub approved: BTreeSet<String>,
 }
 
@@ -95,8 +95,10 @@ pub struct MassHeld {
     pub recent: usize,
     /// `share`, `cap`, `window` or `resync`.
     pub why: &'static str,
-    /// The first `MASS_LIST_MAX` deletions, sorted by path.
+    /// The first `MASS_LIST_MAX` deletions, sorted by path (a folder inside another deleted folder is not listed apart).
     pub paths: Vec<MassPath>,
+    /// How many deletions a full list would have (`paths` holds the first of them).
+    pub entries: usize,
     /// Every key of the set (what the digest is made of).
     pub keys: BTreeSet<String>,
 }
@@ -132,6 +134,22 @@ pub fn digest_of(keys: &BTreeSet<String>) -> String {
         text.push('\n');
     }
     Hash::of(text.as_bytes()).hex()[..16].to_owned()
+}
+
+/// A key without the server revisions it was planned against: what "the same deletion" means for the rest of a pass once a
+/// person answered (a folder delete refused because its revision moved, and planned again with the new one, is still the
+/// deletion they confirmed: the same item, path, kind and files). The digest itself always uses the full key.
+pub fn loose_key(k: &str) -> String {
+    let f: Vec<&str> = k.split('|').collect();
+    if f.first() == Some(&"server") && f.len() >= 7 {
+        let n = f.len();
+        // server|rid|path...|content_rev|dir_rev|kind|files (a path may hold '|')
+        let mut out: Vec<&str> = f[..n - 4].to_vec();
+        out.extend_from_slice(&f[n - 2..]);
+        out.join("|")
+    } else {
+        k.to_owned()
+    }
 }
 
 /// Remove the items at these (ascending) indices.
@@ -213,16 +231,32 @@ impl<'a> P<'a> {
         let mut list: Vec<MassPath> = Vec::new();
         let (mut on_server, mut here) = (0usize, 0usize);
         let mut idx: Vec<usize> = Vec::new();
+        // a folder deleted on the server inside another one deleted with it: its files are the outer folder's already
+        let server_dirs: Vec<String> = items
+            .iter()
+            .filter_map(|it| match &it.op {
+                Op::DeleteRemote {
+                    rpath,
+                    is_dir: true,
+                    ..
+                } => Some(rpath.clone()),
+                _ => None,
+            })
+            .collect();
+        let nested = |p: &str| server_dirs.iter().any(|d| d != p && is_under(p, d));
         for (i, it) in items.iter().enumerate() {
             if let Some((k, m)) = self.mass_entry(it) {
+                keys.insert(k);
+                idx.push(i);
+                if m.side == "server" && nested(&m.path) {
+                    continue; // in the set (and its digest), not counted nor listed twice
+                }
                 if m.side == "server" {
                     on_server += m.files;
                 } else {
                     here += m.files;
                 }
-                keys.insert(k);
                 list.push(m);
-                idx.push(i);
             }
         }
         if keys.is_empty() {
@@ -255,6 +289,7 @@ impl<'a> P<'a> {
             return; // the core's blind yes (tests and the simulation); never reachable from the command line
         }
         list.sort_by(|a, b| a.path.cmp(&b.path));
+        let entries = list.len();
         list.truncate(MASS_LIST_MAX);
         let digest = digest_of(&keys);
         let held = MassHeld {
@@ -267,10 +302,13 @@ impl<'a> P<'a> {
             recent: if why == MASS_WHY_WINDOW { recent } else { 0 },
             why,
             paths: list,
+            entries,
             keys: keys.clone(),
         };
         let answered = cfg.mass_decision.as_ref().filter(|d| {
-            d.digest == digest || (!d.approved.is_empty() && keys.is_subset(&d.approved))
+            d.digest == digest
+                || (!d.approved.is_empty()
+                    && keys.iter().all(|k| d.approved.contains(&loose_key(k))))
         });
         match answered.map(|d| d.action) {
             Some(MassAction::Confirm) => {
@@ -278,7 +316,12 @@ impl<'a> P<'a> {
                 self.out.mass = Some(held);
             }
             Some(MassAction::Restore) => {
-                let held_ops: Vec<Op> = idx.iter().map(|i| items[*i].op.clone()).collect();
+                // (a folder inside another restored folder comes back with it)
+                let held_ops: Vec<Op> = idx
+                    .iter()
+                    .map(|i| items[*i].op.clone())
+                    .filter(|op| !matches!(op, Op::DeleteRemote { rpath, .. } if nested(rpath)))
+                    .collect();
                 drop_at(items, &idx);
                 let base = self.items.len();
                 for op in &held_ops {
@@ -364,7 +407,10 @@ impl<'a> P<'a> {
                 }
             }
             Op::DeleteLocal {
-                rid, lpath, expect, is_dir,
+                rid,
+                lpath,
+                expect,
+                is_dir,
             } => {
                 let Some(l) = self.local.get(lpath.as_str()).copied() else {
                     return;
