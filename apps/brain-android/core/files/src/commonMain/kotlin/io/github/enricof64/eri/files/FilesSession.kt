@@ -72,12 +72,14 @@ class FilesSessionProvider(
     private var failures = 0
     private var retryNotBefore = 0L
     private var lastError: FilesError? = null
+    @kotlin.concurrent.Volatile private var dropPending = false
 
     /** The token to send to the Files host for [eri] (the profile's stored token). */
     suspend fun tokenFor(eri: String): String {
         if (eri.startsWith(DEVICE_PREFIX)) return eri
         if (eri.isEmpty()) throw FilesError.Unauthorized("no token")
         lock.withLock {
+            if (dropPending) { dropPending = false; held = null; retryNotBefore = 0 }
             val now = nowMs()
             val h = held?.takeIf { it.forToken == eri }
             if (h != null && now < h.renewAt) return h.token
@@ -108,8 +110,10 @@ class FilesSessionProvider(
 
     /** The Files host said 401 to the current session (denied, key rotated): the next call mints a new one. */
     fun rejected() {
-        held = null
-        retryNotBefore = 0
+        // a mint in flight holds the lock: do not edit the session under it, leave a note it reads as soon as it has the lock
+        if (lock.tryLock()) {
+            try { held = null; retryNotBefore = 0 } finally { lock.unlock() }
+        } else dropPending = true
     }
 
     companion object {

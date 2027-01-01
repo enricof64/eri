@@ -275,7 +275,7 @@ pub struct StatusFile {
     pub version: u32,
     /// `never`, `syncing`, `idle` (in step), `waiting` (work left, nothing wrong), `offline` (server unreachable: work is
     /// kept and retried with the same operation ids), `revoked`, `root_missing`, `needs_confirmation` (mass delete),
-    /// `disk_full`.
+    /// `disk_full`, `volume_lost` (the folder's or the state's volume vanished: the process stops, `message` says which).
     pub state: String,
     /// Unix seconds of the last write.
     pub updated: i64,
@@ -317,9 +317,68 @@ fn write_status(area: &Path, s: &StatusFile) {
     let p = status_path(area);
     let tmp = p.with_extension("json.tmp");
     if let Ok(b) = serde_json::to_vec_pretty(s)
-        && std::fs::write(&tmp, b).is_ok()
+        && write_synced(&tmp, &b).is_ok()
     {
         let _ = std::fs::rename(tmp, p); // a status that cannot be written never stops a sync
+    }
+}
+
+/// The bytes are on disk before the rename makes them the status: a reader never sees a half-written file.
+fn write_synced(p: &Path, b: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let mut f = std::fs::File::create(p)?;
+    f.write_all(b)?;
+    f.sync_all()
+}
+
+/// Prefix of the error `sync_once` returns once the volume is gone (the CLI answers with exit code 6).
+pub const VOLUME_LOST: &str = "volume_lost";
+
+/// Remembers which volumes the folder and the state folder were on when the session opened, and tells when either is gone or
+/// has become another volume (a remount under the same path is a different device until this process is restarted).
+#[derive(Clone, Debug)]
+pub struct VolumeGuard {
+    paths: Vec<(PathBuf, Option<u64>)>,
+}
+
+fn device_of(p: &Path) -> std::io::Result<Option<u64>> {
+    let m = std::fs::metadata(p)?;
+    if !m.is_dir() {
+        return Err(std::io::Error::other("not a directory"));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        Ok(Some(m.dev()))
+    }
+    #[cfg(not(unix))]
+    Ok(None)
+}
+
+impl VolumeGuard {
+    pub fn new(place: &Place) -> VolumeGuard {
+        let paths = [&place.dir, &place.area]
+            .into_iter()
+            .map(|p| (p.clone(), device_of(p).ok().flatten()))
+            .collect();
+        VolumeGuard { paths }
+    }
+
+    /// `Err(reason)` when the folder or the state folder is unreachable or on another device than at the start.
+    pub fn check(&self) -> Result<(), String> {
+        for (p, dev) in &self.paths {
+            match device_of(p) {
+                Err(e) => return Err(format!("{} is not reachable ({e})", p.display())),
+                Ok(now) if now != *dev => {
+                    return Err(format!(
+                        "{} is on another volume than at the start",
+                        p.display()
+                    ));
+                }
+                Ok(_) => {}
+            }
+        }
+        Ok(())
     }
 }
 
@@ -346,6 +405,33 @@ pub fn pass_lock(area: &Path) -> Result<std::fs::File, String> {
             "another eri-sync is already working on {}",
             area.display()
         )),
+        Err(std::fs::TryLockError::Error(e)) => Err(e.to_string()),
+    }
+}
+
+/// Exit code of `watch` when another `watch` already holds the folder.
+pub const EXIT_ALREADY_WATCHING: u8 = 6;
+
+/// The error text that goes with [`EXIT_ALREADY_WATCHING`] (the shell matches the code, a person reads this).
+pub const ALREADY_WATCHING: &str = "another eri-sync watch is already running on";
+
+/// One `watch` per folder for the whole life of the process, across processes: taken when `watch` starts and held until it ends
+/// (the system releases it when the process dies, whatever the way, so there is never a stale PID file to judge). Separate from
+/// [`pass_lock`], which only keeps single passes apart (`once`, `release` still run next to a `watch`). The error is
+/// [`ALREADY_WATCHING`] + the state folder; `Ok` must be kept alive (not dropped) as long as the watch runs.
+pub fn watch_lock(area: &Path) -> Result<std::fs::File, String> {
+    std::fs::create_dir_all(area).map_err(|e| e.to_string())?;
+    let f = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(area.join("watch.lock"))
+        .map_err(|e| e.to_string())?;
+    match f.try_lock() {
+        Ok(()) => Ok(f),
+        Err(std::fs::TryLockError::WouldBlock) => {
+            Err(format!("{ALREADY_WATCHING} {}", area.display()))
+        }
         Err(std::fs::TryLockError::Error(e)) => Err(e.to_string()),
     }
 }
@@ -413,6 +499,9 @@ pub struct Session {
     pub store: SqliteState,
     pub tr: Box<dyn Transport>,
     pub engine: Engine,
+    pub guard: VolumeGuard,
+    /// The database generation `engine.st` was loaded at (or last written at by this process).
+    loaded_gen: u64,
 }
 
 impl Session {
@@ -434,6 +523,8 @@ impl Session {
             return Err("the sync configuration has no token".into());
         }
         let mut store = SqliteState::open(&place.area.join("state.sqlite"))?;
+        // read BEFORE the state is: a batch committed in between only makes the next pass reload once more
+        let loaded_gen = store.generation();
         let plan = PlanCfg {
             device: c.device.clone(),
             ci_volume: c.case_insensitive,
@@ -476,15 +567,40 @@ impl Session {
                 }
             },
             engine,
+            guard: VolumeGuard::new(place),
+            loaded_gen,
         })
+    }
+
+    /// Under the pass lock: if another process committed to the database since this one loaded it (a `once`, a `release`, a
+    /// `watch` that held the folder before this one), plan from what is on disk now, not from a stale copy.
+    fn reload_if_stale(&mut self) -> Result<(), String> {
+        let now = self.store.generation();
+        if now != self.loaded_gen {
+            let cfg = self.engine.cfg.clone();
+            self.engine = Engine::open(&mut self.store, cfg)?;
+            self.loaded_gen = now;
+        }
+        Ok(())
     }
 
     /// Rounds until the folder, the server and the base agree (or `max_rounds`). A network error ends the
     /// attempt (the caller retries later with the same operation ids).
     pub fn sync_once(&mut self, max_rounds: u32) -> Result<Outcome, String> {
+        if let Err(why) = self.guard.check() {
+            return Err(self.lost(why));
+        }
         let _pass = pass_lock(&self.place.area)?;
+        self.reload_if_stale()?;
         self.publish("syncing", None, &Outcome::default());
         let out = self.sync_rounds(max_rounds);
+        // a pass that failed or found no root may have lost its volume under its feet: say so instead of "waiting"
+        if (out.is_err() || matches!(&out, Ok(o) if o.last.root_missing))
+            && let Err(why) = self.guard.check()
+        {
+            return Err(self.lost(why));
+        }
+        self.loaded_gen = self.store.generation(); // our own commits, made under the lock
         match &out {
             Ok(o) => {
                 let r = &o.last;
@@ -508,6 +624,13 @@ impl Session {
             Err(e) => self.publish("waiting", Some(e.clone()), &Outcome::default()),
         }
         out
+    }
+
+    /// Record `volume_lost` (when the status file can still be written) and build the error that ends the process. Nothing is
+    /// sent to the server: what the volume held is simply not there.
+    fn lost(&self, why: String) -> String {
+        self.publish("volume_lost", Some(why.clone()), &Outcome::default());
+        format!("{VOLUME_LOST}: {why}")
     }
 
     fn publish(&self, state: &str, message: Option<String>, o: &Outcome) {
@@ -617,6 +740,7 @@ impl Session {
     /// (the server's deletion record, an ambiguous resync) says. The marker goes once the file is bound.
     pub fn release(&mut self, path: &str) -> Result<bool, String> {
         let _pass = pass_lock(&self.place.area)?; // not in the middle of a pass of another process
+        self.reload_if_stale()?;
         let Some(q) = self.engine.st.quarantine.get(path) else {
             return Ok(false);
         };
@@ -629,6 +753,7 @@ impl Session {
         );
         self.store.commit(std::slice::from_ref(&d))?;
         self.engine.st.apply(&d);
+        self.loaded_gen = self.store.generation();
         let _ = std::fs::write(reopen_marker(&self.place.area), b"1"); // a running `watch` picks the decision up
         Ok(true)
     }
@@ -642,4 +767,76 @@ impl Session {
 
 pub fn wait(secs: u64) {
     std::thread::sleep(Duration::from_secs(secs));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tmp() -> PathBuf {
+        let d = std::env::temp_dir().join(format!(
+            "eri-vol-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(d.join("docs/.eri-sync")).unwrap();
+        d
+    }
+
+    #[test]
+    fn the_guard_passes_while_the_folder_is_there_and_fails_when_it_vanishes() {
+        let d = tmp();
+        let p = Place::new(&d.join("docs"), None);
+        let g = VolumeGuard::new(&p);
+        assert!(g.check().is_ok());
+        std::fs::remove_dir_all(d.join("docs")).unwrap(); // what a force-detached volume looks like
+        let why = g.check().unwrap_err();
+        assert!(why.contains("not reachable"), "{why}");
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn the_guard_sees_a_vanished_state_folder_outside_the_folder() {
+        let d = tmp();
+        let st = d.join("state");
+        std::fs::create_dir_all(&st).unwrap();
+        let g = VolumeGuard::new(&Place::new(&d.join("docs"), Some(&st)));
+        assert!(g.check().is_ok());
+        std::fs::remove_dir_all(&st).unwrap();
+        assert!(g.check().is_err());
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn a_file_in_place_of_the_folder_is_lost_too() {
+        let d = tmp();
+        let p = Place::new(&d.join("docs"), None);
+        let g = VolumeGuard::new(&p);
+        std::fs::remove_dir_all(d.join("docs")).unwrap();
+        std::fs::write(d.join("docs"), b"x").unwrap();
+        assert!(g.check().is_err());
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn the_status_is_written_whole_with_its_reason() {
+        let d = tmp();
+        let area = d.join("docs/.eri-sync");
+        write_status(
+            &area,
+            &StatusFile {
+                version: 1,
+                state: "volume_lost".into(),
+                message: Some("folder is not reachable".into()),
+                ..StatusFile::default()
+            },
+        );
+        let s = read_status(&area).unwrap();
+        assert_eq!(s.state, "volume_lost");
+        assert!(s.message.unwrap().contains("reachable"));
+        assert!(!area.join("status.json.tmp").exists());
+        let _ = std::fs::remove_dir_all(d);
+    }
 }

@@ -19,12 +19,16 @@
 //!
 //! Exit codes of `once`: 0 in sync, 2 not yet (network or work left), 3 the folder's sentinel is missing
 //! (nothing was done), 4 the space is no longer visible (nothing was deleted), 5 a mass delete waits for
-//! `--confirm-mass-delete`.
+//! `--confirm-mass-delete`, 7 the volume of the folder or of the state vanished (`status.json` says `volume_lost`; nothing was
+//! sent to the server; start again once the volume is back).
+//! Exit codes of `watch`: 6 when another `watch` already runs on the folder (one per folder, held by a lock the system frees when
+//! its owner dies), 7 as for `once` when the volume vanished. Every pass reloads the state if another process committed to the
+//! database in the meantime.
 
 use eri_sync_core::ignore::DEFAULT_IGNORE;
 use eri_sync_fs::app::{
-    Config, KeychainRef, Place, Session, init, keychain_token, load_config, read_status, rebind,
-    resolve_folder, wait,
+    ALREADY_WATCHING, Config, EXIT_ALREADY_WATCHING, KeychainRef, Place, Session, VOLUME_LOST,
+    init, keychain_token, load_config, read_status, rebind, resolve_folder, wait, watch_lock,
 };
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -63,6 +67,9 @@ fn ignore_arg(a: &[String]) -> Option<Vec<String>> {
         }
     }
 }
+
+/// Exit code of `once` and `watch` when the folder's or the state's volume vanished.
+const EXIT_VOLUME_LOST: u8 = 7;
 
 fn dir(a: &[String]) -> Result<PathBuf, String> {
     arg(a, "dir")
@@ -155,6 +162,19 @@ fn run(a: &[String]) -> Result<ExitCode, String> {
         "once" | "watch" => {
             let p = place(a)?;
             let d = p.dir.clone();
+            // ONE watch per folder, for the life of the process: a second one says so and stops at once
+            let _watching = if cmd == "watch" {
+                match watch_lock(&p.area) {
+                    Ok(l) => Some(l),
+                    Err(e) if e.starts_with(ALREADY_WATCHING) => {
+                        eprintln!("eri-sync: {e}");
+                        return Ok(ExitCode::from(EXIT_ALREADY_WATCHING));
+                    }
+                    Err(e) => return Err(e),
+                }
+            } else {
+                None
+            };
             let mut s = Session::open(&p, flag(a, "confirm-mass-delete"))?;
             let rounds = arg(a, "rounds").and_then(|v| v.parse().ok()).unwrap_or(40);
             if cmd == "watch" {
@@ -170,11 +190,23 @@ fn run(a: &[String]) -> Result<ExitCode, String> {
                         .map_err(|e| eprintln!("eri-sync: {e}"))
                         .ok()
                 };
+                // rounds in a row that got nowhere (server unreachable, refused, unreadable, guard): the pause grows
+                let mut failures = 0u32;
                 loop {
                     if s.take_reopen() {
                         s = Session::open(&p, flag(a, "confirm-mass-delete"))?;
                     }
-                    match s.sync_once(rounds) {
+                    let round = s.sync_once(rounds);
+                    failures = if matches!(&round, Ok(o) if !o.last.net_error
+                        && !o.last.root_missing
+                        && !o.last.revoked
+                        && o.last.guard.is_none())
+                    {
+                        0
+                    } else {
+                        failures.saturating_add(1)
+                    };
+                    match round {
                         Ok(o) if o.last.net_error => {
                             eprintln!("eri-sync: the server is not reachable, trying again")
                         }
@@ -189,9 +221,17 @@ fn run(a: &[String]) -> Result<ExitCode, String> {
                             eprintln!("eri-sync: {}", o.last.guard.unwrap_or_default())
                         }
                         Ok(_) => {}
+                        Err(e) if e.starts_with(VOLUME_LOST) => {
+                            eprintln!("eri-sync: {e}");
+                            return Ok(ExitCode::from(EXIT_VOLUME_LOST));
+                        }
                         Err(e) => eprintln!("eri-sync: {e}"),
                     }
-                    if _events.is_some() {
+                    if failures > 0 {
+                        // events do not shorten a backoff: whatever they would wake up is failing anyway
+                        wait(backoff_secs(every, failures));
+                        while rx.try_recv().is_ok() {}
+                    } else if _events.is_some() {
                         // a burst of writes (a copy, a save) is let to settle, then the folder is looked at
                         if let Ok(()) = rx.recv_timeout(std::time::Duration::from_secs(every)) {
                             wait(1);
@@ -202,7 +242,13 @@ fn run(a: &[String]) -> Result<ExitCode, String> {
                     }
                 }
             }
-            let o = s.sync_once(rounds)?;
+            let o = match s.sync_once(rounds) {
+                Err(e) if e.starts_with(VOLUME_LOST) => {
+                    eprintln!("eri-sync: {e}");
+                    return Ok(ExitCode::from(EXIT_VOLUME_LOST));
+                }
+                o => o?,
+            };
             let r = &o.last;
             println!(
                 "rounds={} converged={} quarantined={} blocked={}",
@@ -294,5 +340,29 @@ fn main() -> ExitCode {
             eprintln!("eri-sync: {e}");
             ExitCode::from(1)
         }
+    }
+}
+
+/// The pause of `watch` after `failures` rounds in a row that got nowhere: `every`, doubled each time, at most 15 minutes
+/// (and never below `every`, whatever the interval asked for).
+fn backoff_secs(every: u64, failures: u32) -> u64 {
+    const CAP: u64 = 900;
+    let every = every.max(1);
+    every
+        .saturating_mul(1u64 << failures.saturating_sub(1).min(16))
+        .min(CAP.max(every))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::backoff_secs;
+
+    #[test]
+    fn the_pause_doubles_and_stops_at_the_cap() {
+        let p: Vec<u64> = (1..=9).map(|f| backoff_secs(10, f)).collect();
+        assert_eq!(p, [10, 20, 40, 80, 160, 320, 640, 900, 900]);
+        assert_eq!(backoff_secs(10, u32::MAX), 900);
+        assert_eq!(backoff_secs(0, 3), 4);
+        assert_eq!(backoff_secs(2000, 5), 2000);
     }
 }

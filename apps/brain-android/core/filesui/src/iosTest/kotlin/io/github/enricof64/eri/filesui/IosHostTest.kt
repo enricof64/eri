@@ -102,6 +102,7 @@ class IosHostTest {
             delay(150)
             return inner.readContent(space, id, offset, length)
         }
+        override suspend fun readContentOf(space: String, id: String, etag: String, offset: Long, length: Long?): ByteArray = readContent(space, id, offset, length)
     }
 
     @Test fun twoFetchesOfTheSameFileAtOnceBothSucceedWithOneIntactCopy() = runTest {

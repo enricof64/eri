@@ -38,23 +38,37 @@ class AndroidIncomingFiles(private val context: Context) {
     private val root get() = File(context.filesDir, "incoming")
 
     /** The files of a `SEND` / `SEND_MULTIPLE` intent, copied. A stream that cannot be read is left out, the others still go. */
-    suspend fun receive(intent: Intent): List<IncomingFile> = withContext(Dispatchers.IO) {
+    suspend fun receive(intent: Intent): List<IncomingFile> = receiveBatch(intent).files
+
+    /** [files] that were copied and how many streams could not be ([failed]: no room, a grant that ended, a file that vanished). */
+    class Batch(val files: List<IncomingFile>, val failed: Int)
+
+    /** Like [receive], but says how many files did not make it, so the screen never silently shows fewer than were sent. */
+    suspend fun receiveBatch(intent: Intent): Batch = withContext(Dispatchers.IO) {
         val uris: List<Uri> = when (intent.action) {
             Intent.ACTION_SEND -> listOfNotNull(IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java))
             Intent.ACTION_SEND_MULTIPLE -> IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java).orEmpty()
             else -> emptyList()
         }
-        uris.filter { IncomingUriPolicy.accepts(it.scheme, it.authority, context.packageName) }
-            .mapNotNull { runCatching { copy(it) }.getOrNull() }
+        val copies = uris.filter { IncomingUriPolicy.accepts(it.scheme, it.authority, context.packageName) }
+            .map { u -> try { copy(u) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null } }
+        Batch(copies.filterNotNull(), copies.count { it == null })
     }
 
     private fun copy(uri: Uri): IncomingFile? {
         val name = displayName(uri)
         val dir = File(root, UUID.randomUUID().toString()).also { it.mkdirs() }
         val out = File(dir, "data")
-        val ok = context.contentResolver.openInputStream(uri)?.use { input -> out.outputStream().use { input.copyTo(it) }; true } ?: false
-        if (!ok) { dir.deleteRecursively(); return null }
-        return IncomingFile(name, out.length(), FILE_PREFIX + out.absolutePath)
+        var done = false
+        // a copy that stops half way (no room, a grant that ended) must not stay behind until the sweep
+        try {
+            val ok = context.contentResolver.openInputStream(uri)?.use { input -> out.outputStream().use { input.copyTo(it) }; true } ?: false
+            if (!ok) return null
+            done = true
+            return IncomingFile(name, out.length(), FILE_PREFIX + out.absolutePath)
+        } finally {
+            if (!done) dir.deleteRecursively()
+        }
     }
 
     private fun displayName(uri: Uri): String {
