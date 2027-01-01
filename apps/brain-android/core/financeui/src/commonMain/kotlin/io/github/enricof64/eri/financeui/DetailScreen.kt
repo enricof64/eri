@@ -65,6 +65,10 @@ internal fun DetailScreen(session: FinanceSession, detail: AccountDetailUi, modi
     val style = rememberNumberStyle()
     var last by remember(detail.accountId) { mutableStateOf<BankAccount?>(null) }
     var opened by remember(detail.accountId) { mutableStateOf<FinanceTransaction?>(null) }
+    var lastInv by remember(detail.accountId) { mutableStateOf<InvestmentAccount?>(null) }
+    var sectionName by rememberSaveable(detail.accountId) { mutableStateOf(InvSection.POSITIONS.name) }
+    val section = InvSection.entries.firstOrNull { it.name == sectionName } ?: InvSection.POSITIONS
+    LaunchedEffect(detail.investment) { (detail.investment as? FinanceLoad.Ready<InvestmentAccount>)?.data?.let { lastInv = it } }
     // the controls stay while a new search is read, so typing never loses the field: the previous answer is kept under a progress bar until the new one lands
     LaunchedEffect(detail.bank) { (detail.bank as? FinanceLoad.Ready<BankAccount>)?.data?.let { last = it } }
     LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(Space.cardGap), contentPadding = PaddingValues(horizontal = Space.margin, vertical = Space.sm)) {
@@ -77,7 +81,14 @@ internal fun DetailScreen(session: FinanceSession, detail: AccountDetailUi, modi
                 bankItems(shown, style, detail.filter, session.portfolio::setFilter) { opened = it }
             } else item { LoadBox(state, onRetry = session.portfolio::reload) { } }
         } else {
-            item { LoadBox(detail.investment, onRetry = session.portfolio::reload) { inv: InvestmentAccount -> InvestmentDetail(inv, style) } }
+            // like the bank account: a new period keeps the last answer under a progress bar instead of blanking the page
+            val state = detail.investment
+            val shown = (state as? FinanceLoad.Ready<InvestmentAccount>)?.data ?: if (state is FinanceLoad.Loading) lastInv else null
+            if (shown != null) {
+                if (state is FinanceLoad.Loading) item { LinearProgressIndicator(Modifier.fillMaxWidth(), color = BrainTheme.colors.t2, trackColor = BrainTheme.colors.s3) }
+                (state as? FinanceLoad.Ready<InvestmentAccount>)?.offline?.let { off -> item { OfflineBanner(off) } }
+                investmentItems(shown, section, { sectionName = it.name }, detail.period, session.portfolio::setPeriod, style)
+            } else item { LoadBox(state, onRetry = session.portfolio::reload) { } }
         }
     }
     opened?.let { t -> TransactionDialog(t, (last?.meta?.currency ?: "EUR"), style) { opened = null } }
@@ -237,31 +248,5 @@ private fun TransactionRow(t: FinanceTransaction, currency: String, style: Numbe
             if (sub.isNotEmpty()) Text(sub, style = BrainType.meta, color = c.t3, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Text(FinanceFormat.signed(t.amount, currency, style), style = BrainType.amount, color = if (t.amount > 0) c.aqua else c.t1, maxLines = 1)
-    }
-}
-
-@Composable
-private fun InvestmentDetail(inv: InvestmentAccount, style: NumberStyle) {
-    val c = BrainTheme.colors
-    val cur = inv.meta.currency
-    BrainCard {
-        Text(inv.account.name, style = BrainType.cardTitle, color = c.t1)
-        Text(stringResource(Res.string.detail_value), style = BrainType.overline, color = c.t3, modifier = Modifier.padding(top = Space.sm))
-        Text(FinanceFormat.money(inv.account.value, inv.account.currency, style), style = BrainType.amountHero, color = c.t1)
-        BasisLine(inv.basis)
-    }
-    BrainCard {
-        Text(stringResource(Res.string.detail_holdings), style = BrainType.cardTitle, color = c.t1)
-        if (inv.positions.isEmpty()) Text(stringResource(Res.string.detail_holdings_empty), style = BrainType.body, color = c.t2, modifier = Modifier.padding(top = Space.sm))
-        inv.positions.forEachIndexed { i, p ->
-            if (i > 0) HorizontalDivider(color = c.line)
-            Row(Modifier.fillMaxWidth().padding(vertical = Space.md), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(p.name.ifBlank { p.symbol }, style = BrainType.body, color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(p.symbol, style = BrainType.meta, color = c.t3)
-                }
-                Text(FinanceFormat.money(p.value, p.currency.ifBlank { cur }, style), style = BrainType.amount, color = c.t1, maxLines = 1)
-            }
-        }
     }
 }

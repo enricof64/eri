@@ -978,6 +978,78 @@ internal object FinanceDemoJson {
    "quantity": null,
    "symbol": "WLD",
    "type": "DIVIDEND"
+  },
+  {
+   "amount": 184.5,
+   "currency": "EUR",
+   "date": "2026-10-15",
+   "fee": 1.0,
+   "id": "m3",
+   "note": "",
+   "price": 61.5,
+   "quantity": 3.0,
+   "symbol": "EUS",
+   "type": "SELL"
+  },
+  {
+   "amount": 500.0,
+   "currency": "EUR",
+   "date": "2026-10-01",
+   "fee": 0.0,
+   "id": "m4",
+   "note": "",
+   "price": null,
+   "quantity": null,
+   "symbol": "",
+   "type": "DEPOSIT"
+  },
+  {
+   "amount": 4.5,
+   "currency": "EUR",
+   "date": "2026-08-31",
+   "fee": 0.0,
+   "id": "m5",
+   "note": "",
+   "price": null,
+   "quantity": null,
+   "symbol": "",
+   "type": "FEE"
+  },
+  {
+   "amount": 2.1,
+   "currency": "EUR",
+   "date": "2026-07-01",
+   "fee": 0.0,
+   "id": "m6",
+   "note": "",
+   "price": null,
+   "quantity": null,
+   "symbol": "",
+   "type": "INTEREST"
+  },
+  {
+   "amount": 1450.0,
+   "currency": "EUR",
+   "date": "2026-06-12",
+   "fee": 0.0,
+   "id": "m7",
+   "note": "",
+   "price": null,
+   "quantity": 10.0,
+   "symbol": "WLD",
+   "type": "TRANSFER"
+  },
+  {
+   "amount": 0.0,
+   "currency": "EUR",
+   "date": "2026-05-20",
+   "fee": 0.0,
+   "id": "m8",
+   "note": "",
+   "price": null,
+   "quantity": null,
+   "symbol": "",
+   "type": "WRAPPER_CHANGE"
   }
  ],
  "positions": [
