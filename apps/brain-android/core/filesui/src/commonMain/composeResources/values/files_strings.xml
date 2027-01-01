@@ -70,7 +70,7 @@
     <string name="preview_truncated">Only the beginning is shown</string>
     <string name="preview_cannot">This file cannot be shown here</string>
     <string name="preview_unknown_hint">You can still see its details and share it.</string>
-    <string name="preview_download">Downloading %1$d%%</string>
+    <string name="preview_download">Downloading %1$d percent</string>
     <string name="details_size">Size</string>
     <string name="details_modified">Modified</string>
     <string name="details_path">Place</string>
