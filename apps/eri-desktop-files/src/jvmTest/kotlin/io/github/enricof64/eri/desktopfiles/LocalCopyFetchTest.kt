@@ -35,8 +35,8 @@ class LocalCopyFetchTest {
 
     private suspend fun setup(bytes: ByteArray): Pair<FakeBackend, FileItem> {
         val fake = FakeBackend()
-        fake.addFile("nova", "Docs/Luna notes.bin", bytes)
-        val item = fake.listFolder("nova", fake.listFolder("nova", null).items.first { it.isDir }.id).items.first()
+        fake.addFile("alice", "Docs/Luna notes.bin", bytes)
+        val item = fake.listFolder("alice", fake.listFolder("alice", null).items.first { it.isDir && it.name == "Docs" }.id).items.first()
         return fake to item
     }
 
@@ -46,7 +46,7 @@ class LocalCopyFetchTest {
         val reads = AtomicInteger()
         val backend = SlowBackend(fake, reads)
         val host = MacLocalFileHost(File(tmp(), "local"), open = {})
-        val paths = (1..4).map { async(kotlinx.coroutines.Dispatchers.Default) { host.fetch(backend, "nova", item) {} } }.awaitAll()
+        val paths = (1..4).map { async(kotlinx.coroutines.Dispatchers.Default) { host.fetch(backend, "alice", item) {} } }.awaitAll()
         assertEquals(1, paths.toSet().size)
         assertTrue(bytes.contentEquals(File(paths.first()).readBytes()))
         assertEquals(3, reads.get(), "3 chunks of 1 MiB, read once: the others reuse the finished copy")
@@ -57,10 +57,10 @@ class LocalCopyFetchTest {
         val root = File(tmp(), "local")
         val host = MacLocalFileHost(root, open = {})
         // a folder (not empty) stands where the copy should go
-        val base = File(root, "nova_${item.id.map { if (it.isLetterOrDigit() || it == '-') it else '_' }.joinToString("")}_${item.etag.map { if (it.isLetterOrDigit() || it == '-') it else '_' }.joinToString("")}")
+        val base = File(root, "alice_${item.id.map { if (it.isLetterOrDigit() || it == '-') it else '_' }.joinToString("")}_${item.etag.map { if (it.isLetterOrDigit() || it == '-') it else '_' }.joinToString("")}")
         val blocker = File(base, MacLocalFileHost.leaf(item.name)).apply { mkdirs(); File(this, "x").writeText("x") }
         assertTrue(blocker.isDirectory)
-        assertFailsWith<FilesError> { host.fetch(fake, "nova", item) {} }
+        assertFailsWith<FilesError> { host.fetch(fake, "alice", item) {} }
     }
 
     @Test fun aCancelledDownloadLeavesNoPartAndRethrows(): Unit = runBlocking {
@@ -69,7 +69,7 @@ class LocalCopyFetchTest {
         val root = File(tmp(), "local")
         val host = MacLocalFileHost(root, open = {})
         val job = launch(kotlinx.coroutines.Dispatchers.Default, start = CoroutineStart.UNDISPATCHED) {
-            runCatching { host.fetch(backend, "nova", item) {} }.onFailure { if (it is CancellationException) throw it }
+            runCatching { host.fetch(backend, "alice", item) {} }.onFailure { if (it is CancellationException) throw it }
         }
         backend.started.await()
         job.cancel()
