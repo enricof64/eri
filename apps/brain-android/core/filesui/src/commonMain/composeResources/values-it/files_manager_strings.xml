@@ -95,6 +95,7 @@
     <string name="add_waiting_network">In coda per "%1$s", in attesa della rete. Parte quando torna la connessione; tieni aperta l'app.</string>
     <string name="add_uploaded">Caricato in "%1$s".</string>
     <string name="add_blocked">Non ancora caricato. Apri "%1$s" per vedere perché.</string>
+    <string name="add_retrying">Non ancora caricato. %1$s Riproverà da solo.</string>
     <string name="add_unknown">Il server non ha risposto. Apri lo spazio e controlla prima di riprovare.</string>
     <string name="scan_camera_denied">L'accesso alla fotocamera è disattivato per ERI Files. Consentilo nelle impostazioni dell'app per scansionare i documenti.</string>
     <string name="scan_open_settings">Apri impostazioni</string>

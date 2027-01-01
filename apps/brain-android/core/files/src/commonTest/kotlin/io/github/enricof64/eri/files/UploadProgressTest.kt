@@ -43,3 +43,31 @@ class UploadProgressTest {
         assertEquals(false, ShareTrack(listOf(j.copy(lastError = null))).waitingForNetwork)
     }
 }
+
+class UploadRecoveryTest {
+    @Test fun aNetworkErrorIsForgottenWhenTheServerTakesTheNextChunk() = runTest {
+        var now = 1_800_000_000_000L
+        val bytes = ByteArray(1_000) { it.toByte() }
+        val src = object : UploadSource { override suspend fun read(source: String, offset: Long, max: Int) = bytes.copyOfRange(offset.toInt(), minOf(bytes.size, offset.toInt() + max)).also { now += 300 } }
+        val fake = FakeBackend()
+        val mgr = UploadManager(fake, MemoryUploadStore(), src, { now }, chunkBytes = 256)
+        mgr.start()
+        mgr.enqueue("alice", "Notes", "big.bin", bytes.size.toLong(), "ref")
+        fake.failures.addLast(FilesError.Unreachable("down"))
+        val wake = mgr.drain()
+        assertTrue(ShareTrack(mgr.jobs.value).waitingForNetwork)
+        now = wake ?: now
+        val seen = ArrayList<Pair<Boolean, Long>>()
+        val c = kotlinx.coroutines.Job()
+        val job = launch(kotlinx.coroutines.test.UnconfinedTestDispatcher(testScheduler)) { mgr.jobs.collect { l -> l.singleOrNull()?.let { seen += ShareTrack(listOf(it)).waitingForNetwork to it.offset } } }
+        mgr.drain(); job.cancel(); c.cancel()
+        assertTrue(seen.any { it.second > 0 && !it.first }, "sending again, no longer waiting for the network: $seen")
+    }
+
+    @Test fun aFullServerIsShownAsAReasonWhileTheFileStaysQueued() {
+        val j = UploadJob("a", "alice", UploadRequest("op", "Nova/a.pdf", 100), "ref", 0, state = UploadState.QUEUED, lastError = "no_space")
+        val t = ShareTrack(listOf(j))
+        assertEquals("no_space", t.retrying); assertEquals(false, t.waitingForNetwork); assertEquals(SharePhase.QUEUED, t.phase)
+        assertEquals(null, ShareTrack(listOf(j.copy(lastError = "network"))).retrying)
+    }
+}

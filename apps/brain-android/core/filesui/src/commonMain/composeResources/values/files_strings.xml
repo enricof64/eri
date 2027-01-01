@@ -155,6 +155,7 @@
     <string name="share_in_started">You can close this. The upload keeps going in the background.</string>
     <string name="share_in_demo">Uploads are not available in the demo</string>
     <string name="share_in_none">Nothing to send</string>
+    <string name="share_status_retrying">It will try again by itself.</string>
     <string name="share_in_keep_open">Keep the app open until it is uploaded.</string>
     <string name="share_status_network">Waiting for the network</string>
     <string name="share_sort_action">Save to %1$s</string>
@@ -172,7 +173,7 @@
     <string name="share_step_queued">In queue</string>
     <string name="share_step_sending">Sending</string>
     <string name="share_step_done">Uploaded</string>
-    <string name="share_status_sending">Sending… %1$d%%</string>
+    <string name="share_status_sending">Sending… %1$d percent</string>
     <string name="share_status_failed">Could not upload</string>
     <string name="share_failed_generic">The upload stopped. Try again.</string>
     <string name="share_dest_label">Saving to</string>

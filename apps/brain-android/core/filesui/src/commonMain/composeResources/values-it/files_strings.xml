@@ -155,6 +155,7 @@
     <string name="share_in_started">Puoi chiudere. Il caricamento continua in background.</string>
     <string name="share_in_demo">Nella demo i caricamenti non sono disponibili</string>
     <string name="share_in_none">Niente da inviare</string>
+    <string name="share_status_retrying">Riproverà da solo.</string>
     <string name="share_in_keep_open">Tieni aperta l'app finché è caricato.</string>
     <string name="share_status_network">In attesa della rete</string>
     <string name="share_sort_action">Salva in %1$s</string>
@@ -172,7 +173,7 @@
     <string name="share_step_queued">In coda</string>
     <string name="share_step_sending">In invio</string>
     <string name="share_step_done">Caricato</string>
-    <string name="share_status_sending">Invio in corso… %1$d%%</string>
+    <string name="share_status_sending">Invio in corso… %1$d per cento</string>
     <string name="share_status_failed">Caricamento non riuscito</string>
     <string name="share_failed_generic">Il caricamento si è fermato. Riprova.</string>
     <string name="share_dest_label">Salvo in</string>

@@ -164,9 +164,10 @@ object UploadMachine {
             is UploadEvent.OffsetIs -> when {
                 job.state != UploadState.UPLOADING -> job
                 e.offset > job.request.size -> restartSession(job)
-                else -> job.copy(offset = e.offset, offsetVerified = true)
+                else -> job.copy(offset = e.offset, offsetVerified = true, lastError = null)
             }
-            is UploadEvent.Appended -> if (job.state == UploadState.UPLOADING) job.copy(offset = e.offset, offsetVerified = true, attempts = 0) else job
+            // a chunk the server took: whatever failed before is over (a screen must not keep saying "waiting for the network")
+            is UploadEvent.Appended -> if (job.state == UploadState.UPLOADING) job.copy(offset = e.offset, offsetVerified = true, attempts = 0, lastError = null) else job
             is UploadEvent.Committed -> job.copy(state = UploadState.DONE, resultItemId = e.item.id, lastError = null)
             is UploadEvent.OpAnswer -> when (val s = e.status) {
                 is OpStatus.Applied -> job.copy(state = UploadState.DONE, resultItemId = s.record.item, lastError = null)

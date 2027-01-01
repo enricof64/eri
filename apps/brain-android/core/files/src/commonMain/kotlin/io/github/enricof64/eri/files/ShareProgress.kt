@@ -39,6 +39,14 @@ class ShareTrack private constructor(private val seen: Map<String, UploadJob>, p
     /** The last attempt of a file that is still to go failed for lack of network: the screen says it waits for the network (same test as the Add flow). */
     val waitingForNetwork: Boolean get() = seen.any { (id, j) -> phaseOf(id, j).let { it == SharePhase.QUEUED || it == SharePhase.SENDING } && j.lastError?.endsWith("network") == true }
 
+    /**
+     * The code of a problem that is being retried by itself (a full server, a full space): the file is still on its way, but the screen says why it is not moving.
+     * Network is not one of them (it has its own line), and a stopped file is [failed], not this.
+     */
+    val retrying: String? get() = seen.entries.firstNotNullOfOrNull { (id, j) ->
+        j.lastError?.takeIf { phaseOf(id, j).let { p -> p == SharePhase.QUEUED || p == SharePhase.SENDING } && !it.endsWith("network") }
+    }
+
     /** Files that are through / that stopped. */
     val doneCount: Int get() = seen.count { (id, j) -> phaseOf(id, j) == SharePhase.DONE }
     val failed: List<UploadJob> get() = seen.filter { (id, j) -> phaseOf(id, j) == SharePhase.FAILED }.values.toList()

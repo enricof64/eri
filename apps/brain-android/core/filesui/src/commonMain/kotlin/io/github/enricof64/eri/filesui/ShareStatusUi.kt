@@ -139,7 +139,16 @@ internal fun ShareStatus(
                     }
                 }
             }
-        } else LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+        } else {
+            LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+            // a full server or space keeps the file in the queue: say why, and that it tries again by itself
+            track.retrying?.let { code ->
+                Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
+                    Text(stringResource(errorTextResource(FilesError.Other(code, 0))), style = BrainType.bodySmall, color = MaterialTheme.colorScheme.error)
+                    Text(stringResource(Res.string.share_status_retrying), style = BrainType.bodySmall, color = BrainTheme.colors.t2)
+                }
+            }
+        }
         // the one line a screen reader announces at every change
         Text(live, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = BrainType.label)
         if (phase != SharePhase.DONE && phase != SharePhase.FAILED) Text(stringResource(if (env.kickUploads != null) Res.string.share_in_started else Res.string.share_in_keep_open), style = BrainType.bodySmall, color = BrainTheme.colors.t2)
