@@ -38,6 +38,7 @@ import androidx.compose.material.icons.rounded.ViewList
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.saveable.rememberSaveable
 import io.github.enricof64.eri.files.BrowseNav
+import io.github.enricof64.eri.files.runCatchingCancellable
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import androidx.compose.foundation.pager.HorizontalPager
@@ -431,19 +432,19 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Uni
     val pick = if (uploads != null && may(FilesAction.UPLOAD)) env.local.rememberFilePicker { files ->
         for (f in files) {
             val r = uploads.enqueue(crumb.space, crumb.path, f.name, f.size, f.ref, siblings)
-            if (r is EnqueueResult.Rejected) notice = WriteNotice.Failed(FilesError.NameExists())
+            if (r is EnqueueResult.Rejected) notice = WriteNotice.Failed(r.error())
         }
         env.kickUploads?.invoke()
     } else null
     // "Scan document": the platform's scanner hands back a PDF that goes through the same queue as an upload
     val scan = if (uploads != null && may(FilesAction.UPLOAD)) env.local.rememberDocumentScanner { f ->
         val r = uploads.enqueue(crumb.space, crumb.path, f.name, f.size, f.ref, siblings)
-        if (r is EnqueueResult.Rejected) notice = WriteNotice.Failed(FilesError.NameExists())
+        if (r is EnqueueResult.Rejected) notice = WriteNotice.Failed(r.error())
         env.kickUploads?.invoke()
     } else null
     val netScan = if (uploads != null && may(FilesAction.UPLOAD)) rememberNetScanner(env) { f ->
         val r = uploads.enqueue(crumb.space, crumb.path, f.name, f.size, f.ref, siblings)
-        if (r is EnqueueResult.Rejected) notice = WriteNotice.Failed(FilesError.NameExists())
+        if (r is EnqueueResult.Rejected) notice = WriteNotice.Failed(r.error())
         env.kickUploads?.invoke()
     } else null
     var sharing by remember { mutableStateOf(false) }
@@ -455,7 +456,7 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Uni
         lastShared = item
         sharing = true; shareFailed = false
         scope.launch {
-            val h = runCatching { env.local.fetch(env.backend, crumb.space, item) {} }.getOrNull()
+            val h = runCatchingCancellable { env.local.fetch(env.backend, crumb.space, item) {} }.getOrNull()
             sharing = false
             if (h == null || handOff { env.local.share(h, item.name) } != null) shareFailed = true
         }
@@ -517,7 +518,7 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Uni
         onMove = if (may(FilesAction.MOVE)) ({ dialog = WriteDialog.Move(e.item, e.path) }) else null,
         onShare = if (e.item.isDir && may(FilesAction.SHARE_FOLDER)) ({ dialog = WriteDialog.Share(e.item) }) else null,
         onShareLink = if (may(FilesAction.CREATE_EXTERNAL_LINK)) ({ dialog = WriteDialog.ShareLink(e.item) }) else null,
-        onFavourite = if (e.item.isDir && may(FilesAction.FAVOURITE)) ({ scope.launch { runCatching { env.repo.addFavourite(crumb.space, e.item.id) } } }) else null,
+        onFavourite = if (e.item.isDir && may(FilesAction.FAVOURITE)) ({ scope.launch { runCatchingCancellable { env.repo.addFavourite(crumb.space, e.item.id) } } }) else null,
         onTrash = if (may(FilesAction.TRASH_ITEM)) ({ if (e.item.isDir) dialog = WriteDialog.Trash(e.item, e.path) else trashWithUndo(e.item, e.path) }) else null,
         onSystemShare = if (!e.item.isDir && env.local !== NoLocalFiles && may(FilesAction.OPEN)) ({ shareFile(e.item) }) else null,
         onInfo = { dialog = WriteDialog.Info(e) },
@@ -526,7 +527,7 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Uni
         onPin = if (e.item.isDir) null else ({
             haptics.confirm()
             ctl.togglePin(e, crumb.space)
-            if (e.item.id in ctl.state.value.pinned) scope.launch { runCatching { env.local.fetch(env.backend, crumb.space, e.item) {} } }
+            if (e.item.id in ctl.state.value.pinned) scope.launch { runCatchingCancellable { env.local.fetch(env.backend, crumb.space, e.item) {} } }
             else env.local.forget(crumb.space, e.item.id)
         }),
     )
@@ -652,7 +653,7 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Uni
             val f = env.local.stageText(name, "\n")
             if (f != null && uploads != null) {
                 val r = uploads.enqueue(crumb.space, crumb.path, f.name, f.size, f.ref, siblings)
-                if (r is EnqueueResult.Rejected) notice = WriteNotice.Failed(FilesError.NameExists())
+                if (r is EnqueueResult.Rejected) notice = WriteNotice.Failed(r.error())
                 env.kickUploads?.invoke()
             }
         }
@@ -864,7 +865,7 @@ private fun PreviewScreen(env: FilesEnv, req: PreviewRequest, embedded: Boolean 
                         if (!sharing) {
                             sharing = true; shareFailed = false
                             scope.launch {
-                                val h = runCatching { env.local.fetch(env.backend, req.space, current) {} }.getOrNull()
+                                val h = runCatchingCancellable { env.local.fetch(env.backend, req.space, current) {} }.getOrNull()
                                 sharing = false
                                 if (h == null || handOff { env.local.share(h, current.name) } != null) shareFailed = true
                             }
@@ -893,7 +894,7 @@ private fun PreviewScreen(env: FilesEnv, req: PreviewRequest, embedded: Boolean 
                                     if (had) { env.pins.remove(req.space, current.id); env.local.forget(req.space, current.id) }
                                     else {
                                         env.pins.put(io.github.enricof64.eri.files.Pin(req.space, current.id, e.path, current.etag, current.size, env.nowMs()))
-                                        scope.launch { runCatching { env.local.fetch(env.backend, req.space, current) {} } }
+                                        scope.launch { runCatchingCancellable { env.local.fetch(env.backend, req.space, current) {} } }
                                     }
                                     haptics.confirm()
                                     pinTick++
@@ -994,7 +995,7 @@ private fun DetailsCard(env: FilesEnv, space: String, entry: Entry, handle: Stri
         if (busy) return // a repeated tap must not start the same download twice
         lastAct = act; busy = true; failed = false; handOffError = null
         scope.launch {
-            val ok = h ?: runCatching { env.local.fetch(env.backend, space, item) {} }.getOrNull()
+            val ok = h ?: runCatchingCancellable { env.local.fetch(env.backend, space, item) {} }.getOrNull()
             h = ok; busy = false
             if (ok == null) failed = true
             else handOff { act(ok) }?.let { handOffError = it; failed = true }

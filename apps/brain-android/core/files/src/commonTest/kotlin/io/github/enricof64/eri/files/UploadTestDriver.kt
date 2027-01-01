@@ -26,6 +26,7 @@ class CrashyBackend(private val inner: FakeBackend, private val chaos: Chaos) : 
 }
 
 class CrashyStore(private val inner: UploadStore, private val chaos: Chaos) : UploadStore by inner {
+    override fun get(localId: String): UploadJob? = inner.get(localId)
     override fun save(job: UploadJob) { if (chaos.point() ) throw Crash(); inner.save(job) }
 }
 

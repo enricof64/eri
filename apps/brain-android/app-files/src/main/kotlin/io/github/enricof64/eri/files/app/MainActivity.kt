@@ -148,9 +148,19 @@ private fun SendTo(app: FilesContainer, intent: Intent, active: io.github.enrico
         }
         return
     }
-    var files by remember(intent) { mutableStateOf<List<IncomingFile>?>(null) }
-    LaunchedEffect(intent) { files = app.incoming.receive(intent) }
-    files?.let { ShareToFilesScreen(env, it, onDone) }
+    // saved with the screen: a rotation does not copy everything a second time (the copies live in private storage, the list is only their names)
+    var saved by rememberSaveable(intent) { mutableStateOf<String?>(null) }
+    val ctx = LocalContext.current
+    // read in composition (lint: no resource lookups through LocalContext inside effects); the count is filled in below
+    val someFailed = stringResource(R.string.share_some_failed, 0)
+    LaunchedEffect(intent) {
+        if (saved == null) {
+            val batch = app.incoming.receiveBatch(intent)
+            saved = IncomingSaved.encode(batch.files)
+            if (batch.failed > 0) Toast.makeText(ctx, someFailed.replaceFirst("0", batch.failed.toString()), Toast.LENGTH_LONG).show()
+        }
+    }
+    saved?.let { s -> ShareToFilesScreen(env, IncomingSaved.decode(s), onDone) }
 }
 
 @Composable
@@ -212,4 +222,16 @@ private fun Message(text: String, connect: () -> Unit, tryDemo: () -> Unit, sign
         )
         TextButton(tryDemo) { Text(stringResource(R.string.use_demo)) }
     }
+}
+
+/** The files of a share as text, so that they survive a rotation (saved instance state holds strings). */
+internal object IncomingSaved {
+    fun encode(files: List<IncomingFile>): String = org.json.JSONArray().also { a ->
+        files.forEach { f -> a.put(org.json.JSONObject().put("n", f.name).put("s", f.size).put("r", f.ref)) }
+    }.toString()
+
+    fun decode(text: String): List<IncomingFile> = runCatching {
+        val a = org.json.JSONArray(text)
+        (0 until a.length()).map { i -> a.getJSONObject(i).let { IncomingFile(it.getString("n"), it.getLong("s"), it.getString("r")) } }
+    }.getOrDefault(emptyList())
 }

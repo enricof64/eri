@@ -105,7 +105,11 @@ internal fun ProfileButton(env: FilesEnv, openSettings: () -> Unit, openAbout: (
     }
     if (confirmSignOut) AlertDialog(
         onDismissRequest = { confirmSignOut = false },
-        text = { Text(stringResource(Res.string.sign_out_confirm)) },
+        text = {
+            // files still waiting to go up exist only on this phone: signing out drops them, so the person is told how many
+            val waiting = env.uploads?.jobs?.value?.count { it.active } ?: 0
+            Text(if (waiting > 0) stringResource(Res.string.sign_out_confirm_pending, waiting) else stringResource(Res.string.sign_out_confirm))
+        },
         confirmButton = { TextButton({ confirmSignOut = false; account.onSignOut?.invoke() }) { Text(stringResource(Res.string.sign_out)) } },
         dismissButton = { TextButton({ confirmSignOut = false }) { Text(stringResource(Res.string.dialog_cancel)) } },
     )
@@ -170,7 +174,11 @@ internal fun FilesSettingsScreen(env: FilesEnv, openServer: () -> Unit, openDevi
     }
     if (confirmSignOut) AlertDialog(
         onDismissRequest = { confirmSignOut = false },
-        text = { Text(stringResource(Res.string.sign_out_confirm)) },
+        text = {
+            // files still waiting to go up exist only on this phone: signing out drops them, so the person is told how many
+            val waiting = env.uploads?.jobs?.value?.count { it.active } ?: 0
+            Text(if (waiting > 0) stringResource(Res.string.sign_out_confirm_pending, waiting) else stringResource(Res.string.sign_out_confirm))
+        },
         confirmButton = { TextButton({ confirmSignOut = false; account.onSignOut?.invoke() }) { Text(stringResource(Res.string.sign_out)) } },
         dismissButton = { TextButton({ confirmSignOut = false }) { Text(stringResource(Res.string.dialog_cancel)) } },
     )

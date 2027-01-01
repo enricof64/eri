@@ -5,10 +5,14 @@
     <string name="use_demo">Prova con i dati di prova</string>
     <string name="not_configured">Il server dei file non è configurato per questo profilo.</string>
     <string name="share_sign_in">Apri prima ERI Files e accedi, poi invia di nuovo i file.</string>
+    <string name="share_some_failed">%1$d file non sono stati copiati (spazio insufficiente o file chiusi dall\'altra app). Gli altri sono pronti.</string>
     <string name="upload_channel_name">Caricamenti</string>
     <string name="upload_channel_desc">Avanzamento dei file in caricamento su ERI Files</string>
     <string name="upload_notif_title">Caricamento su ERI Files</string>
     <string name="upload_notif_text">Mancano %1$d file</string>
+    <string name="upload_blocked_channel">Caricamenti che richiedono te</string>
+    <string name="upload_blocked_title">Alcuni file non sono stati caricati</string>
+    <string name="upload_blocked_text">%1$d file aspettano una tua scelta. Apri ERI Files per vedere perché.</string>
     <string name="share_close">Chiudi</string>
     <!-- accesso ERI e token incollato -->
     <string name="use_eri_profile">Usa il profilo di ERI Brain</string>
