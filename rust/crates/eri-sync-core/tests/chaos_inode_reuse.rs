@@ -66,9 +66,7 @@ fn run(direction: Direction) -> (Vec<String>, Tree) {
     let mut plans = Vec::new();
     let mut sync = |fs: &mut MemFs, plans: &mut Vec<String>| {
         for _ in 0..30 {
-            let r: RoundReport = eng
-                .round(&mut tr, fs, &mut store, &mut env)
-                .expect("round");
+            let r: RoundReport = eng.round(&mut tr, fs, &mut store, &mut env).expect("round");
             plans.extend(r.plan.iter().cloned());
             if r.quiet || r.guard.is_some() {
                 break;
@@ -144,8 +142,5 @@ fn a_reused_inode_is_a_delete_and_a_create_in_upload_only() {
 fn a_reused_inode_changes_nothing_on_the_server_in_download_only() {
     let (plans, s) = run(Direction::DownloadOnly);
     assert_no_rename_and_overwrite(&plans);
-    assert!(
-        !s.contains_key("new.zip"),
-        "download-only never uploads"
-    );
+    assert!(!s.contains_key("new.zip"), "download-only never uploads");
 }
