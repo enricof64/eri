@@ -170,11 +170,23 @@ fn run(a: &[String]) -> Result<ExitCode, String> {
                         .map_err(|e| eprintln!("eri-sync: {e}"))
                         .ok()
                 };
+                // rounds in a row that got nowhere (server unreachable, refused, unreadable, guard): the pause grows
+                let mut failures = 0u32;
                 loop {
                     if s.take_reopen() {
                         s = Session::open(&p, flag(a, "confirm-mass-delete"))?;
                     }
-                    match s.sync_once(rounds) {
+                    let round = s.sync_once(rounds);
+                    failures = if matches!(&round, Ok(o) if !o.last.net_error
+                        && !o.last.root_missing
+                        && !o.last.revoked
+                        && o.last.guard.is_none())
+                    {
+                        0
+                    } else {
+                        failures.saturating_add(1)
+                    };
+                    match round {
                         Ok(o) if o.last.net_error => {
                             eprintln!("eri-sync: the server is not reachable, trying again")
                         }
@@ -191,7 +203,11 @@ fn run(a: &[String]) -> Result<ExitCode, String> {
                         Ok(_) => {}
                         Err(e) => eprintln!("eri-sync: {e}"),
                     }
-                    if _events.is_some() {
+                    if failures > 0 {
+                        // events do not shorten a backoff: whatever they would wake up is failing anyway
+                        wait(backoff_secs(every, failures));
+                        while rx.try_recv().is_ok() {}
+                    } else if _events.is_some() {
                         // a burst of writes (a copy, a save) is let to settle, then the folder is looked at
                         if let Ok(()) = rx.recv_timeout(std::time::Duration::from_secs(every)) {
                             wait(1);
@@ -294,5 +310,29 @@ fn main() -> ExitCode {
             eprintln!("eri-sync: {e}");
             ExitCode::from(1)
         }
+    }
+}
+
+/// The pause of `watch` after `failures` rounds in a row that got nowhere: `every`, doubled each time, at most 15 minutes
+/// (and never below `every`, whatever the interval asked for).
+fn backoff_secs(every: u64, failures: u32) -> u64 {
+    const CAP: u64 = 900;
+    let every = every.max(1);
+    every
+        .saturating_mul(1u64 << failures.saturating_sub(1).min(16))
+        .min(CAP.max(every))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::backoff_secs;
+
+    #[test]
+    fn the_pause_doubles_and_stops_at_the_cap() {
+        let p: Vec<u64> = (1..=9).map(|f| backoff_secs(10, f)).collect();
+        assert_eq!(p, [10, 20, 40, 80, 160, 320, 640, 900, 900]);
+        assert_eq!(backoff_secs(10, u32::MAX), 900);
+        assert_eq!(backoff_secs(0, 3), 4);
+        assert_eq!(backoff_secs(2000, 5), 2000);
     }
 }
