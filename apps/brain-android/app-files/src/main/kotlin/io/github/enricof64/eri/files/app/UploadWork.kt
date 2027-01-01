@@ -3,6 +3,7 @@ package io.github.enricof64.eri.files.app
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
 import android.content.pm.ServiceInfo
 import android.os.Build
@@ -18,6 +19,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import io.github.enricof64.eri.files.UploadState
 import io.github.enricof64.eri.files.UploadWorkPlan
 import io.github.enricof64.eri.files.WorkNext
 import io.github.enricof64.eri.files.R
@@ -106,7 +108,33 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         }
         mgr.dismissFinished()
         container.sweepIncoming()
+        notifyBlocked(mgr.jobs.value.count { it.state == UploadState.BLOCKED })
         return Result.success()
+    }
+
+    /**
+     * Files that stopped and wait for a person (quota, a name clash, access, a source that is gone) would otherwise be found only by
+     * opening that folder again: one quiet notification says how many, and opens the app. It goes away when nothing is blocked.
+     */
+    private fun notifyBlocked(count: Int) {
+        val nm = applicationContext.getSystemService(NotificationManager::class.java)
+        if (count == 0) { nm.cancel(BLOCKED_ID); return }
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && nm.getNotificationChannel(BLOCKED_CHANNEL) == null) {
+                nm.createNotificationChannel(
+                    NotificationChannel(BLOCKED_CHANNEL, applicationContext.getString(R.string.upload_blocked_channel), NotificationManager.IMPORTANCE_DEFAULT),
+                )
+            }
+            val open = applicationContext.packageManager.getLaunchIntentForPackage(applicationContext.packageName)
+            val pending = open?.let { PendingIntent.getActivity(applicationContext, 0, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT) }
+            val n = NotificationCompat.Builder(applicationContext, BLOCKED_CHANNEL)
+                .setSmallIcon(R.drawable.ic_stat_files)
+                .setContentTitle(applicationContext.getString(R.string.upload_blocked_title))
+                .setContentText(applicationContext.getString(R.string.upload_blocked_text, count))
+                .setContentIntent(pending).setAutoCancel(true).setOnlyAlertOnce(true)
+                .build()
+            nm.notify(BLOCKED_ID, n)
+        } catch (e: SecurityException) { /* notifications are not allowed: nothing to do */ }
     }
 
     private suspend fun foreground(left: Int) {
@@ -134,5 +162,7 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
     private companion object {
         const val CHANNEL = "uploads"
         const val NOTIFICATION_ID = 7301
+        const val BLOCKED_CHANNEL = "uploads-blocked"
+        const val BLOCKED_ID = 7302
     }
 }

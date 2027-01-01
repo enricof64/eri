@@ -107,6 +107,24 @@ class AppTrashTest {
         assertEquals(2, trash.list().size)
     }
 
+    @Test fun dataWithoutANoteIsKeptAndAnEmptyShellIsSwept() {
+        val root = File(tmp, "trash").apply { mkdirs() }
+        val orphan = File(root, "1-0").apply { mkdirs() }.also { File(it, "data").writeText("bytes of Nova") }
+        val shell = File(root, "2-0").apply { mkdirs() }
+        orphan.setLastModified(now - 3 * day); shell.setLastModified(now - 3 * day)
+        assertEquals(1, trash.purgeExpired())
+        assertTrue(File(orphan, "data").exists(), "the bytes are the person's: not deleted for a missing note")
+        assertFalse(shell.exists())
+    }
+
+    @Test fun theNoteIsWrittenBeforeTheFileMoves() {
+        val f = file("late-luna.txt")
+        var seen = false
+        val t = AppTrash(File(tmp, "trash3"), { 5L }, 30, { from, to -> seen = File(to.parentFile, "meta").exists(); from.renameTo(to) }, { it.delete() })
+        assertNotNull(t.moveIn(f))
+        assertTrue(seen)
+    }
+
     private fun crossVolume(remove: (File) -> Boolean) = AppTrash(File(tmp, "trash2"), { 1_000L }, 30, { _, _ -> false }, remove)
 
     @Test fun crossVolumeMoveInRemovesTheOriginalAfterAWholeCopy() {

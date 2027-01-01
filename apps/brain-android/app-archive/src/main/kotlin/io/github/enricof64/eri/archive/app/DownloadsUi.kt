@@ -66,7 +66,7 @@ internal fun DownloadsScreen(app: ArchiveContainer, back: () -> Unit) {
         val profile = app.profiles.state.value.profiles.firstOrNull { it.id == f.profileId }
         val base = profile?.let { FilesEndpoint.resolve(it) }
         val token = profile?.let { app.profiles.token(it.id) }.orEmpty()
-        val remote = if (base == null) null else runCatching { NativeBackend(base, { token }, app.http).also { backend = it }.let { DownloadsRemote.read(it, f.space) } }.getOrNull()
+        val remote = if (base == null) null else io.github.enricof64.eri.files.runCatchingCancellable { NativeBackend(base, { token }, app.http).also { backend = it }.let { DownloadsRemote.read(it, f.space) } }.getOrNull()
         if (remote == null) message = R.string.dl_server_unreachable
         rows = DownloadsMerge.merge(f.label, local, remote.orEmpty(), showHidden)
     }
@@ -90,7 +90,7 @@ internal fun DownloadsScreen(app: ArchiveContainer, back: () -> Unit) {
                                 busyId = r.serverId ?: r.path
                                 message = null
                                 val file = if (r.serverId == null) File(folder!!.dir, r.path)
-                                else backend?.let { b -> runCatching { fetch(b, folder!!.space, r, ctx.cacheDir) }.getOrNull() }
+                                else backend?.let { b -> io.github.enricof64.eri.files.runCatchingCancellable { fetch(b, folder!!.space, r, ctx.cacheDir) }.getOrNull() }
                                 busyId = null
                                 if (file == null) message = R.string.dl_fetch_failed else viewFile(ctx, file)
                             }
@@ -118,18 +118,27 @@ private suspend fun fetch(b: FilesBackend, space: String, r: DownloadRow, cache:
     val dir = File(cache, "server-downloads").apply { mkdirs() }
     val target = File(dir, r.badge.filter { it.isLetterOrDigit() } + "-" + r.name.replace(Regex("[^A-Za-z0-9._ -]"), "_"))
     val tmp = File(dir, target.name + ".part")
-    tmp.outputStream().use { out ->
-        var offset = 0L
-        while (true) {
-            val chunk = b.readContent(space, r.serverId!!, offset, 4L * 1024 * 1024)
-            if (chunk.isEmpty()) break
-            out.write(chunk)
-            offset += chunk.size
-            if (offset >= r.size) break
+    // the revision is read first: every piece must be of it, and the whole must match its hash
+    val item = b.item(space, r.serverId!!)
+    val content = io.github.enricof64.eri.files.ContentCheck(item.hash)
+    try {
+        tmp.outputStream().use { out ->
+            var offset = 0L
+            while (true) {
+                val chunk = b.readContentOf(space, item.id, item.etag, offset, 4L * 1024 * 1024)
+                if (chunk.isEmpty()) break
+                content.feed(chunk)
+                out.write(chunk)
+                offset += chunk.size
+                if (offset >= r.size) break
+            }
         }
-    }
-    check(tmp.length() == r.size || r.size == 0L) { "short read" }
-    tmp.renameTo(target)
+        check(tmp.length() == r.size || r.size == 0L) { "short read" }
+        content.verify()
+    } catch (e: Throwable) { tmp.delete(); throw e }
+    // an old copy must not be opened as if it were the new one when the rename fails
+    target.delete()
+    check(tmp.renameTo(target)) { "cannot finish the download" }
     target
 }
 

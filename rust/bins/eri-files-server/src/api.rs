@@ -1772,7 +1772,10 @@ async fn upload_patch(
             .await
             .map_err(|_| err(StatusCode::INSUFFICIENT_STORAGE, "no_space", "write failed"))?;
     }
-    f.sync_all().await.ok();
+    // an fsync that fails is not "stored": the client must not move its offset past bytes that may not be on disk
+    f.sync_all()
+        .await
+        .map_err(|_| err(StatusCode::INSUFFICIENT_STORAGE, "no_space", "sync failed"))?;
     Ok((StatusCode::NO_CONTENT, [("Upload-Offset", n.to_string())]).into_response())
 }
 

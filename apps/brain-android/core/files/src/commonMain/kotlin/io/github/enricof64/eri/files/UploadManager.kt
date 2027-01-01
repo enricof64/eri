@@ -76,8 +76,9 @@ class UploadManager(
         if (r is EnqueueResult.Queued) {
             // a newer pick of the same path replaces a job that never reached a commit
             val old = q.supersededBy(job)
+            // a full disk or a damaged database: the person is told, nothing half-queued is left (the new job is saved before the old ones are cancelled)
+            try { store.save(job) } catch (e: CancellationException) { throw e } catch (e: Exception) { return EnqueueResult.Rejected(BlockReason.INTERNAL) }
             old.forEach { id -> store.load().firstOrNull { it.localId == id }?.let { store.save(UploadMachine.reduce(it, UploadEvent.Cancel)) } }
-            store.save(job)
             refresh()
             return EnqueueResult.Queued(job, old)
         }
