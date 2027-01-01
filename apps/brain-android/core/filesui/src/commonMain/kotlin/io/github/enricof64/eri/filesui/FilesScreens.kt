@@ -335,6 +335,11 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Uni
         // a failed reload keeps the list already known: the roles (and the "+") must not vanish because of one bad moment
         if (fresh !is FilesLoad.Failed || spaces !is FilesLoad.Ready) spaces = fresh
     }
+    // a pinned file that changed on the server, or whose download failed, is fetched again (only from a live listing: offline there is nothing to fetch from)
+    LaunchedEffect(state.entries, state.offline) {
+        val c = ctl.current ?: return@LaunchedEffect
+        if (state.offline == null && state.entries.isNotEmpty()) refreshPinnedCopies(env.pins, env.local, env.backend, c.space, state.entries, env.nowMs)
+    }
     // the capabilities the server states by itself (folder sharing) are asked once per screen; until it answers the action stays hidden
     var capsRev by remember { mutableStateOf(0) }
     LaunchedEffect(env) { env.backend.refreshCapabilities(); capsRev++ }
@@ -429,7 +434,7 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Uni
         scope.launch {
             val h = runCatching { env.local.fetch(env.backend, crumb.space, item) {} }.getOrNull()
             sharing = false
-            if (h == null) shareFailed = true else env.local.share(h, item.name)
+            if (h == null || handOff { env.local.share(h, item.name) } != null) shareFailed = true
         }
     }
     // editing office documents: Edit / View in a row's menu, "New document" in the "+"; the editor itself is OfficeHost's
@@ -798,7 +803,7 @@ private fun PreviewScreen(env: FilesEnv, req: PreviewRequest, embedded: Boolean 
                             scope.launch {
                                 val h = runCatching { env.local.fetch(env.backend, req.space, current) {} }.getOrNull()
                                 sharing = false
-                                if (h == null) shareFailed = true else env.local.share(h, current.name)
+                                if (h == null || handOff { env.local.share(h, current.name) } != null) shareFailed = true
                             }
                         }
                     })
@@ -866,8 +871,11 @@ private fun PreviewPage(env: FilesEnv, space: String, entry: Entry, sharedId: St
                 is PreviewContent.LocalFile -> localOrDetails(env, space, item, c.kind) { progress = it }
                 PreviewContent.Unknown -> PageState.Details(PreviewKind.UNKNOWN, null)
             }
-        } catch (e: FilesError) {
-            PageState.Failed(e)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // a FilesError, or what a full disk or the local index throws: a state with a retry, never a crash
+            PageState.Failed(e.toFilesError())
         }
     }
     Box(Modifier.fillMaxSize()) {
@@ -915,15 +923,18 @@ private fun DetailsCard(env: FilesEnv, space: String, entry: Entry, handle: Stri
     var h by remember(item.id, item.etag) { mutableStateOf(handle) }
     var busy by remember(item.id, item.etag) { mutableStateOf(false) }
     var failed by remember(item.id, item.etag) { mutableStateOf(false) }
+    // why the hand-off failed when it is more than "the copy could not be made": no app for this file
+    var handOffError by remember(item.id, item.etag) { mutableStateOf<FilesError?>(null) }
     var lastAct by remember(item.id, item.etag) { mutableStateOf<((String) -> Unit)?>(null) }
     val scope = rememberCoroutineScope()
     fun withFile(act: (String) -> Unit) {
         if (busy) return // a repeated tap must not start the same download twice
-        lastAct = act; busy = true; failed = false
+        lastAct = act; busy = true; failed = false; handOffError = null
         scope.launch {
             val ok = h ?: runCatching { env.local.fetch(env.backend, space, item) {} }.getOrNull()
             h = ok; busy = false
-            if (ok != null) act(ok) else failed = true
+            if (ok == null) failed = true
+            else handOff { act(ok) }?.let { handOffError = it; failed = true }
         }
     }
     Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
@@ -953,8 +964,9 @@ private fun DetailsCard(env: FilesEnv, space: String, entry: Entry, handle: Stri
             Text(stringResource(Res.string.share_preparing), style = MaterialTheme.typography.bodyMedium)
         }
         if (failed) Column(Modifier.padding(top = 16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(Res.string.share_failed), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
-            OutlinedButton({ lastAct?.let { withFile(it) } }) { Text(stringResource(Res.string.retry)) }
+            Text(handOffError?.let { stringResource(errorTextResource(it)) } ?: stringResource(Res.string.share_failed), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+            // nothing on the phone opens this file: trying again would not change that
+            if (handOffError !is FilesError.NoApp) OutlinedButton({ lastAct?.let { withFile(it) } }) { Text(stringResource(Res.string.retry)) }
         }
     }
 }

@@ -197,14 +197,16 @@ internal fun OfficeEditorScreen(env: FilesEnv, req: OfficeRequest, onClose: (sav
 @Composable
 private fun EditorProblem(env: FilesEnv, req: OfficeRequest, text: String, canRetry: Boolean, onRetry: () -> Unit, onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
+    var noApp by remember { mutableStateOf<io.github.enricof64.eri.files.FilesError?>(null) }
     Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(text, color = MaterialTheme.colorScheme.error, style = BrainType.reading)
+        noApp?.let { Text(stringResource(errorTextResource(it)), color = MaterialTheme.colorScheme.error, style = BrainType.reading) }
         if (canRetry) Button(onRetry) { Text(stringResource(Res.string.retry)) }
         // the same path as "Open with" of the details card: a local copy, then the system chooser
         if (env.local !== NoLocalFiles) OutlinedButton({
             scope.launch {
                 val h = runCatching { env.local.fetch(env.backend, req.space, req.item) {} }.getOrNull()
-                if (h != null) env.local.openWith(h, req.item.name)
+                if (h != null) noApp = handOff { env.local.openWith(h, req.item.name) }
             }
         }) { Text(stringResource(Res.string.office_open_other)) }
         TextButton(onClose) { Text(stringResource(Res.string.close)) }

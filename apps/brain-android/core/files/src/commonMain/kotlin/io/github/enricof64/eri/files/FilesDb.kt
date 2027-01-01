@@ -172,6 +172,18 @@ class LocalFileIndex(private val db: SqlDb, private val owner: String, private v
         return gone
     }
 
+    /** Whether the item is pinned ("keep on this device"): its copy belongs in storage the system does not purge. */
+    fun isPinned(space: String, itemId: String): Boolean = pins.all().any { it.space == space && it.itemId == itemId }
+
+    /** The indexed copies of the pinned items, so a platform can move them to storage that survives a cache purge. */
+    fun pinnedFiles(): List<LocalFile> {
+        val pinned = pins.all().map { it.space + "/" + it.itemId }.toSet()
+        if (pinned.isEmpty()) return emptyList()
+        return db.query("SELECT * FROM local_file WHERE owner = ?", listOf(owner)) {
+            LocalFile(it.string("space"), it.string("item_id"), it.string("etag"), it.string("file"), it.long("size"), it.long("last_used"))
+        }.filter { (it.space + "/" + it.itemId) in pinned }
+    }
+
     /** Forgets every copy of an item (it was unpinned and deleted, or is gone from the server); returns the file names. */
     fun forget(space: String, itemId: String): List<String> {
         val files = db.query("SELECT file FROM local_file WHERE owner = ? AND space = ? AND item_id = ?", listOf(owner, space, itemId)) { it.string("file") }

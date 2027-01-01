@@ -100,6 +100,8 @@
     <string name="error_files_timeout">Il server ci ha messo troppo a rispondere.</string>
     <string name="error_files_decode">La risposta del server non è stata capita: forse serve aggiornare l'app.</string>
     <string name="error_files_capability_missing">Questo archivio non supporta l'azione.</string>
+    <string name="error_files_local_copy">Non è stato possibile salvare questo file sul dispositivo. Controlla che ci sia spazio libero e riprova.</string>
+    <string name="error_files_no_app">Nessuna app su questo dispositivo può aprire questo tipo di file.</string>
     <string name="error_files_lifetime_cap">Questo link ha già la durata massima consentita. Creane uno nuovo.</string>
     <string name="error_files_not_active">Questo link è terminato (scaduto o revocato) e non si può modificare. Creane uno nuovo.</string>
     <string name="error_files_changed">Un file è cambiato mentre il link veniva creato. Riprova.</string>

@@ -87,6 +87,8 @@
   "error.files.timeout": "The server took too long to answer.",
   "error.files.decode": "The server's answer was not understood — the app may need an update.",
   "error.files.capability_missing": "This storage does not support that action.",
+  "error.files.local_copy": "This file could not be saved on this device. Check that there is free space, then try again.",
+  "error.files.no_app": "No app on this device can open this kind of file.",
   "error.files.lifetime_cap": "This link already has the longest life it can have. Create a new link instead.",
   "error.files.not_active": "This link has ended (expired or revoked) and cannot be changed. Create a new link instead.",
   "error.files.changed": "A file changed while the link was being made. Try again.",

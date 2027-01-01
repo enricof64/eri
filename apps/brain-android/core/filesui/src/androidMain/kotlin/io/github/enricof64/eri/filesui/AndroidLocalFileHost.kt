@@ -139,7 +139,11 @@ class AndroidLocalFileHost(
     private val nowMs: () -> Long = { System.currentTimeMillis() },
     private val pdf: PdfEngine = PlatformPdfEngine,
 ) : LocalFileHost {
+    /** The folder of the cache copies (the system may empty it) and the one of the pinned copies (it does not). */
     private val dir get() = File(context.cacheDir, "eri-files").also { it.mkdirs() }
+    private val pinnedDir get() = File(context.filesDir, "eri-files-pinned").also { it.mkdirs() }
+    private val store by lazy { LocalCopyStore(dir, pinnedDir) }
+    private val migrated = AtomicBoolean(false)
 
     /** One download per destination at a time: two callers used to share one `.part` file and trample each other. */
     private val gate = LocalCopyGate()
@@ -148,31 +152,8 @@ class AndroidLocalFileHost(
         withContext(Dispatchers.IO) {
             val name = safeName(space, item)
             gate.lockFor(name).withLock {
-                index.find(space, item.id, item.etag, nowMs())?.let { f ->
-                    File(dir, f.file).takeIf { it.isFile && it.length() == f.size }?.let { return@withLock it.absolutePath }
-                }
-                val part = File(dir, "$name.part")
-                val out = File(dir, name)
-                try {
-                    var offset = if (part.isFile) part.length().coerceAtMost(item.size) else 0L
-                    if (offset == 0L) part.delete()
-                    val chunk = 1L shl 20
-                    FileOutputStream(part, offset > 0).buffered().use { o ->
-                        while (offset < item.size) {
-                            val b = backend.readContent(space, item.id, offset, minOf(chunk, item.size - offset))
-                            if (b.isEmpty()) break
-                            o.write(b); offset += b.size
-                            onProgress(if (item.size > 0) offset.toFloat() / item.size else 1f)
-                        }
-                    }
-                    if (offset != item.size) throw FilesError.Other("local_copy", 0, "the server stopped before the end of the file")
-                    finishLocalCopy(part, out, item.size)
-                } catch (e: CancellationException) {
-                    part.delete()
-                    throw e
-                }
-                index.record(LocalFile(space, item.id, item.etag, name, out.length(), nowMs())).forEach { File(dir, it).delete() }
-                out.absolutePath
+                if (migrated.compareAndSet(false, true)) runCatching { store.migrate(index.pinnedFiles().map { it.file }) }
+                fetchLocalCopy(store, index, backend, space, item, name, nowMs, onProgress).absolutePath
             }
         }
 
@@ -253,7 +234,7 @@ class AndroidLocalFileHost(
     /** Only the files this host itself downloaded (its cache folder): a forged handle must not read another file of the app. */
     override fun readLocal(handle: String, maxBytes: Int): ByteArray? = runCatching {
         val f = File(handle)
-        if (!f.canonicalPath.startsWith(dir.canonicalPath + File.separator) || !f.isFile || f.length() > maxBytes) null else f.readBytes()
+        if (!store.owns(f) || !f.isFile || f.length() > maxBytes) null else f.readBytes()
     }.getOrNull()
 
     @Composable
@@ -279,7 +260,7 @@ class AndroidLocalFileHost(
     override fun forget(space: String, itemId: String) {
         val prefix = "${space}_${itemId}_".map { if (it.isLetterOrDigit() || it == '-') it else '_' }.joinToString("")
         dir.listFiles()?.filter { it.name.startsWith(prefix) && it.name.endsWith(".preview.pdf") }?.forEach { it.delete() }
-        index.forget(space, itemId).forEach { File(dir, it).delete() }
+        index.forget(space, itemId).forEach { store.delete(it) }
     }
 
     private fun safeName(space: String, item: FileItem): String {
@@ -333,8 +314,10 @@ class AndroidLocalFileHost(
     override fun openWith(handle: String, name: String) = send(handle, name, Intent.ACTION_VIEW)
     override fun share(handle: String, name: String) = send(handle, name, Intent.ACTION_SEND)
 
+    /** A failure is a [FilesError] ([FilesError.NoApp] when nothing on the phone opens the file): the screen shows its text, the app does not close. */
     private fun send(handle: String, name: String, action: String) {
-        val uri: Uri = FileProvider.getUriForFile(context, context.packageName + ".erifiles", File(handle))
+        val uri: Uri = try { FileProvider.getUriForFile(context, context.packageName + ".erifiles", File(handle)) }
+            catch (e: IllegalArgumentException) { throw FilesError.LocalCopy("the file is not where the app keeps its copies", e) }
         val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase()) ?: "application/octet-stream"
         val i = Intent(action).apply {
             if (action == Intent.ACTION_SEND) { type = mime; putExtra(Intent.EXTRA_STREAM, uri) } else setDataAndType(uri, mime)
@@ -342,6 +325,12 @@ class AndroidLocalFileHost(
             // the chooser passes the read grant on to the app picked only through the clip data
             clipData = android.content.ClipData.newRawUri(name, uri)
         }
-        context.startActivity(if (action == Intent.ACTION_SEND) Intent.createChooser(i, name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) else i)
+        try {
+            context.startActivity(if (action == Intent.ACTION_SEND) Intent.createChooser(i, name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) else i)
+        } catch (e: android.content.ActivityNotFoundException) {
+            throw FilesError.NoApp("no app handles $mime", e)
+        } catch (e: SecurityException) {
+            throw FilesError.NoApp("the app chosen refused the file", e)
+        }
     }
 }

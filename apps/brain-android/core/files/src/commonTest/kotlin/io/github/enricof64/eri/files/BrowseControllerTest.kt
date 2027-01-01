@@ -105,4 +105,15 @@ class BrowseNavTest {
         assertEquals(first.state.value.entries.map { it.path }, second.state.value.entries.map { it.path })
         assertTrue(second.back(), "the stack is whole: back goes to the space")
     }
+
+    @Test fun dueAreTheListedPinnedFilesOfThatSpaceOnly() {
+        val pinned = Pin("alice", "i1", "a.pdf", "1-aa", 10, 0)
+        val other = Pin("bob", "i2", "b.pdf", "1-bb", 10, 0)
+        val a = Entry(FileItem(id = "i1", name = "a.pdf", etag = "2-cc"), "a.pdf")
+        val folder = Entry(FileItem(id = "i1", name = "d", isDir = true), "d")
+        val loose = Entry(FileItem(id = "i3", name = "c.pdf", etag = "1-dd"), "c.pdf")
+        assertEquals(listOf(pinned to a), PinSweep.due(listOf(pinned, other), "alice", listOf(a, loose)))
+        assertTrue(PinSweep.due(listOf(pinned), "alice", listOf(folder)).isEmpty(), "a folder is never fetched")
+        assertTrue(PinSweep.due(listOf(other), "alice", listOf(a)).isEmpty(), "a pin of another space is not this listing's")
+    }
 }

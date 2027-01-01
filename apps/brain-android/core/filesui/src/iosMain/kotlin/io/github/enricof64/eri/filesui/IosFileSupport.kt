@@ -9,6 +9,7 @@ import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.convert
 import kotlinx.cinterop.usePinned
 import kotlinx.cinterop.useContents
+import io.github.enricof64.eri.files.FilesError
 import platform.CoreGraphics.CGSizeMake
 import platform.Foundation.NSApplicationSupportDirectory
 import platform.Foundation.NSData
@@ -66,11 +67,21 @@ internal object IosFiles {
 
     fun copy(from: String, to: String): Boolean { fm.removeItemAtPath(to, null); return fm.copyItemAtPath(from, to, null) }
 
-    /** Appends [bytes] to [path] (created when missing). */
+    /**
+     * Appends [bytes] to [path] (created when missing). A write that fails (a full disk) is a [FilesError.LocalCopy], never silence:
+     * the result of every Foundation call is checked, and the file must have grown by exactly [bytes]. It may hold a partial tail
+     * after a failure: the caller removes the file.
+     */
     fun append(path: String, bytes: ByteArray) {
-        if (!exists(path)) fm.createFileAtPath(path, null, null)
-        val h = NSFileHandle.fileHandleForWritingAtPath(path) ?: error("cannot write $path")
-        try { h.seekToEndReturningOffset(null, null); h.writeData(bytes.toNSData(), null) } finally { h.closeAndReturnError(null) }
+        if (!exists(path) && !fm.createFileAtPath(path, null, null)) throw FilesError.LocalCopy("cannot create the file")
+        val before = size(path)
+        val h = NSFileHandle.fileHandleForWritingAtPath(path) ?: throw FilesError.LocalCopy("cannot open the file for writing")
+        val written = try {
+            h.seekToEndReturningOffset(null, null) && h.writeData(bytes.toNSData(), null)
+        } finally {
+            h.closeAndReturnError(null)
+        }
+        if (!written || size(path) != before + bytes.size) throw FilesError.LocalCopy("the write did not complete")
     }
 
     /** Up to [max] bytes of [path] from [offset]; empty when the file is gone. */

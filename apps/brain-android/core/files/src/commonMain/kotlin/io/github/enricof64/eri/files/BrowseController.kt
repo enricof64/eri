@@ -171,6 +171,16 @@ class BrowseController(
 object PinSweep {
     fun stale(pins: List<Pin>, current: Map<String, Entry?>): List<Pin> =
         pins.filter { Pins.status(it, current[it.space + "/" + it.itemId]) != PinStatus.UP_TO_DATE }
+
+    /**
+     * The pinned files among [listed] (a folder of [space] as the server lists it now), as they are now: each must hold a local copy of
+     * THIS revision. One that is new (the file changed), or whose first download failed, is fetched again; the host answers at once when
+     * the copy is already there. Folders and unpinned files are left out.
+     */
+    fun due(pins: List<Pin>, space: String, listed: List<Entry>): List<Pair<Pin, Entry>> {
+        val mine = pins.filter { it.space == space }.associateBy { it.itemId }
+        return listed.filter { !it.item.isDir }.mapNotNull { e -> mine[e.item.id]?.let { it to e } }
+    }
 }
 
 /**

@@ -48,8 +48,10 @@ class IosSharedFiles : SharedFilesSource {
                     }
                     is SharedItem.Link -> {
                         val to = "$dir/${NSUUIDName.next()}-link"
-                        IosFiles.append(to, p.bytes)
-                        out += IncomingFile(IosNameNormalizer.nfc(p.name), IosFiles.size(to), to)
+                        // a write that fails (a full disk) skips this link and leaves no truncated file behind
+                        if (runCatching { IosFiles.append(to, p.bytes) }.onFailure { IosFiles.delete(to) }.isSuccess) {
+                            out += IncomingFile(IosNameNormalizer.nfc(p.name), IosFiles.size(to), to)
+                        }
                     }
                 }
             }

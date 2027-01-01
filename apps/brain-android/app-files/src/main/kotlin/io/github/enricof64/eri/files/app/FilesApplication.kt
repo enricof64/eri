@@ -161,11 +161,14 @@ class FilesContainer(private val context: Context) {
     private fun wipeLocal(owner: String) {
         val wiped = FilesOwnerData.wipe(db, owner)
         val dir = File(context.cacheDir, "eri-files")
-        wiped.localCopies.forEach { File(dir, it).delete() }
+        // the pinned copies live in app storage, not in the cache: they belong to the profile too
+        val pinnedDir = File(context.filesDir, "eri-files-pinned")
+        wiped.localCopies.forEach { File(dir, it).delete(); File(pinnedDir, it).delete() }
         wiped.uploadSources.forEach { incoming.discard(it) }
         if (profiles.state.value.profiles.isEmpty()) {
             // nobody is left: partial downloads and every shared-in copy go too
             dir.deleteRecursively()
+            pinnedDir.deleteRecursively()
             incoming.deleteAll()
         }
     }

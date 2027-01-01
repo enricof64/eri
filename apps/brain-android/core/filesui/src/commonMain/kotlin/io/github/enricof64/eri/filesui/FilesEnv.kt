@@ -105,6 +105,17 @@ interface LocalFileHost {
     fun readLocal(handle: String, maxBytes: Int): ByteArray? = null
 }
 
+/** Any failure of a local-copy step as a [FilesError] the screens know how to show (a full disk, a storage or index error); a [FilesError] stays as it is. */
+internal fun Throwable.toFilesError(): io.github.enricof64.eri.files.FilesError =
+    this as? io.github.enricof64.eri.files.FilesError ?: io.github.enricof64.eri.files.FilesError.LocalCopy(message ?: this::class.simpleName.orEmpty(), this)
+
+/**
+ * Hands a local copy to another app ("Open with", Share). Null when it went out; the [io.github.enricof64.eri.files.FilesError] when
+ * the phone has no app for it or refused: the screen shows its text, the app does not close.
+ */
+internal inline fun handOff(block: () -> Unit): io.github.enricof64.eri.files.FilesError? =
+    try { block(); null } catch (e: io.github.enricof64.eri.files.FilesError) { e }
+
 /** A file the person picked to upload: [ref] is opaque to the app (a content URI) and goes to [UploadSource.read]. */
 class PickedFile(val name: String, val size: Long, val ref: String)
 
