@@ -151,11 +151,13 @@ private fun SendTo(app: FilesContainer, intent: Intent, active: io.github.enrico
     // saved with the screen: a rotation does not copy everything a second time (the copies live in private storage, the list is only their names)
     var saved by rememberSaveable(intent) { mutableStateOf<String?>(null) }
     val ctx = LocalContext.current
+    // read in composition (lint: no resource lookups through LocalContext inside effects); the count is filled in below
+    val someFailed = stringResource(R.string.share_some_failed, 0)
     LaunchedEffect(intent) {
         if (saved == null) {
             val batch = app.incoming.receiveBatch(intent)
             saved = IncomingSaved.encode(batch.files)
-            if (batch.failed > 0) Toast.makeText(ctx, ctx.getString(R.string.share_some_failed, batch.failed), Toast.LENGTH_LONG).show()
+            if (batch.failed > 0) Toast.makeText(ctx, someFailed.replaceFirst("0", batch.failed.toString()), Toast.LENGTH_LONG).show()
         }
     }
     saved?.let { s -> ShareToFilesScreen(env, IncomingSaved.decode(s), onDone) }
