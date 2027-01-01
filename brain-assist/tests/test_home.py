@@ -111,7 +111,7 @@ def test_overview_summarizes_rooms_and_hides_noise(fake):
     assert len(out) < 1500
 
 
-def test_query_temperatura_matches_italian_and_groups_by_room(fake):
+def test_query_temperatura_matches_italian_and_groups_by_room(fake, frozen_dates):
     _mock(fake)
     out = run("home_state", {"query": "temperatura"})
     assert "[Kitchen]" in out and "Weather Station Main Temperature: 27.3 °C" in out
@@ -275,7 +275,7 @@ def test_dates_have_weekday_computed_in_code(monkeypatch):
     config.reset()
 
 
-def test_alarm_says_at_least_since(fake):
+def test_alarm_says_at_least_since(fake, frozen_dates):
     from assist.tools import home
     out = home._fmt(S("alarm_control_panel.casa", "armed_away", "Allarme casa",
                         changed="2026-10-04T15:59:00+00:00"))

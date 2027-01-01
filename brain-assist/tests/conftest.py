@@ -676,3 +676,16 @@ def _mail_trace_passthrough(request, monkeypatch):
     async def passthrough(acc, mid, m, *, folder="INBOX"):
         return m
     monkeypatch.setattr(himalaya, "add_raw_trace", passthrough)
+
+
+@pytest.fixture
+def frozen_dates(monkeypatch):
+    """Freeze the clock that assist.dates uses as "today" (2026-10-07 12:00, Paris).
+    Tests with fixed dates in the text ("domenica 4 ottobre", no year) need it:
+    the year is printed only when it differs from the current one."""
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    from assist import dates
+    fixed = datetime(2026, 10, 7, 12, 0, tzinfo=ZoneInfo("Europe/Paris"))
+    monkeypatch.setattr(dates, "_now", lambda now, zone: (now or fixed).astimezone(zone))
+    return fixed
