@@ -38,6 +38,15 @@ import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.stringResource
 import platform.Foundation.NSURL
 import platform.Foundation.NSUUID
+import platform.PhotosUI.PHPickerConfiguration
+import platform.PhotosUI.PHPickerResult
+import platform.PhotosUI.PHPickerViewController
+import platform.PhotosUI.PHPickerViewControllerDelegateProtocol
+import platform.darwin.dispatch_get_main_queue
+import platform.darwin.dispatch_group_create
+import platform.darwin.dispatch_group_enter
+import platform.darwin.dispatch_group_leave
+import platform.darwin.dispatch_group_notify
 import platform.UIKit.UIDocumentPickerDelegateProtocol
 import platform.UIKit.UIDocumentPickerViewController
 import platform.UniformTypeIdentifiers.UTTypeItem
@@ -226,6 +235,47 @@ class IosLocalFileHost(
         top.presentViewController(picker, animated = true, completion = null)
     }
 
+    // ---- Upload photos: the system photo picker (PHPicker). It runs out of process and hands back only what the person picked, so the
+    // app needs no permission for the library. The file it lends is deleted when the callback returns, so it is adopted INSIDE the callback.
+
+    @Composable
+    override fun rememberPhotoPicker(onPicked: (List<PickedFile>) -> Unit): (() -> Unit)? {
+        val callback = remember { Holder(onPicked) }.also { it.onPicked = onPicked }
+        return { presentPhotos(callback) }
+    }
+
+    private var photoDelegate: PhotoPickerDelegate? = null
+
+    private fun presentPhotos(h: Holder) {
+        val top = IosFiles.topViewController() ?: return
+        val config = PHPickerConfiguration()
+        config.selectionLimit = 0L // no limit; the default filter is photos and videos
+        val picker = PHPickerViewController(configuration = config)
+        val d = PhotoPickerDelegate { results -> receivePhotos(results, h) }.also { photoDelegate = it }
+        picker.delegate = d
+        top.presentViewController(picker, animated = true, completion = null)
+    }
+
+    private fun receivePhotos(results: List<PHPickerResult>, h: Holder) {
+        if (results.isEmpty()) return
+        // each callback owns one slot, so the threads it runs on never write the same cell
+        val out = arrayOfNulls<PickedFile>(results.size)
+        val group = dispatch_group_create()
+        results.forEachIndexed { i, r ->
+            val provider = r.itemProvider
+            val type = if (provider.hasItemConformingToTypeIdentifier("public.movie")) "public.movie" else "public.image"
+            dispatch_group_enter(group)
+            provider.loadFileRepresentationForTypeIdentifier(type) { url, error ->
+                try {
+                    if (url != null && error == null) out[i] = adopt(url)
+                } finally {
+                    dispatch_group_leave(group)
+                }
+            }
+        }
+        dispatch_group_notify(group, dispatch_get_main_queue()) { h.onPicked(out.filterNotNull()) }
+    }
+
     /** Moves a picked copy to `outgoing/<id>/<NFC name>`: iOS volumes may hand back decomposed (NFD) names, the server compares NFC. */
     private fun adopt(url: NSURL): PickedFile? {
         val src = url.path ?: return null
@@ -281,6 +331,13 @@ class IosLocalFileHost(
     override fun uploadSource(): UploadSource = object : UploadSource {
         override suspend fun read(source: String, offset: Long, max: Int): ByteArray =
             withContext(Dispatchers.Default) { IosFiles.read(source, offset, max) }
+    }
+}
+
+private class PhotoPickerDelegate(private val done: (List<PHPickerResult>) -> Unit) : NSObject(), PHPickerViewControllerDelegateProtocol {
+    override fun picker(picker: PHPickerViewController, didFinishPicking: List<*>) {
+        picker.dismissViewControllerAnimated(true, completion = null)
+        done(didFinishPicking.filterIsInstance<PHPickerResult>())
     }
 }
 

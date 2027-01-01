@@ -3,6 +3,7 @@
     <string name="action_add">Aggiungi</string>
     <string name="action_new_folder">Nuova cartella</string>
     <string name="action_upload">Carica file</string>
+    <string name="action_upload_photos">Carica foto</string>
     <string name="action_save_downloads">Salva in Download</string>
     <string name="action_rename">Rinomina</string>
     <string name="action_trash">Sposta nel cestino</string>
@@ -13,6 +14,8 @@
     <string name="trash_confirm">Spostare %1$s nel cestino? Potrai ripristinarlo dal cestino.</string>
     <string name="write_unknown">Non so dire se è stato fatto. Controlla la cartella, oppure controlla di nuovo.</string>
     <string name="write_check_again">Controlla di nuovo</string>
+    <string name="write_waiting">Nessuna connessione. La nuova cartella verrà creata quando torna la rete; questa schermata continua a riprovare.</string>
+    <string name="write_try_now">Riprova ora</string>
     <string name="upload_needs_you">Serve il tuo intervento</string>
     <string name="upload_in_doubt">Verifico che sia arrivato</string>
     <string name="upload_dismiss">Chiudi</string>
@@ -157,7 +160,8 @@
     <string name="share_folder_grant">Condividi</string>
     <string name="share_folder_remove">Togli l'accesso</string>
     <string name="share_folder_no_effect">%1$s ha già questo accesso dall'alto: non cambia nulla.</string>
-    <string name="share_folder_invalid">Non è un nome con cui si può condividere</string>
+    <string name="share_folder_invalid">Scrivi il nome di condivisione della persona (per esempio \"nova\"): solo lettere, cifre, - _ . e senza spazi.</string>
+    <string name="share_folder_invalid_email">Qui non funziona un indirizzo email. Scrivi il nome di condivisione della persona (per esempio \"nova\"), non l'indirizzo.</string>
     <string name="share_folder_note">Una persona vede solo questa cartella e ciò che contiene. Puoi dare accesso in lettura o in scrittura.</string>
     <string name="shared_folders_title">Cartelle condivise</string>
     <string name="shared_folders_empty">Nessuna singola cartella è condivisa con te per ora.</string>

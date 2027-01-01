@@ -33,6 +33,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.ViewList
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -179,6 +180,8 @@ fun FilesRoot(env: FilesEnv, openAt: String? = null, openInvitations: Boolean = 
     val tab = Tab.entries[tabIndex.coerceIn(0, Tab.entries.size - 1)]
     fun selectTab(t: Tab) { tabIndex = t.ordinal }
     var inbox by remember(env, openInvitations) { mutableStateOf(openInvitations) }
+    // goes up each time the invitations inbox closes: "Shared" asks the server again, so an accepted offer shows at once
+    var sharedEpoch by remember { mutableStateOf(0) }
     var devices by remember(env) { mutableStateOf(false) }
     var preview by remember { mutableStateOf<PreviewRequest?>(null) }
     // reset with the environment: a saved address rebuilds it, and the screens close by themselves
@@ -230,7 +233,7 @@ fun FilesRoot(env: FilesEnv, openAt: String? = null, openInvitations: Boolean = 
                     when (tab) {
                         Tab.FILES -> FilesTab(env, ctl, { server = true }, { selectTab(Tab.SHARED) }, { settings = true }, { about = true }) { preview = it }
                         Tab.SEARCH -> SearchTab(env, { e -> selectTab(Tab.FILES); ctl.pendingFolder = io.github.enricof64.eri.files.Crumb(e.item.space.orEmpty(), e.item.id, e.path, e.item.name) }) { preview = it }
-                        Tab.SHARED -> SharedTab(env, { space -> selectTab(Tab.FILES); ctl.pendingSpace = space }, { inbox = true }, { devices = true }) { f -> selectTab(Tab.FILES); ctl.pendingShared = f }
+                        Tab.SHARED -> SharedTab(env, sharedEpoch, { space -> selectTab(Tab.FILES); ctl.pendingSpace = space }, { inbox = true }, { devices = true }) { f -> selectTab(Tab.FILES); ctl.pendingShared = f }
                     }
                 }
                 if (pane) Row(Modifier.fillMaxSize()) {
@@ -254,7 +257,7 @@ fun FilesRoot(env: FilesEnv, openAt: String? = null, openInvitations: Boolean = 
         BrainPushVisibility(server) { FilesServerScreen(env) { server = false } }
         BrainPushVisibility(links) { MyLinksScreen(env) { links = false } }
         if (about) AboutDialog(env) { about = false }
-        BrainPushVisibility(inbox) { InvitationsScreen(env) { inbox = false } }
+        BrainPushVisibility(inbox) { InvitationsScreen(env) { inbox = false; sharedEpoch++ } }
         BrainPushVisibility(devices) { DevicesScreen(env) { devices = false } }
         env.devices?.let { de -> BrainPushVisibility(netDevices) { NetDevicesScreen(de) { netDevices = false } } }
     }
@@ -400,18 +403,21 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Uni
             when (val r = call()) {
                 is WriteResult.Done -> { notice = null; ctl.refresh() }
                 is WriteResult.Failed -> notice = WriteNotice.Failed(r.error)
-                is WriteResult.Unknown -> { notice = WriteNotice.Unknown(r.op); ctl.refresh() }
+                is WriteResult.Unknown -> { notice = lostAnswer(r.op); ctl.refresh() }
             }
         }
     }
     val uploads = env.uploads
-    val pick = if (uploads != null && may(FilesAction.UPLOAD)) env.local.rememberFilePicker { files ->
+    fun queueFiles(files: List<PickedFile>) {
         for (f in files) {
-            val r = uploads.enqueue(crumb.space, crumb.path, f.name, f.size, f.ref, siblings)
+            val r = uploads?.enqueue(crumb.space, crumb.path, f.name, f.size, f.ref, siblings)
             if (r is EnqueueResult.Rejected) notice = WriteNotice.Failed(FilesError.NameExists())
         }
         env.kickUploads?.invoke()
-    } else null
+    }
+    val pick = if (uploads != null && may(FilesAction.UPLOAD)) env.local.rememberFilePicker { files -> queueFiles(files) } else null
+    // "Upload photos": the system photo picker, into the same queue
+    val photos = if (uploads != null && may(FilesAction.UPLOAD)) env.local.rememberPhotoPicker { files -> queueFiles(files) } else null
     // "Scan document": the platform's scanner hands back a PDF that goes through the same queue as an upload
     val scan = if (uploads != null && may(FilesAction.UPLOAD)) env.local.rememberDocumentScanner { f ->
         val r = uploads.enqueue(crumb.space, crumb.path, f.name, f.size, f.ref, siblings)
@@ -442,7 +448,7 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Uni
     val officeNew = office != null && env.local.canEditOffice && may(FilesAction.NEW_OFFICE)
     var newOffice by remember { mutableStateOf<io.github.enricof64.eri.files.OfficeEditing.NewKind?>(null) }
     office?.closed?.value?.let { n -> LaunchedEffect(n) { if (n > 0) ctl.refresh() } }
-    val canAdd = may(FilesAction.CREATE_FOLDER) || pick != null || scan != null || officeNew
+    val canAdd = may(FilesAction.CREATE_FOLDER) || pick != null || photos != null || scan != null || officeNew
     // the demo has no upload queue: the entries are still listed so the menu looks like the real one, and say why they do nothing
     val demoOnly = env.demo && pick == null
     var demoNote by remember { mutableStateOf(false) }
@@ -501,6 +507,13 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Uni
         if (sharedRoot != null && sharedRoot.spaceRole == SpaceRole.WRITE) {
             Text(stringResource(Res.string.shared_root_note), Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = BrainType.meta, color = BrainTheme.colors.t3)
         }
+        AutoSettleWaiting(notice, { op -> writer.settle(op) }) { r ->
+            when (r) {
+                is WriteResult.Failed -> notice = WriteNotice.Failed(r.error)
+                else -> notice = null
+            }
+            scope.launch { ctl.refresh() }
+        }
         notice?.let { n -> WriteNoticeBox(n, { op -> write { writer.settle(op) } }) { notice = null } }
         if (uploads != null) {
             val jobs by uploads.jobs.collectAsState()
@@ -551,6 +564,7 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Uni
         FloatingActionButton({ addMenu = true }, shape = CircleShape, containerColor = BrainTheme.colors.t1, contentColor = BrainTheme.colors.bg) { Icon(Icons.Rounded.Add, stringResource(Res.string.action_add)) }
         DropdownMenu(addMenu, { addMenu = false }) {
             if (pick != null) DropdownMenuItem({ Text(stringResource(Res.string.action_upload)) }, { addMenu = false; pick() }, leadingIcon = { Icon(Icons.Rounded.UploadFile, null) })
+            if (photos != null) DropdownMenuItem({ Text(stringResource(Res.string.action_upload_photos)) }, { addMenu = false; photos() }, leadingIcon = { Icon(Icons.Rounded.PhotoLibrary, null) })
             if (demoOnly) DropdownMenuItem({ Text(stringResource(Res.string.action_upload)) }, { addMenu = false; demoNote = true }, leadingIcon = { Icon(Icons.Rounded.UploadFile, null) })
             if (demoOnly && scan == null) DropdownMenuItem({ Text(stringResource(Res.string.action_scan_document)) }, { addMenu = false; demoNote = true }, leadingIcon = { Icon(Icons.Rounded.DocumentScanner, null) })
             if (scan != null) DropdownMenuItem({ Text(stringResource(Res.string.action_scan_document)) }, { addMenu = false; scan() }, leadingIcon = { Icon(Icons.Rounded.DocumentScanner, null) })
@@ -731,16 +745,16 @@ private fun EntryRow(env: FilesEnv, space: String, e: Entry, modifier: Modifier,
 // ---------------------------------------------------------------------------------------------- shared
 
 @Composable
-private fun SharedTab(env: FilesEnv, openSpace: (String) -> Unit, openInbox: () -> Unit, openDevices: () -> Unit, openFolder: (SharedFolder) -> Unit) {
+private fun SharedTab(env: FilesEnv, epoch: Int, openSpace: (String) -> Unit, openInbox: () -> Unit, openDevices: () -> Unit, openFolder: (SharedFolder) -> Unit) {
     var reload by remember { mutableStateOf(0) }
-    val spaces by produceState<FilesLoad<List<Space>>?>(null, env, reload) { value = null; value = env.repo.spaces() }
+    val spaces by produceState<FilesLoad<List<Space>>?>(null, env, reload, epoch) { value = null; value = env.repo.spaces() }
     when (val s = spaces) {
         null -> BrainLoading(stringResource(Res.string.loading_desc), rows = 4)
         is FilesLoad.Failed -> ErrorBox(s.error) { reload++ }
         is FilesLoad.Ready -> {
             val shared = s.data.filter { it.spaceRole != SpaceRole.OWNER && !it.folderOnly }
             Column {
-                InvitationsDoors(env, openInbox, openDevices)
+                InvitationsDoors(env, epoch, openInbox, openDevices)
                 Text(stringResource(Res.string.shared_note), Modifier.padding(16.dp), style = BrainType.meta, color = BrainTheme.colors.t3)
                 if (shared.isEmpty()) Text(stringResource(Res.string.shared_empty), Modifier.padding(horizontal = 16.dp))
                 LazyColumn {
@@ -752,7 +766,7 @@ private fun SharedTab(env: FilesEnv, openSpace: (String) -> Unit, openInbox: () 
                         )
                     }
                     // folders shared one by one: drawn only when the server has the route
-                    item { SharedFoldersSection(env, openFolder) }
+                    item { SharedFoldersSection(env, epoch, openFolder) }
                 }
             }
         }

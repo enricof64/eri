@@ -13,22 +13,28 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.enricof64.eri.files.FileItem
 import io.github.enricof64.eri.files.FileOp
 import io.github.enricof64.eri.files.FilesError
 import io.github.enricof64.eri.files.FilePath
+import io.github.enricof64.eri.files.WriteResult
 import io.github.enricof64.eri.files.UploadJob
 import io.github.enricof64.eri.files.UploadState
 import io.github.enricof64.eri.filesui.resources.*
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
+import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -52,6 +58,30 @@ internal sealed interface WriteDialog {
 internal sealed interface WriteNotice {
     data class Failed(val error: FilesError) : WriteNotice
     data class Unknown(val op: FileOp) : WriteNotice
+    /** A new folder whose answer is missing (usually no network): the SAME operation (same id, so no duplicate) is sent again by itself until the server answers. */
+    data class Waiting(val op: FileOp) : WriteNotice
+}
+
+/** How often a waiting write is asked again. */
+private const val WAITING_RETRY_MS = 10_000L
+
+/** What a lost answer becomes: a new folder waits for the network and retries by itself; the rest keeps the "check again" question. */
+internal fun lostAnswer(op: FileOp): WriteNotice = if (op is FileOp.Mkdir) WriteNotice.Waiting(op) else WriteNotice.Unknown(op)
+
+/**
+ * Keeps asking about a [WriteNotice.Waiting] write while it is on screen: [settle] asks the server whether the operation was applied and
+ * sends the same operation again otherwise, so it can never be done twice. Stops at the first real answer, which goes to [onResolved].
+ */
+@Composable
+internal fun AutoSettleWaiting(n: WriteNotice?, settle: suspend (FileOp) -> WriteResult, onResolved: (WriteResult) -> Unit) {
+    val w = n as? WriteNotice.Waiting ?: return
+    LaunchedEffect(w.op.opId) {
+        while (true) {
+            delay(WAITING_RETRY_MS)
+            val r = settle(w.op)
+            if (r !is WriteResult.Unknown) { onResolved(r); break }
+        }
+    }
 }
 
 @Composable
@@ -84,6 +114,10 @@ internal fun WriteNoticeBox(n: WriteNotice, onCheckAgain: (FileOp) -> Unit, onDi
             is WriteNotice.Unknown -> {
                 Text(stringResource(Res.string.write_unknown), color = MaterialTheme.colorScheme.error)
                 TextButton({ onCheckAgain(n.op) }) { Text(stringResource(Res.string.write_check_again)) }
+            }
+            is WriteNotice.Waiting -> {
+                Text(stringResource(Res.string.write_waiting), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                TextButton({ onCheckAgain(n.op) }) { Text(stringResource(Res.string.write_try_now)) }
             }
         }
         TextButton(onDismiss) { Text(stringResource(Res.string.upload_dismiss)) }
