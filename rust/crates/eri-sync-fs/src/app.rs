@@ -2,7 +2,7 @@
 //! What the `eri-sync` command is made of: its configuration file, the clock and the id source of the
 //! engine, and the loop that runs rounds until the folder and the server agree.
 
-use crate::dirfs::{AREA, DEFAULT_SETTLE_SECS, DirFs, SENTINEL, write_identity};
+use crate::dirfs::{AREA, DEFAULT_SETTLE_SECS, DirFs, HeldState, SENTINEL, write_identity};
 use crate::http::HttpTransport;
 use crate::sqlite::SqliteState;
 use eri_sync_core::PlanCfg;
@@ -77,6 +77,19 @@ impl Config {
             None => IgnoreRules::defaults(),
         }
     }
+}
+
+/// What `release-mount` did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MountRelease {
+    /// The folder is not held as a mount point nor as suspiciously empty.
+    NotHeld,
+    /// A volume is mounted there now: nothing changed (it is never synced into).
+    StillMounted,
+    /// Nothing changed: releasing would delete `missing` files on the server; ask again with the confirmation.
+    NeedsConfirm { missing: usize },
+    /// Released: the next sync deletes `missing` files on the server (into its trash).
+    Released { missing: usize },
 }
 
 /// A generic-password item of the macOS Keychain.
@@ -539,7 +552,8 @@ impl Session {
             EngineCfg {
                 plan,
                 first_sync: c.first_sync,
-                debug: false,
+                // (`ERI_SYNC_DEBUG`: every round's operations are printed too)
+                debug: std::env::var("ERI_SYNC_DEBUG").is_ok(),
             },
         )?;
         Ok(Session {
@@ -667,9 +681,11 @@ impl Session {
                 space: c.as_ref().map(|c| c.space.clone()).unwrap_or_default(),
                 device: c.map(|c| c.device).unwrap_or_default(),
                 rounds: o.rounds,
+                // (a released file is not waiting for anybody: it is uploaded, and its marker goes once it is bound)
                 quarantined: st
                     .quarantine
                     .iter()
+                    .filter(|(_, q)| q.why != eri_sync_core::plan::WHY_RELEASED)
                     .map(|(p, q)| StatusPath {
                         path: p.clone(),
                         why: q.why.clone(),
@@ -717,16 +733,20 @@ impl Session {
                     r.net_error,
                     self.engine.last_error()
                 );
+                for p in &r.plan {
+                    eprintln!("  {}", p.chars().take(300).collect::<String>());
+                }
             }
             let stop = r.quiet || r.net_error || r.root_missing || r.revoked || r.guard.is_some();
-            out.converged = r.quiet;
+            // quiet, but an entry that could not be read is not in step: "waiting", with the paths in `blocked`
+            out.converged = r.quiet && r.unreadable == 0;
             out.last = r;
             if stop {
                 break;
             }
         }
         // the first sync is done: a later lost database is no longer "the user's files"
-        if out.converged && self.engine.cfg.first_sync {
+        if out.last.quiet && self.engine.cfg.first_sync {
             self.engine.cfg.first_sync = false;
             if let Ok(mut c) = load_config(&self.place.area) {
                 c.first_sync = false;
@@ -734,6 +754,34 @@ impl Session {
             }
         }
         Ok(out)
+    }
+
+    /// Let a folder held as a mount point (or as suspiciously empty) be an ordinary folder again. It only happens with
+    /// `confirm`: then what the server holds under it and the folder does not is deleted on the server by the next sync.
+    pub fn release_mount(&mut self, path: &str, confirm: bool) -> Result<MountRelease, String> {
+        let _pass = pass_lock(&self.place.area)?;
+        self.reload_if_stale()?;
+        let rel = path.trim_matches('/');
+        match self.fs.held_state(rel) {
+            HeldState::NotHeld => return Ok(MountRelease::NotHeld),
+            HeldState::MountedNow => return Ok(MountRelease::StillMounted),
+            HeldState::Held(_) => {}
+        }
+        let st = &self.engine.st;
+        let missing = st
+            .base
+            .values()
+            .filter(|b| !b.is_dir)
+            .filter_map(|b| st.rpath(&b.rid))
+            .filter(|p| eri_sync_core::names::is_under(p, rel) && p != rel)
+            .filter(|p| std::fs::symlink_metadata(self.place.dir.join(p)).is_err())
+            .count();
+        if !confirm {
+            return Ok(MountRelease::NeedsConfirm { missing });
+        }
+        self.fs.release_held(rel);
+        let _ = std::fs::write(reopen_marker(&self.place.area), b"1"); // a running `watch` forgets it too
+        Ok(MountRelease::Released { missing })
     }
 
     /// Let a quarantined file be decided: it is marked `released` and the next round uploads it, whatever the evidence
