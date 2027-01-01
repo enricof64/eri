@@ -548,6 +548,10 @@ fn a_folder_that_was_a_mount_point_stays_held_whatever_it_holds_until_released()
         Some(Unreadable::Mount),
         "remembered even when gone"
     );
+    assert_eq!(
+        DirFs::new(&d).held_state("Vol"),
+        eri_sync_fs::dirfs::HeldState::Held(Unreadable::Mount)
+    );
     // a person releases it: an ordinary folder again
     std::fs::create_dir_all(d.join("Vol")).unwrap();
     std::fs::write(d.join("Vol/mine.txt"), "m").unwrap();
@@ -557,6 +561,20 @@ fn a_folder_that_was_a_mount_point_stays_held_whatever_it_holds_until_released()
     let all = scanned(&mut fs);
     assert_eq!(all["Vol"].unreadable, None);
     assert!(all.contains_key("Vol/mine.txt"));
+}
+
+#[test]
+fn the_first_list_of_mount_points_is_still_understood() {
+    let d = dir("mount-v1");
+    std::fs::create_dir_all(d.join("Vol")).unwrap();
+    std::fs::write(d.join("Vol/notes.txt"), "n").unwrap();
+    std::fs::create_dir_all(d.join(".eri-sync")).unwrap();
+    std::fs::write(d.join(".eri-sync/mounts.json"), r#"["Vol"]"#).unwrap();
+    let all = scanned(&mut DirFs::new(&d));
+    assert_eq!(all["Vol"].unreadable, Some(Unreadable::Mount));
+    // and it is written back in the current form, still held
+    let all = scanned(&mut DirFs::new(&d));
+    assert_eq!(all["Vol"].unreadable, Some(Unreadable::Mount));
 }
 
 #[test]

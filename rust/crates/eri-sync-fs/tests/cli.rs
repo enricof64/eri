@@ -1315,6 +1315,23 @@ fn release(f: &Folder, path: &str) -> (bool, String) {
     )
 }
 
+fn release_mount(f: &Folder, path: &str, confirm: bool) -> (i32, String) {
+    let mut c = Command::new(SYNC);
+    c.args(["release-mount", "--dir", &f.dir.display().to_string(), path]);
+    if confirm {
+        c.arg("--confirm-delete");
+    }
+    let o = c.output().unwrap();
+    (
+        o.status.code().unwrap_or(-1),
+        format!(
+            "{}{}",
+            String::from_utf8_lossy(&o.stdout),
+            String::from_utf8_lossy(&o.stderr)
+        ),
+    )
+}
+
 fn disk_folder(s: &Server) -> Folder {
     let a = Folder::new(s, true);
     for i in 0..5 {
@@ -1325,10 +1342,19 @@ fn disk_folder(s: &Server) -> Folder {
     a
 }
 
-fn unmount(a: &Folder) {
+/// The disk goes away. Its files are moved out of the folder, not deleted: an unmounted volume's files keep their inodes
+/// (deleting them here would let the file system hand the same inode to the next file written, and a file id that is
+/// reused ties that new file to an old item: not what this test is about).
+fn unmount(a: &Folder) -> PathBuf {
+    let away = tmp("unmounted");
     for i in 0..5 {
-        std::fs::remove_file(a.dir.join(format!("Disk/f{i}.txt"))).unwrap();
+        std::fs::rename(
+            a.dir.join(format!("Disk/f{i}.txt")),
+            away.join(format!("f{i}.txt")),
+        )
+        .unwrap();
     }
+    away
 }
 
 fn disk_on_server(s: &Server) -> usize {
@@ -1348,7 +1374,7 @@ fn a_volume_mounted_inside_the_folder_that_goes_away_is_not_a_deletion() {
     )
     .unwrap();
     // the volume goes: an empty folder stays where it was mounted
-    unmount(&a);
+    let _away = unmount(&a);
     let (code, out) = a.once(&[]);
     assert_eq!(code, 0, "{out}");
     assert_eq!(s.tree(), all, "nothing left the server: {out}");
@@ -1363,9 +1389,22 @@ fn a_volume_mounted_inside_the_folder_that_goes_away_is_not_a_deletion() {
     std::fs::remove_dir_all(a.dir.join("Disk")).unwrap();
     let (_, out) = a.once(&[]);
     assert_eq!(disk_on_server(&s), 5, "nothing left the server: {out}");
+    // `release` is for quarantined files: it does not touch a mount point
+    let (ok, _) = release(&a, "Disk");
+    assert!(!ok);
+    // release-mount without the confirmation only says what would happen
+    let (code, out) = release_mount(&a, "Disk", false);
+    assert_eq!(code, 2, "{out}");
+    assert!(
+        out.contains("5 file(s)") && out.contains("DELETED") && out.contains("Nothing changed"),
+        "{out}"
+    );
+    let (_, out2) = a.once(&[]);
+    assert_eq!(disk_on_server(&s), 5, "{out2}");
     // a person decides: the folder is an ordinary one again, and its absence is now a deletion
-    let (ok, out) = release(&a, "Disk");
-    assert!(ok, "{out}");
+    let (code, out) = release_mount(&a, "Disk", true);
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains("released Disk"), "{out}");
     let (code, out) = a.once(&[]);
     assert_eq!(code, 0, "{out}");
     assert_eq!(
@@ -1382,7 +1421,7 @@ fn a_folder_found_emptied_by_the_first_scan_after_an_older_client_waits_for_a_pe
     let all = s.tree();
     // the state an older client left (no memory of mount points), and the disk it synced is not mounted now
     std::fs::remove_file(a.dir.join(".eri-sync/mounts.json")).unwrap();
-    unmount(&a);
+    let _away = unmount(&a);
     let (code, out) = a.once(&[]);
     assert_eq!(code, 2, "not in step while it waits for a person: {out}");
     assert_eq!(s.tree(), all, "nothing left the server: {out}");
@@ -1409,13 +1448,27 @@ fn a_folder_found_emptied_by_the_first_scan_after_an_older_client_waits_for_a_pe
     assert!(!s.tree().contains_key("Other/o.txt"), "{out}");
     assert_eq!(disk_on_server(&s), 5, "{out}");
     // the person releases the folder: its files are gone, and that is a deletion now
-    let (ok, out) = release(&a, "Disk");
-    assert!(ok, "{out}");
-    a.until_synced();
+    let (code, out) = release_mount(&a, "Disk", true);
+    assert_eq!(code, 0, "{out}");
+    let mut log = String::new();
+    for _ in 0..10 {
+        let o = Command::new(SYNC)
+            .args(["once", "--dir", &a.dir.display().to_string()])
+            .env("ERI_SYNC_DEBUG", "1")
+            .output()
+            .unwrap();
+        log.push_str(&String::from_utf8_lossy(&o.stdout));
+        log.push_str(&String::from_utf8_lossy(&o.stderr));
+        if o.status.code() == Some(0) {
+            break;
+        }
+    }
     assert!(
         !s.tree().keys().any(|k| k.starts_with("Disk/f")),
-        "{:?}",
-        s.tree().keys().collect::<Vec<_>>()
+        "server {:?}; folder {:?}; status {}; log:\n{log}",
+        s.tree().keys().collect::<Vec<_>>(),
+        a.tree().keys().collect::<Vec<_>>(),
+        status_json(&a)
     );
 }
 

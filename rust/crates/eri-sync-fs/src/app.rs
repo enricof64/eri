@@ -2,7 +2,7 @@
 //! What the `eri-sync` command is made of: its configuration file, the clock and the id source of the
 //! engine, and the loop that runs rounds until the folder and the server agree.
 
-use crate::dirfs::{AREA, DEFAULT_SETTLE_SECS, DirFs, SENTINEL, write_identity};
+use crate::dirfs::{AREA, DEFAULT_SETTLE_SECS, DirFs, HeldState, SENTINEL, write_identity};
 use crate::http::HttpTransport;
 use crate::sqlite::SqliteState;
 use eri_sync_core::PlanCfg;
@@ -77,6 +77,19 @@ impl Config {
             None => IgnoreRules::defaults(),
         }
     }
+}
+
+/// What `release-mount` did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MountRelease {
+    /// The folder is not held as a mount point nor as suspiciously empty.
+    NotHeld,
+    /// A volume is mounted there now: nothing changed (it is never synced into).
+    StillMounted,
+    /// Nothing changed: releasing would delete `missing` files on the server; ask again with the confirmation.
+    NeedsConfirm { missing: usize },
+    /// Released: the next sync deletes `missing` files on the server (into its trash).
+    Released { missing: usize },
 }
 
 /// A generic-password item of the macOS Keychain.
@@ -479,7 +492,8 @@ impl Session {
             EngineCfg {
                 plan,
                 first_sync: c.first_sync,
-                debug: false,
+                // (`ERI_SYNC_DEBUG`: every round's operations are printed too)
+                debug: std::env::var("ERI_SYNC_DEBUG").is_ok(),
             },
         )?;
         Ok(Session {
@@ -642,6 +656,9 @@ impl Session {
                     r.net_error,
                     self.engine.last_error()
                 );
+                for p in &r.plan {
+                    eprintln!("  {}", p.chars().take(300).collect::<String>());
+                }
             }
             let stop = r.quiet || r.net_error || r.root_missing || r.revoked || r.guard.is_some();
             // quiet, but an entry that could not be read is not in step: "waiting", with the paths in `blocked`
@@ -662,18 +679,36 @@ impl Session {
         Ok(out)
     }
 
-    /// Let a quarantined file be decided: it is marked `released` and the next round uploads it, whatever the evidence
-    /// (the server's deletion record, an ambiguous resync) says. The marker goes once the file is bound.
-    /// Let a folder held as a mount point (or as suspiciously empty) be an ordinary folder again. `Ok(false)`: it was not held.
-    pub fn release_held(&mut self, path: &str) -> Result<bool, String> {
+    /// Let a folder held as a mount point (or as suspiciously empty) be an ordinary folder again. It only happens with
+    /// `confirm`: then what the server holds under it and the folder does not is deleted on the server by the next sync.
+    pub fn release_mount(&mut self, path: &str, confirm: bool) -> Result<MountRelease, String> {
         let _pass = pass_lock(&self.place.area)?;
-        if !self.fs.release_held(path.trim_matches('/')) {
-            return Ok(false);
+        self.reload_if_stale()?;
+        let rel = path.trim_matches('/');
+        match self.fs.held_state(rel) {
+            HeldState::NotHeld => return Ok(MountRelease::NotHeld),
+            HeldState::MountedNow => return Ok(MountRelease::StillMounted),
+            HeldState::Held(_) => {}
         }
+        let st = &self.engine.st;
+        let missing = st
+            .base
+            .values()
+            .filter(|b| !b.is_dir)
+            .filter_map(|b| st.rpath(&b.rid))
+            .filter(|p| eri_sync_core::names::is_under(p, rel) && p != rel)
+            .filter(|p| std::fs::symlink_metadata(self.place.dir.join(p)).is_err())
+            .count();
+        if !confirm {
+            return Ok(MountRelease::NeedsConfirm { missing });
+        }
+        self.fs.release_held(rel);
         let _ = std::fs::write(reopen_marker(&self.place.area), b"1"); // a running `watch` forgets it too
-        Ok(true)
+        Ok(MountRelease::Released { missing })
     }
 
+    /// Let a quarantined file be decided: it is marked `released` and the next round uploads it, whatever the evidence
+    /// (the server's deletion record, an ambiguous resync) says. The marker goes once the file is bound.
     pub fn release(&mut self, path: &str) -> Result<bool, String> {
         let _pass = pass_lock(&self.place.area)?; // not in the middle of a pass of another process
         self.reload_if_stale()?;

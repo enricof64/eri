@@ -61,6 +61,15 @@ pub const DEFAULT_SETTLE_SECS: i64 = 10;
 /// What a scan saw of a file: (size, mtime in ns, inode).
 type Seen = (u64, i64, u64);
 
+/// How a folder is held (see [`DirFs::held_state`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HeldState {
+    NotHeld,
+    /// A volume is mounted there right now: releasing would change nothing (it is never synced into).
+    MountedNow,
+    Held(Unreadable),
+}
+
 /// The version of `Held` this scanner writes. A state without it was scanned by a client that did not know mount points.
 const HELD_V: u32 = 2;
 
@@ -462,7 +471,19 @@ impl DirFs {
             self.held = Some(
                 fs::read(self.mounts_path())
                     .ok()
-                    .and_then(|b| serde_json::from_slice(&b).ok())
+                    .and_then(|b| {
+                        serde_json::from_slice::<Held>(&b).ok().or_else(|| {
+                            // the first format: a plain list of mount points (no devices, no version: the checks of an
+                            // older state run once more)
+                            serde_json::from_slice::<Vec<String>>(&b)
+                                .ok()
+                                .map(|v| Held {
+                                    v: 0,
+                                    mounts: v.into_iter().map(|m| (m, 0)).collect(),
+                                    suspect: BTreeMap::new(),
+                                })
+                        })
+                    })
                     .unwrap_or_default(),
             );
         }
@@ -482,6 +503,24 @@ impl DirFs {
             let _ = fs::rename(tmp, p);
         }
         self.held = Some(h);
+    }
+
+    /// How `rel` is held now, if it is.
+    pub fn held_state(&mut self, rel: &str) -> HeldState {
+        self.held = None;
+        let h = self.load_held();
+        let why = if h.mounts.contains_key(rel) {
+            Unreadable::Mount
+        } else if h.suspect.contains_key(rel) {
+            Unreadable::SuspectEmpty
+        } else {
+            return HeldState::NotHeld;
+        };
+        let dev = |p: &Path| fs::symlink_metadata(p).ok().map(|m| m.dev());
+        match (dev(&self.root), dev(&self.root.join(rel))) {
+            (Some(r), Some(d)) if r != d => HeldState::MountedNow,
+            _ => HeldState::Held(why),
+        }
     }
 
     /// A person says a folder held as a mount point (or as suspiciously empty) is an ordinary folder now: from the next
