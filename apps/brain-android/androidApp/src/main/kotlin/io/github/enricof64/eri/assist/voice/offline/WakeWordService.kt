@@ -115,9 +115,11 @@ class WakeWordService : Service() {
     private fun listenLoop() {
         val base = container.offlineVoice.wakeWord
         val saver = container.offlineVoice.settings.value.batterySaver
-        val kws: io.github.enricof64.eri.shared.assist.voice.offline.WakeWord =
+        val first: io.github.enricof64.eri.shared.assist.voice.offline.WakeWord =
             if (saver) io.github.enricof64.eri.shared.assist.voice.offline.GatedWakeWord(base) else base
-        val gate = kws as? io.github.enricof64.eri.shared.assist.voice.offline.GatedWakeWord
+        val gate = first as? io.github.enricof64.eri.shared.assist.voice.offline.GatedWakeWord
+        val twoStage = if (container.offlineVoice.settings.value.twoStage) io.github.enricof64.eri.shared.assist.voice.offline.TwoStageWakeWord(first, log = { Log.i(TAG, it) }) else null
+        val kws: io.github.enricof64.eri.shared.assist.voice.offline.WakeWord = twoStage ?: first
         // Battery saver also lets the scheduler park this thread on little cores; the buffer below is large enough for that.
         if (saver) runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND) }
         Log.i(TAG, "wake word listening mode: battery_saver=$saver")
@@ -206,6 +208,7 @@ class WakeWordService : Service() {
                 runCatching { rec.stop() }
                 rec.release()
                 gate?.let { Log.i(TAG, "wake word gate: model fed ${it.framesFed} of ${it.framesIn} frames") }
+                twoStage?.let { Log.i(TAG, "wake two-stage: ${it.triggers} triggers, ${it.accepted} accepted, verify max ${it.verifyMicrosMax} us") }
             }
             if (heard) {
                 onWake()

@@ -85,6 +85,8 @@
     <string name="wake_battery_done">L’esecuzione in secondo piano è consentita per questa app.</string>
     <string name="wake_saver_title">Ascolto a risparmio energetico (consigliato)</string>
     <string name="wake_saver_text">Usa il modello della parola di attivazione solo quando sente parlare. L’ascolto sempre attivo può costare una quota non trascurabile di batteria ogni ora (stima su un telefono). Una voce molto bassa potrebbe essere persa più spesso. L’ascolto si ferma sempre durante le chiamate e mentre un’altra app registra.</string>
+    <string name="wake_two_stage_title">Verifica extra della parola di attivazione (sperimentale)</string>
+    <string name="wake_two_stage_text">Riesamina ogni attivazione sugli ultimi secondi di audio prima di aprire l’assistente. Per ora conta e registra soltanto le attivazioni (nessun audio viene conservato o inviato) e non ne blocca nessuna. Spenta di default.</string>
     <string name="wake_pocket_title">Pausa d’ascolto in tasca</string>
     <string name="wake_pocket_text">Smette di ascoltare, e chiude il microfono, quando lo schermo è spento e il sensore di prossimità è coperto (telefono in tasca o in borsa). Riprende appena il telefono esce. Spenta di default; se il telefono non ha il sensore di prossimità, non cambia nulla.</string>
     <string name="ch_download_name">Download dei modelli</string>
