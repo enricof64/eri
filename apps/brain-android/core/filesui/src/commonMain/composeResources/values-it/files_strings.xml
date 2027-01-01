@@ -160,8 +160,8 @@
     <string name="share_folder_grant">Condividi</string>
     <string name="share_folder_remove">Togli l'accesso</string>
     <string name="share_folder_no_effect">%1$s ha già questo accesso dall'alto: non cambia nulla.</string>
-    <string name="share_folder_invalid">Scrivi il nome di condivisione della persona (per esempio \"nova\"): solo lettere, cifre, - _ . e senza spazi.</string>
-    <string name="share_folder_invalid_email">Qui non funziona un indirizzo email. Scrivi il nome di condivisione della persona (per esempio \"nova\"), non l'indirizzo.</string>
+    <string name="share_folder_invalid">Scrivi il nome di condivisione della persona (per esempio "nova"): solo lettere, cifre, - _ . e senza spazi.</string>
+    <string name="share_folder_invalid_email">Qui non funziona un indirizzo email. Scrivi il nome di condivisione della persona (per esempio "nova"), non l'indirizzo.</string>
     <string name="share_folder_note">Una persona vede solo questa cartella e ciò che contiene. Puoi dare accesso in lettura o in scrittura.</string>
     <string name="shared_folders_title">Cartelle condivise</string>
     <string name="shared_folders_empty">Nessuna singola cartella è condivisa con te per ora.</string>

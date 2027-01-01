@@ -160,8 +160,8 @@
     <string name="share_folder_grant">Share</string>
     <string name="share_folder_remove">Remove access</string>
     <string name="share_folder_no_effect">%1$s already has this access from above: nothing changes.</string>
-    <string name="share_folder_invalid">Enter the sharing name of the person (for example \"nova\"): letters, digits, - _ . only, no spaces.</string>
-    <string name="share_folder_invalid_email">An email address does not work here. Enter the sharing name of the person (for example \"nova\"), not the address.</string>
+    <string name="share_folder_invalid">Enter the sharing name of the person (for example "nova"): letters, digits, - _ . only, no spaces.</string>
+    <string name="share_folder_invalid_email">An email address does not work here. Enter the sharing name of the person (for example "nova"), not the address.</string>
     <string name="share_folder_note">A person sees only this folder and what is in it. You can give read or write access.</string>
     <string name="shared_folders_title">Shared folders</string>
     <string name="shared_folders_empty">No single folder is shared with you yet.</string>
