@@ -2,6 +2,9 @@
 package io.github.enricof64.eri.files
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -85,6 +88,20 @@ class UploadManager(
         return r
     }
 
+    /**
+     * Drives the queue until the caller's scope ends, for a platform with no background worker of its own: drains, forgets what is over,
+     * then waits for the next backoff (or [idleMs] when nothing waits). Runs from the moment the app shows Files, not only while a folder is open,
+     * so a file queued from the spaces list leaves at once.
+     */
+    suspend fun pump(idleMs: Long = 3_000L) {
+        start()
+        while (currentCoroutineContext().isActive) {
+            val wake = drain()
+            store.load().filter { it.state == UploadState.DONE || it.state == UploadState.CANCELLED }.forEach { dismiss(it.localId) }
+            delay(if (wake == null) idleMs else (wake - nowMs()).coerceIn(500L, 30_000L))
+        }
+    }
+
     /** Runs what can run now, one job at a time. Returns when the next job may run (a backoff), or null when nothing is waiting. */
     suspend fun drain(conditions: RunConditions = RunConditions(online = true)): Long? = drainLock.withLock { drainLocked(conditions) }
 
@@ -121,6 +138,21 @@ class UploadManager(
     fun retry(localId: String) {
         store.load().firstOrNull { it.localId == localId }?.let { store.save(UploadMachine.reduce(it, UploadEvent.Retry(nowMs()))) }
         refresh()
+    }
+
+    /**
+     * "Keep both" on a job blocked because another item stands at its path: the same bytes go again under a free name (`photo (2).jpg`), the
+     * blocked job goes. Nothing is ever overwritten. [existingNames] are the names of that folder as listed. False when there was nothing to do.
+     */
+    fun keepBoth(localId: String, existingNames: Collection<String>): Boolean {
+        val j = store.load().firstOrNull { it.localId == localId && it.state == UploadState.BLOCKED && it.blocked == BlockReason.CONFLICT } ?: return false
+        val folder = FilePath.parent(j.request.path)
+        val taken = ArrayList(existingNames)
+        taken += store.load().filter { it.active && it.localId != localId && it.space == j.space && FilePath.parent(it.request.path) == folder }.map { FilePath.name(it.request.path) }
+        val name = FilesNames.uniqueName(FilePath.name(j.request.path), taken, names)
+        if (enqueue(j.space, folder, name, j.request.size, j.source, taken) !is EnqueueResult.Queued) return false
+        store.remove(localId); refresh()
+        return true
     }
 
     /** Forgets a job that is over (done, cancelled) or that the person gives up on. A job in doubt (committing, checking) stays. */

@@ -21,7 +21,11 @@
 //!   `mass_min` files and more than `mass_pct`% of the folder, or more than `mass_cap` files, in one round (also the first);
 //!   the same over 24 hours with what this client already deleted (`recent_deletes`, `window_min`); every deletion of a resync;
 //! * a folder is deleted remotely only against the folder revision seen, and only when nothing the
-//!   client does not know about is inside.
+//!   client does not know about is inside;
+//! * an entry the scanner saw but could not read (`LocalEntry::unreadable`: a permission, an I/O error, a symlink, a
+//!   placeholder of a cloud provider) is present with an unknown content. Nothing is deleted, uploaded, downloaded, moved or
+//!   forgotten at it or below it, on either side; it is reported (`blocked`, `unreadable: <why>`) and the base keeps what it
+//!   knew, so once it can be read again the ordinary rules take over as if nothing had happened.
 //!
 //! Operations that touch related paths are not planned in the same round when one of them moves or
 //! deletes: the engine re-plans after executing, which is cheaper than reasoning about intermediate
@@ -32,7 +36,7 @@ use crate::names::{
     parent_of, related, same_name,
 };
 use crate::state::{Quarantined, State};
-use crate::types::{BaseEntry, Hash, LocalEntry, RItem, Rid};
+use crate::types::{BaseEntry, Hash, LocalEntry, RItem, Rid, WHY_UNREADABLE};
 use std::collections::{BTreeMap, BTreeSet};
 
 mod guard;
@@ -388,6 +392,10 @@ struct P<'a> {
     deferred: usize,
     /// local entries not to touch this round (unstable, quarantined, blocked)
     skip: BTreeSet<String>,
+    /// base rid -> where the base says it lives locally (through its parents), bound or not
+    expected: BTreeMap<Rid, String>,
+    /// some local entry could not be read
+    any_unreadable: bool,
 }
 
 fn depth(p: &str) -> usize {
@@ -436,7 +444,48 @@ impl<'a> P<'a> {
             out: Plan::default(),
             deferred: 0,
             skip: BTreeSet::new(),
+            expected: BTreeMap::new(),
+            any_unreadable: local.iter().any(|e| e.unreadable.is_some()),
         }
+    }
+
+    /// The entry at `path`, or one of the folders on the way to it, was seen and could not be read: what stands there is
+    /// unknown, so nothing may be decided at or below it (no delete, no upload, no download, no move, no forget).
+    fn held_by_unreadable(&self, path: &str) -> bool {
+        if !self.any_unreadable {
+            return false;
+        }
+        let mut p = path;
+        while !p.is_empty() {
+            if self.local_by_key(p).is_some_and(|e| e.unreadable.is_some()) {
+                return true;
+            }
+            p = parent_of(p);
+        }
+        false
+    }
+
+    /// A base item the folder may still hold behind an entry that cannot be read: its place (bound, else expected) is held,
+    /// or, on a platform without file ids, it is not found and an unreadable entry of its kind without an id stands in the
+    /// folder where it was (a rename that cannot be followed without reading it).
+    fn base_held(&self, b: &BaseEntry) -> bool {
+        if !self.any_unreadable {
+            return false;
+        }
+        if let Some(p) = self.lpath_of.get(&b.rid) {
+            return self.held_by_unreadable(p);
+        }
+        let Some(exp) = self.expected.get(&b.rid) else {
+            return false;
+        };
+        if self.held_by_unreadable(exp) {
+            return true;
+        }
+        self.lkids.get(parent_of(exp)).is_some_and(|kids| {
+            kids.iter().any(|e| {
+                e.unreadable.is_some() && e.fid.is_none() && !self.bound.contains_key(&e.path)
+            })
+        })
     }
 
     fn push(&mut self, op: Op, kind: Kind, phase: u8, paths: Vec<String>) {
@@ -604,9 +653,10 @@ impl<'a> P<'a> {
                         }
                     })
             });
+            // (an entry that cannot be read holds the name whatever its kind: a link standing where a folder was)
             if let Some(e) = cand
                 && !taken_local.contains(e.path.as_str())
-                && e.is_dir == b.is_dir
+                && (e.is_dir == b.is_dir || e.unreadable.is_some())
             {
                 self.lpath_of.insert(b.rid.clone(), e.path.clone());
                 taken_local.insert(e.path.as_str());
@@ -675,6 +725,7 @@ impl<'a> P<'a> {
         for (rid, p) in &self.lpath_of {
             self.bound.insert(p.clone(), rid.clone());
         }
+        self.expected = expected;
     }
 
     fn base_depth(&self, b: &BaseEntry) -> usize {
@@ -712,11 +763,18 @@ impl<'a> P<'a> {
         let mut moves_local: Vec<(Rid, String, String)> = Vec::new();
 
         for b in &bases {
+            let r = self.remote_item(&b.rid);
+            if self.base_held(b) {
+                // present here with an unknown content: the base keeps what it knew, nothing is planned for it
+                if let Some(r) = r {
+                    self.claimed.insert(r.id.clone());
+                }
+                continue;
+            }
             let l = self
                 .lpath_of
                 .get(&b.rid)
                 .and_then(|p| self.local.get(p.as_str()).copied());
-            let r = self.remote_item(&b.rid);
             match (l, r) {
                 (None, None) => {
                     self.push(Op::Forget { rid: b.rid.clone() }, Kind::Create, 0, vec![])
@@ -807,6 +865,9 @@ impl<'a> P<'a> {
             if is_hidden(name) || self.cfg.ignore.matches(&e.path) {
                 // (before the settle check: a stalled partial download must not keep the folder from ever being quiet)
                 skip.insert(e.path.clone());
+            } else if let Some(why) = e.unreadable {
+                self.out.blocked.push((e.path.clone(), why.why()));
+                skip.insert(e.path.clone());
             } else if !local_name_ok(name, self.cfg.strict_names) {
                 self.out
                     .blocked
@@ -851,6 +912,11 @@ impl<'a> P<'a> {
         }
         // quarantine: stays while the bytes are the ones quarantined and the server still lacks the path
         for (path, q) in &st.quarantine {
+            if self.held_by_unreadable(path) {
+                // cannot be read now: the decision stands until it can
+                skip.insert(path.clone());
+                continue;
+            }
             match self.local.get(path.as_str()) {
                 // released: a new file like any other, whatever the evidence says; the marker goes once it is bound
                 // (also when the path is bound to an item: the release covers the upload of an edit)
@@ -1024,7 +1090,15 @@ impl<'a> P<'a> {
                 place_busy = true;
             }
         } else if rp && let Some(to) = self.target_lpath(r) {
-            moves_local.push((b.rid.clone(), l.path.clone(), to));
+            if self.held_by_unreadable(&to) {
+                // its place on the server is behind an entry that cannot be read here: it stays, and says so
+                self.out.blocked.push((
+                    l.path.clone(),
+                    format!("{WHY_UNREADABLE}its place on the server ({to}) cannot be read here"),
+                ));
+            } else {
+                moves_local.push((b.rid.clone(), l.path.clone(), to));
+            }
             place_busy = true;
         }
         if l.is_dir {
@@ -1147,6 +1221,14 @@ impl<'a> P<'a> {
             return;
         };
         self.claimed.insert(r.id.clone());
+        if self.held_by_unreadable(&rpath)
+            || self
+                .target_lpath(r)
+                .is_some_and(|to| self.held_by_unreadable(&to))
+        {
+            // its place on the server is behind an entry that cannot be read here: whatever is decided for it waits
+            return;
+        }
         if r.is_dir {
             // deleted here. If everything under it is known and unchanged, one guarded delete;
             // otherwise the known-unchanged files go one by one and the survivors bring the folder back.
@@ -1165,6 +1247,9 @@ impl<'a> P<'a> {
                     vec![rpath],
                 );
             } else if survivors && let Some(to) = self.target_lpath(r) {
+                if self.held_by_unreadable(&to) {
+                    return;
+                }
                 if let Some(le) = self.local_by_key(&to) {
                     // something else is there (a quarantined file, say): it makes room, nothing is overwritten
                     self.yield_quarantined(le, r.parent.as_ref());
@@ -1201,7 +1286,9 @@ impl<'a> P<'a> {
                 5,
                 vec![rpath],
             );
-        } else if let Some(to) = self.target_lpath(r) {
+        } else if let Some(to) = self.target_lpath(r)
+            && !self.held_by_unreadable(&to)
+        {
             // changed there, deleted here: the edit wins, the file comes back
             self.push(
                 Op::Download {
@@ -1541,6 +1628,10 @@ impl<'a> P<'a> {
             let Some(to) = self.target_lpath(r) else {
                 continue;
             };
+            if self.held_by_unreadable(&to) {
+                // a name (or a folder) here that cannot be read: nothing lands on it or in it
+                continue;
+            }
             // the parent must exist locally: bound already, or made by this plan
             let pp = parent_of(&to);
             let parent_ok = pp.is_empty()
@@ -1682,6 +1773,17 @@ impl<'a> P<'a> {
         }
         for i in rest_l {
             let m = &ml[i];
+            if self.held_by_unreadable(&m.2) {
+                // the target is, or is inside, an entry that cannot be read: it is never moved aside nor written through
+                self.out.blocked.push((
+                    m.1.clone(),
+                    format!(
+                        "{WHY_UNREADABLE}its place on the server ({}) cannot be read here",
+                        m.2
+                    ),
+                ));
+                continue;
+            }
             // a local entry that is not that item sits on the target: it yields (it is the loser here)
             if let Some(o) = self.local_by_key(&m.2)
                 && self.bound.get(&o.path) != Some(&m.0)
@@ -1817,6 +1919,11 @@ impl<'a> P<'a> {
                     0,
                     vec![],
                 );
+                continue;
+            }
+            if self.held_by_unreadable(&rp) {
+                // at or under an entry the folder cannot read: whether the person deleted it cannot be told
+                self.claimed.insert(r.id.clone());
                 continue;
             }
             let l = self.local_by_key(&rp);
@@ -2378,6 +2485,7 @@ mod tests {
             mtime_ns: 0,
             fid: Some(fid),
             stable: true,
+            unreadable: None,
         }
     }
     fn st(remote: &[RItem], base: &[BaseEntry]) -> State {
@@ -2714,5 +2822,306 @@ mod tests {
         s.apply(&Delta::BaseDel(base[0].rid.clone()));
         s.apply(&Delta::RemotePut(remote[1].clone()));
         assert!(s.left.is_empty());
+    }
+
+    // ---- entries the folder cannot read --------------------------------------------------------
+
+    use crate::types::Unreadable;
+
+    fn unreadable(path: &str, is_dir: bool, fid: Option<u64>, why: Unreadable) -> LocalEntry {
+        LocalEntry::unreadable(path.into(), is_dir, fid, why)
+    }
+    fn ldir(path: &str, fid: u64) -> LocalEntry {
+        LocalEntry {
+            path: path.into(),
+            is_dir: true,
+            hash: None,
+            size: 0,
+            mtime_ns: 0,
+            fid: Some(fid),
+            stable: true,
+            unreadable: None,
+        }
+    }
+    const DIRECTIONS: [Direction; 3] = [
+        Direction::TwoWay,
+        Direction::UploadOnly,
+        Direction::DownloadOnly,
+    ];
+    fn with(d: Direction) -> PlanCfg {
+        PlanCfg {
+            direction: d,
+            ..PlanCfg::default()
+        }
+    }
+    /// Nothing at all is planned at or below `path` (no delete, no upload, no download, no move, no forget of its items).
+    fn untouched(p: &Plan, path: &str, rids: &[&str]) {
+        for o in &p.ops {
+            assert!(
+                !o.paths().iter().any(|q| related(q, path)),
+                "{o:?} touches {path}: {:?}",
+                p.ops
+            );
+            if let Op::Forget { rid } | Op::Adopt { rid, .. } = o {
+                assert!(!rids.contains(&rid.0.as_str()), "{o:?}: {:?}", p.ops);
+            }
+        }
+        assert!(p.quarantine.is_empty(), "{:?}", p.quarantine);
+    }
+    /// A synced folder `docs` (rid d) holding `a` (rid 1) and `b` (rid 2).
+    fn docs() -> (Vec<RItem>, Vec<BaseEntry>) {
+        let d = dir("d", "root", "docs");
+        let a = file("1", "d", "a", b"a");
+        let b = file("2", "d", "b", b"b");
+        let base = vec![
+            base_of(&d, Some(10)),
+            base_of(&a, Some(11)),
+            base_of(&b, Some(12)),
+        ];
+        (vec![d, a, b], base)
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_read_is_neither_deleted_nor_uploaded_and_is_reported() {
+        let (remote, base) = docs();
+        let s = st(&remote, &base);
+        for why in [Unreadable::Permission, Unreadable::Io, Unreadable::Dataless] {
+            for d in DIRECTIONS {
+                let local = [
+                    ldir("docs", 10),
+                    unreadable("docs/a", false, Some(11), why),
+                    lf("docs/b", b"b", 12),
+                ];
+                let p = plan(&local, &s, &with(d));
+                untouched(&p, "docs/a", &["1"]);
+                assert!(p.is_quiet(), "{d:?} {why:?}: {:?}", p.ops);
+                assert_eq!(p.blocked, vec![("docs/a".to_owned(), why.why())], "{d:?}");
+                // the old scan left the entry out: that was a deletion (the regression this guards)
+                if d != Direction::DownloadOnly {
+                    let p = plan(
+                        &local[..1]
+                            .iter()
+                            .chain(&local[2..])
+                            .cloned()
+                            .collect::<Vec<_>>(),
+                        &s,
+                        &with(d),
+                    );
+                    assert!(
+                        p.ops.iter().any(|o| matches!(o, Op::DeleteRemote { .. })),
+                        "{:?}",
+                        p.ops
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_folder_that_cannot_be_read_keeps_everything_below_it_whatever_the_server_did() {
+        let (mut remote, base) = docs();
+        // meanwhile on the server: `a` edited, `b` deleted, a new `c`
+        remote[1].content_rev = 2;
+        remote[1].hash = Some(Hash::of(b"a2"));
+        remote.remove(2);
+        remote.push(file("3", "d", "c", b"c"));
+        let s = st(&remote, &base);
+        for why in [Unreadable::Permission, Unreadable::Io] {
+            for d in DIRECTIONS {
+                let local = [unreadable("docs", true, Some(10), why)];
+                let p = plan(&local, &s, &with(d));
+                untouched(&p, "docs", &["d", "1", "2"]);
+                assert!(p.is_quiet(), "{:?}", p.ops);
+                assert_eq!(p.blocked, vec![("docs".to_owned(), why.why())]);
+            }
+        }
+        // readable again: the ordinary rules, as if nothing had happened (the base kept `b`, so its deletion arrives)
+        let local = [
+            ldir("docs", 10),
+            lf("docs/a", b"a", 11),
+            lf("docs/b", b"b", 12),
+        ];
+        let p = plan(&local, &s, &PlanCfg::default());
+        assert!(p.quarantine.is_empty() && p.blocked.is_empty(), "{p:?}");
+        assert!(
+            p.ops
+                .iter()
+                .any(|o| matches!(o, Op::Download { lpath, .. } if lpath == "docs/a")),
+            "{:?}",
+            p.ops
+        );
+        assert!(
+            p.ops
+                .iter()
+                .any(|o| matches!(o, Op::DeleteLocal { lpath, .. } if lpath == "docs/b")),
+            "{:?}",
+            p.ops
+        );
+    }
+
+    #[test]
+    fn a_symlink_in_place_of_a_synced_folder_deletes_nothing_on_the_server() {
+        let (mut remote, base) = docs();
+        remote.push(file("3", "d", "new", b"n"));
+        let s = st(&remote, &base);
+        for d in DIRECTIONS {
+            // a link has its own inode: nothing binds it by id
+            let local = [unreadable("docs", false, Some(99), Unreadable::Symlink)];
+            let p = plan(&local, &s, &with(d));
+            untouched(&p, "docs", &["d", "1", "2"]);
+            assert_eq!(
+                p.blocked,
+                vec![("docs".to_owned(), "unreadable: symlink".to_owned())]
+            );
+            // the old scan left the link out: the whole folder was deleted on the server
+            if d != Direction::DownloadOnly {
+                let p = plan(&[], &s, &with(d));
+                assert!(
+                    p.ops.iter().any(|o| matches!(o, Op::DeleteRemote { .. })),
+                    "{:?}",
+                    p.ops
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn nothing_lands_on_or_in_a_link_the_server_has_no_item_for() {
+        // the server made `inbox/` and `note`; here both names are links
+        let inbox = dir("i", "root", "inbox");
+        let x = file("5", "i", "x", b"x");
+        let note = file("6", "root", "note", b"n");
+        let s = st(&[inbox, x, note], &[]);
+        let local = [
+            unreadable("inbox", false, Some(40), Unreadable::Symlink),
+            unreadable("note", false, Some(41), Unreadable::Special),
+        ];
+        let p = plan(&local, &s, &PlanCfg::default());
+        untouched(&p, "inbox", &[]);
+        untouched(&p, "note", &[]);
+        assert_eq!(p.blocked.len(), 2, "{:?}", p.blocked);
+    }
+
+    #[test]
+    fn a_server_move_into_a_folder_that_cannot_be_read_waits() {
+        let (mut remote, mut base) = docs();
+        let top = file("7", "root", "top", b"t");
+        base.push(base_of(&top, Some(13)));
+        let mut moved = top.clone();
+        moved.parent = Some(rid("d"));
+        moved.place_rev = 2;
+        remote.push(moved);
+        let s = st(&remote, &base);
+        let local = [
+            unreadable("docs", true, Some(10), Unreadable::Permission),
+            lf("top", b"t", 13),
+        ];
+        let p = plan(&local, &s, &PlanCfg::default());
+        untouched(&p, "docs", &["d", "1", "2"]);
+        assert!(
+            !p.ops
+                .iter()
+                .any(|o| matches!(o, Op::MoveLocal { .. } | Op::RenameLocal { .. })),
+            "{:?}",
+            p.ops
+        );
+        assert!(
+            p.blocked
+                .iter()
+                .any(|(path, why)| path == "top" && why.starts_with(WHY_UNREADABLE))
+        );
+    }
+
+    #[test]
+    fn a_held_back_file_that_cannot_be_read_stays_held_back() {
+        let s = {
+            let mut s = st(&[], &[]);
+            s.quarantine.insert(
+                "old.pdf".into(),
+                Quarantined {
+                    hash: Some(Hash::of(b"o")),
+                    why: WHY_DELETED.into(),
+                },
+            );
+            s
+        };
+        let p = plan(
+            &[unreadable(
+                "old.pdf",
+                false,
+                Some(3),
+                Unreadable::Permission,
+            )],
+            &s,
+            &PlanCfg::default(),
+        );
+        assert!(p.unquarantine.is_empty(), "{p:?}");
+        assert!(p.ops.is_empty(), "{:?}", p.ops);
+    }
+
+    #[test]
+    fn a_resync_never_deletes_what_it_cannot_read() {
+        let (remote, _) = docs();
+        let mut s = st(&remote, &[]);
+        let hints = [
+            ("docs", true, None),
+            ("docs/a", false, Some(Hash::of(b"a"))),
+            ("docs/b", false, Some(Hash::of(b"b"))),
+        ]
+        .into_iter()
+        .map(|(p, d, h)| (p.to_owned(), crate::state::Hint { is_dir: d, hash: h }))
+        .collect();
+        s.resync = Some(crate::state::Resync {
+            hints,
+            rids: remote.iter().map(|r| r.id.clone()).collect(),
+            trust_local: false,
+            had_history: true,
+        });
+        for local in [
+            vec![unreadable("docs", true, Some(10), Unreadable::Io)],
+            vec![
+                ldir("docs", 10),
+                unreadable("docs/a", false, Some(11), Unreadable::Permission),
+                lf("docs/b", b"b", 12),
+            ],
+        ] {
+            let p = plan(&local, &s, &PlanCfg::default());
+            assert!(
+                !p.ops
+                    .iter()
+                    .any(|o| matches!(o, Op::DeleteRemote { .. } | Op::Download { .. })),
+                "{:?}",
+                p.ops
+            );
+        }
+        // the same resync with the file missing: the person deleted it (known, unchanged), which is what the hint says
+        let p = plan(
+            &[ldir("docs", 10), lf("docs/b", b"b", 12)],
+            &s,
+            &PlanCfg::default(),
+        );
+        assert!(
+            p.ops
+                .iter()
+                .any(|o| matches!(o, Op::DeleteRemote { rpath, .. } if rpath == "docs/a")),
+            "{:?}",
+            p.ops
+        );
+    }
+
+    #[test]
+    fn without_file_ids_a_file_renamed_to_a_name_that_cannot_be_read_is_not_deleted() {
+        let a = file("1", "root", "a", b"a");
+        let s = st(std::slice::from_ref(&a), &[base_of(&a, None)]);
+        let p = plan(
+            &[unreadable("renamed", false, None, Unreadable::Permission)],
+            &s,
+            &PlanCfg::default(),
+        );
+        assert!(
+            !p.ops.iter().any(|o| matches!(o, Op::DeleteRemote { .. })),
+            "{:?}",
+            p.ops
+        );
     }
 }

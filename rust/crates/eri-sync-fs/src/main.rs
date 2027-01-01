@@ -20,6 +20,10 @@
 //!     eri-sync rebind  --dir D --state-dir S                             accept the folder as it is now as the one S belongs to
 //!     eri-sync capabilities                                              what this build can do, as one JSON object (the shell reads it)
 //!     eri-sync release --dir D PATH                                      let a quarantined file be uploaded
+//!     eri-sync release-mount --dir D FOLDER [--confirm-delete]          let a folder held as a mount point (or as suspiciously
+//!                                                                        empty) be an ordinary folder: what the server holds
+//!                                                                        under it and the folder does not is then DELETED on the
+//!                                                                        server; without --confirm-delete it only says how much
 //!
 //! Exit codes of `once`: 0 in sync, 2 not yet (network or work left), 3 the folder's sentinel is missing
 //! (nothing was done), 4 the space is no longer visible (nothing was deleted), 5 a set of deletions is held for a person
@@ -33,8 +37,9 @@
 use eri_sync_core::ignore::DEFAULT_IGNORE;
 use eri_sync_core::plan::MassDecision;
 use eri_sync_fs::app::{
-    ALREADY_WATCHING, Config, EXIT_ALREADY_WATCHING, KeychainRef, Place, Session, VOLUME_LOST,
-    init, keychain_token, load_config, mass_decision, read_status, rebind, resolve_folder, wait,
+    ALREADY_WATCHING, Config, EXIT_ALREADY_WATCHING, KeychainRef, MountRelease, Place, Session,
+    VOLUME_LOST, init, keychain_token, load_config, mass_decision, read_status, rebind, resolve_folder,
+    wait,
     watch_lock,
 };
 use std::path::PathBuf;
@@ -125,6 +130,24 @@ fn dir(a: &[String]) -> Result<PathBuf, String> {
 
 /// The folder and where its sync state lives: `--state-dir S` keeps everything outside the folder, otherwise it is
 /// `<dir>/.eri-sync`.
+/// The last argument that is neither a flag nor the value of one.
+fn positional(a: &[String]) -> Option<String> {
+    let mut out = None;
+    let mut i = 0;
+    while i < a.len() {
+        let x = &a[i];
+        if ["--dir", "--state-dir"].contains(&x.as_str()) {
+            i += 2;
+            continue;
+        }
+        if !x.starts_with("--") {
+            out = Some(x.clone());
+        }
+        i += 1;
+    }
+    out
+}
+
 fn place(a: &[String]) -> Result<Place, String> {
     let d = dir(a)?;
     let s = arg(a, "state-dir").map(PathBuf::from);
@@ -387,8 +410,37 @@ fn run(a: &[String]) -> Result<ExitCode, String> {
                 Err(format!("{path} is not quarantined"))
             }
         }
+        "release-mount" => {
+            let p = place(a)?;
+            let path = positional(a).ok_or("FOLDER is required")?;
+            let mut s = Session::open(&p, false)?;
+            match s.release_mount(&path, flag(a, "confirm-delete"))? {
+                MountRelease::NotHeld => Err(format!(
+                    "{path} is not held as a mount point nor as suspiciously empty: nothing changed"
+                )),
+                MountRelease::StillMounted => {
+                    println!("{path}: still mounted: nothing changed (a mounted volume is never synced)");
+                    Ok(ExitCode::SUCCESS)
+                }
+                MountRelease::NeedsConfirm { missing } => {
+                    println!(
+                        "{path} is held as a mount point. Releasing it makes it an ordinary folder: the {missing} file(s) the \
+                         server holds under it that are not in it now will be DELETED on the server (kept in its trash). \
+                         Nothing changed. To do it: eri-sync release-mount --dir D {path} --confirm-delete"
+                    );
+                    Ok(ExitCode::from(2))
+                }
+                MountRelease::Released { missing } => {
+                    println!(
+                        "released {path}: an ordinary folder from the next sync on; {missing} file(s) missing in it will be \
+                         deleted on the server"
+                    );
+                    Ok(ExitCode::SUCCESS)
+                }
+            }
+        }
         _ => {
-            Err("usage: eri-sync init|once|watch|status|release (see the header of main.rs)".into())
+            Err("usage: eri-sync init|once|watch|status|release|release-mount (see the header of main.rs)".into())
         }
     }
 }

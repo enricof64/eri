@@ -539,6 +539,16 @@ fn a_lost_client_database_never_resurrects_a_deleted_file() {
         .map(|o| (o.status, String::from_utf8_lossy(&o.stdout).into_owned()))
         .unwrap();
     assert!(status.contains("quarantined gone.txt"), "{status}");
+    // a person releases it: the shell no longer counts it as waiting
+    let (ok, out) = release(&a, "gone.txt");
+    assert!(ok, "{out}");
+    let (_, out) = a.once(&[]);
+    assert!(out.contains("quarantined=0"), "{out}");
+    let q = status_json(&a)["quarantined"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    assert!(q.is_empty(), "{q:?}");
 }
 
 #[test]
@@ -1361,6 +1371,377 @@ fn capabilities_answers_one_json_object_the_shell_reads() {
         .output()
         .unwrap();
     assert!(!bad.status.success());
+}
+
+/// Gives the permissions back whatever happens, so the test folders can be removed.
+struct Restore(Vec<PathBuf>);
+
+impl Drop for Restore {
+    fn drop(&mut self) {
+        use std::os::unix::fs::PermissionsExt;
+        for p in &self.0 {
+            let _ = std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o755));
+        }
+    }
+}
+
+fn chmod(p: &Path, mode: u32) {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(p, std::fs::Permissions::from_mode(mode)).unwrap();
+}
+
+/// Running as root ignores file modes: such a test can only say so.
+fn mode_is_enforced(p: &Path) -> bool {
+    let denied = std::fs::read_dir(p).is_err() && std::fs::File::open(p).is_err();
+    if !denied {
+        eprintln!("skipped: file modes are not enforced here (running as root)");
+    }
+    denied
+}
+
+fn blocked_of(f: &Folder) -> Vec<(String, String)> {
+    status_json(f)["blocked"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default()
+        .iter()
+        .map(|b| {
+            (
+                b["path"].as_str().unwrap_or_default().to_owned(),
+                b["why"].as_str().unwrap_or_default().to_owned(),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn a_synced_folder_replaced_by_a_symlink_is_not_deleted_on_the_server() {
+    let s = Server::start();
+    let a = Folder::new(&s, true);
+    for i in 0..5 {
+        a.write(&format!("Projects/f{i}.txt"), &format!("project {i}"));
+    }
+    a.until_synced();
+    // the folder goes to another disk and a link is left in its place
+    let elsewhere = tmp("elsewhere");
+    std::fs::rename(a.dir.join("Projects"), elsewhere.join("Projects")).unwrap();
+    std::os::unix::fs::symlink(elsewhere.join("Projects"), a.dir.join("Projects")).unwrap();
+    let (code, out) = a.once(&[]);
+    assert_eq!(code, 0, "a link is reported, not waited for: {out}");
+    assert_eq!(
+        s.tree()
+            .keys()
+            .filter(|k| k.starts_with("Projects/"))
+            .count(),
+        5,
+        "the server keeps the folder: {out}"
+    );
+    assert!(
+        out.contains("blocked Projects: unreadable: symlink"),
+        "{out}"
+    );
+    assert_eq!(status_json(&a)["state"], "idle");
+    // a synced file replaced by a link: the server keeps it too
+    a.write("single.txt", "single");
+    a.until_synced();
+    std::fs::rename(a.dir.join("single.txt"), elsewhere.join("single.txt")).unwrap();
+    std::os::unix::fs::symlink(elsewhere.join("single.txt"), a.dir.join("single.txt")).unwrap();
+    let (code, out) = a.once(&[]);
+    assert_eq!(code, 0, "{out}");
+    assert_eq!(
+        s.tree().get("single.txt"),
+        Some(&Some(b"single".to_vec())),
+        "{out}"
+    );
+    assert_eq!(
+        s.tree()
+            .keys()
+            .filter(|k| k.starts_with("Projects/"))
+            .count(),
+        5
+    );
+    let _ = std::fs::remove_dir_all(&elsewhere);
+}
+
+fn release(f: &Folder, path: &str) -> (bool, String) {
+    let o = Command::new(SYNC)
+        .args(["release", "--dir", &f.dir.display().to_string(), path])
+        .output()
+        .unwrap();
+    (
+        o.status.success(),
+        format!(
+            "{}{}",
+            String::from_utf8_lossy(&o.stdout),
+            String::from_utf8_lossy(&o.stderr)
+        ),
+    )
+}
+
+fn release_mount(f: &Folder, path: &str, confirm: bool) -> (i32, String) {
+    let mut c = Command::new(SYNC);
+    c.args(["release-mount", "--dir", &f.dir.display().to_string(), path]);
+    if confirm {
+        c.arg("--confirm-delete");
+    }
+    let o = c.output().unwrap();
+    (
+        o.status.code().unwrap_or(-1),
+        format!(
+            "{}{}",
+            String::from_utf8_lossy(&o.stdout),
+            String::from_utf8_lossy(&o.stderr)
+        ),
+    )
+}
+
+fn disk_folder(s: &Server) -> Folder {
+    let a = Folder::new(s, true);
+    for i in 0..5 {
+        a.write(&format!("Disk/f{i}.txt"), &format!("on the disk {i}"));
+    }
+    a.write("home.txt", "home");
+    a.until_synced();
+    a
+}
+
+/// The disk goes away. Its files are moved out of the folder, not deleted: an unmounted volume's files keep their inodes
+/// (deleting them here would let the file system hand the same inode to the next file written, and a file id that is
+/// reused ties that new file to an old item: not what this test is about).
+fn unmount(a: &Folder) -> PathBuf {
+    let away = tmp("unmounted");
+    for i in 0..5 {
+        std::fs::rename(
+            a.dir.join(format!("Disk/f{i}.txt")),
+            away.join(format!("f{i}.txt")),
+        )
+        .unwrap();
+    }
+    away
+}
+
+fn disk_on_server(s: &Server) -> usize {
+    s.tree().keys().filter(|k| k.starts_with("Disk/")).count()
+}
+
+#[test]
+fn a_volume_mounted_inside_the_folder_that_goes_away_is_not_a_deletion() {
+    // a real mount needs privileges a test does not have: the scan's memory of the mount point stands in for the mount
+    // (`.eri-sync/mounts.json` is what the scan writes when it meets a folder on another volume)
+    let s = Server::start();
+    let a = disk_folder(&s);
+    let all = s.tree();
+    std::fs::write(
+        a.dir.join(".eri-sync/mounts.json"),
+        r#"{"v":2,"mounts":{"Disk":4242}}"#,
+    )
+    .unwrap();
+    // the volume goes: an empty folder stays where it was mounted
+    let _away = unmount(&a);
+    let (code, out) = a.once(&[]);
+    assert_eq!(code, 0, "{out}");
+    assert_eq!(s.tree(), all, "nothing left the server: {out}");
+    assert!(out.contains("blocked Disk: unreadable: mount"), "{out}");
+    // something writes into the placeholder (the Finder's .DS_Store, a note): it is still not the volume's content
+    a.write("Disk/.DS_Store", "finder");
+    a.write("Disk/notes.txt", "written in the placeholder");
+    let (code, out) = a.once(&[]);
+    assert_eq!(code, 0, "{out}");
+    assert_eq!(disk_on_server(&s), 5, "nothing left the server: {out}");
+    // and when even the folder goes
+    std::fs::remove_dir_all(a.dir.join("Disk")).unwrap();
+    let (_, out) = a.once(&[]);
+    assert_eq!(disk_on_server(&s), 5, "nothing left the server: {out}");
+    // `release` is for quarantined files: it does not touch a mount point
+    let (ok, _) = release(&a, "Disk");
+    assert!(!ok);
+    // release-mount without the confirmation only says what would happen
+    let (code, out) = release_mount(&a, "Disk", false);
+    assert_eq!(code, 2, "{out}");
+    assert!(
+        out.contains("5 file(s)") && out.contains("DELETED") && out.contains("Nothing changed"),
+        "{out}"
+    );
+    let (_, out2) = a.once(&[]);
+    assert_eq!(disk_on_server(&s), 5, "{out2}");
+    // a person decides: the folder is an ordinary one again, and its absence is now a deletion
+    let (code, out) = release_mount(&a, "Disk", true);
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains("released Disk"), "{out}");
+    let (code, out) = a.once(&[]);
+    assert_eq!(code, 0, "{out}");
+    assert_eq!(
+        disk_on_server(&s),
+        0,
+        "released: the deletion goes through: {out}"
+    );
+}
+
+#[test]
+fn a_folder_found_emptied_by_the_first_scan_after_an_older_client_waits_for_a_person() {
+    let s = Server::start();
+    let a = disk_folder(&s);
+    let all = s.tree();
+    // the state an older client left (no memory of mount points), and the disk it synced is not mounted now
+    std::fs::remove_file(a.dir.join(".eri-sync/mounts.json")).unwrap();
+    let _away = unmount(&a);
+    let (code, out) = a.once(&[]);
+    assert_eq!(code, 2, "not in step while it waits for a person: {out}");
+    assert_eq!(s.tree(), all, "nothing left the server: {out}");
+    assert!(
+        out.contains("blocked Disk: unreadable: suspect_empty"),
+        "{out}"
+    );
+    // the next passes remember it, also when something is written into the folder
+    a.write("Disk/.DS_Store", "finder");
+    let (code, out) = a.once(&[]);
+    assert_eq!(code, 2, "{out}");
+    assert_eq!(s.tree().len(), all.len(), "{out}");
+    // a folder emptied by the person under the new client is an ordinary deletion
+    a.write("Other/o.txt", "other");
+    for _ in 0..5 {
+        let _ = a.once(&[]);
+        if s.tree().contains_key("Other/o.txt") {
+            break;
+        }
+    }
+    assert!(s.tree().contains_key("Other/o.txt"));
+    std::fs::remove_file(a.dir.join("Other/o.txt")).unwrap();
+    let (_, out) = a.once(&[]);
+    assert!(!s.tree().contains_key("Other/o.txt"), "{out}");
+    assert_eq!(disk_on_server(&s), 5, "{out}");
+    // the person releases the folder: its files are gone, and that is a deletion now
+    let (code, out) = release_mount(&a, "Disk", true);
+    assert_eq!(code, 0, "{out}");
+    let mut log = String::new();
+    for _ in 0..10 {
+        let o = Command::new(SYNC)
+            .args(["once", "--dir", &a.dir.display().to_string()])
+            .env("ERI_SYNC_DEBUG", "1")
+            .output()
+            .unwrap();
+        log.push_str(&String::from_utf8_lossy(&o.stdout));
+        log.push_str(&String::from_utf8_lossy(&o.stderr));
+        if o.status.code() == Some(0) {
+            break;
+        }
+    }
+    assert!(
+        !s.tree().keys().any(|k| k.starts_with("Disk/f")),
+        "server {:?}; folder {:?}; status {}; log:\n{log}",
+        s.tree().keys().collect::<Vec<_>>(),
+        a.tree().keys().collect::<Vec<_>>(),
+        status_json(&a)
+    );
+}
+
+#[test]
+fn a_folder_found_emptied_after_an_older_client_is_released_when_its_files_are_back() {
+    let s = Server::start();
+    let a = disk_folder(&s);
+    let all = s.tree();
+    std::fs::remove_file(a.dir.join(".eri-sync/mounts.json")).unwrap();
+    let kept = tmp("kept");
+    for i in 0..5 {
+        std::fs::rename(
+            a.dir.join(format!("Disk/f{i}.txt")),
+            kept.join(format!("f{i}.txt")),
+        )
+        .unwrap();
+    }
+    let (code, out) = a.once(&[]);
+    assert_eq!(code, 2, "{out}");
+    // the disk is mounted again (here: the files are put back)
+    for i in 0..5 {
+        std::fs::rename(
+            kept.join(format!("f{i}.txt")),
+            a.dir.join(format!("Disk/f{i}.txt")),
+        )
+        .unwrap();
+    }
+    a.until_synced();
+    assert_eq!(s.tree(), all);
+    assert!(blocked_of(&a).is_empty(), "{:?}", blocked_of(&a));
+    let _ = std::fs::remove_dir_all(&kept);
+}
+
+#[test]
+fn a_symlink_where_the_server_has_a_folder_gets_nothing_written_through_it() {
+    let s = Server::start();
+    let a = Folder::new(&s, true);
+    a.write("Shared/from-a.txt", "from a");
+    a.until_synced();
+    // on a second device the same name is a link to a folder outside the synced one
+    let b = Folder::new(&s, false);
+    let outside = tmp("outside");
+    std::fs::write(outside.join("private.txt"), "not synced").unwrap();
+    std::os::unix::fs::symlink(&outside, b.dir.join("Shared")).unwrap();
+    let (code, out) = b.once(&[]);
+    assert_eq!(code, 0, "{out}");
+    let mut there: Vec<String> = std::fs::read_dir(&outside)
+        .unwrap()
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .collect();
+    there.sort();
+    assert_eq!(
+        there,
+        vec!["private.txt".to_owned()],
+        "nothing landed outside: {out}"
+    );
+    assert_eq!(
+        s.tree().get("Shared/from-a.txt"),
+        Some(&Some(b"from a".to_vec()))
+    );
+    assert!(
+        !s.tree().contains_key("Shared/private.txt"),
+        "nothing outside goes up"
+    );
+    assert!(
+        std::fs::symlink_metadata(b.dir.join("Shared"))
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
+    let _ = std::fs::remove_dir_all(&outside);
+}
+
+#[test]
+fn a_folder_or_a_file_that_cannot_be_read_waits_and_comes_back_by_itself() {
+    let s = Server::start();
+    let a = Folder::new(&s, true);
+    for i in 0..4 {
+        a.write(&format!("Reports/r{i}.txt"), &format!("report {i}"));
+    }
+    a.write("plan.txt", "the plan");
+    a.until_synced();
+    let all = s.tree();
+    let _r = Restore(vec![a.dir.join("Reports"), a.dir.join("plan.txt")]);
+    chmod(&a.dir.join("Reports"), 0o000);
+    if !mode_is_enforced(&a.dir.join("Reports")) {
+        return;
+    }
+    // a new process: nothing read before counts, the file itself must be opened
+    chmod(&a.dir.join("plan.txt"), 0o000);
+    let (code, out) = a.once(&[]);
+    assert_eq!(code, 2, "not in step while something cannot be read: {out}");
+    assert_eq!(s.tree(), all, "nothing left the server: {out}");
+    let st = status_json(&a);
+    assert_eq!(st["state"], "waiting", "{st}");
+    let blocked = blocked_of(&a);
+    assert!(
+        blocked.contains(&("Reports".into(), "unreadable: permission".into()))
+            && blocked.contains(&("plan.txt".into(), "unreadable: permission".into())),
+        "{blocked:?}"
+    );
+    // readable again: in step, nothing held back, nothing to release
+    drop(_r);
+    a.until_synced();
+    assert_eq!(s.tree(), all);
+    let st = status_json(&a);
+    assert_eq!(st["state"], "idle", "{st}");
+    assert_eq!(st["quarantined"].as_array().map_or(0, Vec::len), 0, "{st}");
+    assert!(blocked_of(&a).is_empty());
 }
 
 fn watch_cmd(f: &Folder) -> Command {

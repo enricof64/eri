@@ -66,6 +66,10 @@ pub struct RoundReport {
     pub mass: Option<crate::plan::MassHeld>,
     pub mass_applied: Option<crate::plan::MassAction>,
     pub blocked: Vec<(String, String)>,
+    /// Entries the folder could not read for a reason that may pass (a permission, an I/O error, a cloud placeholder): the
+    /// round can be quiet, but the folder is not in step while they last. Links, special files and names that are not
+    /// UTF-8 are only reported (`blocked`): they never will be synced.
+    pub unreadable: usize,
     pub quarantined: usize,
     pub plan: Vec<String>,
 }
@@ -266,6 +270,10 @@ impl Engine {
                 .extend(m.keys.iter().map(|k| crate::plan::loose_key(k)));
         }
         rep.blocked = p.blocked.clone();
+        rep.unreadable = local
+            .iter()
+            .filter(|l| l.unreadable.is_some_and(crate::types::Unreadable::may_pass))
+            .count();
         if self.cfg.debug {
             rep.plan = p.ops.iter().map(|o| format!("{o:?}")).collect();
         }
@@ -414,7 +422,10 @@ impl Engine {
             };
             match ans {
                 crate::transport::OpAnswer::Unknown => {
-                    let still = local.iter().any(|l| !l.is_dir && l.hash == Some(p.hash));
+                    // (an entry that cannot be read may be the one: the question stays open until it can)
+                    let still = local
+                        .iter()
+                        .any(|l| (!l.is_dir && l.hash == Some(p.hash)) || l.unreadable.is_some());
                     let released = self
                         .st
                         .quarantine
@@ -887,7 +898,8 @@ impl Engine {
                 else {
                     return Ok(Out::Replan);
                 };
-                if !l.is_dir && l.hash != r.hash {
+                // (what cannot be read is never bound: a link where a folder was would otherwise pass as that folder)
+                if l.unreadable.is_some() || (!l.is_dir && l.hash != r.hash) {
                     return Ok(Out::Replan);
                 }
                 self.commit(cx.store, vec![Delta::BasePut(Self::base_from(&r, l.fid))])?;

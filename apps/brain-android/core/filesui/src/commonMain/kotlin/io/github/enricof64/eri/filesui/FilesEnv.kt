@@ -45,6 +45,13 @@ interface LocalFileHost {
     @Composable
     fun rememberFilePicker(onPicked: (List<PickedFile>) -> Unit): (() -> Unit)? = null
 
+    /**
+     * "Upload photos": the system photo picker (photos and videos, several at once; it shows only what the person picks, so the app asks
+     * for no access to the library). Each pick is handed over as a [PickedFile] the same queue reads, with the ORIGINAL bytes (no conversion) and [skipped] = how many picks could not be read. Null where the platform has none.
+     */
+    @Composable
+    fun rememberPhotoPicker(onPicked: (files: List<PickedFile>, skipped: Int) -> Unit): (() -> Unit)? = null
+
     /** Reads the bytes of a [PickedFile.ref] for the upload driver; null when the platform cannot upload yet. */
     fun uploadSource(): UploadSource? = null
 

@@ -1327,6 +1327,7 @@ dependencies = [
  "eri-sync-watch",
  "percent-encoding",
  "rusqlite",
+ "rustix",
  "rustls",
  "serde",
  "serde_json",

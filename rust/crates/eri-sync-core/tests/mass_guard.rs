@@ -482,3 +482,27 @@ fn a_restore_cut_halfway_in_a_mirror_keeps_the_rest_on_the_server() {
         assert!(w.here() >= 10 + (k as usize - 1).min(30), "k={k}");
     }
 }
+
+#[test]
+fn what_the_scan_cannot_read_is_never_part_of_a_set_nor_confirmable_with_it() {
+    use eri_sync_core::types::Unreadable;
+    for why in [Unreadable::Io, Unreadable::Permission, Unreadable::Mount] {
+        // a folder of 30 files that cannot be read is not 30 deletions
+        let mut w = world_with(10, 30, Direction::TwoWay);
+        assert!(w.fs.make_unreadable("Box", why));
+        let r = w.sync();
+        assert!(r.mass.is_none() && r.guard.is_none(), "{why:?}: {r:?}");
+        assert_eq!(w.on_server(), 40);
+        // with real deletions next to it, the set holds only those, and its digest confirms only those
+        let mut w2 = world_with(40, 30, Direction::TwoWay);
+        assert!(w2.fs.make_unreadable("Box", why));
+        w2.delete_here(0, 20);
+        let r = w2.sync();
+        let m = r.mass.as_ref().expect("20 real deletions");
+        assert_eq!(m.count, 20, "{why:?}: {m:?}");
+        assert!(m.paths.iter().all(|p| !p.path.starts_with("Box")), "{m:?}");
+        let d = m.digest.clone();
+        w2.answer(&d, MassAction::Confirm);
+        assert_eq!(w2.on_server(), 50, "{why:?}: only the 20 went; Box keeps its 30");
+    }
+}

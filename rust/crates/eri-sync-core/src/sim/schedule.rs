@@ -85,6 +85,19 @@ pub enum Step {
         c: usize,
         path: String,
     },
+    /// The folder cannot read this entry any more (`why`: `permission`, `io`, `dataless`); with `after_scan`, only from the
+    /// end of the client's next scan on (the permission taken away in the middle of a round).
+    Unreadable {
+        c: usize,
+        path: String,
+        why: String,
+        after_scan: bool,
+    },
+    /// A person replaces the entry at `path` (whatever it was) by a symlink to somewhere outside the folder.
+    Link {
+        c: usize,
+        path: String,
+    },
     Heal,
 }
 
@@ -113,7 +126,9 @@ impl Step {
             | Revoke { c, .. }
             | RootGone { c }
             | Full { c }
-            | Unstable { c, .. } => Some(*c),
+            | Unstable { c, .. }
+            | Unreadable { c, .. }
+            | Link { c, .. } => Some(*c),
             _ => None,
         }
     }
@@ -141,6 +156,8 @@ impl Step {
             RootGone { .. } => "root-gone",
             Full { .. } => "disk-full",
             Unstable { .. } => "unstable",
+            Unreadable { .. } => "unreadable",
+            Link { .. } => "link",
             Heal => "heal",
         }
     }
@@ -160,7 +177,9 @@ impl Step {
             | Revoke { c, .. }
             | RootGone { c }
             | Full { c }
-            | Unstable { c, .. } => *c = to,
+            | Unstable { c, .. }
+            | Unreadable { c, .. }
+            | Link { c, .. } => *c = to,
             _ => {}
         }
         s
@@ -276,6 +295,17 @@ impl Schedule {
                 RootGone { c } => format!("root-gone {c}"),
                 Full { c } => format!("disk-full {c}"),
                 Unstable { c, path } => format!("unstable {c} {}", esc(path.as_bytes())),
+                Unreadable {
+                    c,
+                    path,
+                    why,
+                    after_scan,
+                } => format!(
+                    "unreadable {c} {} {why} {}",
+                    esc(path.as_bytes()),
+                    *after_scan as u8
+                ),
+                Link { c, path } => format!("link {c} {}", esc(path.as_bytes())),
                 Heal => "heal".into(),
             };
             o.push_str(&l);
@@ -411,6 +441,16 @@ impl Schedule {
                 "root-gone" => RootGone { c: n(1)? },
                 "disk-full" => Full { c: n(1)? },
                 "unstable" => Unstable {
+                    c: n(1)?,
+                    path: s(2)?,
+                },
+                "unreadable" => Unreadable {
+                    c: n(1)?,
+                    path: s(2)?,
+                    why: s(3)?,
+                    after_scan: n(4)? == 1,
+                },
+                "link" => Link {
                     c: n(1)?,
                     path: s(2)?,
                 },
