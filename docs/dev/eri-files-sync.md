@@ -335,14 +335,14 @@ and `no_phantom_delete_at_every_checkpoint` (a kill at every checkpoint of the f
 about 2% of seeds. After it: I8 holds in 1,000,000 no-delete scenarios (0 failures) and in the crash sweep (100 seeds, a kill
 at every checkpoint of the first 12 rounds), and the default strict million still passes (0 of 1,000,000).
 
-**Open (found by the same generator, not a deletion):** 13 of 1,000,000 no-delete scenarios end with a client whose view of
-the server tree misses one item (I2/I3: the item is on the server, not in that folder; seeds 65345, 122405, 161521, 169190,
-285049, 452845, 452873, 489590, 577781, 607433, 726299, 759356, 807656). The same seeds fail the same way on the code before
-this change (169190 failed I8 first). The traces share a create whose answer was lost, retried with the same operation id,
-then the file renamed and its folder moved by the other client: the client forgets the item and uploads the renamed file as
-a new one, so the server ends with both copies. Nothing is lost; it is a duplicate and a client that is not in step. Not
-fixed here. `ERI_SIM_I8=1` on the default generator (which deletes on purpose, so its ledger is incomplete) reports 55 of
-20,000 seeds (27 with a client without file ids): a diagnostic only, not a gate.
+**Open (found by the same generator, not a deletion):** 13 of 1,000,000 no-delete scenarios end with a client that reports
+quiet while its view of the server tree misses one item the server still holds (I2/I3; seeds 65345, 122405, 161521,
+169190, 285049, 452845, 452873, 489590, 577781, 607433, 726299, 759356, 807656, all above the 20,000 of the default run). In
+these traces the other client moved a folder. The same seeds fail the same way on the code before this change (169190
+failed I8 first). In the one trace read (122405) the client's view drops the item, the client forgets its base entry and
+uploads the renamed file again as a new one, so the server holds both. The cause is not traced yet. `ERI_SIM_I8=1` on the
+default generator (which deletes on purpose, so its ledger cannot be complete) reports 55 of 20,000 seeds (27 with a client
+without file ids): a diagnostic only, not a gate.
 
 Not reproduced in the simulation: the **server restart** of the real run (the model has no restart and no server-side
 scan of its tree). A server scan that marks an item as vanished while a client moves it would also produce
