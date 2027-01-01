@@ -19,8 +19,8 @@
 //!
 //! Exit codes of `once`: 0 in sync, 2 not yet (network or work left), 3 the folder's sentinel is missing
 //! (nothing was done), 4 the space is no longer visible (nothing was deleted), 5 a mass delete waits for
-//! `--confirm-mass-delete`, 6 the volume of the folder or of the state vanished (`status.json` says `volume_lost`; nothing was sent
-//! to the server; start again once the volume is back). `watch` ends with 6 in the same case.
+//! `--confirm-mass-delete`, 7 the volume of the folder or of the state vanished (`status.json` says `volume_lost`; nothing was sent
+//! to the server; start again once the volume is back). `watch` ends with 7 in the same case (6 is taken: another watch is running).
 
 use eri_sync_core::ignore::DEFAULT_IGNORE;
 use eri_sync_fs::app::{
@@ -64,6 +64,9 @@ fn ignore_arg(a: &[String]) -> Option<Vec<String>> {
         }
     }
 }
+
+/// Exit code of `once` and `watch` when the folder's or the state's volume vanished.
+const EXIT_VOLUME_LOST: u8 = 7;
 
 fn dir(a: &[String]) -> Result<PathBuf, String> {
     arg(a, "dir")
@@ -204,7 +207,7 @@ fn run(a: &[String]) -> Result<ExitCode, String> {
                         Ok(_) => {}
                         Err(e) if e.starts_with(VOLUME_LOST) => {
                             eprintln!("eri-sync: {e}");
-                            return Ok(ExitCode::from(6));
+                            return Ok(ExitCode::from(EXIT_VOLUME_LOST));
                         }
                         Err(e) => eprintln!("eri-sync: {e}"),
                     }
@@ -226,7 +229,7 @@ fn run(a: &[String]) -> Result<ExitCode, String> {
             let o = match s.sync_once(rounds) {
                 Err(e) if e.starts_with(VOLUME_LOST) => {
                     eprintln!("eri-sync: {e}");
-                    return Ok(ExitCode::from(6));
+                    return Ok(ExitCode::from(EXIT_VOLUME_LOST));
                 }
                 o => o?,
             };
