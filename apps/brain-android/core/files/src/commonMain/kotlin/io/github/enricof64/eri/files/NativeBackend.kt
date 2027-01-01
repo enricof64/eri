@@ -112,6 +112,17 @@ class NativeBackend(
         return bytes(get("$base/${seg(space)}/items/${seg(id)}/content") { if (range != null) header(HttpHeaders.Range, range) })
     }
 
+    override suspend fun readContentOf(space: String, id: String, etag: String, offset: Long, length: Long?): ByteArray {
+        val range = when {
+            length != null -> "bytes=$offset-${offset + length - 1}"
+            offset > 0 -> "bytes=$offset-"
+            else -> null
+        }
+        val r = get("$base/${seg(space)}/items/${seg(id)}/content") { if (range != null) header(HttpHeaders.Range, range) }
+        if (r.status.isSuccess() && ContentRevision.differs(etag, r.headers[HttpHeaders.ETag])) throw FilesError.Stale(null, "the file changed while it was downloaded")
+        return bytes(r)
+    }
+
     override suspend fun thumbnail(space: String, id: String, size: Int): ByteArray {
         val s = capabilities.limits.thumbnailSizes.let { sizes -> sizes.firstOrNull { it >= size } ?: sizes.last() }
         return bytes(get("$base/${seg(space)}/items/${seg(id)}/thumb") { parameter("size", s) })
@@ -215,6 +226,7 @@ class NativeBackend(
                 "op_expired" -> return OpStatus.Expired(floor)
             }
         }
+        if (r.status.value == 401) onUnauthorized?.invoke()
         throw FilesError.fromHttp(r.status.value, text)
     }
 

@@ -3,6 +3,7 @@
     <string name="action_add">Aggiungi</string>
     <string name="action_new_folder">Nuova cartella</string>
     <string name="action_upload">Carica file</string>
+    <string name="action_upload_photos">Carica foto</string>
     <string name="action_save_downloads">Salva in Download</string>
     <string name="action_rename">Rinomina</string>
     <string name="action_trash">Sposta nel cestino</string>
@@ -13,7 +14,15 @@
     <string name="trash_confirm">Spostare %1$s nel cestino? Potrai ripristinarlo dal cestino.</string>
     <string name="write_unknown">Non so dire se è stato fatto. Controlla la cartella, oppure controlla di nuovo.</string>
     <string name="write_check_again">Controlla di nuovo</string>
+    <string name="write_waiting">Nessuna connessione. La nuova cartella verrà creata quando torna la rete. Tieni aperta l'app: se la chiudi, questa richiesta va persa.</string>
+    <string name="write_try_now">Riprova ora</string>
     <string name="upload_needs_you">Serve il tuo intervento</string>
+    <string name="upload_name_taken">Esiste già un file con questo nome.</string>
+    <string name="upload_keep_both">Tieni entrambi</string>
+    <plurals name="photos_not_uploaded">
+        <item quantity="one">%1$d foto o video non caricato: non si è potuto leggere (per esempio è solo nel cloud e non c'è rete). Riprova quando è disponibile.</item>
+        <item quantity="other">%1$d foto o video non caricati: non si sono potuti leggere (per esempio sono solo nel cloud e non c'è rete). Riprova quando sono disponibili.</item>
+    </plurals>
     <string name="upload_in_doubt">Verifico che sia arrivato</string>
     <string name="upload_dismiss">Chiudi</string>
     <string name="upload_cancel">Annulla il caricamento</string>
@@ -157,7 +166,8 @@
     <string name="share_folder_grant">Condividi</string>
     <string name="share_folder_remove">Togli l'accesso</string>
     <string name="share_folder_no_effect">%1$s ha già questo accesso dall'alto: non cambia nulla.</string>
-    <string name="share_folder_invalid">Non è un nome con cui si può condividere</string>
+    <string name="share_folder_invalid">Scrivi il nome di condivisione della persona (per esempio "nova"): solo lettere, cifre, - _ . e senza spazi.</string>
+    <string name="share_folder_invalid_email">Qui non funziona un indirizzo email. Scrivi il nome di condivisione della persona (per esempio "nova"), non l'indirizzo.</string>
     <string name="share_folder_note">Una persona vede solo questa cartella e ciò che contiene. Puoi dare accesso in lettura o in scrittura.</string>
     <string name="shared_folders_title">Cartelle condivise</string>
     <string name="shared_folders_empty">Nessuna singola cartella è condivisa con te per ora.</string>
@@ -275,6 +285,7 @@
     <string name="about_version">ERI Files %1$s</string>
     <string name="sign_out">Esci dall'account</string>
     <string name="sign_out_confirm">Uscire da questo profilo? I file sul server restano dove sono.</string>
+    <string name="sign_out_confirm_pending">Uscire da questo profilo? %1$d file non sono ancora stati caricati e andranno persi. I file sul server restano dove sono.</string>
     <string name="exit_demo">Esci dalla modalità prova</string>
     <string name="demo_exit_hint">Per vedere i tuoi file, esci dalla modalità prova e collegati al tuo server.</string>
     <string name="settings_account">Account</string>

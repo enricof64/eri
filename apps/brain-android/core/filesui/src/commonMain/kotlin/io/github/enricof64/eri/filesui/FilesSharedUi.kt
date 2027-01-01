@@ -63,12 +63,12 @@ import org.jetbrains.compose.resources.stringResource
  * (`GET /v1/files/shared`, learned by [io.github.enricof64.eri.files.FilesBackend.refreshCapabilities]): without it nothing here is drawn.
  */
 @Composable
-internal fun SharedFoldersSection(env: FilesEnv, open: (SharedFolder) -> Unit) {
+internal fun SharedFoldersSection(env: FilesEnv, epoch: Int, open: (SharedFolder) -> Unit) {
     // the capability is asked once per screen; the section appears when the answer is yes
     val learned by produceState(false, env) { env.backend.refreshCapabilities(); value = true }
     if (!learned || !FilesGate.allowed(FilesAction.VIEW_SHARED_FOLDERS, env.backend.capabilities, SpaceRole.READ)) return
     var reload by remember { mutableStateOf(0) }
-    val load by produceState<FilesLoad<List<SharedFolder>>?>(null, env, reload) { value = null; value = env.repo.shared() }
+    val load by produceState<FilesLoad<List<SharedFolder>>?>(null, env, reload, epoch) { value = null; value = env.repo.shared() }
     Column(Modifier.fillMaxWidth()) {
         Text(stringResource(Res.string.shared_folders_title), Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp), style = MaterialTheme.typography.titleSmall)
         when (val l = load) {

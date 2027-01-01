@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
+import io.github.enricof64.eri.files.ContentCheck
 import io.github.enricof64.eri.files.FileItem
 import io.github.enricof64.eri.files.FilesBackend
 import io.github.enricof64.eri.files.IosNameNormalizer
@@ -38,6 +39,16 @@ import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.stringResource
 import platform.Foundation.NSURL
 import platform.Foundation.NSUUID
+import platform.PhotosUI.PHPickerConfiguration
+import platform.PhotosUI.PHPickerConfigurationAssetRepresentationModeCurrent
+import platform.PhotosUI.PHPickerResult
+import platform.PhotosUI.PHPickerViewController
+import platform.PhotosUI.PHPickerViewControllerDelegateProtocol
+import platform.darwin.dispatch_get_main_queue
+import platform.darwin.dispatch_group_create
+import platform.darwin.dispatch_group_enter
+import platform.darwin.dispatch_group_leave
+import platform.darwin.dispatch_group_notify
 import platform.UIKit.UIDocumentPickerDelegateProtocol
 import platform.UIKit.UIDocumentPickerViewController
 import platform.UniformTypeIdentifiers.UTTypeItem
@@ -81,9 +92,13 @@ class IosLocalFileHost(
                     var offset = if (IosFiles.exists(part)) IosFiles.size(part).coerceAtMost(item.size) else 0L
                     if (offset == 0L) IosFiles.delete(part)
                     val chunk = 1L shl 20
+                    // every piece must be of THIS revision, and the whole must match the server's hash
+                    val check = ContentCheck(item.hash)
+                    if (offset > 0) check.feedExisting(offset) { o, max -> IosFiles.read(part, o, max) }
                     while (offset < item.size) {
-                        val b = backend.readContent(space, item.id, offset, minOf(chunk, item.size - offset))
+                        val b = backend.readContentOf(space, item.id, item.etag, offset, minOf(chunk, item.size - offset))
                         if (b.isEmpty()) break
+                        check.feed(b)
                         // a failed write throws: a truncated file is never counted as progress
                         try { IosFiles.append(part, b) } catch (e: Exception) { IosFiles.delete(part); throw e }
                         offset += b.size
@@ -92,6 +107,7 @@ class IosLocalFileHost(
                     if (offset != item.size) throw FilesError.LocalCopy("the server stopped before the end of the file")
                     // what is on disk, not what the loop counted, decides
                     if (IosFiles.size(part) != item.size) throw FilesError.LocalCopy("the file on disk is shorter than it should be")
+                    check.verify()
                     // a failed move is not fatal when the finished copy is already there; otherwise it is an error the caller handles
                     if (!IosFiles.move(part, out)) {
                         if (IosFiles.exists(out) && IosFiles.size(out) == item.size) IosFiles.delete(part)
@@ -106,6 +122,7 @@ class IosLocalFileHost(
                 } catch (e: Exception) {
                     // a partial file of a failed write is removed, so the next try starts clean and no truncated copy is ever indexed
                     if (e !is FilesError) { IosFiles.delete(part); IosFiles.delete(out) }
+                    else if (e is FilesError.Stale || e is FilesError.HashMismatch) IosFiles.delete(part)
                     throw e.toFilesError()
                 }
                 out
@@ -226,10 +243,68 @@ class IosLocalFileHost(
         top.presentViewController(picker, animated = true, completion = null)
     }
 
+    // ---- Upload photos: the system photo picker (PHPicker). It runs out of process and hands back only what the person picked, so the
+    // app needs no permission for the library. The file it lends is deleted when the callback returns, so it is adopted INSIDE the callback.
+
+    @Composable
+    override fun rememberPhotoPicker(onPicked: (List<PickedFile>, Int) -> Unit): (() -> Unit)? {
+        val callback = remember { PhotoHolder(onPicked) }.also { it.onPicked = onPicked }
+        return { presentPhotos(callback) }
+    }
+
+    private class PhotoHolder(var onPicked: (List<PickedFile>, Int) -> Unit)
+
+    private var photoDelegate: PhotoPickerDelegate? = null
+
+    private fun presentPhotos(h: PhotoHolder) {
+        val top = IosFiles.topViewController() ?: return
+        val config = PHPickerConfiguration()
+        config.selectionLimit = 0L // no limit; the default filter is photos and videos
+        // "current" = the file as it is in the library. The default (automatic) converts HEIC to JPEG and HEVC to H.264 on the way out.
+        config.preferredAssetRepresentationMode = PHPickerConfigurationAssetRepresentationModeCurrent
+        val picker = PHPickerViewController(configuration = config)
+        val d = PhotoPickerDelegate { results -> receivePhotos(results, h) }.also { photoDelegate = it }
+        picker.delegate = d
+        top.presentViewController(picker, animated = true, completion = null)
+    }
+
+    private fun receivePhotos(results: List<PHPickerResult>, h: PhotoHolder) {
+        if (results.isEmpty()) return
+        // each callback owns one slot, so the threads it runs on never write the same cell
+        val out = arrayOfNulls<PickedFile>(results.size)
+        val group = dispatch_group_create()
+        results.forEachIndexed { i, r ->
+            val provider = r.itemProvider
+            // the concrete type the asset is stored as (public.heic, public.jpeg, com.apple.quicktime-movie, ...), not a generic parent
+            val type = provider.registeredTypeIdentifiers.filterIsInstance<String>().firstOrNull { !it.startsWith("com.apple.live-photo") && !it.startsWith("dyn.") }
+                ?: if (provider.hasItemConformingToTypeIdentifier("public.movie")) "public.movie" else "public.image"
+            val base = provider.suggestedName
+            dispatch_group_enter(group)
+            provider.loadFileRepresentationForTypeIdentifier(type) { url, error ->
+                try {
+                    if (url != null && error == null) out[i] = adopt(url, photoName(base, url))
+                } finally {
+                    dispatch_group_leave(group)
+                }
+            }
+        }
+        dispatch_group_notify(group, dispatch_get_main_queue()) {
+            val ok = out.filterNotNull()
+            h.onPicked(ok, results.size - ok.size)
+        }
+    }
+
+    /** `<suggested name>.<extension of the delivered file>`; the system writes `jpeg` where the camera roll says `jpg`. */
+    private fun photoName(suggested: String?, url: NSURL): String? {
+        val base = suggested?.trim()?.replace("/", "_").orEmpty().ifEmpty { return null }
+        val ext = (url.pathExtension ?: "").let { if (it.equals("jpeg", ignoreCase = true)) "jpg" else it }
+        return if (ext.isEmpty()) base else "$base.$ext"
+    }
+
     /** Moves a picked copy to `outgoing/<id>/<NFC name>`: iOS volumes may hand back decomposed (NFD) names, the server compares NFC. */
-    private fun adopt(url: NSURL): PickedFile? {
+    private fun adopt(url: NSURL, nameOverride: String? = null): PickedFile? {
         val src = url.path ?: return null
-        val name = IosNameNormalizer.nfc(url.lastPathComponent ?: return null)
+        val name = IosNameNormalizer.nfc(nameOverride ?: url.lastPathComponent ?: return null)
         val folder = "$outgoing/${NSUUID().UUIDString}"
         IosFiles.mkdirs(folder)
         val to = "$folder/$name"
@@ -281,6 +356,13 @@ class IosLocalFileHost(
     override fun uploadSource(): UploadSource = object : UploadSource {
         override suspend fun read(source: String, offset: Long, max: Int): ByteArray =
             withContext(Dispatchers.Default) { IosFiles.read(source, offset, max) }
+    }
+}
+
+private class PhotoPickerDelegate(private val done: (List<PHPickerResult>) -> Unit) : NSObject(), PHPickerViewControllerDelegateProtocol {
+    override fun picker(picker: PHPickerViewController, didFinishPicking: List<*>) {
+        picker.dismissViewControllerAnimated(true, completion = null)
+        done(didFinishPicking.filterIsInstance<PHPickerResult>())
     }
 }
 

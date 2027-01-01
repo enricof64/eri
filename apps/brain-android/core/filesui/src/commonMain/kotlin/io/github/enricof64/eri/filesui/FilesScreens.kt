@@ -34,10 +34,12 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.ViewList
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.saveable.rememberSaveable
 import io.github.enricof64.eri.files.BrowseNav
+import io.github.enricof64.eri.files.runCatchingCancellable
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import androidx.compose.foundation.pager.HorizontalPager
@@ -184,12 +186,15 @@ private enum class Tab { FILES, SEARCH, SHARED }
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun FilesRoot(env: FilesEnv, openAt: String? = null, openInvitations: Boolean = false) {
+    UploadPump(env)
     // a tapped invitation notification opens the inbox on the Shared tab
     // the tab, the open folder and the search text survive a rotation and the death of the process (saved as plain text and numbers)
     var tabIndex by rememberSaveable { mutableStateOf(if (openInvitations) Tab.SHARED.ordinal else Tab.FILES.ordinal) }
     val tab = Tab.entries[tabIndex.coerceIn(0, Tab.entries.size - 1)]
     fun selectTab(t: Tab) { tabIndex = t.ordinal }
     var inbox by remember(env, openInvitations) { mutableStateOf(openInvitations) }
+    // goes up each time the invitations inbox closes: "Shared" asks the server again, so an accepted offer shows at once
+    var sharedEpoch by remember { mutableStateOf(0) }
     var devices by remember(env) { mutableStateOf(false) }
     var preview by remember { mutableStateOf<PreviewRequest?>(null) }
     // reset with the environment: a saved address rebuilds it, and the screens close by themselves
@@ -241,7 +246,7 @@ fun FilesRoot(env: FilesEnv, openAt: String? = null, openInvitations: Boolean = 
                     when (tab) {
                         Tab.FILES -> FilesTab(env, ctl, { server = true }, { selectTab(Tab.SHARED) }, { settings = true }, { about = true }) { preview = it }
                         Tab.SEARCH -> SearchTab(env, { e -> selectTab(Tab.FILES); ctl.pendingFolder = io.github.enricof64.eri.files.Crumb(e.item.space.orEmpty(), e.item.id, e.path, e.item.name) }) { preview = it }
-                        Tab.SHARED -> SharedTab(env, { space -> selectTab(Tab.FILES); ctl.pendingSpace = space }, { inbox = true }, { devices = true }) { f -> selectTab(Tab.FILES); ctl.pendingShared = f }
+                        Tab.SHARED -> SharedTab(env, sharedEpoch, { space -> selectTab(Tab.FILES); ctl.pendingSpace = space }, { inbox = true }, { devices = true }) { f -> selectTab(Tab.FILES); ctl.pendingShared = f }
                     }
                 }
                 if (pane) Row(Modifier.fillMaxSize()) {
@@ -265,7 +270,7 @@ fun FilesRoot(env: FilesEnv, openAt: String? = null, openInvitations: Boolean = 
         BrainPushVisibility(server) { FilesServerScreen(env) { server = false } }
         BrainPushVisibility(links) { MyLinksScreen(env) { links = false } }
         if (about) AboutDialog(env) { about = false }
-        BrainPushVisibility(inbox) { InvitationsScreen(env) { inbox = false } }
+        BrainPushVisibility(inbox) { InvitationsScreen(env) { inbox = false; sharedEpoch++ } }
         BrainPushVisibility(devices) { DevicesScreen(env) { devices = false } }
         env.devices?.let { de -> BrainPushVisibility(netDevices) { NetDevicesScreen(de) { netDevices = false } } }
     }
@@ -423,27 +428,31 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Uni
             when (val r = call()) {
                 is WriteResult.Done -> { notice = null; ctl.refresh() }
                 is WriteResult.Failed -> notice = WriteNotice.Failed(r.error)
-                is WriteResult.Unknown -> { notice = WriteNotice.Unknown(r.op); ctl.refresh() }
+                is WriteResult.Unknown -> { notice = lostAnswer(r.op); ctl.refresh() }
             }
         }
     }
     val uploads = env.uploads
-    val pick = if (uploads != null && may(FilesAction.UPLOAD)) env.local.rememberFilePicker { files ->
+    fun queueFiles(files: List<PickedFile>, skipped: Int = 0) {
         for (f in files) {
-            val r = uploads.enqueue(crumb.space, crumb.path, f.name, f.size, f.ref, siblings)
-            if (r is EnqueueResult.Rejected) notice = WriteNotice.Failed(FilesError.NameExists())
+            val r = uploads?.enqueue(crumb.space, crumb.path, f.name, f.size, f.ref, siblings)
+            if (r is EnqueueResult.Rejected) notice = WriteNotice.Failed(r.error())
         }
+        if (skipped > 0 && notice == null) notice = WriteNotice.PhotosSkipped(skipped)
         env.kickUploads?.invoke()
-    } else null
+    }
+    val pick = if (uploads != null && may(FilesAction.UPLOAD)) env.local.rememberFilePicker { files -> queueFiles(files) } else null
+    // "Upload photos": the system photo picker, into the same queue
+    val photos = if (uploads != null && may(FilesAction.UPLOAD)) env.local.rememberPhotoPicker { files, skipped -> queueFiles(files, skipped) } else null
     // "Scan document": the platform's scanner hands back a PDF that goes through the same queue as an upload
     val scan = if (uploads != null && may(FilesAction.UPLOAD)) env.local.rememberDocumentScanner { f ->
         val r = uploads.enqueue(crumb.space, crumb.path, f.name, f.size, f.ref, siblings)
-        if (r is EnqueueResult.Rejected) notice = WriteNotice.Failed(FilesError.NameExists())
+        if (r is EnqueueResult.Rejected) notice = WriteNotice.Failed(r.error())
         env.kickUploads?.invoke()
     } else null
     val netScan = if (uploads != null && may(FilesAction.UPLOAD)) rememberNetScanner(env) { f ->
         val r = uploads.enqueue(crumb.space, crumb.path, f.name, f.size, f.ref, siblings)
-        if (r is EnqueueResult.Rejected) notice = WriteNotice.Failed(FilesError.NameExists())
+        if (r is EnqueueResult.Rejected) notice = WriteNotice.Failed(r.error())
         env.kickUploads?.invoke()
     } else null
     var sharing by remember { mutableStateOf(false) }
@@ -455,7 +464,7 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Uni
         lastShared = item
         sharing = true; shareFailed = false
         scope.launch {
-            val h = runCatching { env.local.fetch(env.backend, crumb.space, item) {} }.getOrNull()
+            val h = runCatchingCancellable { env.local.fetch(env.backend, crumb.space, item) {} }.getOrNull()
             sharing = false
             if (h == null || handOff { env.local.share(h, item.name) } != null) shareFailed = true
         }
@@ -465,7 +474,7 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Uni
     val officeNew = office != null && env.local.canEditOffice && may(FilesAction.NEW_OFFICE)
     var newOffice by remember { mutableStateOf<io.github.enricof64.eri.files.OfficeEditing.NewKind?>(null) }
     office?.closed?.value?.let { n -> LaunchedEffect(n) { if (n > 0) ctl.refresh() } }
-    val canAdd = may(FilesAction.CREATE_FOLDER) || pick != null || scan != null || officeNew
+    val canAdd = may(FilesAction.CREATE_FOLDER) || pick != null || photos != null || scan != null || officeNew
     // the demo has no upload queue: the entries are still listed so the menu looks like the real one, and say why they do nothing
     val demoOnly = env.demo && pick == null
     var demoNote by remember { mutableStateOf(false) }
@@ -517,7 +526,7 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Uni
         onMove = if (may(FilesAction.MOVE)) ({ dialog = WriteDialog.Move(e.item, e.path) }) else null,
         onShare = if (e.item.isDir && may(FilesAction.SHARE_FOLDER)) ({ dialog = WriteDialog.Share(e.item) }) else null,
         onShareLink = if (may(FilesAction.CREATE_EXTERNAL_LINK)) ({ dialog = WriteDialog.ShareLink(e.item) }) else null,
-        onFavourite = if (e.item.isDir && may(FilesAction.FAVOURITE)) ({ scope.launch { runCatching { env.repo.addFavourite(crumb.space, e.item.id) } } }) else null,
+        onFavourite = if (e.item.isDir && may(FilesAction.FAVOURITE)) ({ scope.launch { runCatchingCancellable { env.repo.addFavourite(crumb.space, e.item.id) } } }) else null,
         onTrash = if (may(FilesAction.TRASH_ITEM)) ({ if (e.item.isDir) dialog = WriteDialog.Trash(e.item, e.path) else trashWithUndo(e.item, e.path) }) else null,
         onSystemShare = if (!e.item.isDir && env.local !== NoLocalFiles && may(FilesAction.OPEN)) ({ shareFile(e.item) }) else null,
         onInfo = { dialog = WriteDialog.Info(e) },
@@ -526,7 +535,7 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Uni
         onPin = if (e.item.isDir) null else ({
             haptics.confirm()
             ctl.togglePin(e, crumb.space)
-            if (e.item.id in ctl.state.value.pinned) scope.launch { runCatching { env.local.fetch(env.backend, crumb.space, e.item) {} } }
+            if (e.item.id in ctl.state.value.pinned) scope.launch { runCatchingCancellable { env.local.fetch(env.backend, crumb.space, e.item) {} } }
             else env.local.forget(crumb.space, e.item.id)
         }),
     )
@@ -557,12 +566,20 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Uni
         if (sharedRoot != null && sharedRoot.spaceRole == SpaceRole.WRITE) {
             Text(stringResource(Res.string.shared_root_note), Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = BrainType.meta, color = BrainTheme.colors.t3)
         }
+        AutoSettleWaiting(notice, { op -> writer.settle(op) }) { r ->
+            when (r) {
+                is WriteResult.Failed -> notice = WriteNotice.Failed(r.error)
+                else -> notice = null
+            }
+            scope.launch { ctl.refresh() }
+        }
         notice?.let { n -> WriteNoticeBox(n, { op -> write { writer.settle(op) } }) { notice = null } }
         if (uploads != null) {
             val jobs by uploads.jobs.collectAsState()
             UploadList(
                 jobs.filter { it.space == crumb.space && FilePath.parent(it.request.path) == crumb.path && it.state != UploadState.CANCELLED && it.state != UploadState.DONE },
                 { id -> scope.launch { uploads.cancel(id) } }, { id -> uploads.retry(id); env.kickUploads?.invoke() }, { id -> uploads.dismiss(id) },
+                { id -> if (uploads.keepBoth(id, siblings)) env.kickUploads?.invoke() },
             )
         }
         state.offline?.let { Banner(offlineText(it), tone = BrainTone.Offline) }
@@ -607,6 +624,7 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Uni
         FloatingActionButton({ addMenu = true }, shape = CircleShape, containerColor = BrainTheme.colors.t1, contentColor = BrainTheme.colors.bg) { Icon(Icons.Rounded.Add, stringResource(Res.string.action_add)) }
         DropdownMenu(addMenu, { addMenu = false }) {
             if (pick != null) DropdownMenuItem({ Text(stringResource(Res.string.action_upload)) }, { addMenu = false; pick() }, leadingIcon = { Icon(Icons.Rounded.UploadFile, null) })
+            if (photos != null) DropdownMenuItem({ Text(stringResource(Res.string.action_upload_photos)) }, { addMenu = false; photos() }, leadingIcon = { Icon(Icons.Rounded.PhotoLibrary, null) })
             if (demoOnly) DropdownMenuItem({ Text(stringResource(Res.string.action_upload)) }, { addMenu = false; demoNote = true }, leadingIcon = { Icon(Icons.Rounded.UploadFile, null) })
             if (demoOnly && scan == null) DropdownMenuItem({ Text(stringResource(Res.string.action_scan_document)) }, { addMenu = false; demoNote = true }, leadingIcon = { Icon(Icons.Rounded.DocumentScanner, null) })
             if (scan != null) DropdownMenuItem({ Text(stringResource(Res.string.action_scan_document)) }, { addMenu = false; scan() }, leadingIcon = { Icon(Icons.Rounded.DocumentScanner, null) })
@@ -652,7 +670,7 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Uni
             val f = env.local.stageText(name, "\n")
             if (f != null && uploads != null) {
                 val r = uploads.enqueue(crumb.space, crumb.path, f.name, f.size, f.ref, siblings)
-                if (r is EnqueueResult.Rejected) notice = WriteNotice.Failed(FilesError.NameExists())
+                if (r is EnqueueResult.Rejected) notice = WriteNotice.Failed(r.error())
                 env.kickUploads?.invoke()
             }
         }
@@ -673,17 +691,21 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Uni
         // a job that is over leaves the queue (the worker does it too when it ends): rows never pile up
         val queue by uploads.jobs.collectAsState()
         LaunchedEffect(queue) { if (queue.any { it.terminal }) uploads.dismissFinished() }
-        // with a platform worker (kickUploads) the queue runs in the background and this screen only shows it; without one it drives it
-        // while it is shown. A restart puts what was in flight in the "ask the server first" state (once: start() is idempotent).
-        LaunchedEffect(uploads) {
-            uploads.start()
-            if (env.kickUploads != null) { if (uploads.hasPending()) env.kickUploads.invoke(); return@LaunchedEffect }
-            while (isActive) {
-                val wake = uploads.drain()
-                uploads.jobs.value.filter { it.state == UploadState.DONE || it.state == UploadState.CANCELLED }.forEach { uploads.dismiss(it.localId) }
-                delay(if (wake == null) 3_000L else (wake - env.nowMs()).coerceIn(500L, 30_000L))
-            }
-        }
+    }
+}
+
+/**
+ * Runs the upload queue for as long as ERI Files is on screen, wherever the file was queued (a folder, or the "+" of the spaces list).
+ * With a platform worker (kickUploads) the queue runs in the background and this only wakes it; without one it drives the queue itself.
+ * A restart puts what was in flight in the "ask the server first" state (once: start() is idempotent).
+ */
+@Composable
+internal fun UploadPump(env: FilesEnv) {
+    val uploads = env.uploads ?: return
+    LaunchedEffect(uploads) {
+        uploads.start()
+        if (env.kickUploads != null) { if (uploads.hasPending()) env.kickUploads.invoke(); return@LaunchedEffect }
+        uploads.pump()
     }
 }
 
@@ -788,16 +810,16 @@ private fun EntryRow(env: FilesEnv, space: String, e: Entry, modifier: Modifier,
 // ---------------------------------------------------------------------------------------------- shared
 
 @Composable
-private fun SharedTab(env: FilesEnv, openSpace: (String) -> Unit, openInbox: () -> Unit, openDevices: () -> Unit, openFolder: (SharedFolder) -> Unit) {
+private fun SharedTab(env: FilesEnv, epoch: Int, openSpace: (String) -> Unit, openInbox: () -> Unit, openDevices: () -> Unit, openFolder: (SharedFolder) -> Unit) {
     var reload by remember { mutableStateOf(0) }
-    val spaces by produceState<FilesLoad<List<Space>>?>(null, env, reload) { value = null; value = env.repo.spaces() }
+    val spaces by produceState<FilesLoad<List<Space>>?>(null, env, reload, epoch) { value = null; value = env.repo.spaces() }
     when (val s = spaces) {
         null -> BrainLoading(stringResource(Res.string.loading_desc), rows = 4)
         is FilesLoad.Failed -> ErrorBox(s.error) { reload++ }
         is FilesLoad.Ready -> {
             val shared = s.data.filter { it.spaceRole != SpaceRole.OWNER && !it.folderOnly }
             Column {
-                InvitationsDoors(env, openInbox, openDevices)
+                InvitationsDoors(env, epoch, openInbox, openDevices)
                 Text(stringResource(Res.string.shared_note), Modifier.padding(16.dp), style = BrainType.meta, color = BrainTheme.colors.t3)
                 if (shared.isEmpty()) Text(stringResource(Res.string.shared_empty), Modifier.padding(horizontal = 16.dp))
                 LazyColumn {
@@ -809,7 +831,7 @@ private fun SharedTab(env: FilesEnv, openSpace: (String) -> Unit, openInbox: () 
                         )
                     }
                     // folders shared one by one: drawn only when the server has the route
-                    item { SharedFoldersSection(env, openFolder) }
+                    item { SharedFoldersSection(env, epoch, openFolder) }
                 }
             }
         }
@@ -864,7 +886,7 @@ private fun PreviewScreen(env: FilesEnv, req: PreviewRequest, embedded: Boolean 
                         if (!sharing) {
                             sharing = true; shareFailed = false
                             scope.launch {
-                                val h = runCatching { env.local.fetch(env.backend, req.space, current) {} }.getOrNull()
+                                val h = runCatchingCancellable { env.local.fetch(env.backend, req.space, current) {} }.getOrNull()
                                 sharing = false
                                 if (h == null || handOff { env.local.share(h, current.name) } != null) shareFailed = true
                             }
@@ -893,7 +915,7 @@ private fun PreviewScreen(env: FilesEnv, req: PreviewRequest, embedded: Boolean 
                                     if (had) { env.pins.remove(req.space, current.id); env.local.forget(req.space, current.id) }
                                     else {
                                         env.pins.put(io.github.enricof64.eri.files.Pin(req.space, current.id, e.path, current.etag, current.size, env.nowMs()))
-                                        scope.launch { runCatching { env.local.fetch(env.backend, req.space, current) {} } }
+                                        scope.launch { runCatchingCancellable { env.local.fetch(env.backend, req.space, current) {} } }
                                     }
                                     haptics.confirm()
                                     pinTick++
@@ -994,7 +1016,7 @@ private fun DetailsCard(env: FilesEnv, space: String, entry: Entry, handle: Stri
         if (busy) return // a repeated tap must not start the same download twice
         lastAct = act; busy = true; failed = false; handOffError = null
         scope.launch {
-            val ok = h ?: runCatching { env.local.fetch(env.backend, space, item) {} }.getOrNull()
+            val ok = h ?: runCatchingCancellable { env.local.fetch(env.backend, space, item) {} }.getOrNull()
             h = ok; busy = false
             if (ok == null) failed = true
             else handOff { act(ok) }?.let { handOffError = it; failed = true }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.filesui
 
+import io.github.enricof64.eri.files.ContentCheck
 import io.github.enricof64.eri.files.FileItem
 import io.github.enricof64.eri.files.FilesBackend
 import io.github.enricof64.eri.files.FilesError
@@ -97,15 +98,22 @@ internal suspend fun fetchLocalCopy(
         var offset = if (part.isFile) part.length().coerceAtMost(item.size) else 0L
         if (offset == 0L) part.delete()
         val chunk = 1L shl 20
+        // every piece must be of THIS revision, and the whole must match the server's hash (a file replaced mid-download never becomes a copy)
+        val check = ContentCheck(item.hash)
+        if (offset > 0) part.inputStream().use { ins ->
+            check.feedExisting(offset) { _, max -> val buf = ByteArray(max); val n = ins.read(buf); if (n <= 0) ByteArray(0) else buf.copyOf(n) }
+        }
         FileOutputStream(part, offset > 0).buffered().use { o ->
             while (offset < item.size) {
-                val b = backend.readContent(space, item.id, offset, minOf(chunk, item.size - offset))
+                val b = backend.readContentOf(space, item.id, item.etag, offset, minOf(chunk, item.size - offset))
                 if (b.isEmpty()) break
+                check.feed(b)
                 o.write(b); offset += b.size
                 onProgress(if (item.size > 0) offset.toFloat() / item.size else 1f)
             }
         }
         if (offset != item.size) throw FilesError.LocalCopy("the server stopped before the end of the file")
+        check.verify()
         finishLocalCopy(part, out, item.size)
         val drop = index.record(LocalFile(space, item.id, item.etag, name, out.length(), nowMs()))
         // the index never evicts the copy just recorded; even so, a name that is this file is never deleted
@@ -117,7 +125,8 @@ internal suspend fun fetchLocalCopy(
         throw e
     } catch (e: Exception) {
         // a partial file of a failed write (a full disk) is not kept; a partial one of a network error is (it resumes)
-        if (e !is FilesError) part.delete()
+        // a piece of another revision or bytes that fail the hash are not worth continuing either
+        if (e !is FilesError || e is FilesError.Stale || e is FilesError.HashMismatch) part.delete()
         throw e.asLocalCopyError()
     }
 }

@@ -79,7 +79,8 @@ class FilesRepository(
         val q = query.trim()
         if (q.isEmpty()) return FilesLoad.Ready(emptyList())
         val k = key("search", space.orEmpty(), q.lowercase(), limit.toString())
-        return when (val r = read(k, ListSerializer(FileItem.serializer())) { backend.searchNames(q, space, limit) }) {
+        // a search is never kept: one entry per typed text would pile up for ever, and the offline search uses the folder lists instead
+        return when (val r = read(k, ListSerializer(FileItem.serializer()), { backend.searchNames(q, space, limit) }, keep = false)) {
             is FilesLoad.Failed -> r
             is FilesLoad.Ready -> FilesLoad.Ready(r.data.map { Entry(it, it.path ?: it.name) }, r.offline)
         }
@@ -154,10 +155,13 @@ class FilesRepository(
         fetch()
     }
 
-    private suspend fun <T> read(k: String, ser: kotlinx.serialization.KSerializer<T>, fetch: suspend () -> T): FilesLoad<T> {
+    private suspend fun <T> read(k: String, ser: kotlinx.serialization.KSerializer<T>, fetch: suspend () -> T): FilesLoad<T> = read(k, ser, fetch, keep = true)
+
+    private suspend fun <T> read(k: String, ser: kotlinx.serialization.KSerializer<T>, fetch: suspend () -> T, keep: Boolean): FilesLoad<T> {
         return try {
             val v = fetchOnce(fetch)
-            cache.put(k, CachedEntry(FilesJson.encodeToString(ser, v), now()))
+            // best effort: a full disk or a damaged cache must not turn a good answer into a crash
+            if (keep) try { cache.put(k, CachedEntry(FilesJson.encodeToString(ser, v), now())) } catch (e: CancellationException) { throw e } catch (e: Exception) { }
             FilesLoad.Ready(v)
         } catch (e: CancellationException) {
             throw e
