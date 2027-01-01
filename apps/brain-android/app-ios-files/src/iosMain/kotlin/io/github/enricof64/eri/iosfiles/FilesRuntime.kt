@@ -211,6 +211,11 @@ internal class FilesRuntime(private val dev: DevLaunchConfig?) {
             // the demo has its own cache key space ("demo"), so its answers never reach a real profile
             build(GatedBackend(fake), "demo", true, null, hostFor("demo"), onExitDemo = exitDemo, shareBase = "https://share.example")
         },
+        themeStorage = object : io.github.enricof64.eri.ui.theme.ThemeStorage {
+            private val defaults = platform.Foundation.NSUserDefaults.standardUserDefaults
+            override fun get(): String? = defaults.stringForKey("eri_files_theme_mode")
+            override fun put(value: String) { defaults.setObject(value, "eri_files_theme_mode") }
+        },
         devPrepare = { dev?.seed(profiles) },
         devDemo = dev?.fixture == true,
         devOpen = dev?.open,

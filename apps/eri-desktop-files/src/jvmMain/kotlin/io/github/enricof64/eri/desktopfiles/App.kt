@@ -15,7 +15,12 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.Alignment
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
@@ -35,7 +40,8 @@ import androidx.compose.ui.unit.dp
 import io.github.enricof64.eri.filesui.FilesEnv
 import io.github.enricof64.eri.filesui.FilesRoot
 import io.github.enricof64.eri.ui.theme.BrainTheme
-import io.github.enricof64.eri.ui.theme.ThemeMode
+import io.github.enricof64.eri.ui.theme.BrainStoredTheme
+import io.github.enricof64.eri.ui.theme.ThemeStorage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -45,7 +51,9 @@ private enum class Section { FILES, FOLDERS, DOWNLOADS, FILED }
 /** The Mac app: connect (or try the demo), then a rail with the shared Files screens and the folders kept in step on this Mac. */
 @Composable
 fun MacApp(container: MacContainer, engine: SyncEngine, texts: MacTexts = MacTexts.forLocale()) {
-    BrainTheme(ThemeMode.SYSTEM) {
+    BrainStoredTheme(remember { macThemeStorage() }) {
+      // the theme paints the window itself: without a surface the text colour of a dark theme sat on the system's white
+      Surface(Modifier.fillMaxSize(), color = BrainTheme.colors.bg, contentColor = BrainTheme.colors.t1) {
         var config by remember { mutableStateOf(container.config.load()) }
         var demo by remember { mutableStateOf(false) }
         // a saved files address rebuilds the environment (and so the screens), as on the phones
@@ -72,19 +80,34 @@ fun MacApp(container: MacContainer, engine: SyncEngine, texts: MacTexts = MacTex
                 else -> Shell(env, config, demo, texts, engine, remember(config, demo) { container.noticesFor(config, demo) }, onSignOut = { engine.stopAll(); container.config.clear(); config = null; demo = false })
             }
         }
+      }
     }
+}
+
+/** The theme choice of this Mac (System / Light / Dark), kept in the user's preferences. */
+private fun macThemeStorage(): ThemeStorage = object : ThemeStorage {
+    private val prefs = java.util.prefs.Preferences.userRoot().node("io/github/enricof64/eri/files")
+    override fun get(): String? = runCatching { prefs.get("theme_mode", null) }.getOrNull()
+    override fun put(value: String) { runCatching { prefs.put("theme_mode", value) } }
 }
 
 @Composable
 private fun Shell(env: FilesEnv, config: MacConfig?, demo: Boolean, texts: MacTexts, engine: SyncEngine, notices: FilingNoticeSource, onSignOut: () -> Unit) {
     var section by remember { mutableStateOf(Section.FILES) }
+    var askSignOut by remember { mutableStateOf(false) }
+    if (askSignOut) AlertDialog(
+        { askSignOut = false },
+        text = { Text(if (demo) texts.leaveDemoAsk else texts.signOutAsk) },
+        confirmButton = { TextButton({ askSignOut = false; onSignOut() }) { Text(if (demo) texts.leaveDemo else texts.signOut) } },
+        dismissButton = { TextButton({ askSignOut = false }) { Text(texts.cancel) } },
+    )
     Row(Modifier.fillMaxSize()) {
         NavigationRail {
             NavigationRailItem(section == Section.FILES, { section = Section.FILES }, { Icon(Icons.Default.Folder, null) }, label = { Text(texts.files) })
             NavigationRailItem(section == Section.FOLDERS, { section = Section.FOLDERS }, { Icon(Icons.Default.Sync, null) }, label = { Text(texts.folders) })
             NavigationRailItem(section == Section.DOWNLOADS, { section = Section.DOWNLOADS }, { Icon(Icons.Default.Download, null) }, label = { Text(texts.downloadsRail) })
             NavigationRailItem(section == Section.FILED, { section = Section.FILED }, { Icon(Icons.Default.Notifications, null) }, label = { Text(texts.filed) })
-            NavigationRailItem(false, onSignOut, { Icon(Icons.Default.Logout, null) }, label = { Text(if (demo) texts.leaveDemo else texts.signOut) })
+            NavigationRailItem(false, { askSignOut = true }, { Icon(Icons.Default.Logout, null) }, label = { Text(if (demo) texts.leaveDemo else texts.signOut) })
         }
         Box(Modifier.weight(1f).fillMaxSize()) {
             when (section) {
@@ -103,7 +126,9 @@ private fun Connect(texts: MacTexts, onConnect: (MacConfig) -> Unit, onDemo: () 
     var files by remember { mutableStateOf("") }
     var token by remember { mutableStateOf("") }
     var ca by remember { mutableStateOf("") }
-    Column(Modifier.fillMaxSize().padding(32.dp).widthIn(max = 560.dp), verticalArrangement = Arrangement.Center) {
+    // the fields stay a readable width and centred: the limit comes first, so the window cannot stretch them
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    Column(Modifier.widthIn(max = 480.dp).fillMaxWidth().padding(32.dp), verticalArrangement = Arrangement.Center) {
         Text(texts.title, style = MaterialTheme.typography.headlineMedium)
         Text(texts.subtitle, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp, bottom = 16.dp))
         OutlinedTextField(server, { server = it }, label = { Text(texts.serverAddress) }, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -120,8 +145,10 @@ private fun Connect(texts: MacTexts, onConnect: (MacConfig) -> Unit, onDemo: () 
                 onClick = { onConnect(MacConfig(server.trim(), files.trim().ifEmpty { null }, token.trim(), ca.trim().ifEmpty { null })) },
                 enabled = server.isNotBlank() && token.isNotBlank() && !plain,
             ) { Text(texts.connect) }
-            OutlinedButton(onDemo) { Text(texts.demo) }
+            // the window's own ink on its own paper (BrainTheme t1 on bg, AA in both themes), never the default tint
+            OutlinedButton(onDemo, colors = ButtonDefaults.outlinedButtonColors(contentColor = BrainTheme.colors.t1)) { Text(texts.demo) }
         }
+    }
     }
 }
 
