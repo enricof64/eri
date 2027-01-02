@@ -360,3 +360,57 @@ What a folder shows now (`:core:filesui`, `FilesScreens.kt`, `FilesThumbs.kt`, `
   them in `cacheDir/eri-files`, which is still read and moved out once (`LocalCopyStore.migrateLegacy`). Preview PDFs stay in the cache
   folder (cheap to make again). iOS: Application Support, unchanged. Mac: `MacLocalFileHost` uses the same index; folders and previews the
   index does not know (made before it existed) are removed by age, except those of pinned items.
+
+## In the system Files app (Android documents provider)
+
+The spaces of ERI Files show up as locations of the system Files app and of every "Open" and "Save as" picker (Storage Access Framework).
+The code is `app-files/.../app/provider/` (`FilesDocumentsProvider` and small pieces: `DocId`, `ProviderRows`, `ProviderListing`,
+`ProviderWrite`, `ProviderErrors`, `ProviderSessions`, `ProviderMime`, `ContainerDeps`); the manifest declares it exported and protected by
+`MANAGE_DOCUMENTS`, with the `DOCUMENTS_PROVIDER` intent filter. It works on the same session, upload queue and local-copy host as the screens
+(`FilesContainer.providerEnv`, one local-files host per profile), so what is pinned or opened in the app is what the provider serves.
+
+**What you see**
+
+- One location per space, for every signed-in profile (not only the active one, so an address another app kept keeps working after a switch).
+  With more than one profile the profile name is the summary line. Free space and capacity are the space's quota; a space with no quota shows
+  neither. No profile and the demo: no location at all. A space you see only through shared folders is not listed (see the limits).
+- A read-only space is not a save target (no "create" flag on its location) and its files offer no write, rename, move or delete.
+  Roles and capabilities come from `FilesGate`, the same gate as the screens.
+- Lists open from the phone's cache first and the server is asked behind them; a list that is slow to come shows what is known with the
+  loading indicator and refreshes by itself. A list read back from the cache because the server cannot be reached says so
+  ("Offline — list from <date>"). A folder with more than 5000 entries shows the first 5000 and says so.
+- Thumbnails for pictures, PDF and video where the server makes them; offline, a picture already on the phone is scaled down.
+
+**What works**
+
+| Action | How |
+|---|---|
+| Open / read | Through the app's local copy (`fetchLocalCopy`): a download in pieces with a hash check, **seekable**, so PDF and video apps can jump around. A pinned or already opened file of the same revision opens with no network. |
+| Save / edit | The writer gets a private staging file (any mode, seekable). When it closes it, the result is queued as an ordinary upload: it survives a lost connection and a killed process, and the worker sends it. |
+| Create file / folder | `createDocument`. A file is an empty upload committed at once (the server accepts a zero-byte upload: open with `size: 0`, commit with no append, proven by `rust/bins/eri-files-server/tests/upload_mtime.rs`); a taken name gets a number. |
+| Rename, move | Rename keeps the document id. Move only inside one space; between spaces the system copies and deletes by itself. |
+| Delete | To the server's trash (restorable from the app and the web). |
+| Search | By name on the server; when it cannot be reached, from what the phone already knows, with a note. |
+
+**Conflicts, never an overwrite.** An edit replaces the file only if the file is still the revision the edit started from (the upload carries the
+revisions it was based on, so the server also refuses a stale one). If the file changed meanwhile, or the server cannot be asked when the editor
+closes the file, the edit is saved as a new file next to it, named `name (conflict Android <date>).ext`, and the original is left as it is.
+
+**Limits**
+
+- Writes need the server when the file is opened; a save made while offline becomes a conflict copy, sent when the network is back.
+- No copy on the server side (the system reads and writes), no "Recent" list yet, no streaming: a file is downloaded to the phone before it opens.
+- Changes made on other devices show on the next listing; there is no change feed to the provider yet.
+- Folders shared with you (the "Shared" tab) are not locations yet: writing inside them needs the path contract for folder-only members.
+- One location per space: a space is not a folder of a single "ERI Files" location, because quota and role are per space.
+- The provider's own strings (`provider_*`) are in the app's resources; the central `i18n/` catalog does not cover the Android group yet.
+
+**How to try it (debug build, signed in to a test profile)**
+
+1. Open the system Files app: one entry per space, with free space; a read-only space is there too.
+2. Open a PDF and a photo from a space; seek inside a video.
+3. From another app, "Save as" into a writable space and into a sub-folder: the file appears on the web with the right content.
+4. Edit a text file from an editor opened through the Files app and save: a new version of the same file on the web. Change it on the web first and save on the phone: a `(conflict Android …)` copy appears.
+5. Rename, move inside a space, delete: the web shows them; the deleted file is in the trash.
+6. Airplane mode: a pinned or already opened file opens; a never opened one says it is not available; a list seen before still shows, marked offline.
+7. Sign out in ERI Files: the locations disappear from the Files app.
