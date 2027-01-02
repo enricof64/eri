@@ -99,7 +99,7 @@ internal object OfflinePreview {
 /** The text of a Word file read from its `word/document.xml`: headings, list items and paragraphs, in order. Never throws. */
 internal object DocxText {
     private const val MAX_BLOCKS = 3000
-    private val paragraph = Regex("<w:p(?:\\s[^>]*)?>(.*?)</w:p>", RegexOption.DOT_MATCHES_ALL)
+    private val paragraph = Regex("<w:p(?:\\s[^>]*)?>([\\s\\S]*?)</w:p>")
     private val piece = Regex("<w:t(?:\\s[^>]*)?>([^<]*)</w:t>|<w:tab\\s*/>|<w:br\\s*/>")
     private val style = Regex("<w:pStyle\\s+w:val=\"([^\"]*)\"")
 
