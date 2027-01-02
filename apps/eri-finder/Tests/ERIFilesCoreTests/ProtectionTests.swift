@@ -110,7 +110,9 @@ final class PollMachineTests: XCTestCase {
     }
     func testThePollerRunsRoundsSignalsAndStops() {
         let moved = expectation(description: "moved"), states = expectation(description: "connected")
+        // The poller also fires on its own timer, so a callback can run more than once: count the first only.
         states.assertForOverFulfill = false
+        moved.assertForOverFulfill = false
         final class Box: @unchecked Sendable { var n: Int64 = 0 }
         let box = Box()
         let p = Poller(fetch: { box.n += 1; return [SpaceHead(name: "s", anchor: box.n >= 2 ? 9 : 1, role: .editor)] },
