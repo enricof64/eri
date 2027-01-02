@@ -486,18 +486,21 @@ public final class HTTPBackend: WritableBackend, @unchecked Sendable {
         defer { try? fh.close() }
         func discard() { if let u = sessionURL(key) { try? fm.removeItem(at: u) } }
         while offset < size {
-            try fh.seek(toOffset: UInt64(offset))
-            let piece = try fh.read(upToCount: min(pieceSize, Int(size - offset))) ?? Data()
-            if piece.isEmpty { throw BackendErrorCode.io }
-            var req = request("PATCH", "/uploads/\(s.id)", headers: ["Upload-Offset": String(offset), "Content-Type": "application/offset+octet-stream"])
-            req.httpBody = nil
-            let r = try run { done in session_upload(req, piece, done) }
-            if r.status == 409, let o = (Self.json(r)["error"] as? [String: Any]).flatMap({ ($0["current"] as? [String: Any])?["offset"] as? NSNumber })?.int64Value, o != offset {
-                offset = o; continue    // the server holds a different amount than we thought: believe it
+            // one autorelease pool per piece: the 4 MiB pieces are freed as we go, not when the whole file is sent (see `inAutoreleasePool`)
+            try inAutoreleasePool {
+                try fh.seek(toOffset: UInt64(offset))
+                let piece = try fh.read(upToCount: min(pieceSize, Int(size - offset))) ?? Data()
+                if piece.isEmpty { throw BackendErrorCode.io }
+                var req = request("PATCH", "/uploads/\(s.id)", headers: ["Upload-Offset": String(offset), "Content-Type": "application/offset+octet-stream"])
+                req.httpBody = nil
+                let r = try run { done in session_upload(req, piece, done) }
+                if r.status == 409, let o = (Self.json(r)["error"] as? [String: Any]).flatMap({ ($0["current"] as? [String: Any])?["offset"] as? NSNumber })?.int64Value, o != offset {
+                    offset = o; return    // the server holds a different amount than we thought: believe it
+                }
+                guard r.status == 204 || r.status == 200 else { if [400, 404, 410, 412].contains(r.status) { discard() }; try check(r); throw BackendErrorCode.internal }
+                guard let o = r.headers["upload-offset"].flatMap({ Int64($0) }), o > offset else { throw BackendErrorCode.transport }
+                offset = o
             }
-            guard r.status == 204 || r.status == 200 else { if [400, 404, 410, 412].contains(r.status) { discard() }; try check(r); throw BackendErrorCode.internal }
-            guard let o = r.headers["upload-offset"].flatMap({ Int64($0) }), o > offset else { throw BackendErrorCode.transport }
-            offset = o
         }
         let r = try call("POST", "/uploads/\(s.id)/commit")
         if r.status != 200 && r.status != 201 { if [400, 404, 409, 410, 412].contains(r.status) { discard() }; try check(r); throw BackendErrorCode.internal }
