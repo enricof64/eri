@@ -67,7 +67,7 @@ object SyncRules {
     }
 
     /** The config text for one pass (docs of `eri_sync.h`). [adopt]: the folder already holds files and they are the person's. */
-    fun passConfig(f: SyncFolder, url: String, token: String, adopt: Boolean, caFile: String? = null): String = buildJsonObject {
+    fun passConfig(f: SyncFolder, url: String, token: String, adopt: Boolean, caFile: String? = null, answer: MassAnswer? = null): String = buildJsonObject {
         // Owner decision 25/12: this phone only SENDS its downloads (`upload-keep`: a file deleted here is never deleted on the server) into `Da sistemare/Downloads/<label>`; other devices' downloads
         // are listed from the server and fetched on tap. Needs the engine of E1 and E6 (a library built before them syncs two-way).
         put("direction", "upload-keep")
@@ -80,6 +80,8 @@ object SyncRules {
         put("device", f.device)
         put("adopt", adopt)
         if (caFile != null) put("ca_file", caFile)
+        // the answer to ONE held set of deletions, by its digest: applied only if the set planned now is exactly that one
+        if (answer != null) put(answer.configKey, answer.digest)
     }.toString()
 }
 
@@ -120,6 +122,10 @@ data class PassResult(
     val errorCode: String? = null,
     /** Unix seconds of the last time the folder was in step, null if never. */
     val lastInStep: Long? = null,
+    /** The set of deletions held for a person (state `needs_confirmation`), null when none. */
+    val massDelete: MassDelete? = null,
+    /** The engine's word on the last answer: `applied`, `stale` or `nothing_held`. Only a hint: see [MassOutcome.of]. */
+    val answerResult: String? = null,
 ) {
     /** Worth another pass soon (the job asks the system to retry), as opposed to done or needing the person. */
     val retry: Boolean get() = state == SyncState.WAITING || state == SyncState.OFFLINE || state == SyncState.SYNCING || errorCode == "busy"
@@ -146,6 +152,8 @@ data class PassResult(
                 kept = kept,
                 blocked = count("blocked"),
                 lastInStep = (status?.get("last_in_step") as? JsonPrimitive)?.contentOrNull?.toLongOrNull(),
+                massDelete = if (status?.get("state")?.jsonPrimitive?.contentOrNull == "needs_confirmation") MassDelete.parse(status["mass_delete"] as? JsonObject) else null,
+                answerResult = (status?.get("mass_delete_answer") as? JsonObject)?.get("result")?.jsonPrimitive?.contentOrNull,
             )
         }
     }
@@ -164,6 +172,18 @@ class SyncRunner(private val engine: SyncEngine) {
     fun run(f: SyncFolder, url: String, token: String, adopt: Boolean): PassResult {
         if (!engine.available) return PassResult(SyncState.NO_ENGINE, false)
         return PassResult.parse(engine.runPass(SyncRules.passConfig(f, url, token, adopt)))
+    }
+
+    /**
+     * One pass that carries the person's [answer] to a held set. The result is the pass's own return value (the status file is cleared by the
+     * next pass). [retries] more tries when another pass is at work.
+     */
+    fun answer(f: SyncFolder, url: String, token: String, answer: MassAnswer, retries: Int = 3, pauseMs: Long = 2_000): PassResult {
+        if (!engine.available) return PassResult(SyncState.NO_ENGINE, false)
+        var r = PassResult.parse(engine.runPass(SyncRules.passConfig(f, url, token, false, answer = answer)))
+        var n = 0
+        while (r.errorCode == "busy" && n++ < retries) { Thread.sleep(pauseMs); r = PassResult.parse(engine.runPass(SyncRules.passConfig(f, url, token, false, answer = answer))) }
+        return r
     }
 
     fun status(f: SyncFolder): PassResult {

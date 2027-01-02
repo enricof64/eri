@@ -29,6 +29,7 @@ class MacTexts(
     val downloadsRail: String,
     val signOutAsk: String = "Sign out of ERI Files on this Mac? Your files stay on the server.",
     val leaveDemoAsk: String = "Leave the demo?",
+    val mass: MassTexts = MassTexts.ENGLISH,
 ) {
     companion object {
         fun forLocale(l: Locale = Locale.getDefault()) = if (l.language == "it") ITALIAN else ENGLISH
@@ -151,6 +152,7 @@ class MacTexts(
             "Download",
             signOutAsk = "Uscire da ERI Files su questo Mac? I tuoi file restano sul server.",
             leaveDemoAsk = "Uscire dalla demo?",
+            mass = MassTexts.ITALIAN,
         )
     }
 }

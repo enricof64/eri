@@ -80,6 +80,10 @@ data class SyncStatus(
     @SerialName("pending_ops") val pendingOps: Int = 0,
     val parked: Int = 0,
     val message: String? = null,
+    val reason: String? = null,
+    /** The set of deletions held for a person (state `needs_confirmation`, reason `mass_delete_held`). */
+    @SerialName("mass_delete") val massDelete: MassDelete? = null,
+    @SerialName("mass_delete_answer") val massDeleteAnswer: MassDeleteAnswerStatus? = null,
 ) {
     /** Did the engine write this status recently? A watcher left by an earlier run of the app still counts as running. */
     fun fresh(nowSecs: Long, withinSecs: Long = 90) = updated > 0 && nowSecs - updated <= withinSecs
@@ -148,8 +152,9 @@ object SyncCommands {
 
     fun watch(dir: String, intervalSecs: Int = 20): List<String> = listOf("watch", "--dir", dir, "--interval", intervalSecs.toString())
 
-    fun once(dir: String, confirmMassDelete: Boolean = false): List<String> =
-        buildList { addAll(listOf("once", "--dir", dir)); if (confirmMassDelete) add("--confirm-mass-delete") }
+    /** One pass; with an [answer] it is the answer to ONE held set (`--confirm-mass-delete=<digest>` or `--restore-mass-delete=<digest>`). Never a bare flag. */
+    fun once(dir: String, answer: MassAnswer? = null): List<String> =
+        buildList { addAll(listOf("once", "--dir", dir)); if (answer != null) add(answer.flag) }
 
     fun status(dir: String): List<String> = listOf("status", "--dir", dir, "--json")
 
@@ -383,6 +388,23 @@ class SyncEngine(val registry: SyncRegistry, private val binary: () -> File?) : 
         val bin = binary() ?: return false
         val p = ProcessBuilder(listOf(bin.path) + SyncCommands.release(dir, path)).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start()
         return p.waitFor() == 0
+    }
+
+    /**
+     * Answers a held set of deletions: one `eri-sync once` with the digest. Runs next to a watch (one pass at a time: a pass in progress
+     * is BUSY and is asked again a few times). The result comes from this command's own exit code, not from a status read later.
+     */
+    fun answerMassDelete(dir: String, answer: MassAnswer, retries: Int = 3, pauseMs: Long = 2_000): MassOutcome {
+        val bin = binary() ?: return MassOutcome.FAILED
+        repeat(retries + 1) { i ->
+            val p = ProcessBuilder(listOf(bin.path) + SyncCommands.once(dir, answer)).redirectErrorStream(true).start()
+            p.outputStream.close()
+            val out = p.inputStream.bufferedReader().readText().take(2_000)
+            val o = MassOutcome.fromExit(p.waitFor(), out)
+            if (o != MassOutcome.BUSY || i == retries) return o
+            Thread.sleep(pauseMs)
+        }
+        return MassOutcome.BUSY
     }
 
     /** Turns "keep this folder in step when the app is closed" on or off. On: the app's own watcher hands over to the agent. */

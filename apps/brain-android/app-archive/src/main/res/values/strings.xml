@@ -352,4 +352,52 @@
     <string name="scan_never_open">This file is a program, a script or an app package. This app never opens it. You can still move it, share it or send it.</string>
     <string name="scan_too_large">A file over 4 GB was left out.</string>
     <string name="scan_careful">A program or script was sent, but it is never opened from this app.</string>
+    <!-- Mass-delete guard: the held set of deletions -->
+    <string name="mass_review">Review the deletions</string>
+    <string name="mass_title">Syncing stopped</string>
+    <plurals name="mass_from_server">
+        <item quantity="one">%d file would be deleted from the server.</item>
+        <item quantity="other">%d files would be deleted from the server.</item>
+    </plurals>
+    <plurals name="mass_from_here">
+        <item quantity="one">%d file would be deleted from this phone.</item>
+        <item quantity="other">%d files would be deleted from this phone.</item>
+    </plurals>
+    <plurals name="mass_from_both">
+        <item quantity="one">%1$d file would be deleted: %2$d from the server, %3$d from this phone.</item>
+        <item quantity="other">%1$d files would be deleted: %2$d from the server, %3$d from this phone.</item>
+    </plurals>
+    <string name="mass_share">That is %1$d%% of this folder.</string>
+    <string name="mass_why_share">That is a big part of the folder.</string>
+    <string name="mass_why_cap">That is a lot of files at once.</string>
+    <string name="mass_why_window">Many files were deleted over the last day.</string>
+    <string name="mass_why_resync">This folder lost its sync record, so the files look gone.</string>
+    <string name="mass_why_other">This is more than usual.</string>
+    <string name="mass_list">Files to delete</string>
+    <string name="mass_folder_files">%1$s (%2$d files)</string>
+    <string name="mass_more">and %1$d more</string>
+    <string name="mass_restore">Restore the files</string>
+    <string name="mass_restore_hint">Brings them back. Nothing is lost. This is the safe choice.</string>
+    <string name="mass_confirm">Confirm the deletion</string>
+    <string name="mass_confirm_hint">Deletes them for good here.</string>
+    <plurals name="mass_sure_title">
+        <item quantity="one">Delete %d file?</item>
+        <item quantity="other">Delete %d files?</item>
+    </plurals>
+    <plurals name="mass_sure_body">
+        <item quantity="one">%d file will be deleted. You cannot undo this from here.</item>
+        <item quantity="other">%d files will be deleted. You cannot undo this from here.</item>
+    </plurals>
+    <plurals name="mass_sure_do">
+        <item quantity="one">Delete %d file</item>
+        <item quantity="other">Delete %d files</item>
+    </plurals>
+    <string name="mass_sure_back">Go back</string>
+    <string name="mass_working">Working. Please wait.</string>
+    <string name="mass_applied">Done.</string>
+    <string name="mass_changed">The list changed. Check the new list.</string>
+    <string name="mass_held_again">Still waiting for your answer.</string>
+    <string name="mass_busy">Busy. Try again in a moment.</string>
+    <string name="mass_failed">That did not work. Nothing was deleted. Try again.</string>
+    <string name="mass_none">Nothing is waiting for you now.</string>
 </resources>

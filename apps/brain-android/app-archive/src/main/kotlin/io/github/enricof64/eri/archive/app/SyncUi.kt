@@ -13,7 +13,17 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import io.github.enricof64.eri.archive.sync.MassAnswer
+import io.github.enricof64.eri.archive.sync.MassDelete
+import io.github.enricof64.eri.archive.sync.MassDeleteView
+import io.github.enricof64.eri.archive.sync.MassOutcome
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -70,7 +80,7 @@ private fun stateText(r: PassResult): Int = when (r.state) {
 
 /** The «Sync folders» block of the home screen: one line with the state, «Sync now», and the way to turn it off. */
 @Composable
-internal fun SyncCard(app: ArchiveContainer, setup: () -> Unit, downloads: () -> Unit = {}, conflicts: () -> Unit = {}) {
+internal fun SyncCard(app: ArchiveContainer, setup: () -> Unit, downloads: () -> Unit = {}, conflicts: () -> Unit = {}, massReview: () -> Unit = {}) {
     val ctx = LocalContext.current
     var tick by remember { mutableStateOf(0) }
     val folder = remember(tick) { app.sync.folder() }
@@ -92,6 +102,8 @@ internal fun SyncCard(app: ArchiveContainer, setup: () -> Unit, downloads: () ->
                 result?.let {
                     Text(stringResource(stateText(it)), style = MaterialTheme.typography.bodyMedium)
                     if (it.kept > 0) Text(stringResource(R.string.sync_kept, it.kept), style = MaterialTheme.typography.bodyMedium)
+                    // a held set of deletions: never a dead end, the way to answer is one tap away
+                    if (it.massDelete != null) Button(massReview, Modifier.fillMaxWidth().heightIn(min = BigTarget)) { Text(stringResource(R.string.mass_review)) }
                 }
                 if (conflictCount > 0) {
                     Text(pluralStringResource(R.plurals.sync_conflicts_n, conflictCount, conflictCount), style = MaterialTheme.typography.bodyMedium)
@@ -234,5 +246,102 @@ private fun SwitchRow(label: String, on: Boolean, set: (Boolean) -> Unit) {
     androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth().heightIn(min = BigTarget), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
         Switch(on, set)
+    }
+}
+
+/** The deletions the engine holds for a person: what they are, why, and two answers. Restore is the filled button (nothing is lost); Confirm asks twice. */
+@Composable
+internal fun MassDeleteScreen(app: ArchiveContainer, back: () -> Unit) {
+    val folder = remember { app.sync.folder() }
+    var result by remember { mutableStateOf<PassResult?>(null) }
+    var sure by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var note by remember { mutableStateOf<Int?>(null) }
+    var shown by remember { mutableStateOf<MassDelete?>(null) }
+    val scope = rememberCoroutineScope()
+    BackHandler(onBack = back)
+    // the status is read again while the screen is open: another set is redrawn, and a half-made confirmation of the old one is dropped
+    LaunchedEffect(folder) {
+        while (folder != null) {
+            val r = withContext(Dispatchers.IO) { SyncRunner(NativeSync).status(folder) }
+            result = r
+            val now = r.massDelete
+            if (shown != null && now != null && !MassDeleteView.sameSet(shown, now)) { sure = false; note = R.string.mass_changed }
+            if (now != null) shown = now
+            kotlinx.coroutines.delay(3_000)
+        }
+    }
+    fun answer(a: (String) -> MassAnswer, m: MassDelete) {
+        val f = folder ?: return
+        busy = true; note = R.string.mass_working
+        scope.launch {
+            val out = withContext(Dispatchers.IO) {
+                val profile = app.profiles.state.value.profiles.firstOrNull { it.id == f.profileId }
+                val url = profile?.let { FilesEndpoint.resolve(it) }
+                val token = profile?.let { app.profiles.token(it.id) }.orEmpty()
+                if (url == null || !token.startsWith("erif_")) null else SyncRunner(NativeSync).answer(f, url, token, a(m.digest))
+            }
+            busy = false
+            if (out != null) result = out
+            note = when (out?.let { MassOutcome.of(it) }) {
+                MassOutcome.APPLIED -> R.string.mass_applied
+                MassOutcome.HELD_AGAIN -> R.string.mass_held_again
+                MassOutcome.CHANGED -> R.string.mass_changed
+                MassOutcome.BUSY -> R.string.mass_busy
+                else -> R.string.mass_failed
+            }
+            if (out != null && out.state != SyncState.NEEDS_CONFIRMATION) shown = null
+        }
+    }
+    val m = result?.massDelete
+    Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(stringResource(R.string.mass_title), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
+        if (m != null) {
+            val head = when (MassDeleteView.side(m)) {
+                MassDeleteView.Side.SERVER -> pluralStringResource(R.plurals.mass_from_server, m.count, m.count)
+                MassDeleteView.Side.HERE -> pluralStringResource(R.plurals.mass_from_here, m.count, m.count)
+                MassDeleteView.Side.BOTH -> pluralStringResource(R.plurals.mass_from_both, m.count, m.count, m.onServer, m.here)
+            }
+            Text(head, style = MaterialTheme.typography.titleMedium)
+            val why = stringResource(when (m.why) {
+                "share" -> R.string.mass_why_share
+                "cap" -> R.string.mass_why_cap
+                "window" -> R.string.mass_why_window
+                "resync" -> R.string.mass_why_resync
+                else -> R.string.mass_why_other
+            })
+            Text((if (m.percent > 0) stringResource(R.string.mass_share, m.percent) + " " else "") + why, style = MaterialTheme.typography.bodyLarge)
+            val (first, more) = MassDeleteView.listed(m)
+            val listLabel = stringResource(R.string.mass_list)
+            Column(Modifier.semantics { contentDescription = listLabel }, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                first.forEach { p ->
+                    val name = MassDeleteView.elide(p.path)
+                    Text(if (p.isDir) stringResource(R.string.mass_folder_files, name, p.files) else name, style = MaterialTheme.typography.bodyMedium)
+                }
+                if (more > 0) Text(stringResource(R.string.mass_more, more), style = MaterialTheme.typography.bodyMedium)
+            }
+            Button({ answer({ MassAnswer.Restore(it) }, m) }, Modifier.fillMaxWidth().heightIn(min = BigTarget), enabled = !busy) { Text(stringResource(R.string.mass_restore)) }
+            Text(stringResource(R.string.mass_restore_hint), style = MaterialTheme.typography.bodySmall)
+            OutlinedButton(
+                { sure = true }, Modifier.fillMaxWidth().heightIn(min = BigTarget), enabled = !busy,
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+            ) { Text(stringResource(R.string.mass_confirm)) }
+            Text(stringResource(R.string.mass_confirm_hint), style = MaterialTheme.typography.bodySmall)
+            if (sure) AlertDialog(
+                onDismissRequest = { sure = false },
+                title = { Text(pluralStringResource(R.plurals.mass_sure_title, m.count, m.count), Modifier.semantics { heading() }) },
+                text = { Text(pluralStringResource(R.plurals.mass_sure_body, m.count, m.count)) },
+                confirmButton = {
+                    Button(
+                        { sure = false; answer({ MassAnswer.Confirm(it) }, m) }, Modifier.heightIn(min = BigTarget),
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError),
+                    ) { Text(pluralStringResource(R.plurals.mass_sure_do, m.count, m.count)) }
+                },
+                dismissButton = { TextButton({ sure = false }, Modifier.heightIn(min = BigTarget)) { Text(stringResource(R.string.mass_sure_back)) } },
+            )
+        }
+        if (m == null && note == null) Text(stringResource(R.string.mass_none), style = MaterialTheme.typography.bodyLarge)
+        note?.let { Text(stringResource(it), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
+        OutlinedButton(back, Modifier.fillMaxWidth().heightIn(min = BigTarget)) { Text(stringResource(R.string.connect_back)) }
     }
 }

@@ -92,6 +92,7 @@ fun SyncScreen(env: FilesEnv, config: MacConfig?, demo: Boolean, texts: MacTexts
             items(folders, key = { it.dir }) { f ->
                 FolderCard(f, statuses[f.dir] ?: SyncStatus(), texts, running = f.dir in alive,
                     agent = engine.launchAgents?.let { a -> AgentSwitch(agentTick >= 0 && a.isInstalled(f.dir)) { on -> scope.launch(Dispatchers.IO) { engine.setAgent(f.dir, on).onFailure { agentError = texts.agentFailed }; agentTick++ } } },
+                    onAnswer = { a -> engine.answerMassDelete(f.dir, a) },
                     onRemove = { engine.remove(f.dir); folders = registry.load() },
                     onRelease = { path -> scope.launch(Dispatchers.IO) { engine.release(f.dir, path) } })
             }
@@ -106,7 +107,7 @@ fun SyncScreen(env: FilesEnv, config: MacConfig?, demo: Boolean, texts: MacTexts
 class AgentSwitch(val on: Boolean, val set: (Boolean) -> Unit)
 
 @Composable
-private fun FolderCard(f: SyncFolder, s: SyncStatus, texts: MacTexts, running: Boolean, agent: AgentSwitch?, onRemove: () -> Unit, onRelease: (String) -> Unit) {
+private fun FolderCard(f: SyncFolder, s: SyncStatus, texts: MacTexts, running: Boolean, agent: AgentSwitch?, onAnswer: (MassAnswer) -> MassOutcome, onRemove: () -> Unit, onRelease: (String) -> Unit) {
     var shortcutMessage by remember { mutableStateOf<String?>(null) }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -116,7 +117,8 @@ private fun FolderCard(f: SyncFolder, s: SyncStatus, texts: MacTexts, running: B
             Text(label, style = MaterialTheme.typography.bodyMedium, color = if (s.needsAttention) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
             val last = s.lastInStep?.let { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(it * 1000)) } ?: texts.never
             Text("${texts.lastInStep}: $last", style = MaterialTheme.typography.bodySmall)
-            s.message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+            val held = MassDeleteView.held(s)
+            if (held != null) MassDeletePanel(held, texts.mass, onAnswer) else s.message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
             if (s.quarantined.isNotEmpty()) {
                 Text(texts.waitingForYou, style = MaterialTheme.typography.labelMedium)
                 s.quarantined.forEach { q ->

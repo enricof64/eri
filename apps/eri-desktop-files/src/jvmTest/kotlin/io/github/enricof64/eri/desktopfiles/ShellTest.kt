@@ -16,7 +16,7 @@ class ShellTest {
     @Test
     fun theTokenNeverAppearsInACommandLine() {
         val all = SyncCommands.init("/d", "http://h:1", "docs", "/tmp/tok", "mac", true) + SyncCommands.watch("/d") +
-            SyncCommands.once("/d", true) + SyncCommands.status("/d") + SyncCommands.release("/d", "a.txt")
+            SyncCommands.once("/d", MassAnswer.Confirm("3f9c0a1b2d4e5f60")) + SyncCommands.status("/d") + SyncCommands.release("/d", "a.txt")
         assertFalse(all.any { it.startsWith("erif_") })
         assertTrue("--token-file" in SyncCommands.init("/d", "u", "s", "/tmp/tok", "m", false))
         assertTrue("--adopt" in SyncCommands.init("/d", "u", "s", "/tmp/tok", "m", true))

@@ -518,6 +518,14 @@ What a UI (the Mac shell, or any other) may rely on. All of it is verified on an
   old one. After an answer, `mass_delete_answer: {"digest", "action": "confirm"|"restore", "result": "applied"|"stale"|
   "nothing_held"}` says what became of it (until the next pass without an answer). While a pass runs (`syncing`) the last
   `mass_delete` stays in the file.
+* **The shells' «Confirm / Restore» screen.** The Mac app (`MassDeletePanel`) and ERI Archive (`MassDeleteScreen`) show the held set
+  (who loses the files, how many, the reason in words, the first paths and «and N more»), with **Restore** as the filled, default
+  button and **Confirm** outlined, asking a second time with the number. The answer always names the digest of the set ON SCREEN. The Mac
+  runs `eri-sync once --dir D --confirm-mass-delete=<digest>` (or `--restore-...`) and judges it by that command's own exit code (0/2
+  applied, 5 held again, 8 the set changed, 7 volume lost; exit 1 with «already working» means another pass is at work and is asked
+  again); Android passes `confirm_mass_delete_digest` / `restore_mass_delete_digest` to `eri_sync_pass` and reads the returned status
+  (`mass_delete_answer.result`: `applied`, `stale`, `nothing_held`), because the next pass clears that field. A changed digest redraws
+  the list and drops a half-made confirmation. Closing the screen answers nothing: the set stays held.
 * **Offline** is a state, not an error: a pass that cannot reach the server ends `offline`, the folder keeps being edited,
   `last_in_step` keeps the last good time, and the next pass finishes the same work (test
   `the_status_file_tells_the_shell_what_is_going_on_and_offline_work_is_kept`).
