@@ -199,7 +199,7 @@
     <string name="alloc_other">Altro</string>
     <string name="alloc_none">Nessuna allocazione disponibile per ora.</string>
     <string name="alloc_desc">Allocazione per %1$s: %2$s</string>
-    <string name="alloc_coverage">Copre il %1$s del tuo denaro; il resto non si è potuto classificare.</string>
+    <string name="alloc_coverage">Copertura: %1$s del tuo denaro; il resto non si è potuto classificare.</string>
     <string name="goals_title">Obiettivi</string>
     <string name="goal_of">%1$s su %2$s</string>
     <string name="goal_achieved">Raggiunto</string>

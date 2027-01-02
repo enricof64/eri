@@ -3,6 +3,10 @@ package io.github.enricof64.eri.financeui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -46,19 +50,20 @@ import org.jetbrains.compose.resources.stringResource
 // movers and attention come from the `overview` read the headline already made (no extra request); the allocation is the portfolio read.
 // A card with nothing to show is left out, never drawn empty or as zero.
 
-private val ALLOCATION_DIMENSIONS = listOf("class", "type", "asset")
+internal val ALLOCATION_DIMENSIONS = listOf("class", "type", "asset")
 private const val ALLOCATION_ROWS = 5
 
 @Composable
-internal fun OverviewCards(session: FinanceSession) {
+internal fun OverviewCards(session: FinanceSession, investmentsTab: Boolean = false, onOpenInvestments: () -> Unit = {}) {
     val today by session.today.state.collectAsState()
     val ov = (today.overview as? FinanceLoad.Ready<Overview>)?.data
     if (ov != null) AttentionCards(ov.attention)
-    AllocationCard(session)
+    // the allocation lives in the Investments tab when there is one; without it (a server that has no investments tab) it stays here, never lost
+    if (investmentsTab) InvestmentsEntryCard(session, onOpenInvestments) else AllocationCard(session)
     if (ov != null) {
         GoalsCard(ov.goals, ov.meta.currency)
         val movers = ov.movers
-        if (movers != null && (movers.best.isNotEmpty() || movers.worst.isNotEmpty())) MoversCard(movers.best, movers.worst, ov.meta.currency)
+        if (!investmentsTab && movers != null && (movers.best.isNotEmpty() || movers.worst.isNotEmpty())) MoversCard(movers.best, movers.worst, ov.meta.currency)
     }
 }
 
@@ -113,7 +118,7 @@ private fun dimensionLabel(d: String): String = stringResource(
 )
 
 @Composable
-private fun AllocationCard(session: FinanceSession) {
+internal fun AllocationCard(session: FinanceSession) {
     LaunchedEffect(session) { session.portfolio.start() }
     val state by session.portfolio.state.collectAsState()
     val style = rememberNumberStyle()
@@ -213,7 +218,7 @@ private fun GoalsCard(goals: List<Goal>, currency: String) {
 // ── movers ─────────────────────────────────────────────────────────────────
 
 @Composable
-private fun MoversCard(best: List<Mover>, worst: List<Mover>, currency: String) {
+internal fun MoversCard(best: List<Mover>, worst: List<Mover>, currency: String) {
     val style = rememberNumberStyle()
     val c = BrainTheme.colors
     BrainCard {
@@ -238,6 +243,28 @@ private fun MoverGroup(title: String, items: List<Mover>, currency: String, styl
                 if (m.name.isNotBlank()) Text(m.symbol, style = BrainType.meta, color = c.t3)
             }
             Text(change, style = BrainType.label, color = c.t1, maxLines = 1)
+        }
+    }
+}
+
+// ── entry to the Investments tab ───────────────────────────────────────────
+
+/** One line on the Overview: what is invested and a way in. No return is computed here: only the sum of the investment accounts the server lists. */
+@Composable
+private fun InvestmentsEntryCard(session: FinanceSession, onOpen: () -> Unit) {
+    LaunchedEffect(session) { session.portfolio.start() }
+    val state by session.portfolio.state.collectAsState()
+    val style = rememberNumberStyle()
+    val c = BrainTheme.colors
+    val total = (state.accounts as? FinanceLoad.Ready<io.github.enricof64.eri.finance.Accounts>)?.data?.let { InvestmentsMath.invested(it.accounts) }
+    val value = total?.let { FinanceFormat.money(it.first, it.second, style) }
+    val name = stringResource(Res.string.tab_investments)
+    // one merged node: the name and the amount are read once (from the texts), followed by the action
+    BrainCard(Modifier.semantics(mergeDescendants = true) { }, onClick = onOpen, onClickLabel = stringResource(Res.string.inv_card_open)) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(name, style = BrainType.cardTitle, color = c.t1, modifier = Modifier.weight(1f))
+            if (value != null) Text(value, style = BrainType.amount, color = c.t1, maxLines = 1)
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = c.t3)
         }
     }
 }

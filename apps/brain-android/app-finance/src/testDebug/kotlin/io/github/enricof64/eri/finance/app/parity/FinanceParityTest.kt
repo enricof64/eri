@@ -69,6 +69,8 @@ class FinanceParityTest(private val lang: String, private val dark: Boolean) {
         Parity.shoot(compose, "finance", "budget", lang, dark)
         tab(if (it) "Piano" else "Plan"); settle()
         Parity.shoot(compose, "finance", "plan", lang, dark)
+        tab(if (it) "Investimenti" else "Investments"); settle()
+        Parity.shoot(compose, "finance", "investments", lang, dark)
         tab(if (it) "Beni" else "Assets"); settle()
         Parity.shoot(compose, "finance", "assets", lang, dark)
     }

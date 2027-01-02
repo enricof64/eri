@@ -89,6 +89,10 @@ class FinanceBudgetTest {
         assertEquals(listOf(FinanceTab.OVERVIEW), visibleTabs(st(), FinanceSection.HOME))
         assertEquals(listOf(FinanceTab.OVERVIEW, FinanceTab.CASHFLOW, FinanceTab.SPENDING), visibleTabs(st("bank_feed"), FinanceSection.HOME))
         assertEquals(listOf(FinanceTab.OVERVIEW, FinanceTab.BENI), visibleTabs(st("assets"), FinanceSection.HOME))
+        // Investments: only with returns or an allocation from the server, never in the family scope, and before Assets in the order
+        assertEquals(listOf(FinanceTab.OVERVIEW, FinanceTab.INVESTMENTS), visibleTabs(st("returns"), FinanceSection.HOME))
+        assertEquals(listOf(FinanceTab.OVERVIEW, FinanceTab.INVESTMENTS, FinanceTab.BENI), visibleTabs(st("allocation", "assets"), FinanceSection.HOME))
+        assertTrue(FinanceTab.INVESTMENTS !in visibleTabs(st("returns", "allocation", "household"), FinanceSection.FAMILY, demo = true))
         assertEquals(listOf(FinanceTab.TOTALS), visibleTabs(st("bank_feed"), FinanceSection.FAMILY))
         assertEquals(listOf(FinanceTab.TOTALS, FinanceTab.SPLIT), visibleTabs(st("household"), FinanceSection.FAMILY))
         val family = visibleTabs(st("bank_feed", "assets", "household"), FinanceSection.FAMILY, demo = true)

@@ -1,7 +1,17 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.financeui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material3.Icon
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import io.github.enricof64.eri.ui.components.BrainCard
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -45,17 +55,42 @@ private enum class PlanPart { SUBS, AFFORD, RULES }
  * is not drawn as an empty card. A rule is not edited here: it is a condition tree, and the answer for a change is the chat.
  */
 @Composable
-internal fun PlanScreen(session: FinanceSession, subs: Boolean, afford: Boolean, rules: Boolean) {
+internal fun PlanScreen(session: FinanceSession, subs: Boolean, afford: Boolean, rules: Boolean, backHandler: @Composable (enabled: Boolean, onBack: () -> Unit) -> Unit = { _, _ -> }) {
     val parts = listOfNotNull(PlanPart.SUBS.takeIf { subs }, PlanPart.AFFORD.takeIf { afford }, PlanPart.RULES.takeIf { rules })
     if (parts.isEmpty()) return
-    var sel by rememberSaveable { mutableStateOf(parts.first().name) }
-    val part = parts.firstOrNull { it.name == sel } ?: parts.first()
+    // one part: shown directly. Several: one entry row each (no segmented control, so no word is ever cut); a row opens its screen with a Back arrow.
+    var open by rememberSaveable { mutableStateOf<String?>(null) }
+    val part = if (parts.size == 1) parts.first() else parts.firstOrNull { it.name == open }
+    backHandler(parts.size > 1 && part != null) { open = null }
     Column(verticalArrangement = Arrangement.spacedBy(Space.cardGap)) {
-        if (parts.size > 1) Segmented(parts, part, { partLabel(it) }, { sel = it.name }, Modifier.fillMaxWidth())
-        when (part) {
-            PlanPart.SUBS -> SubscriptionsView(session)
-            PlanPart.AFFORD -> AffordView(session)
-            PlanPart.RULES -> RulesView(session)
+        if (part == null) PlanEntries(parts) { open = it.name }
+        else {
+            if (parts.size > 1) SubHeader(partLabel(part), onBack = { open = null })
+            when (part) {
+                PlanPart.SUBS -> SubscriptionsView(session)
+                PlanPart.AFFORD -> AffordView(session)
+                PlanPart.RULES -> RulesView(session)
+            }
+        }
+    }
+}
+
+/** The three ways into the Plan, one row each (48 dp or more, read as a button). */
+@Composable
+private fun PlanEntries(parts: List<PlanPart>, onOpen: (PlanPart) -> Unit) {
+    val c = BrainTheme.colors
+    BrainCard {
+        parts.forEachIndexed { i, p ->
+            if (i > 0) HorizontalDivider(color = c.line)
+            val name = partLabel(p)
+            val label = stringResource(Res.string.pl_entry_open, name)
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(onClickLabel = label) { onOpen(p) }.semantics { role = Role.Button }.padding(vertical = Space.sm),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(name, style = BrainType.body, color = c.t1, modifier = Modifier.weight(1f))
+                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = c.t3)
+            }
         }
     }
 }

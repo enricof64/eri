@@ -36,7 +36,7 @@ import org.jetbrains.compose.resources.stringResource
 
 /** Personal home: the net worth of the person (with the basis of the number) and the accounts with their balances. */
 @Composable
-internal fun HomeScreen(session: FinanceSession, onOpenAccount: (AccountSummary) -> Unit, extra: @Composable () -> Unit = {}) {
+internal fun HomeScreen(session: FinanceSession, onOpenAccount: (AccountSummary) -> Unit, hideInvestmentAccounts: Boolean = false, extra: @Composable () -> Unit = {}) {
     LaunchedEffect(session) { session.today.start(); session.portfolio.start() }
     val today by session.today.state.collectAsState()
     val portfolio by session.portfolio.state.collectAsState()
@@ -58,7 +58,7 @@ internal fun HomeScreen(session: FinanceSession, onOpenAccount: (AccountSummary)
         }
         extra()
         LoadBox(portfolio.accounts, onRetry = session.portfolio::reload) { acc: Accounts ->
-            AccountsCard(acc, style, onOpenAccount)
+            AccountsCard(if (hideInvestmentAccounts) acc.copy(accounts = acc.accounts.filter { it.kind != "investment" }) else acc, style, onOpenAccount)
         }
     }
 }
@@ -122,7 +122,7 @@ private fun tagLabel(tag: String): String? = when (tag) {
 private const val STACKED_AMOUNT_FONT_SCALE = 1.3f
 
 @Composable
-private fun AccountRow(a: AccountSummary, style: NumberStyle, onOpen: (AccountSummary) -> Unit) {
+internal fun AccountRow(a: AccountSummary, style: NumberStyle, onOpen: (AccountSummary) -> Unit) {
     val c = BrainTheme.colors
     // only investment and bank accounts have a detail (the controller refuses the others)
     val opens = a.kind == "investment" || a.kind == "bank"

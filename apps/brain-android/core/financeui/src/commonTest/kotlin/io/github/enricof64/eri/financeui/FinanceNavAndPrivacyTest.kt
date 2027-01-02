@@ -22,16 +22,27 @@ class FinanceNavAndPrivacyTest {
         assertEquals(FinanceDest.OVERVIEW, FinanceNav.destOf(FinanceTab.SPLIT))
         assertEquals(FinanceDest.BUDGET, FinanceNav.destOf(FinanceTab.CASHFLOW))
         assertEquals(FinanceDest.BUDGET, FinanceNav.destOf(FinanceTab.SPENDING))
-        assertEquals(FinanceDest.PLAN, FinanceNav.destOf(FinanceTab.PLAN))
+        assertEquals(FinanceDest.BUDGET, FinanceNav.destOf(FinanceTab.PLAN))                 // the Plan lives in Budget while the cash-flow layer is on
+        assertEquals(FinanceDest.INVESTMENTS, FinanceNav.destOf(FinanceTab.INVESTMENTS))
         assertEquals(FinanceDest.ASSETS, FinanceNav.destOf(FinanceTab.BENI))
+        FinanceTab.entries.forEach { t -> assertTrue(FinanceNav.destOf(t, budgetOn = false) in FinanceDest.entries) }
+    }
+
+    @Test fun withoutTheCashflowLayerThePlanKeepsItsOwnPlaceAndTheBarStaysAtFour() {
+        assertEquals(FinanceDest.PLAN, FinanceNav.destOf(FinanceTab.PLAN, budgetOn = false))
+        assertEquals(FinanceDest.ASSETS, FinanceNav.destOf(FinanceTab.INVESTMENTS, budgetOn = false))
+        val all = FinanceTab.entries.filter { it.scope == FinanceSection.HOME }
+        assertEquals(4, FinanceNav.destinations(all, budgetOn = false).size)
+        assertEquals(listOf(FinanceDest.OVERVIEW, FinanceDest.BUDGET, FinanceDest.INVESTMENTS, FinanceDest.ASSETS), FinanceNav.destinations(all, budgetOn = true))
+        assertEquals(listOf(FinanceTab.CASHFLOW, FinanceTab.SPENDING, FinanceTab.PLAN), FinanceNav.tabsOf(FinanceDest.BUDGET, all, budgetOn = true))
     }
 
     @Test fun demoPersonalHasFourDestinationsAndKeepsEveryTab() {
         val tabs = visibleTabs(null, FinanceSection.HOME, demo = true)
-        assertEquals(FinanceDest.entries, FinanceNav.destinations(tabs))
+        assertEquals(listOf(FinanceDest.OVERVIEW, FinanceDest.BUDGET, FinanceDest.INVESTMENTS, FinanceDest.ASSETS), FinanceNav.destinations(tabs))
         val regrouped = FinanceDest.entries.flatMap { FinanceNav.tabsOf(it, tabs) }
         assertEquals(tabs.toSet(), regrouped.toSet())
-        assertEquals(listOf(FinanceTab.CASHFLOW, FinanceTab.SPENDING), FinanceNav.tabsOf(FinanceDest.BUDGET, tabs))
+        assertEquals(listOf(FinanceTab.CASHFLOW, FinanceTab.SPENDING, FinanceTab.PLAN), FinanceNav.tabsOf(FinanceDest.BUDGET, tabs))
     }
 
     @Test fun familyScopeLivesInsideOverviewWithoutABar() {
@@ -52,7 +63,9 @@ class FinanceNavAndPrivacyTest {
         assertEquals(FinanceDest.OVERVIEW, FinanceNav.resolve(FinanceDest.PLAN.name, tabs))
         assertEquals(FinanceDest.OVERVIEW, FinanceNav.resolve(null, tabs))
         val personal = visibleTabs(null, FinanceSection.HOME, demo = true)
-        assertEquals(FinanceDest.PLAN, FinanceNav.resolve(FinanceDest.PLAN.name, personal))
+        assertEquals(FinanceDest.INVESTMENTS, FinanceNav.resolve(FinanceDest.INVESTMENTS.name, personal))
+        // a saved «PLAN» destination from before the reorganisation lands on the first place, never on a blank screen
+        assertEquals(FinanceDest.OVERVIEW, FinanceNav.resolve(FinanceDest.PLAN.name, personal))
         assertTrue(FinanceNav.barVisible(personal))
     }
 
