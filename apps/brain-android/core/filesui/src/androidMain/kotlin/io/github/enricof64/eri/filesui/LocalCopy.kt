@@ -38,40 +38,64 @@ internal fun finishLocalCopy(part: File, out: File, size: Long) {
 internal fun Throwable.asLocalCopyError(): FilesError = this as? FilesError ?: FilesError.LocalCopy(message ?: javaClass.simpleName, this)
 
 /**
- * Where the local copies live. Copies of items the person keeps "on this phone" (pinned) go to [pinnedDir], app storage the system does
- * not empty; the rest goes to [cacheDir], which Android may clear when space is short. A file name is resolved in both.
+ * Where the local copies live. Every copy the person opened stays in app storage the system does not empty ([dir], `filesDir`): it
+ * is removed by the app's own policy (days since the last use, and the size quota), never by Android clearing the cache. Copies of
+ * items kept "on this phone" (pinned) go to [pinnedDir], also app storage, and are never removed by that policy.
+ * [legacyDir] is where older versions put the unpinned copies (the cache folder, which the system may empty): it is still
+ * read, and [migrateLegacy] moves what is left there to [dir]. A file name is resolved in all three.
  */
-internal class LocalCopyStore(private val cacheDir: File, private val pinnedDir: File) {
-    fun dirFor(pinned: Boolean): File = (if (pinned) pinnedDir else cacheDir).also { it.mkdirs() }
+internal class LocalCopyStore(private val dir: File, private val pinnedDir: File, private val legacyDir: File? = null) {
+    private val all get() = listOfNotNull(pinnedDir, dir, legacyDir)
 
-    /** The existing file of [name], pinned folder first; null when it is in neither. */
-    fun resolve(name: String): File? = listOf(pinnedDir, cacheDir).map { File(it, name) }.firstOrNull { it.isFile }
+    fun dirFor(pinned: Boolean): File = (if (pinned) pinnedDir else dir).also { it.mkdirs() }
 
-    /** Removes [name] from both folders. */
-    fun delete(name: String) { File(pinnedDir, name).delete(); File(cacheDir, name).delete() }
+    /** The existing file of [name], pinned folder first; null when it is in none. */
+    fun resolve(name: String): File? = all.map { File(it, name) }.firstOrNull { it.isFile }
+
+    /** Removes [name] from every folder. */
+    fun delete(name: String) { all.forEach { File(it, name).delete() } }
 
     /** Whether [f] is a file of this store (the only ones a handle may name). */
     fun owns(f: File): Boolean {
         val c = f.canonicalPath
-        return listOf(pinnedDir, cacheDir).any { c.startsWith(it.canonicalPath + File.separator) }
+        return all.any { c.startsWith(it.canonicalPath + File.separator) }
     }
 
-    /** Moves the cache copy [name] to the pinned folder (rename, or copy then delete); returns the file where it is now, null when there is none. */
+    /** Moves the copy [name] from [dir] or the legacy folder to the pinned folder; returns the file where it is now, null when there is none. */
     fun moveToPinned(name: String): File? {
         val target = File(dirFor(true), name)
-        val src = File(cacheDir, name)
-        if (target.isFile) { src.delete(); return target }
-        if (!src.isFile) return null
-        if (!src.renameTo(target)) {
-            val ok = runCatching { src.copyTo(target, overwrite = true); target.length() == src.length() }.getOrDefault(false)
-            if (!ok) { target.delete(); return src }
-            src.delete()
-        }
-        return target
+        val src = listOfNotNull(dir, legacyDir).map { File(it, name) }.firstOrNull { it.isFile }
+        if (target.isFile) { listOfNotNull(dir, legacyDir).forEach { File(it, name).delete() }; return target }
+        if (src == null) return null
+        return if (relocate(src, target)) target else src
     }
 
     /** One simple migration: copies of pinned items left in the cache by an older version go to the pinned folder. */
     fun migrate(pinnedNames: List<String>) { pinnedNames.forEach { runCatching { moveToPinned(it) } } }
+
+    /**
+     * One simple migration: what older versions left in the legacy (cache) folder moves to [dir], so the system can no longer
+     * empty it from under the index. A partial download and the preview files stay where they are (they are cheap to make again).
+     * A copy that is already in [dir] wins. Returns how many files moved.
+     */
+    fun migrateLegacy(): Int {
+        val from = legacyDir?.takeIf { it.isDirectory } ?: return 0
+        var n = 0
+        from.listFiles { f -> f.isFile && !f.name.endsWith(".part") && !f.name.endsWith(".preview.pdf") }?.forEach { src ->
+            val target = File(dirFor(false), src.name)
+            if (target.isFile) src.delete() else if (relocate(src, target)) n++
+        }
+        return n
+    }
+
+    /** Rename, or copy then delete; false (and the source kept) when it could not be done. */
+    private fun relocate(src: File, target: File): Boolean {
+        if (src.renameTo(target)) return true
+        val ok = runCatching { src.copyTo(target, overwrite = true); target.length() == src.length() }.getOrDefault(false)
+        if (!ok) { target.delete(); return false }
+        src.delete()
+        return true
+    }
 }
 
 /**

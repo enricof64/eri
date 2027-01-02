@@ -184,6 +184,8 @@ struct Meta {
     mtime_ns: i64,
     ino: u64,
     dev: u64,
+    /// Creation time in nanoseconds, where the system gives one (see `birth_of`); never read on Android.
+    born: Option<i64>,
     /// The bytes are not on this disk (a cloud provider's placeholder): reading would fetch them, or fail offline.
     dataless: bool,
 }
@@ -216,6 +218,7 @@ impl Meta {
                 .saturating_add(int(st.st_mtime_nsec)),
             ino: uint(st.st_ino),
             dev: uint(st.st_dev),
+            born: birth_of_stat(st),
             dataless,
         }
     }
@@ -231,8 +234,58 @@ impl Meta {
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 const SF_DATALESS: u32 = 0x4000_0000;
 
+/// Creation time from the metadata already read: macOS and iOS give it with the rest.
+#[cfg(any(target_os = "macos", target_os = "ios"))]
+fn birth_of_stat(st: &Stat) -> Option<i64> {
+    Some(
+        int(st.st_birthtime)
+            .saturating_mul(1_000_000_000)
+            .saturating_add(int(st.st_birthtime_nsec)),
+    )
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "ios")))]
+fn birth_of_stat(_st: &Stat) -> Option<i64> {
+    None
+}
+
+/// Creation time on Linux: one more `statx` on the same folder handle and name, and only when the system says it filled the
+/// field (a file system without it, or a kernel that does not know the call, gives `None`). Deliberately NOT on Android: there
+/// a call the app's filter does not allow can end the process with a signal instead of returning an error, and the shared
+/// storage (a FUSE layer) rarely has the field anyway. The file's bytes are the second proof there.
+#[cfg(target_os = "linux")]
+fn birth_of(dir: &OwnedFd, name: &str, ino: u64) -> Option<i64> {
+    let x = rustix::fs::statx(
+        dir,
+        name,
+        AtFlags::SYMLINK_NOFOLLOW,
+        rustix::fs::StatxFlags::BTIME,
+    )
+    .ok()?;
+    // (another file may have taken the name between the two calls: then the time is not this inode's)
+    if x.stx_mask & rustix::fs::StatxFlags::BTIME.bits() == 0 || x.stx_ino != ino {
+        return None;
+    }
+    Some(
+        x.stx_btime
+            .tv_sec
+            .saturating_mul(1_000_000_000)
+            .saturating_add(i64::from(x.stx_btime.tv_nsec)),
+    )
+}
+
+#[cfg(not(target_os = "linux"))]
+fn birth_of(_dir: &OwnedFd, _name: &str, _ino: u64) -> Option<i64> {
+    None
+}
+
 fn lstat_at(dir: &OwnedFd, name: &str) -> Result<Meta, Errno> {
-    rustix::fs::statat(dir, name, AtFlags::SYMLINK_NOFOLLOW).map(|st| Meta::of(&st))
+    let mut md =
+        rustix::fs::statat(dir, name, AtFlags::SYMLINK_NOFOLLOW).map(|st| Meta::of(&st))?;
+    if md.born.is_none() && matches!(md.kind, Kind::File | Kind::Dir) {
+        md.born = birth_of(dir, name, md.ino);
+    }
+    Ok(md)
 }
 
 /// Open the file `name` of `dir` for reading, never through a link, and only if it is a regular file (`O_NONBLOCK`: a pipe
@@ -394,6 +447,7 @@ impl DirFs {
                 size: md.len,
                 mtime_ns: md.mtime_ns,
                 fid: Some(md.ino),
+                born: md.born,
                 stable: true,
                 unreadable: None,
             };
@@ -448,6 +502,7 @@ impl DirFs {
             size,
             mtime_ns: md.mtime_ns,
             fid: Some(md.ino),
+            born: md.born,
             stable,
             unreadable: None,
         }

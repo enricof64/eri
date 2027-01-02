@@ -138,10 +138,14 @@ class AndroidLocalFileHost(
     private val nowMs: () -> Long = { System.currentTimeMillis() },
     private val pdf: PdfEngine = PlatformPdfEngine,
 ) : LocalFileHost {
-    /** The folder of the cache copies (the system may empty it) and the one of the pinned copies (it does not). */
+    /**
+     * The folder of the opened copies and the one of the pinned copies: both app storage, which the system does not empty. The cache
+     * folder is where older versions kept the opened ones (they are moved out once) and where the preview PDFs still live (cheap to make again).
+     */
     private val dir get() = File(context.cacheDir, "eri-files").also { it.mkdirs() }
+    private val openedDir get() = File(context.filesDir, "eri-files-opened").also { it.mkdirs() }
     private val pinnedDir get() = File(context.filesDir, "eri-files-pinned").also { it.mkdirs() }
-    private val store by lazy { LocalCopyStore(dir, pinnedDir) }
+    private val store by lazy { LocalCopyStore(openedDir, pinnedDir, legacyDir = dir) }
     private val migrated = AtomicBoolean(false)
 
     /** One download per destination at a time: two callers used to share one `.part` file and trample each other. */
@@ -151,10 +155,24 @@ class AndroidLocalFileHost(
         withContext(Dispatchers.IO) {
             val name = safeName(space, item)
             gate.lockFor(name).withLock {
-                if (migrated.compareAndSet(false, true)) runCatching { store.migrate(index.pinnedFiles().map { it.file }) }
+                migrateOnce()
                 fetchLocalCopy(store, index, backend, space, item, name, nowMs, onProgress).absolutePath
             }
         }
+
+    /** Once per start: pinned copies from the cache folder to the pinned one, then the other old copies to the persistent folder. */
+    private fun migrateOnce() {
+        if (migrated.compareAndSet(false, true)) runCatching { store.migrate(index.pinnedFiles().map { it.file }); store.migrateLegacy() }
+    }
+
+    override suspend fun sweepExpired() {
+        withContext(Dispatchers.IO) {
+            gate.lockFor("sweep").withLock {
+                migrateOnce()
+                runCatching { index.sweep(nowMs()).forEach { store.delete(it) } }
+            }
+        }
+    }
 
     override val canEditOffice: Boolean get() = true
 

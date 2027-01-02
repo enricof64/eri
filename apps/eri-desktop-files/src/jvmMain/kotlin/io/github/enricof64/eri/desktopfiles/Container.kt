@@ -8,11 +8,15 @@ import io.github.enricof64.eri.files.FakeBackend
 import io.github.enricof64.eri.files.FilesAddressStore
 import io.github.enricof64.eri.files.FilesBackend
 import io.github.enricof64.eri.files.FilesConnectionTest
+import io.github.enricof64.eri.files.FilesAccountGuard
 import io.github.enricof64.eri.files.FilesEndpoint
+import io.github.enricof64.eri.files.FilesOwnerData
 import io.github.enricof64.eri.files.FilesRepository
 import io.github.enricof64.eri.files.FilesSchema
 import io.github.enricof64.eri.files.FilesSessionProvider
 import io.github.enricof64.eri.files.GatedBackend
+import io.github.enricof64.eri.files.KeepDays
+import io.github.enricof64.eri.files.LocalFileIndex
 import io.github.enricof64.eri.files.MacNameNormalizer
 import io.github.enricof64.eri.files.NativeBackend
 import io.github.enricof64.eri.files.SessionExchange
@@ -32,6 +36,15 @@ import java.io.File
  * provider per account. The ERI token goes to brain-assist ONLY; the Files host gets a short-lived session (an `erif_` device
  * token is the Files host's own credential and goes to it as it is).
  */
+private const val OWNER = "mac"
+
+/** A hash of [s]: the database records which account it holds without ever holding a credential. */
+internal fun sha256(s: String): String =
+    java.security.MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }
+
+/** The stable identity of an account: the server and who the person is there (the id in the session, or the device token's hash). */
+internal fun personKey(serverUrl: String, who: String): String = sha256("person|" + serverUrl.trim().trimEnd('/') + "|" + who)
+
 class MacContainer(val dirs: AppDirs, val config: ConfigStore = ConfigStore(dirs)) {
     val http = brainHttpClient()
     private val db: SqlDb by lazy { openMacSqlDb(dirs.ensure().db.path, FilesSchema) }
@@ -43,10 +56,21 @@ class MacContainer(val dirs: AppDirs, val config: ConfigStore = ConfigStore(dirs
         val base = FilesEndpoint.resolve(c.serverUrl, c.filesUrl) ?: return null
         // the token would cross the network in the clear: no screen is built for such an address (the shell says why)
         if (TransportPolicy.refusesAny(c.serverUrl, c.filesUrl, base)) return null
-        val provider = FilesSessionProvider(mint = { eri -> SessionExchange(c.serverUrl, { eri }, http).mint(eri) }, nowMs = now)
+        val owner = OWNER
+        // one fixed owner name: another person must never see this one's cached lists, pins or copies, and a renewed token must lose nothing
+        val credential = sha256(c.token)
+        val localDir = File(dirs.root, "local")
+        FilesAccountGuard.open(db, owner, credential)
+        // a pasted device token IS the identity; any other token says whose it is when its session is minted (below)
+        if (c.token.startsWith("erif_") && FilesAccountGuard.identify(db, owner, personKey(c.serverUrl, credential), credential) != null) localDir.deleteRecursively()
+        val provider = FilesSessionProvider(mint = { eri ->
+            SessionExchange(c.serverUrl, { eri }, http).mint(eri).also { g ->
+                val sub = g.sub?.takeIf { it.isNotBlank() }
+                if (sub != null && FilesAccountGuard.identify(db, owner, personKey(c.serverUrl, sub), credential) != null) localDir.deleteRecursively()
+            }
+        }, nowMs = now)
         val token: suspend () -> String = { provider.tokenFor(c.token) }
         val backend: FilesBackend = GatedBackend(NativeBackend(base, token, http, onUnauthorized = { provider.rejected() }))
-        val owner = "mac"
         val address = object : FilesAddressStore {
             override val serverUrl: String = c.serverUrl
             override val filesUrl: String? = c.filesUrl
@@ -57,13 +81,25 @@ class MacContainer(val dirs: AppDirs, val config: ConfigStore = ConfigStore(dirs
                 changed()
             }
         }
-        val host = MacLocalFileHost(File(dirs.root, "local").also { it.mkdirs() }).also { it.prune() }
+        // the same index the phones use: last use, pins that protect a copy, the quota and "keep opened files for" (cleared by the screen at start and daily)
+        val pins = SqlPinStore(db, owner)
+        val host = MacLocalFileHost(File(dirs.root, "local").also { it.mkdirs() }, index = LocalFileIndex(db, owner, pins), nowMs = now)
         // the queue lives in the same database as the cache; the Files screen runs it while it is open (there is no background worker)
         val uploads = UploadManager(backend, SqlUploadStore(db, owner), host.uploadSource(), now, names = MacNameNormalizer).also { it.start() }
         return FilesEnv(
             backend, FilesRepository(backend, owner, SqlFilesCache(db), backendId = "native", now = now),
-            SqlPinStore(db, owner), host, now, false, uploads, null, address, MacNameNormalizer,
+            pins, host, now, false, uploads, null, address, MacNameNormalizer,
+            keep = KeepDays(db, owner),
         )
+    }
+
+    /** Uploads still waiting to go up: signing out drops them, so the screen says how many first. */
+    fun pendingUploads(): Int = runCatching { SqlUploadStore(db, OWNER).load().count { it.active } }.getOrDefault(0)
+
+    /** Forgets what this Mac kept of the account: cached lists, pins, copies, the queue (sign-out). The files on the server are not touched. */
+    fun wipeLocal() {
+        runCatching { FilesOwnerData.wipe(db, OWNER) }
+        File(dirs.root, "local").deleteRecursively()
     }
 
     /** The filing notices of the account: brain-assist with the person's ERI token; in the demo, invented lines. */

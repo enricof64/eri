@@ -170,4 +170,38 @@ class LocalCopyStoreTest {
         val e = assertFailsWith<FilesError.NoApp> { host.openWith(f.absolutePath, "h.bin") }
         assertEquals("no_app", e.code)
     }
+
+    // ---- opened copies live in app storage the system does not empty; what older versions left in the cache moves there
+
+    @Test fun whatOlderVersionsLeftInTheCacheMovesToAppStorageOnce() {
+        val opened = File(cache.parentFile, "opened").also { it.mkdirs() }
+        val legacy = File(cache.parentFile, "legacy").also { it.mkdirs() }
+        val st = LocalCopyStore(opened, pinned, legacyDir = legacy)
+        File(legacy, "copy1").writeText("data"); File(legacy, "copy2.part").writeText("half"); File(legacy, "x.preview.pdf").writeText("pdf")
+        assertEquals(1, st.migrateLegacy())
+        assertTrue(File(opened, "copy1").isFile); assertFalse(File(legacy, "copy1").exists())
+        assertTrue(File(legacy, "copy2.part").exists() && File(legacy, "x.preview.pdf").exists(), "partial downloads and previews are not moved")
+        assertEquals(File(opened, "copy1").canonicalPath, st.resolve("copy1")?.canonicalPath)
+        assertEquals(0, st.migrateLegacy(), "a second run moves nothing")
+    }
+
+    @Test fun aCopyStillInTheLegacyFolderIsFoundAndOwned() {
+        val opened = File(cache.parentFile, "opened2").also { it.mkdirs() }
+        val legacy = File(cache.parentFile, "legacy2").also { it.mkdirs() }
+        val st = LocalCopyStore(opened, pinned, legacyDir = legacy)
+        val f = File(legacy, "c").also { it.writeText("x") }
+        assertEquals(f.canonicalPath, st.resolve("c")?.canonicalPath)
+        assertTrue(st.owns(f))
+        st.delete("c"); assertFalse(f.exists())
+    }
+
+    @Test fun aSweepRemovesTheExpiredCopyFileFromAppStorageButNotAPinnedOne() {
+        val idx = index()
+        val a = fetch(serving(ByteArray(8)), idx, item(8, id = "a"), name = "na")
+        pins.put(Pin("alice", "b", "b.bin", "1-aa", 8, 0))
+        val b = fetch(serving(ByteArray(8)), idx, item(8, id = "b"), name = "nb")
+        idx.sweep(LocalFileIndex.DAY_MS * 30).forEach { store.delete(it) }   // the copies were last used at t=1ms
+        assertFalse(a.exists(), "unpinned and unused for 30 days")
+        assertTrue(b.exists(), "pinned")
+    }
 }

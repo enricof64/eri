@@ -48,10 +48,22 @@ final class ConflictTests: XCTestCase {
         XCTAssertEqual(i.contentVersion, "2")
         XCTAssertEqual(try b.children("d1", offset: 0, limit: 100).items.count, before, "no conflict copy was made")
     }
+    func testAConflictNameUsesTheLocalTimeNotUTC() {
+        // 2027-01-01 23:55:21 UTC is 00:55:21 on 2 January in Paris (UTC+1): the name says what the person's clock said
+        let d = Date(timeIntervalSince1970: 1_798_847_721)
+        let paris = TimeZone(identifier: "Europe/Paris")!, utc = TimeZone(identifier: "UTC")!
+        XCTAssertEqual(conflictName("Notes.txt", device: "Mac", date: d, timeZone: paris), "Notes (conflict Mac 2027-01-02 005521).txt")
+        XCTAssertEqual(conflictName("Notes.txt", device: "Mac", date: d, timeZone: utc), "Notes (conflict Mac 2027-01-01 235521).txt")
+        let la = TimeZone(identifier: "America/Los_Angeles")!
+        XCTAssertEqual(conflictName("Notes.txt", device: "Mac", date: d, timeZone: la), "Notes (conflict Mac 2027-01-01 155521).txt")
+        // the default zone is the machine's own
+        XCTAssertEqual(conflictName("a.txt", device: "Mac", date: d), conflictName("a.txt", device: "Mac", date: d, timeZone: .current))
+    }
     func testAConflictNameKeepsTheExtensionAndHasNoPathCharacters() {
-        let n = conflictName("report.final.pdf", device: "Nova's (Mac)/x", date: Date(timeIntervalSince1970: 0))
+        let utc = TimeZone(identifier: "UTC")!
+        let n = conflictName("report.final.pdf", device: "Nova's (Mac)/x", date: Date(timeIntervalSince1970: 0), timeZone: utc)
         XCTAssertEqual(n, "report.final (conflict Nova's Macx 1970-01-01 000000).pdf")
-        XCTAssertEqual(conflictName("README", device: "Mac", date: Date(timeIntervalSince1970: 0)), "README (conflict Mac 1970-01-01 000000)")
+        XCTAssertEqual(conflictName("README", device: "Mac", date: Date(timeIntervalSince1970: 0), timeZone: utc), "README (conflict Mac 1970-01-01 000000)")
     }
     func testAnOfflineWriteChangesNothing() throws {
         let b = space()

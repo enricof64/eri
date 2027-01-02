@@ -9,6 +9,7 @@ key can create App IDs, capabilities and profiles by itself (`apps/brain-ios/scr
 | Team id | `ERI_APPLE_TEAM` on the Mac; secret `APPLE_TEAM_ID` (`testflight`, `testflight-build`). Never in the repo |
 | Apple Distribution certificate (iOS and TestFlight) | `IOS_DIST_P12_BASE64` + `IOS_DIST_P12_PASSWORD` in the two testflight environments; on the Mac a `.p12` referenced by `ERI_DIST_P12` (temporary keychain at build time) |
 | Developer ID Application certificate (notarised Mac download) | `release` environment: `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY` |
+| Developer ID profiles of the Finder app (`MAC_APP_DIRECT`, host and extension) | `release` environment: `MAC_PROFILE_FILES_HOST_DEVID_BASE64`, `MAC_PROFILE_FILES_PROVIDER_DEVID_BASE64` (used by `finder-mac-release.yml`; regenerate and reset them after any App ID change) |
 | iOS App Store profiles | the Mac, `ERI_PROFILES_DIR`; GitHub `IOS_PROFILE_<APP>_<TARGET>_BASE64` in `testflight-build` |
 | Development certificates | the Mac login keychain (locked over SSH, so Xcode cannot sign from a remote session) |
 

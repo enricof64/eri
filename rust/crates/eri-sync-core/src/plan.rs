@@ -392,10 +392,51 @@ struct P<'a> {
     deferred: usize,
     /// local entries not to touch this round (unstable, quarantined, blocked)
     skip: BTreeSet<String>,
+    /// local files bound to an item by inode number alone, because they cannot be read yet (not settled): what they are is
+    /// decided when their bytes are known, and nothing is planned for them until then
+    identity_pending: BTreeSet<String>,
     /// base rid -> where the base says it lives locally (through its parents), bound or not
     expected: BTreeMap<Rid, String>,
     /// some local entry could not be read
     any_unreadable: bool,
+}
+
+/// What a shared inode number says about a local entry and a base entry.
+enum Proof {
+    /// The same file: bind.
+    Same,
+    /// Another file that got the number: do not bind (the base item stays free for the path and the bytes to claim).
+    Other,
+    /// Cannot be told yet (the bytes are not readable): bind, but plan nothing for it this round.
+    Unknown,
+    /// A folder with nothing to compare: decided by what it holds.
+    ByContent,
+}
+
+/// An inode number names a file only while the file lives: ext4 and f2fs hand it out again at once. So a match on the number
+/// needs a second proof. The creation time when both sides have one (a rename keeps it, a new file has a new one); else the
+/// bytes for a file (a rename without an edit); else, for a folder, its content (see `match_local`). An entry that could not be
+/// read keeps the old rule: it is held, whatever it is.
+fn fid_proof(e: &LocalEntry, b: &BaseEntry) -> Proof {
+    if e.unreadable.is_some() {
+        return Proof::Same;
+    }
+    if let (Some(x), Some(y)) = (e.born, b.born) {
+        return if x == y { Proof::Same } else { Proof::Other };
+    }
+    if e.is_dir {
+        return Proof::ByContent;
+    }
+    match e.hash {
+        Some(h) if e.stable => {
+            if Some(h) == b.hash {
+                Proof::Same
+            } else {
+                Proof::Other
+            }
+        }
+        _ => Proof::Unknown,
+    }
 }
 
 fn depth(p: &str) -> usize {
@@ -444,6 +485,7 @@ impl<'a> P<'a> {
             out: Plan::default(),
             deferred: 0,
             skip: BTreeSet::new(),
+            identity_pending: BTreeSet::new(),
             expected: BTreeMap::new(),
             any_unreadable: local.iter().any(|e| e.unreadable.is_some()),
         }
@@ -606,7 +648,10 @@ impl<'a> P<'a> {
             }
         }
         let mut taken_local: BTreeSet<&str> = BTreeSet::new();
-        // 1. by fid (survives renames and moves)
+        // 1. by fid (survives renames and moves), when a second proof agrees: an inode number is handed out again as soon
+        // as its file is gone, so a new file can carry the number of a deleted one. See `fid_proof`.
+        let mut pending: BTreeSet<String> = BTreeSet::new();
+        let mut folders: Vec<(&LocalEntry, &BaseEntry)> = Vec::new();
         for e in self.local.values() {
             if let Some(f) = e.fid
                 && let Some(rid) = fid_rid.get(&f)
@@ -614,10 +659,63 @@ impl<'a> P<'a> {
                 && b.is_dir == e.is_dir
                 && !self.lpath_of.contains_key(*rid)
             {
+                match fid_proof(e, b) {
+                    Proof::Same => {}
+                    Proof::Other => continue,
+                    Proof::Unknown => {
+                        pending.insert(e.path.clone());
+                    }
+                    Proof::ByContent => {
+                        folders.push((e, b));
+                        continue;
+                    }
+                }
                 self.lpath_of.insert((*rid).clone(), e.path.clone());
                 taken_local.insert(e.path.as_str());
             }
         }
+        // a folder with no creation time to compare is the same folder when it holds nothing, or when something it held is
+        // found inside it (the files were decided above, and do not depend on the folder). When all that is found is a file
+        // not settled yet, the folder is bound and held with it, as the file is
+        if !folders.is_empty() {
+            let mut files_under: BTreeMap<&Rid, Vec<&Rid>> = BTreeMap::new();
+            for b in st.base.values().filter(|b| !b.is_dir) {
+                let mut cur = &b.parent;
+                let mut hops = 0;
+                while let Some(p) = st.base.get(cur) {
+                    files_under.entry(&p.rid).or_default().push(&b.rid);
+                    cur = &p.parent;
+                    hops += 1;
+                    if hops > 4096 {
+                        break;
+                    }
+                }
+            }
+            for (e, b) in folders {
+                // (a file bound but not settled yet counts too, and holds the folder with it until it is)
+                let (mut settled, mut unsettled) = (false, false);
+                for f in files_under.get(&b.rid).into_iter().flatten() {
+                    if let Some(p) = self.lpath_of.get(*f)
+                        && is_under(p, &e.path)
+                    {
+                        if pending.contains(p) {
+                            unsettled = true;
+                        } else {
+                            settled = true;
+                        }
+                    }
+                }
+                let empty = !files_under.contains_key(&b.rid);
+                if (empty || settled || unsettled) && !self.lpath_of.contains_key(&b.rid) {
+                    if !empty && !settled {
+                        pending.insert(e.path.clone());
+                    }
+                    self.lpath_of.insert(b.rid.clone(), e.path.clone());
+                    taken_local.insert(e.path.as_str());
+                }
+            }
+        }
+        self.identity_pending = pending;
         // 2. by expected path, top-down (a safe-save replaces the inode: same path, new fid)
         let mut order: Vec<&BaseEntry> = st.base.values().collect();
         order.sort_by_key(|b| (self.base_depth(b), b.rid.clone()));
@@ -875,7 +973,7 @@ impl<'a> P<'a> {
                     .blocked
                     .push((e.path.clone(), "invalid_name".into()));
                 skip.insert(e.path.clone());
-            } else if !e.stable {
+            } else if !e.stable || self.identity_pending.contains(&e.path) {
                 self.deferred += 1;
                 skip.insert(e.path.clone());
             }
@@ -1104,7 +1202,11 @@ impl<'a> P<'a> {
             place_busy = true;
         }
         if l.is_dir {
-            if !place_busy && (b.place_rev != r.place_rev || b.fid != l.fid) {
+            if !place_busy
+                && (b.place_rev != r.place_rev
+                    || b.fid != l.fid
+                    || (l.born.is_some() && b.born != l.born))
+            {
                 self.push(
                     Op::Adopt {
                         rid: b.rid.clone(),
@@ -1145,7 +1247,11 @@ impl<'a> P<'a> {
         }
         match (lc, rc) {
             (false, false) => {
-                if !place_busy && (r.place_rev != b.place_rev || l.fid != b.fid) {
+                if !place_busy
+                    && (r.place_rev != b.place_rev
+                        || l.fid != b.fid
+                        || (l.born.is_some() && b.born != l.born))
+                {
                     self.push(
                         Op::Adopt {
                             rid: b.rid.clone(),
@@ -2530,6 +2636,7 @@ mod tests {
             place_rev: it.place_rev,
             etag: it.etag.clone(),
             fid,
+            born: None,
         }
     }
     fn lf(path: &str, data: &[u8], fid: u64) -> LocalEntry {
@@ -2540,6 +2647,7 @@ mod tests {
             size: data.len() as u64,
             mtime_ns: 0,
             fid: Some(fid),
+            born: None,
             stable: true,
             unreadable: None,
         }
@@ -2567,6 +2675,7 @@ mod tests {
             size: 0,
             mtime_ns: 0,
             fid: Some(fid),
+            born: None,
             stable: true,
             unreadable: None,
         }
@@ -3009,6 +3118,7 @@ mod tests {
             size: 0,
             mtime_ns: 0,
             fid: Some(fid),
+            born: None,
             stable: true,
             unreadable: None,
         }
@@ -3305,6 +3415,268 @@ mod tests {
         );
         assert!(
             !p.ops.iter().any(|o| matches!(o, Op::DeleteRemote { .. })),
+            "{:?}",
+            p.ops
+        );
+    }
+
+    // ---- a second proof for an inode number (creation time, bytes, content) --------------------
+
+    fn base_born(b: BaseEntry, born: i64) -> BaseEntry {
+        BaseEntry {
+            born: Some(born),
+            ..b
+        }
+    }
+    fn local_born(e: LocalEntry, born: i64) -> LocalEntry {
+        LocalEntry {
+            born: Some(born),
+            ..e
+        }
+    }
+    fn is_move(p: &Plan) -> bool {
+        p.ops.iter().any(|o| matches!(o, Op::MoveRemote { .. }))
+    }
+    fn is_update(p: &Plan) -> bool {
+        p.ops.iter().any(|o| {
+            matches!(
+                o,
+                Op::Upload {
+                    base: UpBase::Update { .. },
+                    ..
+                }
+            )
+        })
+    }
+    fn creates(p: &Plan, to: &str) -> bool {
+        p.ops
+            .iter()
+            .any(|o| matches!(o, Op::Upload { lpath, base: UpBase::Create, .. } if lpath == to))
+    }
+
+    #[test]
+    fn a_new_file_with_a_reused_inode_and_another_creation_time_is_not_the_old_item() {
+        let f = file("2", "root", "old.pdf", b"the old report");
+        let s = st(
+            std::slice::from_ref(&f),
+            &[base_born(base_of(&f, Some(5)), 100)],
+        );
+        let local = [local_born(lf("new.zip", b"a different thing", 5), 200)];
+        for d in [Direction::UploadKeep, Direction::TwoWay] {
+            let p = plan(&local, &s, &with(d));
+            assert!(!is_move(&p) && !is_update(&p), "{d:?}: {:?}", p.ops);
+            assert!(creates(&p, "new.zip"), "{d:?}: {:?}", p.ops);
+            let gone = deletes(&p).len();
+            assert_eq!(
+                gone,
+                usize::from(d == Direction::TwoWay),
+                "{d:?}: {:?}",
+                p.ops
+            );
+        }
+    }
+
+    #[test]
+    fn a_rename_keeps_the_creation_time_and_is_followed_even_when_edited() {
+        let f = file("2", "root", "a.txt", b"alpha");
+        let s = st(
+            std::slice::from_ref(&f),
+            &[base_born(base_of(&f, Some(5)), 100)],
+        );
+        // the same bytes under another name
+        let p = plan(
+            &[local_born(lf("b.txt", b"alpha", 5), 100)],
+            &s,
+            &PlanCfg::default(),
+        );
+        assert!(is_move(&p) && deletes(&p).is_empty(), "{:?}", p.ops);
+        // renamed and edited in place: still that file (same inode, same creation time). The move goes first and the new
+        // bytes follow in the next round, as for any rename with an edit.
+        let p = plan(
+            &[local_born(lf("b.txt", b"alpha and more", 5), 100)],
+            &s,
+            &PlanCfg::default(),
+        );
+        assert!(
+            is_move(&p) && !creates(&p, "b.txt") && deletes(&p).is_empty(),
+            "{:?}",
+            p.ops
+        );
+    }
+
+    #[test]
+    fn without_a_creation_time_an_inode_needs_the_same_bytes() {
+        let f = file("2", "root", "old.pdf", b"the old report");
+        let s = st(std::slice::from_ref(&f), &[base_of(&f, Some(5))]);
+        // another file under the freed number: not the item, upload-keep keeps the old one
+        let p = plan(
+            &[lf("new.zip", b"something else", 5)],
+            &s,
+            &with(Direction::UploadKeep),
+        );
+        assert!(
+            !is_move(&p) && !is_update(&p) && deletes(&p).is_empty(),
+            "{:?}",
+            p.ops
+        );
+        assert!(creates(&p, "new.zip"), "{:?}", p.ops);
+        // the same bytes under another name: a rename
+        let p = plan(
+            &[lf("new.pdf", b"the old report", 5)],
+            &s,
+            &with(Direction::UploadKeep),
+        );
+        assert!(is_move(&p) && !creates(&p, "new.pdf"), "{:?}", p.ops);
+    }
+
+    #[test]
+    fn a_creation_time_known_on_one_side_only_never_tells_two_files_apart() {
+        let f = file("2", "root", "a.txt", b"alpha");
+        // the base knew it, the platform no longer gives it: the bytes decide, and the same bytes are the same file
+        let s = st(
+            std::slice::from_ref(&f),
+            &[base_born(base_of(&f, Some(5)), 100)],
+        );
+        let p = plan(&[lf("b.txt", b"alpha", 5)], &s, &PlanCfg::default());
+        assert!(is_move(&p), "{:?}", p.ops);
+        // and the base is not emptied of the time it knew
+        let s = st(std::slice::from_ref(&f), &[base_of(&f, Some(5))]);
+        let p = plan(
+            &[local_born(lf("a.txt", b"alpha", 5), 100)],
+            &s,
+            &PlanCfg::default(),
+        );
+        assert!(
+            p.ops.iter().all(|o| matches!(o, Op::Adopt { .. })) && !p.ops.is_empty(),
+            "an old base learns the creation time, nothing is sent: {:?}",
+            p.ops
+        );
+    }
+
+    #[test]
+    fn a_file_not_settled_yet_is_held_not_taken_for_missing() {
+        let f = file("2", "root", "a.txt", b"alpha");
+        let s = st(std::slice::from_ref(&f), &[base_of(&f, Some(5))]);
+        // renamed while still being written: its bytes cannot tell yet
+        let mut e = lf("b.txt", b"alph", 5);
+        e.stable = false;
+        for d in [Direction::TwoWay, Direction::UploadKeep] {
+            let p = plan(std::slice::from_ref(&e), &s, &with(d));
+            assert!(
+                p.ops.iter().all(|o| !matches!(
+                    o,
+                    Op::DeleteRemote { .. } | Op::MoveRemote { .. } | Op::Upload { .. }
+                )),
+                "{d:?}: {:?}",
+                p.ops
+            );
+            assert!(p.deferred > 0);
+        }
+        // settled, with the same bytes: a rename
+        let p = plan(&[lf("b.txt", b"alpha", 5)], &s, &PlanCfg::default());
+        assert!(is_move(&p), "{:?}", p.ops);
+    }
+
+    #[test]
+    fn a_new_folder_with_a_reused_inode_does_not_take_over_the_files_of_the_old_one() {
+        let d = dir("2", "root", "Foo");
+        let f = file("3", "2", "x.jpg", b"old picture");
+        let s = st(
+            &[d.clone(), f.clone()],
+            &[base_of(&d, Some(9)), base_of(&f, Some(10))],
+        );
+        // Foo was removed; Bar took its number and has a file of the same name with other bytes (a new inode)
+        let local = [ld("Bar", 9), lf("Bar/x.jpg", b"new picture", 11)];
+        let p = plan(&local, &s, &with(Direction::UploadKeep));
+        assert!(!is_move(&p) && !is_update(&p), "{:?}", p.ops);
+        assert!(deletes(&p).is_empty(), "{:?}", p.ops);
+        assert!(creates(&p, "Bar/x.jpg"), "{:?}", p.ops);
+        // with creation times the folders tell themselves apart too
+        let s = st(
+            &[d.clone(), f.clone()],
+            &[base_born(base_of(&d, Some(9)), 1), base_of(&f, Some(10))],
+        );
+        let p = plan(
+            &[
+                local_born(ld("Bar", 9), 2),
+                lf("Bar/x.jpg", b"new picture", 11),
+            ],
+            &s,
+            &with(Direction::UploadKeep),
+        );
+        assert!(!is_move(&p) && !is_update(&p), "{:?}", p.ops);
+    }
+
+    #[test]
+    fn a_renamed_folder_is_followed_by_what_it_holds_or_by_being_empty() {
+        let d = dir("2", "root", "Foo");
+        let f = file("3", "2", "x.jpg", b"picture");
+        let s = st(
+            &[d.clone(), f.clone()],
+            &[base_of(&d, Some(9)), base_of(&f, Some(10))],
+        );
+        let local = [ld("Bar", 9), lf("Bar/x.jpg", b"picture", 10)];
+        let p = plan(&local, &s, &PlanCfg::default());
+        assert!(
+            p.ops
+                .iter()
+                .any(|o| matches!(o, Op::MoveRemote { to, .. } if to == "Bar")),
+            "a renamed folder is a rename: {:?}",
+            p.ops
+        );
+        assert!(
+            deletes(&p).is_empty() && !creates(&p, "Bar/x.jpg"),
+            "{:?}",
+            p.ops
+        );
+        // a folder the server holds nothing in: nothing to compare, nothing to lose
+        let s = st(std::slice::from_ref(&d), &[base_of(&d, Some(9))]);
+        let p = plan(&[ld("Bar", 9)], &s, &PlanCfg::default());
+        assert!(
+            p.ops
+                .iter()
+                .any(|o| matches!(o, Op::MoveRemote { to, .. } if to == "Bar")),
+            "{:?}",
+            p.ops
+        );
+    }
+
+    #[test]
+    fn a_file_replaced_by_a_safe_save_is_still_an_edit_and_learns_its_new_identity() {
+        let f = file("2", "root", "a.txt", b"alpha");
+        let s = st(
+            std::slice::from_ref(&f),
+            &[base_born(base_of(&f, Some(5)), 100)],
+        );
+        // same path, new inode, new creation time
+        let p = plan(
+            &[local_born(lf("a.txt", b"alpha edited", 6), 200)],
+            &s,
+            &PlanCfg::default(),
+        );
+        assert!(
+            is_update(&p) && !is_move(&p) && deletes(&p).is_empty(),
+            "{:?}",
+            p.ops
+        );
+    }
+
+    #[test]
+    fn an_old_base_without_creation_times_is_adopted_in_place() {
+        let f = file("2", "root", "a.txt", b"alpha");
+        let d = dir("3", "root", "Docs");
+        let s = st(
+            &[f.clone(), d.clone()],
+            &[base_of(&f, Some(5)), base_of(&d, Some(6))],
+        );
+        let local = [
+            local_born(lf("a.txt", b"alpha", 5), 100),
+            local_born(ld("Docs", 6), 101),
+        ];
+        let p = plan(&local, &s, &PlanCfg::default());
+        assert_eq!(p.ops.len(), 2, "{:?}", p.ops);
+        assert!(
+            p.ops.iter().all(|o| matches!(o, Op::Adopt { .. })),
             "{:?}",
             p.ops
         );
