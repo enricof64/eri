@@ -597,3 +597,26 @@ public final class HTTPBackend: WritableBackend, @unchecked Sendable {
         _ = try opsOne(op)
     }
 }
+
+// MARK: the server trash (docs/dev/eri-files-ios-provider.md section 6)
+
+extension HTTPBackend: TrashBackend {
+    public func trashPage(offset: Int, limit: Int) throws -> TrashPage {
+        let r = try call("GET", "/trash", query: [("limit", String(limit)), ("offset", String(offset))])
+        try check(r)
+        return try TrashWire.parse(r.body)
+    }
+
+    /// Puts an entry back (the server's own `restore` operation, so it lands where the server decides: its former place) and answers the
+    /// restored item when the server describes it.
+    @discardableResult
+    public func restoreTrashItem(_ id: Int64) throws -> Item? { try opsOne(["op": "restore", "trash_id": id]) }
+
+    public func restoreTrash(_ id: Int64) throws { _ = try restoreTrashItem(id) }
+
+    public func purgeTrash(_ id: Int64) throws {
+        let r = try call("DELETE", "/trash/\(id)")
+        try check(r)
+        forgetListings()
+    }
+}

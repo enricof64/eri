@@ -15,3 +15,7 @@
 "guard.restored.body" = "Tornano nell'app File fra qualche istante.";
 "guard.restorefailed.title" = "Non sono riuscito a ripristinare i file";
 "guard.restorefailed.body" = "Riprova fra un minuto. I file sono ancora al sicuro sul server.";
+"hint.title" = "Attiva ERI Files nell'app File";
+"hint.body" = "Apri File > Sfoglia > ... > Modifica, poi attiva ERI Files. Se compare già in Posizioni, è tutto a posto.";
+"hint.open" = "Apri File";
+"hint.dismiss" = "Ho capito";

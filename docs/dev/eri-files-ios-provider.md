@@ -63,8 +63,12 @@ and is out of scope.
 The core maps backend error codes to provider failures in `failure(for:)` (`Errors.swift`). Offline the Files app shows "server unreachable"; the
 extension never hangs and never deletes local files because of a network error. A failed round, or a login state of `unknown`, removes nothing.
 Errors reach the system as `NSFileProviderError`, also the ones raised when an enumerator is created. After the first offline failure the
-extension probes the server a few times (15 s, 30 s, then every minute, 8 tries: `OfflineLatch`) and calls `signalErrorResolved(.serverUnreachable)`
-as soon as it answers, so the folder loads again without the person doing anything.
+extension probes the server a few times (5 s, 10 s, 20 s, then every minute, 10 tries: `OfflineLatch`) and calls `signalErrorResolved(.serverUnreachable)`
+as soon as it answers and also signals the working set, the root and the last folders opened, so the screen showing the error reloads; the host
+does the same at its next round.
+
+Notice order in the app: the "deletions stopped" alerts come one at a time, and the notification permission prompt only when none is showing.
+After the sign-in the app shows a hint to switch the location on in the Files app (Browse > ... > Edit) with an "Open Files" button.
 
 ## 6. Delete guard
 
@@ -74,8 +78,13 @@ next return to the app: "15 deletions stopped. These files are still on the serv
 the item back; never `reimportItems`) and **Allow the deletion...** (asks again with the number, then allows for 10 minutes).
 
 On iOS a delete in the Files app is a move to the system's trash (`allowsTrashing`, iOS only). The extension handles it as a guarded delete: the
-server keeps what it deletes in the trash of the space, so it can be taken back from the ERI Files app. The system's trash container is empty here;
-listing and restoring the server trash from the Files app needs the trash types of the Finder work and is not wired.
+server keeps what it deletes in the trash of the space. "Recently Deleted" lists that trash (`TrashEnumerator`, over `TrashMap` and
+`HTTPBackend: TrashBackend`; entries are `eri.trash.<id>`, read whole up to 1000, changes compared with what the system was last told, and
+"start again" when the extension has no baseline). **Recover** asks the server to restore the entry (`ops` restore: it goes back to its former
+place, as the server decides) and hands the restored item to the system; **Delete** removes the entry for good and counts for the mass-delete
+guard. Moves to anywhere else and renames are refused. Where the server puts an entry whose former folder no longer exists is the server's rule
+and is not re-implemented here. The trash entry has its own identifier, so the item the system first trashed is replaced by the entry at the next
+listing.
 
 ## 7. Limits on iOS
 

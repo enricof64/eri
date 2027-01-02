@@ -82,6 +82,39 @@ final class ThrottleAndLatchTests: XCTestCase {
     }
 
     func testTheProbePausesGrowThenStop() {
-        XCTAssertEqual((0..<OfflineLatch.maxAttempts).map(OfflineLatch.delay(attempt:)), [15, 30, 60, 60, 60, 60, 60, 60])
+        XCTAssertEqual((0..<OfflineLatch.maxAttempts).map(OfflineLatch.delay(attempt:)), [5, 10, 20, 60, 60, 60, 60, 60, 60, 60])
+    }
+}
+
+final class TrashViewTests: XCTestCase {
+    func entry(_ id: Int64, _ path: String) -> TrashEntry { TrashEntry(id: id, path: path, size: 3, isDir: false, deletedAt: Date(timeIntervalSince1970: 1_800_000_000 + Double(id))) }
+
+    func testTheWholeTrashIsReadAcrossPagesWithOneNamingAndACap() throws {
+        let fake = FakeTrashBackend((1...5).map { entry(Int64($0), $0 <= 2 ? "a/soup.txt" : "n\($0).txt") })
+        let all = try loadTrash(fake, pageSize: 2)
+        XCTAssertEqual(all.count, 5)
+        XCTAssertEqual(Set(all.map(\.displayName)).count, 5, "names are unique across pages")
+        XCTAssertEqual(try loadTrash(fake, pageSize: 2, cap: 3).count, 3)
+    }
+
+    func testChangesAreDiffedAndNoBaselineMeansStartAgain() throws {
+        let fake = FakeTrashBackend([entry(1, "a.txt"), entry(2, "b.txt")])
+        let v = TrashView()
+        XCTAssertFalse(v.hasBaseline)
+        XCTAssertNil(v.replace(with: try loadTrash(fake)), "first time: no baseline")
+        XCTAssertNotNil(v.item(TrashIdentifier.of(1)))
+        try fake.purgeTrash(1)
+        let d = try XCTUnwrap(v.replace(with: try loadTrash(fake)))
+        XCTAssertEqual(d.deleted, [TrashIdentifier.of(1)])
+        XCTAssertTrue(d.updated.isEmpty)
+        let again = try XCTUnwrap(v.replace(with: try loadTrash(fake)))
+        XCTAssertTrue(again.updated.isEmpty && again.deleted.isEmpty)
+    }
+
+    func testARestoreOrPurgeThroughTheContainer() throws {
+        let fake = FakeTrashBackend([entry(1, "a.txt")])
+        let c = TrashContainer(fake)
+        XCTAssertEqual(c.interpretMove(identifier: TrashIdentifier.of(1), toParent: "folder-1"), .restore(1))
+        XCTAssertEqual(c.interpretMove(identifier: TrashIdentifier.of(1), toParent: TrashIdentifier.container), .refuse)
     }
 }

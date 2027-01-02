@@ -15,3 +15,7 @@
 "guard.restored.body" = "They come back in the Files app in a few moments.";
 "guard.restorefailed.title" = "Could not restore the files";
 "guard.restorefailed.body" = "Try again in a minute. The files are still safe on the server.";
+"hint.title" = "Turn on ERI Files in the Files app";
+"hint.body" = "Open Files > Browse > ... > Edit, then switch on ERI Files. If it is already listed under Locations, you are done.";
+"hint.open" = "Open Files";
+"hint.dismiss" = "Got it";

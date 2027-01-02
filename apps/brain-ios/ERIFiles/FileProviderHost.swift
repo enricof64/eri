@@ -17,6 +17,11 @@ import ERIFilesCore   // not ERIFilesShared: the Kotlin framework exports types 
 enum FileProviderHost {
     private static let queue = DispatchQueue(label: "eri.files.provider-host")
     private static let lock = NSLock()
+    private static var locationsKnown = false   // guarded by `lock`: the last round left at least one location registered
+
+    /// `true` after a signed-in round that found the locations registered (the app then tells the person where to switch them on).
+    static var hasLocations: Bool { lock.lock(); defer { lock.unlock() }; return locationsKnown }
+    private static func setLocations(_ v: Bool) { lock.lock(); locationsKnown = v; lock.unlock() }
     private static var latest: (json: String, model: String)?   // guarded by `lock`: the newest login not yet looked at
 
     /// One round with the login the app handed over (`FileProviderHooksKt.fileProviderLogin`). Safe to call often: rounds run one after
@@ -42,6 +47,7 @@ enum FileProviderHost {
             let plan = planSignOut(registered: Set(domains().map { $0.identifier.rawValue }), stateFiles: dir.names())
             for n in plan.removeFiles { dir.remove(n) }   // remembered heads, guard files, roles
             removeAllDomains()
+            setLocations(false)
             return
         case .signedIn:
             let old = dir.read("settings.json", as: SharedSettings.self)
@@ -56,6 +62,7 @@ enum FileProviderHost {
             let plan = planHostRound(registered: registered, heads: heads, last: changed ? nil : last)
             for name in plan.add { add(name) }
             for name in plan.signal { NSFileProviderManager(for: domain(name))?.signalEnumerator(for: .workingSet) { _ in } }
+            setLocations(!registered.isEmpty || !plan.add.isEmpty)
             dir.write("ios-heads.json", RememberedHeads(heads: plan.heads))
             // the server answered with this login: whatever the system is holding as offline or signed out can go again
             resolveAll(.serverUnreachable)
@@ -86,7 +93,12 @@ enum FileProviderHost {
     }
 
     private static func resolveAll(_ code: NSFileProviderError.Code) {
-        for d in domains() { NSFileProviderManager(for: d)?.signalErrorResolved(NSFileProviderError(code)) { _ in } }
+        for d in domains() {
+            let m = NSFileProviderManager(for: d)
+            m?.signalErrorResolved(NSFileProviderError(code)) { _ in }
+            // a screen that was left showing the error reloads now, not when the system next retries
+            if code == .serverUnreachable { m?.signalEnumerator(for: .workingSet) { _ in }; m?.signalEnumerator(for: .rootContainer) { _ in } }
+        }
     }
 
     // MARK: the delete guard

@@ -104,13 +104,60 @@ public final class ERIEnumerator: NSObject, NSFileProviderEnumerator {
 }
 
 #if os(iOS)
-/// The system's trash, as far as this extension goes: empty. What the person deletes goes to the server's trash (it can be taken back in
-/// the ERI Files app); listing and restoring it from the Files app needs the trash types of the Finder work and is not wired.
-final class EmptyTrashEnumerator: NSObject, NSFileProviderEnumerator {
+/// One entry of the server trash as the system's "Recently Deleted" shows it. Its identifier is the trash id (`eri.trash.<n>`), not the
+/// item's own: "Recover" moves it out (a restore on the server), "Delete" removes it for good. Its content is not offered.
+final class ERITrashItem: NSObject, NSFileProviderItem {
+    private let t: TrashItem
+    private let writable: Bool
+    init(_ t: TrashItem, writable: Bool) { self.t = t; self.writable = writable }
+    var itemIdentifier: NSFileProviderItemIdentifier { NSFileProviderItemIdentifier(t.identifier) }
+    var parentItemIdentifier: NSFileProviderItemIdentifier { .trashContainer }
+    var filename: String { t.displayName }
+    var contentType: UTType { t.isDir ? .folder : (UTType(filenameExtension: (t.entry.name as NSString).pathExtension) ?? .data) }
+    var documentSize: NSNumber? { t.isDir ? nil : NSNumber(value: t.size) }
+    var contentModificationDate: Date? { t.deletedAt }
+    var itemVersion: NSFileProviderItemVersion {
+        NSFileProviderItemVersion(contentVersion: Data(t.identifier.utf8), metadataVersion: Data(t.identifier.utf8))
+    }
+    var capabilities: NSFileProviderItemCapabilities { writable ? [.allowsDeleting, .allowsReparenting] : [] }
+}
+
+/// The system's trash container over the server's trash. Every call reads the whole trash (bounded), so names are consistent; the change
+/// round compares with what `TrashView` last told the system, and without a baseline asks the system to start again.
+final class TrashEnumerator: NSObject, NSFileProviderEnumerator {
+    private let backend: TrashBackend, view: TrashView, writable: Bool, onError: @Sendable (Error) -> Void
+    private static let queue = DispatchQueue(label: "eri.files.trash-enumerator", attributes: .concurrent)
+    init(backend: TrashBackend, view: TrashView, writable: Bool, onError: @escaping @Sendable (Error) -> Void) {
+        self.backend = backend; self.view = view; self.writable = writable; self.onError = onError
+    }
     func invalidate() {}
-    func enumerateItems(for observer: NSFileProviderEnumerationObserver, startingAt page: NSFileProviderPage) { observer.finishEnumerating(upTo: nil) }
-    func currentSyncAnchor(completionHandler: @escaping (NSFileProviderSyncAnchor?) -> Void) { completionHandler(nil) }
-    func enumerateChanges(for observer: NSFileProviderChangeObserver, from anchor: NSFileProviderSyncAnchor) { observer.finishEnumeratingChanges(upTo: anchor, moreComing: false) }
+
+    private func anchor() -> NSFileProviderSyncAnchor { NSFileProviderSyncAnchor(Data(String(Int(Date().timeIntervalSince1970 * 1000)).utf8)) }
+
+    func enumerateItems(for observer: NSFileProviderEnumerationObserver, startingAt page: NSFileProviderPage) {
+        Self.queue.async { [self] in
+            do {
+                let all = try loadTrash(backend)
+                view.replace(with: all)
+                observer.didEnumerate(all.map { ERITrashItem($0, writable: writable) })
+                observer.finishEnumerating(upTo: nil)
+            } catch { onError(error); observer.finishEnumeratingWithError(mapError(error)) }
+        }
+    }
+
+    func currentSyncAnchor(completionHandler: @escaping (NSFileProviderSyncAnchor?) -> Void) { completionHandler(anchor()) }
+
+    func enumerateChanges(for observer: NSFileProviderChangeObserver, from syncAnchor: NSFileProviderSyncAnchor) {
+        Self.queue.async { [self] in
+            do {
+                let all = try loadTrash(backend)
+                guard let diff = view.replace(with: all) else { observer.finishEnumeratingWithError(NSFileProviderError(.syncAnchorExpired)); return }
+                observer.didUpdate(diff.updated.map { ERITrashItem($0, writable: writable) })
+                observer.didDeleteItems(withIdentifiers: diff.deleted.map { NSFileProviderItemIdentifier($0) })
+                observer.finishEnumeratingChanges(upTo: anchor(), moreComing: false)
+            } catch { onError(error); observer.finishEnumeratingWithError(mapError(error)) }
+        }
+    }
 }
 #endif
 

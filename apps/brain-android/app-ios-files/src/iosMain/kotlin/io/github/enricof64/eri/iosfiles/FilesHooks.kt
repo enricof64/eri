@@ -44,8 +44,12 @@ fun registerFilesBackground() = IosFilesBackground.register()
 /** The app went to the background: ask the system to run the upload queue and the invitation check later (spec 1016.4). */
 fun filesDidEnterBackground() = IosFilesBackground.onEnterBackground()
 
-/** The app came to the front: asks once for the notification permission, when there is a profile to notify for. */
-fun filesDidBecomeActive() = IosFilesBackground.onBecomeActive()
+/**
+ * Asks once for the notification permission, when there is a profile to notify for. The Swift host calls it when no alert of its own is on
+ * screen (the delete-guard notice first, one at a time): iOS puts its permission prompt over whatever is showing, and a notice the person did
+ * not get to read is worse than a prompt that waits for the next return to the app.
+ */
+fun filesAskNotifications() = IosFilesBackground.askNotifications()
 
 /** A tapped link (URL scheme `eri-files`, or the link inside a notification). True when it was one ERI Files answers. */
 fun handleFilesLink(url: String): Boolean {
@@ -90,7 +94,7 @@ internal object IosFilesBackground {
         if (runCatching { FilesRuntime.shared.sessionsToServe().isNotEmpty() }.getOrDefault(false)) scheduleInvitations()
     }
 
-    fun onBecomeActive() {
+    fun askNotifications() {
         val d = NSUserDefaults.standardUserDefaults
         if (d.boolForKey(ASKED_KEY)) return
         if (runCatching { FilesRuntime.shared.sessionsToServe().isEmpty() }.getOrDefault(true)) return
