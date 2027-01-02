@@ -1,0 +1,5 @@
+/* ERI Files nell'app File: la protezione dalle cancellazioni (docs/dev/eri-files-ios-provider.md sezione 6). %d è un numero di cancellazioni. */
+"guard.title" = "Cancellazioni fermate";
+"guard.body" = "%d cancellazioni nell'app File sono state fermate, perché così tante in un minuto possono essere un errore. Sul server non è stato cancellato niente. Le permetti per 10 minuti?";
+"guard.allow" = "Permetti la cancellazione";
+"guard.later" = "Non ora";

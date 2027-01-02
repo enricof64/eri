@@ -69,6 +69,9 @@ def build(root: Path = ROOT) -> list[dict]:
             paths.append(icon)
         if app == "chat":
             paths.append("apps/brain-ios/ERIChat.xcodeproj")
+        if app == "files":
+            # the File Provider extension: its Info.plist here, its Swift code (and the core the host links) in the Finder package
+            paths += ["apps/brain-ios/FileProvider", "apps/eri-finder/Sources"]
         mods = closure(root, app)
         for m in mods:
             paths.append(f"{ANDROID}/{m}" if not m.startswith(":") else mod_dir(m))

@@ -1,0 +1,5 @@
+/* ERI Files in the Files app: the delete guard (docs/dev/eri-files-ios-provider.md section 6). %d is a number of deletions. */
+"guard.title" = "Deletions stopped";
+"guard.body" = "%d deletions in the Files app were stopped, because so many in one minute can be a mistake. Nothing was deleted on the server. Allow them for 10 minutes?";
+"guard.allow" = "Allow the deletion";
+"guard.later" = "Not now";

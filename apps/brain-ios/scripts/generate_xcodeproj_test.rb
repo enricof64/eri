@@ -92,29 +92,66 @@ class GenerateXcodeprojTest < Minitest::Test
   end
 
   # ERI Files has no push or widget: with a team and push on it still gets no aps-environment and no NSE. With the App Group on it
-  # has ONE extension, the share extension (spec 1017), and the group entitlement on both.
-  def test_files_app_has_only_the_share_extension
+  # has TWO extensions, the share extension (spec 1017) and the File Provider extension (docs/dev/eri-files-ios-provider.md), plus the
+  # static library of the Finder core they and the host link. The group entitlement is on the host and both extensions.
+  def test_files_app_has_the_share_and_file_provider_extensions
     Dir.mktmpdir do |dir|
       generate(dir, group: '1', push: '1', apps: ['ERIFiles'])
       host = plist(dir, 'ERIFiles/ERIFiles.entitlements')
       refute_nil host
       refute host.key?('aps-environment')
       assert_equal ['group.io.github.enricof64.eri'], host['com.apple.security.application-groups']
+      assert_includes host['keychain-access-groups'], SHARED
       assert_equal ['group.io.github.enricof64.eri'], plist(dir, 'ShareExtension/ERIFilesShare.entitlements')['com.apple.security.application-groups']
+      provider = plist(dir, 'FileProvider/ERIFilesProvider.entitlements')
+      assert_equal ['group.io.github.enricof64.eri'], provider['com.apple.security.application-groups']
+      # the extension reads the token from the SAME group the host writes it to
+      assert_equal [SHARED], provider['keychain-access-groups']
       assert_nil plist(dir, 'NotificationService/ERIFilesNSE.entitlements')
       project = Xcodeproj::Project.open(File.join(dir, 'ERIFiles.xcodeproj'))
-      assert_equal ['ERIFiles', 'ERIFilesShare'], project.targets.map(&:name)
-      assert_equal 'io.github.enricof64.eri.files.ios', project.targets.first.build_configurations.first.build_settings['PRODUCT_BUNDLE_IDENTIFIER']
-      assert_equal 'io.github.enricof64.eri.files.ios.share', project.targets.last.build_configurations.first.build_settings['PRODUCT_BUNDLE_IDENTIFIER']
+      assert_equal %w[ERIFiles ERIFilesCore ERIFilesProvider ERIFilesShare], project.targets.map(&:name).sort
+      ids = project.targets.to_h { |t| [t.name, t.build_configurations.first.build_settings['PRODUCT_BUNDLE_IDENTIFIER']] }
+      assert_equal 'io.github.enricof64.eri.files.ios', ids['ERIFiles']
+      assert_equal 'io.github.enricof64.eri.files.ios.share', ids['ERIFilesShare']
+      assert_equal 'io.github.enricof64.eri.files.ios.provider', ids['ERIFilesProvider']
+      %w[ERIFiles ERIFilesProvider].each do |n|
+        s = project.targets.find { |t| t.name == n }.build_configurations.first.build_settings
+        assert_equal 'group.io.github.enricof64.eri', s['ERI_APP_GROUP_ID'], n
+        assert_equal 'ABCDE12345.io.github.enricof64.eri.shared', s['ERI_KEYCHAIN_GROUP'], n
+      end
+      host_t = project.targets.find { |t| t.name == 'ERIFiles' }
+      assert_includes host_t.dependencies.map(&:target).map(&:name), 'ERIFilesProvider'
+      assert_includes host_t.dependencies.map(&:target).map(&:name), 'ERIFilesCore'
     end
   end
 
-  # the Files app without the App Group (the TestFlight line today): no extension, no group
+  # the File Provider testing mode is for development only: it must never be in any generated entitlements file
+  def test_no_file_provider_testing_mode_anywhere
+    Dir.mktmpdir do |dir|
+      generate(dir, group: '1', push: '1', apps: %w[ERIFiles ERIChat])
+      files = Dir.glob(File.join(dir, '**', '*.entitlements'))
+      refute_empty files
+      files.each { |f| refute_includes File.read(f), 'fileprovider.testing-mode', f }
+    end
+  end
+
+  # ERI_FILE_PROVIDER=0 leaves the extension out; the core stays (the host calls FileProviderHost.swift)
+  def test_files_app_without_the_provider
+    Dir.mktmpdir do |dir|
+      generate(dir, group: '1', push: '0', apps: ['ERIFiles'], extra_env: { 'ERI_FILE_PROVIDER' => '0' })
+      project = Xcodeproj::Project.open(File.join(dir, 'ERIFiles.xcodeproj'))
+      assert_equal %w[ERIFiles ERIFilesCore ERIFilesShare], project.targets.map(&:name).sort
+      assert_nil plist(dir, 'FileProvider/ERIFilesProvider.entitlements')
+    end
+  end
+
+  # the Files app without the App Group: no extension, no group, no group build settings (the locations are then off)
   def test_files_app_without_app_group_has_no_extension
     Dir.mktmpdir do |dir|
       generate(dir, group: '0', push: '0', apps: ['ERIFiles'])
       project = Xcodeproj::Project.open(File.join(dir, 'ERIFiles.xcodeproj'))
-      assert_equal ['ERIFiles'], project.targets.map(&:name)
+      assert_equal %w[ERIFiles ERIFilesCore], project.targets.map(&:name).sort
+      assert_equal '', project.targets.find { |t| t.name == 'ERIFiles' }.build_configurations.first.build_settings['ERI_KEYCHAIN_GROUP']
     end
   end
 

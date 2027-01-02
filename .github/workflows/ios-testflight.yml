@@ -35,7 +35,8 @@
 #   APPLE_TEAM_ID                                     10-character team id (shared)
 #   IOS_ASC_KEY_ID, IOS_ASC_KEY_ISSUER, IOS_ASC_KEY_P8_BASE64   App Store Connect API key (shared)
 #   IOS_PROFILE_<APP>_<TARGET>_BASE64                 App Store profiles: APP = CHAT NOTE TASK BRAIN FILES FINANCE,
-#                                                     TARGET = IOS SHARE WIDGETS NSE (brain: IOS, NSE only; files, finance: IOS only)
+#                                                     TARGET = IOS SHARE WIDGETS NSE PROVIDER (brain: IOS, NSE only;
+#                                                     files: IOS, SHARE, PROVIDER; finance: IOS only)
 # Build/Xcode notes: docs/dev/ios-build-ci.md.
 #
 # Approval and retries. GitHub sometimes never gives a macOS runner: the job is cancelled

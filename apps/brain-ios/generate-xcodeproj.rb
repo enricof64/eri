@@ -1,5 +1,5 @@
 #!/usr/bin/env ruby
-# Generates the Xcode projects of the iOS apps: ERI Chat, Note, Task, Brain and the not yet released ERI Finance
+# Generates the Xcode projects of the iOS apps: ERI Chat, Note, Task, Brain, Files and the not yet released ERI Finance
 # (needs the `xcodeproj` gem, which ships with CocoaPods):
 #   ruby apps/brain-ios/generate-xcodeproj.rb            # every app
 #   ruby apps/brain-ios/generate-xcodeproj.rb ERITask    # only the named ones
@@ -56,12 +56,14 @@ APPS = [
     # the chat tab is ERI Chat's screen (SPEC 456): the phone tools read the location when asked (weather here, places nearby)
     location: 'ERI Brain reads your location only when you ask something that needs it (for example the weather here or places nearby), and only while the app is open.',
     strings: %w[InfoPlist.strings] },
-  # ERI Files: no push (the files server sends none), no widget. The share extension (spec 1017) needs the App Group, i.e. a signed build
-  # with the capability: scripts/testflight.sh still sets ERI_APP_GROUP=0 for it until the owner registers the group on the two App IDs.
+  # ERI Files: no push (the files server sends none), no widget. Two extensions, both on the App Group (registered on the App IDs
+  # files.ios, files.ios.share and files.ios.provider; the profiles carry it): the share extension (spec 1017) and the File Provider extension
+  # (PROVIDER_APPS below: ERI Files as locations of the Files app, docs/dev/eri-files-ios-provider.md). FileProviderHost.swift is the host
+  # side of the second one; it is compiled in with or without the extension (the app calls it), as is the Swift core it shares with the Mac.
   # `push: false` keeps the aps-environment entitlement and the Notification Service Extension out even when ERI_APPLE_TEAM is set.
   { name: 'ERIFiles', display: 'ERI Files', bundle: 'io.github.enricof64.eri.files.ios', module: 'app-ios-files',
-    framework: 'ERIFilesShared', mic: nil, camera: 'ERI Files uses the camera to scan paper documents into a PDF and to scan the QR code of an invitation to pair with your server.', ldflags: ' -lsqlite3', extra: [],
-    push: false, strings: %w[InfoPlist.strings] },
+    framework: 'ERIFilesShared', mic: nil, camera: 'ERI Files uses the camera to scan paper documents into a PDF and to scan the QR code of an invitation to pair with your server.', ldflags: ' -lsqlite3', extra: ['FileProviderHost.swift'],
+    push: false, strings: %w[InfoPlist.strings Localizable.strings] },
   # ERI Finance (docs/dev/eri-finance-app.md): no microphone, no push (balances never go through a notification or an APNs
   # payload; `push: false` leaves aps-environment and the Notification Service Extension out), no share extension, no widget.
   # NSFaceIDUsageDescription lives in ERIFinance/Info.plist: the app lock (IosAppLock, LocalAuthentication) is wired.
@@ -82,6 +84,17 @@ APP_GROUP_ON = ENV['ERI_APP_GROUP'] != '0'
 APP_GROUP = 'group.io.github.enricof64.eri'
 # apps that get a share extension (ShareExtension/ShareViewController.swift, one source for all three) -> the kind it serves
 SHARE_KINDS = { 'ERIChat' => 'chat', 'ERINote' => 'note', 'ERITask' => 'task', 'ERIFiles' => 'files' }.freeze
+# apps that get the File Provider extension (FileProvider/Info.plist; the Swift code is the Mac one, apps/eri-finder). ERI_FILE_PROVIDER=0
+# leaves it out (one App ID and profile less). It needs the App Group like the share extension (the document group, and the settings file
+# host and extension share), so ERI_APP_GROUP=0 leaves it out too.
+PROVIDER_APPS = %w[ERIFiles].freeze
+FILE_PROVIDER_ON = ENV['ERI_FILE_PROVIDER'] != '0'
+# the Swift core of ERI Files in Finder (apps/eri-finder, Foundation only), compiled here as a static library for the iOS host and its extension
+FINDER_SRC = '../eri-finder/Sources'
+# the apps whose host carries the App Group (they have an extension to share it with)
+def group_app?(app_name)
+  SHARE_KINDS.key?(app_name) || PROVIDER_APPS.include?(app_name)
+end
 
 # What the apps and the extensions are entitled to. Add capabilities here (one key each): the entitlements files are written from it.
 # The App Group only for the apps that have extensions to share with (Brain has none: one capability less to register in the portal).
@@ -93,7 +106,7 @@ KEYCHAIN_SHARED_GROUP = 'io.github.enricof64.eri.shared'
 # Entitlements of the EXTENSIONS (share, widget): the App Group only. Built from scratch on every run.
 def entitlements_hash(app_name)
   ent = {}
-  ent['com.apple.security.application-groups'] = [APP_GROUP] if APP_GROUP_ON && SHARE_KINDS.key?(app_name)
+  ent['com.apple.security.application-groups'] = [APP_GROUP] if APP_GROUP_ON && group_app?(app_name)
   ent
 end
 
@@ -109,7 +122,7 @@ def host_entitlements(app_name, push:, aps_env:)
   end
   unless TEAM.empty?
     ent['keychain-access-groups'] = ['$(AppIdentifierPrefix)$(PRODUCT_BUNDLE_IDENTIFIER)', "$(AppIdentifierPrefix)#{KEYCHAIN_SHARED_GROUP}"]
-    ent['com.apple.security.application-groups'] = [APP_GROUP] if APP_GROUP_ON && SHARE_KINDS.key?(app_name)
+    ent['com.apple.security.application-groups'] = [APP_GROUP] if APP_GROUP_ON && group_app?(app_name)
   end
   ent
 end
@@ -291,6 +304,91 @@ def add_nse_extension(project, host, app, root)
   ext
 end
 
+# ERIFilesCore (apps/eri-finder/Sources/ERIFilesCore) as a static library: the module the Mac extension imports, so its sources compile here
+# unchanged. Linked into the host (FileProviderHost.swift) and the extension; Foundation and Security only, no Kotlin.
+def add_finder_core(project)
+  name = 'ERIFilesCore'
+  lib = project.new_target(:static_library, name, :ios, '16.0')
+  group = project.main_group.new_group(name, "#{FINDER_SRC}/ERIFilesCore")
+  Dir.glob(File.join(__dir__, FINDER_SRC, 'ERIFilesCore', '*.swift')).sort.each { |f| lib.add_file_references([group.new_file(File.basename(f))]) }
+  lib.build_configurations.each do |c|
+    s = c.build_settings
+    s['PRODUCT_NAME'] = name
+    s['PRODUCT_MODULE_NAME'] = name
+    s['SWIFT_VERSION'] = '5.0'
+    s['SKIP_INSTALL'] = 'YES'
+    s['APPLICATION_EXTENSION_API_ONLY'] = 'YES'
+    s['TARGETED_DEVICE_FAMILY'] = '1,2'
+    s['EXCLUDED_ARCHS[sdk=iphonesimulator*]'] = 'x86_64'
+    s['ONLY_ACTIVE_ARCH'] = 'YES'
+    s['CODE_SIGN_STYLE'] = 'Automatic'
+  end
+  lib
+end
+
+def link_finder_core(target, lib)
+  target.add_dependency(lib)
+  target.frameworks_build_phase.add_file_reference(lib.product_reference)
+  target.build_configurations.each { |c| c.build_settings['SWIFT_INCLUDE_PATHS'] = '$(inherited) $(BUILT_PRODUCTS_DIR)' }
+end
+
+# Where host and extension find each other (Info.plist keys ERIFinderAppGroup / ERIFinderKeychainGroup, read by Connection.swift): the App
+# Group and the shared Keychain group with the team prefix. Build settings filled from ERI_APPLE_TEAM, so no team id is in a committed file;
+# empty without a team or with ERI_APP_GROUP=0 (the host then skips the locations, the extension answers "not signed in").
+def set_provider_groups(target)
+  on = !TEAM.empty? && APP_GROUP_ON
+  target.build_configurations.each do |c|
+    c.build_settings['ERI_APP_GROUP_ID'] = on ? APP_GROUP : ''
+    c.build_settings['ERI_KEYCHAIN_GROUP'] = on ? "#{TEAM}.#{KEYCHAIN_SHARED_GROUP}" : ''
+  end
+end
+
+# The File Provider extension of [app]: the Mac extension's two files (ERIFilesExtension.swift, Provider.swift) on top of ERIFilesCore.
+# Entitlements: the App Group (document group and shared settings) and the shared Keychain group (the token the host stores). NEVER the
+# File Provider testing mode (com.apple.developer.fileprovider.testing-mode): development only, and not in a release build.
+def add_file_provider_extension(project, host, app, root, core)
+  name = "#{app[:name]}Provider"
+  ext = project.new_target(:app_extension, name, :ios, '17.0')
+  src = project.main_group.new_group("#{name}Sources", "#{FINDER_SRC}/ERIFilesProvider")
+  ext.add_file_references(%w[ERIFilesExtension.swift Provider.swift].map { |f| src.new_file(f) })
+  group = project.main_group.new_group(name, 'FileProvider')
+  group.new_file('Info.plist')   # for the editor only
+  add_privacy_manifest(project, ext)
+  link_finder_core(ext, core)
+  set_provider_groups(ext)
+
+  ext.build_configurations.each do |c|
+    s = c.build_settings
+    s['PRODUCT_BUNDLE_IDENTIFIER'] = "#{app[:bundle]}.provider"
+    s['PRODUCT_NAME'] = '$(TARGET_NAME)'
+    s['GENERATE_INFOPLIST_FILE'] = 'YES'
+    s['INFOPLIST_FILE'] = 'FileProvider/Info.plist'
+    # the name of the locations in the Files app
+    s['INFOPLIST_KEY_CFBundleDisplayName'] = app[:display]
+    s['MARKETING_VERSION'] = MARKETING_VERSION
+    s['CURRENT_PROJECT_VERSION'] = '1'
+    s['SWIFT_VERSION'] = '5.0'
+    s['TARGETED_DEVICE_FAMILY'] = '1,2'
+    s['SKIP_INSTALL'] = 'YES'
+    s['APPLICATION_EXTENSION_API_ONLY'] = 'YES'
+    s['LD_RUNPATH_SEARCH_PATHS'] = '$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks'
+    s['EXCLUDED_ARCHS[sdk=iphonesimulator*]'] = 'x86_64'
+    s['CODE_SIGN_STYLE'] = 'Automatic'
+  end
+  sign_with_team(ext, "FileProvider/#{name}.entitlements")
+  unless TEAM.empty?
+    write_entitlements(File.join(root, 'FileProvider', "#{name}.entitlements"),
+                       { 'com.apple.security.application-groups' => [APP_GROUP],
+                         'keychain-access-groups' => ["$(AppIdentifierPrefix)#{KEYCHAIN_SHARED_GROUP}"] })
+  end
+
+  host.add_dependency(ext)
+  embed = host.copy_files_build_phases.find { |p| p.name == 'Embed Foundation Extensions' } || host.new_copy_files_build_phase('Embed Foundation Extensions').tap { |p| p.dst_subfolder_spec = '13' }
+  file = embed.add_file_reference(ext.product_reference)
+  file.settings = { 'ATTRIBUTES' => ['RemoveHeadersOnCopy'] }
+  ext
+end
+
 wanted = ARGV.empty? ? APPS.map { |a| a[:name] } : ARGV
 unknown = wanted - APPS.map { |a| a[:name] }
 abort "unknown app(s): #{unknown.join(', ')}" unless unknown.empty?
@@ -397,9 +495,16 @@ APPS.select { |a| wanted.include?(a[:name]) }.each do |app|
     s['EXCLUDED_ARCHS[sdk=iphonesimulator*]'] = 'x86_64'
     s['ONLY_ACTIVE_ARCH'] = 'YES'
   end
+  if PROVIDER_APPS.include?(app[:name])
+    # the host side (FileProviderHost.swift) and the core are always compiled in: the app calls them; only the extension is optional
+    core = add_finder_core(project)
+    link_finder_core(target, core)
+    set_provider_groups(target)
+  end
   if APP_GROUP_ON
     add_share_extension(project, target, app, root) if SHARE_KINDS.key?(app[:name])
     add_widget_extension(project, target, app, root) if WIDGET_KINDS.key?(app[:name])
+    add_file_provider_extension(project, target, app, root, core) if PROVIDER_APPS.include?(app[:name]) && FILE_PROVIDER_ON
   end
   # SPEC 792: with push on, the Notification Service Extension (ERI_NSE=0 leaves it out: one App ID and profile less to create)
   add_nse_extension(project, target, app, root) if app_push && ENV['ERI_NSE'] != '0'

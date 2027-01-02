@@ -99,6 +99,8 @@
     "paths": [
       "apps/brain-ios/ERIFiles",
       "design/icons/options/png/B-orb-files-dark.png",
+      "apps/brain-ios/FileProvider",
+      "apps/eri-finder/Sources",
       "apps/brain-android/app-ios-files",
       "apps/brain-android/core/store",
       "apps/brain-android/core/model",

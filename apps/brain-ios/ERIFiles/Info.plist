@@ -51,5 +51,11 @@
 		<string>processing</string>
 		<string>fetch</string>
 	</array>
+	<!-- The File Provider extension (ERI Files in the Files app) and this app find each other through these two: filled at build time by
+	     generate-xcodeproj.rb from ERI_APPLE_TEAM (empty without a team: the locations are then off). docs/dev/eri-files-ios-provider.md -->
+	<key>ERIFinderAppGroup</key>
+	<string>$(ERI_APP_GROUP_ID)</string>
+	<key>ERIFinderKeychainGroup</key>
+	<string>$(ERI_KEYCHAIN_GROUP)</string>
 </dict>
 </plist>

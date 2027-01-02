@@ -10,8 +10,8 @@
 #   shared:   IOS_DIST_P12_BASE64, IOS_DIST_P12_PASSWORD, APPLE_TEAM_ID,
 #             IOS_ASC_KEY_ID, IOS_ASC_KEY_ISSUER, IOS_ASC_KEY_P8_BASE64
 #   per app:  IOS_PROFILE_<APP>_<TARGET>_BASE64, APP in CHAT NOTE TASK BRAIN FILES FINANCE, TARGET in
-#             IOS (the app), SHARE, WIDGETS, NSE. chat, note, task: all four; brain: IOS and NSE only;
-#             files, finance: IOS only (no extension targets: testflight.sh turns push and App Group off for them).
+#             IOS (the app), SHARE, WIDGETS, NSE, PROVIDER. chat, note, task: IOS SHARE WIDGETS NSE; brain: IOS and NSE only;
+#             files: IOS, SHARE and PROVIDER (the File Provider extension); finance: IOS only (testflight.sh turns push and App Group off).
 #             Each profile must be NAMED in the portal as its bundle id (testflight.sh matches by Name).
 # Only the profiles of the app being built are required: an app whose profiles are not
 # there yet fails here with the list of the missing names, the other apps are not touched.
@@ -129,6 +129,8 @@ jobs:
           IOS_PROFILE_TASK_WIDGETS_BASE64: ${{ secrets.IOS_PROFILE_TASK_WIDGETS_BASE64 }}
           IOS_PROFILE_TASK_NSE_BASE64: ${{ secrets.IOS_PROFILE_TASK_NSE_BASE64 }}
           IOS_PROFILE_FILES_IOS_BASE64: ${{ secrets.IOS_PROFILE_FILES_IOS_BASE64 }}
+          IOS_PROFILE_FILES_SHARE_BASE64: ${{ secrets.IOS_PROFILE_FILES_SHARE_BASE64 }}
+          IOS_PROFILE_FILES_PROVIDER_BASE64: ${{ secrets.IOS_PROFILE_FILES_PROVIDER_BASE64 }}
           IOS_PROFILE_FINANCE_IOS_BASE64: ${{ secrets.IOS_PROFILE_FINANCE_IOS_BASE64 }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           IOS_ASC_KEY_ID: ${{ secrets.IOS_ASC_KEY_ID }}
@@ -140,7 +142,8 @@ jobs:
           case "$APP" in
             brain) targets="IOS NSE" ;;
             chat|note|task) targets="IOS SHARE WIDGETS NSE" ;;
-            files|finance) targets="IOS" ;;   # no extension targets
+            files) targets="IOS SHARE PROVIDER" ;;   # the share extension and the File Provider extension (ERI Files in the Files app)
+            finance) targets="IOS" ;;   # no extension targets
             *) echo "::error::unknown app '$APP'"; exit 1 ;;
           esac
           profiles=()

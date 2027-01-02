@@ -34,10 +34,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 APPS = ["brain", "chat", "note", "task", "files", "finance"]
 # Signing targets per app = the profiles the build job needs (secret IOS_PROFILE_<APP>_<TARGET>_BASE64 in the `testflight-build`
-# environment). = EXTRAS of apps/brain-ios/scripts/testflight.sh plus IOS, the host (tests/test_ios_version.py compares). files and
-# finance have no extension targets (generate-xcodeproj.rb: push false, App Group off in testflight.sh).
+# environment). = EXTRAS of apps/brain-ios/scripts/testflight.sh plus IOS, the host (tests/test_ios_version.py compares). files has the
+# share and the File Provider extensions (no push); finance has no extension targets (push false, App Group off in testflight.sh).
 TARGETS = {"brain": ["IOS", "NSE"], "chat": ["IOS", "SHARE", "WIDGETS", "NSE"], "note": ["IOS", "SHARE", "WIDGETS", "NSE"],
-           "task": ["IOS", "SHARE", "WIDGETS", "NSE"], "files": ["IOS"], "finance": ["IOS"]}
+           "task": ["IOS", "SHARE", "WIDGETS", "NSE"], "files": ["IOS", "SHARE", "PROVIDER"], "finance": ["IOS"]}
 SEMVER = re.compile(r"\d+\.\d+\.\d+")
 TAG = re.compile(r"ios-(" + "|".join(APPS) + r")-v(\d+\.\d+\.\d+)")
 TAG_SCHEME = "ios-{prefix}-v{version}"
