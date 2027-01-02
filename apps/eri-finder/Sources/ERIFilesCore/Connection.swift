@@ -27,6 +27,13 @@ public enum Connection {
         return URL(fileURLWithPath: String(cString: home)).appendingPathComponent(rel)
     }
 
+    /// The settings file a person (or a test run) edits: `settings.json` in the App Group (signed), or the test build's settings file, whatever
+    /// its name. The `known_folders` switch is read from here (section 14).
+    public static func settingsFileURL(_ b: Bundle = .main) -> URL? {
+        if groups(b) != nil { return stateDir(b)?.url.appendingPathComponent("settings.json") }
+        return testFile(b)
+    }
+
     /// `domain`: the space this domain stands for (a signed build has one domain per space and the identifier is the space name).
     public static func load(domain: String, _ b: Bundle = .main) -> Loaded? {
         if let g = groups(b) {

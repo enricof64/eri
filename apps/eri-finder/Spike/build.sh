@@ -23,7 +23,7 @@ swiftc -O -parse-as-library -module-name ERIFilesCore -target arm64-apple-macos1
   -emit-library -static "$SRC"/Sources/ERIFilesCore/*.swift -o "$MODS/libERIFilesCore.a"
 # the extension: module ERIFilesExt, entry point _NSExtensionMain
 if [ "$BACKEND" = fake ]; then EXTSRC=("$SRC/Sources/ERIFilesProvider/Provider.swift" "$SRC/Spike/Extension.swift")
-else EXTSRC=("$SRC/Sources/ERIFilesProvider/Provider.swift" "$SRC/Sources/ERIFilesProvider/ERIFilesExtension.swift"); fi
+else EXTSRC=("$SRC/Sources/ERIFilesProvider/Provider.swift" "$SRC/Sources/ERIFilesProvider/ERIFilesExtension.swift" "$SRC/Sources/ERIFilesProvider/KnownFoldersApple.swift"); fi
 swiftc -O -parse-as-library -application-extension -module-name ERIFilesExt -target arm64-apple-macos14.0 -I "$MODS" -L "$MODS" -lERIFilesCore \
   "${EXTSRC[@]}" -framework FileProvider -framework UniformTypeIdentifiers -framework Security -Xlinker -e -Xlinker _NSExtensionMain \
   -o "$APP/Contents/PlugIns/Provider.appex/Contents/MacOS/Provider"

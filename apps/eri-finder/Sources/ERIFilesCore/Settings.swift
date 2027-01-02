@@ -11,12 +11,14 @@ public struct SharedSettings: Codable, Equatable, Sendable {
     public var keepDownloaded: [String]
     public var allowPlainHTTP: Bool
     public var guardLimit: Int
-    public init(server: String, space: String? = nil, deviceName: String = "Mac", keepDownloaded: [String] = [], allowPlainHTTP: Bool = false, guardLimit: Int = 25) {
+    public var knownFolders: KnownFoldersOptions?   // Desktop and Documents (section 14); missing = OFF, so an older file decodes as before
+    public init(server: String, space: String? = nil, deviceName: String = "Mac", keepDownloaded: [String] = [], allowPlainHTTP: Bool = false, guardLimit: Int = 25,
+                knownFolders: KnownFoldersOptions? = nil) {
         self.server = server; self.space = space; self.deviceName = deviceName; self.keepDownloaded = keepDownloaded
-        self.allowPlainHTTP = allowPlainHTTP; self.guardLimit = guardLimit
+        self.allowPlainHTTP = allowPlainHTTP; self.guardLimit = guardLimit; self.knownFolders = knownFolders
     }
     enum CodingKeys: String, CodingKey {
-        case server, space, deviceName = "device_name", keepDownloaded = "keep_downloaded", allowPlainHTTP = "allow_plain_http", guardLimit = "guard_limit"
+        case server, space, deviceName = "device_name", keepDownloaded = "keep_downloaded", allowPlainHTTP = "allow_plain_http", guardLimit = "guard_limit", knownFolders = "known_folders"
     }
     public func config(token: String, space domain: String) -> ServerConfig {
         ServerConfig(server: server, space: space ?? domain, token: token, allowPlainHTTP: allowPlainHTTP, deviceName: deviceName, keepDownloaded: keepDownloaded)

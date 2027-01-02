@@ -17,11 +17,11 @@ final class WorkingSetEnumerator: NSObject, NSFileProviderEnumerator {
 
 @objc(ERIFilesExtension)
 public final class ERIFilesExtension: NSObject, NSFileProviderReplicatedExtension {
-    private let domain: NSFileProviderDomain
+    let domain: NSFileProviderDomain            // internal: KnownFoldersApple.swift reads it
     private let manager: NSFileProviderManager?
     private let backend: HTTPBackend?
-    private let state: StateDir?
-    private let queue = DispatchQueue(label: "eri.files.extension", attributes: .concurrent)
+    let state: StateDir?
+    let queue = DispatchQueue(label: "eri.files.extension", attributes: .concurrent)
     private let stateLock = NSLock()
     private var role: Role = .editor            // until the server says otherwise; the server enforces anyway
     private var roleAt = Date.distantPast, roleKnown = false
@@ -66,9 +66,19 @@ public final class ERIFilesExtension: NSObject, NSFileProviderReplicatedExtensio
         return capabilities(role: role, slice: .two)
     }
     private func wrap(_ i: Item) -> ERIFileProviderItem { ERIFileProviderItem(i, capabilities: caps, keepDownloaded: keeps(i)) }
-    private func keeps(_ i: Item) -> Bool { i.id != Item.rootId && (backend?.config.keepDownloaded.contains(i.name) ?? false) }
+    private func keeps(_ i: Item) -> Bool {
+        i.id != Item.rootId && ((backend?.config.keepDownloaded.contains(i.name) ?? false) || keepsKnown(i))
+    }
+    /// Desktop and Documents of the claimed domain (section 14.5): the two root-level folders, by place, never a name at any depth.
+    private func keepsKnown(_ i: Item) -> Bool {
+        #if os(macOS)
+        return keepsKnownFolder(i, domain: domain.identifier.rawValue, status: knownFoldersStatus)
+        #else
+        return false
+        #endif
+    }
     private func id(_ i: NSFileProviderItemIdentifier) -> String { i == .rootContainer ? Item.rootId : i.rawValue }
-    private func need() throws -> HTTPBackend {
+    func need() throws -> HTTPBackend {
         guard let backend else { throw BackendErrorCode.unauthorized }   // no settings: the person signs in (notAuthenticated), nothing is touched
         return backend
     }
@@ -126,7 +136,14 @@ public final class ERIFilesExtension: NSObject, NSFileProviderReplicatedExtensio
         let be = try need()
         _ = caps          // the role: from the last answer on disk, asked again in the background; the first ever answer is waited for
         let names = Set(be.config.keepDownloaded)
-        let keep: @Sendable (Item) -> Bool = { $0.id != Item.rootId && names.contains($0.name) }
+        let known: KnownFoldersStatus?
+        #if os(macOS)
+        known = knownFoldersStatus
+        #else
+        known = nil
+        #endif
+        let dom = domain.identifier.rawValue
+        let keep: @Sendable (Item) -> Bool = { $0.id != Item.rootId && (names.contains($0.name) || keepsKnownFolder($0, domain: dom, status: known)) }
         switch c {
         case .workingSet: return WorkingSetEnumerator(ERIEnumerator(backend: be, folder: Item.rootId, capabilities: caps, keep: keep))
         case .trashContainer: throw NSFileProviderError(.noSuchItem)
@@ -142,6 +159,10 @@ public final class ERIFilesExtension: NSObject, NSFileProviderReplicatedExtensio
             do {
                 let be = try need()
                 _ = caps
+                #if os(macOS)
+                // in the domain holding Desktop and Documents: apps, photo libraries and links stay on this Mac only (section 14.6)
+                if excludedFromSync(t) { throw NSFileProviderError(.excludedFromSync) }
+                #endif
                 let parent = id(t.parentItemIdentifier)
                 let created: Item
                 if t.contentType == .folder {
@@ -210,6 +231,19 @@ public final class ERIFilesExtension: NSObject, NSFileProviderReplicatedExtensio
                 let weight: Int
                 do {
                     let it = try be.item(target)
+                    #if os(macOS)
+                    // Desktop and Documents (section 14.7): the root-level folder itself is every Mac's Desktop and is never deleted from a Mac;
+                    // while the person is leaving, every delete is HELD (the system may be moving the files back to the Mac's own folders).
+                    switch knownFolderDeleteRule(item: it, domain: domain.identifier.rawValue, status: knownFoldersStatus) {
+                    case .normal: break
+                    case .refuseFolder:
+                        completionHandler(NSFileProviderError(.cannotSynchronize)); p.completedUnitCount = 1; return
+                    case .hold:
+                        // an "allow" given BEFORE the person started leaving does not cover these deletes: only an answer to them does
+                        if let a = state?.read("guard-allow.json", as: GuardAllow.self), let s = knownFoldersStatus, a.until - 600 < s.since { state?.remove("guard-allow.json") }
+                        deleteGuard.restoreTrip(since: deleteGuard.trippedSince ?? Date(), refused: deleteGuard.refusedCount)   // the latch the guard UI answers
+                    }
+                    #endif
                     weight = it.isDir ? max(1, try countBelow(be, folder: target, cap: deleteGuard.policy.limit)) : 1
                 } catch BackendErrorCode.notFound {
                     completionHandler(nil); p.completedUnitCount = 1; return   // already gone: that is what was asked

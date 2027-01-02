@@ -240,7 +240,7 @@ uploads against the real server belong to Slice 2 and need the real backend behi
 
 ## 10. Not decided here
 
-Desktop and Documents redirection (stays opt-in, last, behind a spike), Finder tags (no wire support), content search of dataless files, the Mac App
+Desktop and Documents redirection (designed in section 14, behind a switch that is off), Finder tags (no wire support), content search of dataless files, the Mac App
 Store, packages/bundles (`.app`, `.pages`) policy.
 
 ## 11. Slice 2: the real backend, offline and conflicts (2026-12-28, macOS 26.5.2, Xcode 26.6)
@@ -528,3 +528,162 @@ routes. **Not measured**: battery on the Mac (the request every 5 s is unchanged
 
 Verified: unit test `testA401WithANewStoredTokenRetriesOnceWithItAndTheSameTokenDoesNot` (one retry, with the new token, and it stays);
 the host compiles (type-checked on the Mac). **Not verified on a live domain** (needs the signed build: the shared keychain).
+
+## 14. Desktop and Documents in ERI Files (design, 2027-01-02; behind a switch that is OFF)
+
+The owner chose the File Provider route (option B of [`eri-files-mac-desktop.md`](eri-files-mac-desktop.md)) over the folder engine: the Mac's
+Desktop and Documents become folders of ERI Files, **the same two folders on every Mac of the person**, with placeholders and "keep downloaded"
+handled by the system. Option A (the folder engine) stays for people who do not turn this on. **Nothing here has run on a Mac**: the Apple code is
+written against API names read from the SDK headers on 2026-12-28 and was not compiled this time (the Mac was off). Code:
+`ERIFilesCore/KnownFolders.swift` (portable, 21 tests on Linux), `ERIFilesProvider/KnownFoldersApple.swift`, the "Desktop and Documents" part of
+`App/Host.swift`.
+
+### 14.1 The API, as far as it is known *(header, 2026-12-28, Xcode 26.6, macOS 26.5.2)*
+
+* `NSFileProviderKnownFolders` has only Desktop and Documents; macOS 15+, not iOS. `claimKnownFolders(_:localizedReason:)` on
+  `NSFileProviderManager`: "only claiming both ~/Desktop and ~/Documents together is allowed"; the two folders must have the same parent folder
+  and be on the volume of the domain; the person must consent; the call must come from a **user gesture**. `releaseKnownFolders` must be
+  offered. The domain declares `supportedKnownFolders`; the extension adopts `NSFileProviderKnownFolderSupporting` (the system asks it where the
+  folders live in the domain: an existing item, or a parent plus a file name).
+* The headers name no entitlement and no Info.plist key for it. That is **not** proof that none is needed: the first Mac run must check (14.10).
+* The exact Swift spellings in our code (`getKnownFolderLocations(_:completionHandler:)`, `NSFileProviderKnownFolderLocation(existingItemIdentifier:)`
+  and `(parentItemIdentifier:filename:)`, `.desktop` / `.documents`) are **unverified**; step 1 of the Mac plan is to compile and correct them.
+
+### 14.2 Which domain, which folders
+
+* **The person's own personal space**: `kind == "personal"` in `/v1/files/spaces` and the person manages it (`choosePersonalSpace`). Never a team
+  or shared space (someone else could empty it). Zero or several personal spaces, or a read-only one: refused, never guessed.
+* **`Desktop` and `Documents` at the root of that space**, the same for every Mac (NOT per device: the folder engine's `Mac/Desktop` layout
+  is not reused). The names are the system names in English whatever the Mac's language: Finder shows them localised anyway.
+* Only that one domain is registered with `supportedKnownFolders` (`knownFoldersDomain`). With the switch off and nothing claimed, domains are
+  registered exactly as before.
+* A **file** called `Desktop` or `Documents` at the root of the space blocks the claim (`name_taken_by_file`): it is not ours to move or rename.
+
+### 14.3 The first content: every Mac MERGES, nothing is deleted or overwritten
+
+* The first Mac: the root has no `Desktop`/`Documents`; the extension answers "create under the root" and the system uploads the Mac's files.
+* Every later Mac: the extension answers "the existing item" and the Mac's files are **added** to the shared folders. What the server already
+  holds stays; what is already on the server appears on this Mac (downloaded, 14.5).
+* A file name taken on both sides: the server's file keeps the name, this Mac's bytes go up as `name (conflict <device> <date>).ext` (the rule of
+  sections 12.4 and 13.1, `createFileTolerant`; same BLAKE3 = the same file, adopted, no copy). A folder on both sides is adopted and merged. The
+  date in the name is the local time once PR #1138 is merged (today it is UTC).
+* **Unverified** and the core question of the Mac run: how the system imports the existing local files (one `createItem` each is expected), and
+  what it does with a name collision *before* asking the extension.
+
+### 14.4 The checks before the person is even asked (`knownFoldersBlockers`)
+
+Each check is pass, fail or **unknown; unknown blocks like a failure** ("ERI Files could not check ...; to be safe it does not go ahead"). In order:
+the switch is on; macOS 15 or later; not already claimed; connected; one owned personal space; no file on the two names; Desktop and Documents
+have the same parent; they are on the domain's volume; **no other provider holds them** (a symbolic link, or a real path under
+`~/Library/CloudStorage` or `~/Library/Mobile Documents`); **the system's own cloud option for Desktop and Documents is off** (heuristic: its
+Desktop/Documents folders exist; to be confirmed on the Mac); **no LaunchAgent keeps them in step** (any plist in `~/Library/LaunchAgents` whose
+program, arguments, watch paths or queue folders name `~/Desktop` or `~/Documents`, or whose label is in `known_folders.conflicting_agent_labels`
+of the local settings: an older tool of a deployment is named there, never in the repository); **no folder of the folder engine** (`eri-sync`,
+the desktop app's `folders.json`) on, inside or above them; no placeholder of another provider inside them (reading it would download it from
+there); no stopped deletions waiting for an answer. The same list is printed read-only by `Host known-folders` (JSON). There is no command
+that claims.
+
+**The main risk, two engines on one folder.** The folder engine and the File Provider must never both own Desktop or Documents: each would see
+the other's writes as the person's and the two conflict rules would fight. So a synced folder on the same path refuses the claim (check above),
+and the claim record makes the folder engine's own "Use my Desktop" refusal easy to add (follow-up: it should read `known-folders.json`).
+
+### 14.5 Keep downloaded
+
+Default: the root-level `Desktop` and `Documents` of the claimed domain carry `downloadEagerlyAndKeepDownloaded`, inherited by what is inside
+(no eviction, everything readable offline, like local folders). Matched by place, not by name (a folder called Desktop deeper in the space is
+ordinary). `known_folders.keep_downloaded: false` lets the system evict rarely used files instead; the dialog says which one applies. Open point: on a
+later Mac the root `Desktop` item was already described before the claim, and an unchanged item is not reported again, so the policy may
+only apply after the next change (Mac check, 14.10 step 6; if so the host must make the system re-read the two items).
+
+### 14.6 Packages and special files (`entryPolicy`)
+
+| Entry | What happens | Why |
+|---|---|---|
+| Ordinary files and folders | synced | |
+| Document bundles (`.pages`, `.rtfd`, other packages) | synced as one folder | the system hands a package as a folder; unverified on a live domain |
+| `.app` | **stays on this Mac only** (`excludedFromSync` in the claimed domain) | a signed app with placeholder parts breaks; apps belong in Applications |
+| Photo libraries (`.photoslibrary` and older library packages) | **stays on this Mac only** | a library is a database, not a set of files |
+| Symbolic links | **stays on this Mac only** | the server has no links; the target differs on another Mac |
+| Finder aliases | synced, with a note in the dialog | a small file; it may not resolve on another Mac |
+| Placeholders of another provider (dataless) | **block the claim** | reading them would pull them from that provider |
+
+The dialog shows how many entries stay local. `excludedFromSync` items remain in the domain folder on this Mac (unverified: the system's exact
+behaviour).
+
+### 14.7 Safeguards
+
+* **Mass delete**: the claimed domain uses the same guard as every domain (section 12.3: more than 25 in 60 s trips it) and the same answers.
+  With PR #1138 those are "Restore the files" (the extension answers the system's retry with `deletionRejected`, so the items come back; section
+  12.3 of main still records that name as missing from the headers, #1138 is where it is used) or "Allow the deletion".
+* **The two root folders** are never deleted from a Mac (`refuseFolder`): they are every Mac's Desktop and Documents.
+* **Leaving holds every delete**: from "Stop using" until the person picks "Finish", every delete in the domain is held by the same guard (an
+  "allow" given before the release does not cover them). Reason: the system may move the files back to the Mac's own folders, and a move out of
+  the domain looks like deletes; sent, they would empty the Desktop of every other Mac. The menu says "choose Restore; Allow would delete on
+  every Mac" and hides Allow while leaving. Restore arrives with #1138: **merge this after #1138**. A failed release keeps the deletes
+  held and offers "Stop using..." again.
+* Deletes that do reach the server go to the space trash, as always (section 12.3).
+
+### 14.8 Leaving (`releaseKnownFolders`)
+
+"Stop using Desktop and Documents in ERI Files..." (always offered while claimed, even with the switch off). Files that are only placeholders on
+this Mac are downloaded first (the person chooses Stop again when they are done), so that **everything stays on the disk**, as the system's own
+cloud option does, and everything stays on the server; other Macs do not change. Then the release, the deletes stay held (14.7), and "Finish"
+ends it. Unverified: whether the system moves the files back into `~/Desktop` or leaves them in the domain folder with a new empty local folder.
+
+### 14.9 The dialog and the menu
+
+Menu (only with the switch on, or while claimed): a status line (`moving into ERI Files`, `in ERI Files (<space>)`, `leaving`, `the last change
+failed (<code>)`), then "Use Desktop and Documents in ERI Files..." or "Stop using ...", or "Finish" after a release. EN and IT from the
+first preferred language. The use dialog lists what happens: the two folders of space X, the same on all Macs; N files uploaded or added,
+nothing deleted or overwritten; conflict copies; kept downloaded (or not); the mass-delete stop; how to leave; what stays local. **Cancel is the
+default button** (added first, Return); the confirm button has no key equivalent. `claimKnownFolders` is called only from that click, after
+`known-folders.json` says `claiming` (the extension answers the system's location request only then, so a system switch found without our
+checks gets an error). Status file: `known-folders.json` `{state: off|claiming|on|releasing|failed, domain, since, keep_downloaded, error (a
+code), released_at}`. Switch: `known_folders: {enabled, keep_downloaded, conflicting_agent_labels}` in `settings.json`; missing = off, and a new
+sign-in keeps it as it was.
+
+### 14.9b Sandbox reach and consent (2027-01-02, after the first compile on a Mac)
+
+The known-folder spellings now compile (`NSFileProviderKnownFolderLocations.Location`). The first `Host known-folders` run showed the host's
+sandbox cannot read `~/Library/LaunchAgents` nor the content of `~/Desktop` and `~/Documents`, so the checks came back as false blockers
+(`other_agent?`, `dataless_files?`, `not_same_volume?`). The host entitlements (`Signed/Host.entitlements.in` and `Spike/Host.entitlements`) now carry
+**read-only** temporary exceptions (`files.home-relative-path.read-only`) for exactly three paths: `/Library/LaunchAgents/`, `/Desktop/`,
+`/Documents/`. Nothing is writable and nothing else is opened. **To be reviewed before notarization**: temporary exceptions are tolerated by the
+notary service only for some apps and can be refused or need a justification; if so, the checks must move to a non-sandboxed helper or be
+reduced (an `unknown` check keeps blocking, which is the safe side).
+
+The consent is asked by the system. A refusal comes back as `NSUserCancelledError`: the host records it as "cancelled by the person" (state
+`off`, no error code), never as a failure. The offer stays limited to **Desktop and Documents together, with the same parent folder on the same
+volume** (checks `same_parent` and `same_volume`).
+
+### 14.10 Test plan for the Mac (nothing of this has been run)
+
+The claim acts on the logged-in user's **real** Desktop and Documents: a fake copy of the Desktop cannot stand in for them. So:
+
+1. **Compile** `ERIFilesProvider` (macOS and **iOS**: the iOS build must still pass, the new code is macOS only) and the host with Xcode 26.6;
+   fix every known-folder spelling against `NSFileProviderKnownFolders.h`. Re-read the header for entitlements or Info.plist keys and for what
+   `getKnownFolderLocations` must return.
+2. `swift test` on the Mac (86 tests on Linux today, 4 skipped there).
+3. A **throwaway macOS user account** on that Mac (never the owner's account), logged in through the GUI: the click and the consent prompt do not
+   work over SSH. A **new test bundle id** (section 11 item 1: a removed id can stay refused), never the product id. The **throwaway test server**
+   (`tmp-eri-files-finder-test`, invented data, its own token), never production.
+4. Seed that account's Desktop with invented files: one ordinary file, a name that also exists in the test space's `Desktop`, a folder, a
+   `.app` (any small test app), a symbolic link, an alias. Put `"known_folders": {"enabled": true}` in the test settings file (the file
+   named by `TEST_CONFIG_REL`, read through `Connection.settingsFileURL`). Build with `Spike/build.sh` (http backend: it now compiles
+   `KnownFoldersApple.swift`).
+5. Run `Host known-folders`: every check should say pass; make each fail once (a symlinked Desktop, a folder-engine `folders.json` naming
+   Desktop, a LaunchAgent plist naming `~/Documents`) and see the sentence.
+6. Click "Use Desktop and Documents...": check the words (EN, then IT), that Return cancels, then confirm. Record: the consent prompt, whether
+   `add` on the existing domain took `supportedKnownFolders`, whether the root `Desktop` of a later Mac got keep-downloaded (14.5), where `~/Desktop` now resolves, what the server received (the collision as a
+   `(conflict ...)` copy, the server's file untouched, the `.app` and the link NOT uploaded), the `known-folders.json` states.
+7. A second Mac (or a second throwaway account against the same space): the merge; both see the same Desktop.
+8. Delete 40 files on the Desktop: the guard trips; Restore (#1138) brings them back.
+9. "Stop using": with a file evicted first (keep_downloaded false) the download step; then the release; check that nothing was deleted on the
+   server, that the local folders hold everything, where the files are, and that held deletes (if any) are restored. Then "Finish".
+10. Check the sandbox: whether the host can read `~/Library/LaunchAgents`, the desktop app's `folders.json`, the system cloud folder and
+    `~/Desktop` itself. Each that cannot is `unknown` and blocks: list the read-only entitlement exceptions it needs (do not add them before this run).
+11. Clean up: release, remove the test domain, delete the throwaway account, stop the test server.
+
+**Not verifiable from Linux**: everything Apple-side (the compile itself, the consent, where the folders go, how existing files are imported and
+how collisions are handled, release behaviour, `excludedFromSync` for packages and links, the sandbox reach of every check, the system cloud
+heuristic), and whether an entitlement or approval is needed for a third-party provider.
