@@ -43,7 +43,7 @@ MODS="$OUT/mods"; mkdir -p "$MODS"
 swiftc -O -parse-as-library -module-name ERIFilesCore -target arm64-apple-macos14.0 -emit-module -emit-module-path "$MODS/ERIFilesCore.swiftmodule" \
   -emit-library -static "$SRC"/Sources/ERIFilesCore/*.swift -o "$MODS/libERIFilesCore.a"
 swiftc -O -parse-as-library -application-extension -module-name ERIFilesExt -target arm64-apple-macos14.0 -I "$MODS" -L "$MODS" -lERIFilesCore \
-  "$SRC/Sources/ERIFilesProvider/Provider.swift" "$SRC/Sources/ERIFilesProvider/ERIFilesExtension.swift" \
+  "$SRC/Sources/ERIFilesProvider/Provider.swift" "$SRC/Sources/ERIFilesProvider/ERIFilesExtension.swift" "$SRC/Sources/ERIFilesProvider/KnownFoldersApple.swift" \
   -framework FileProvider -framework UniformTypeIdentifiers -framework Security -Xlinker -e -Xlinker _NSExtensionMain -o "$APPEX/Contents/MacOS/Provider"
 swiftc -O -target arm64-apple-macos14.0 -I "$MODS" -L "$MODS" -lERIFilesCore "$SRC/App/Host.swift" -o "$APP/Contents/MacOS/Host" \
   -framework AppKit -framework FileProvider -framework Network -framework ServiceManagement -framework Security

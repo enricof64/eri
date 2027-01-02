@@ -552,7 +552,9 @@ and the claim record makes the folder engine's own "Use my Desktop" refusal easy
 
 Default: the root-level `Desktop` and `Documents` of the claimed domain carry `downloadEagerlyAndKeepDownloaded`, inherited by what is inside
 (no eviction, everything readable offline, like local folders). Matched by place, not by name (a folder called Desktop deeper in the space is
-ordinary). `known_folders.keep_downloaded: false` lets the system evict rarely used files instead; the dialog says which one applies.
+ordinary). `known_folders.keep_downloaded: false` lets the system evict rarely used files instead; the dialog says which one applies. Open point: on a
+later Mac the root `Desktop` item was already described before the claim, and an unchanged item is not reported again, so the policy may
+only apply after the next change (Mac check, 14.10 step 6; if so the host must make the system re-read the two items).
 
 ### 14.6 Packages and special files (`entryPolicy`)
 
@@ -578,7 +580,8 @@ behaviour).
 * **Leaving holds every delete**: from "Stop using" until the person picks "Finish", every delete in the domain is held by the same guard (an
   "allow" given before the release does not cover them). Reason: the system may move the files back to the Mac's own folders, and a move out of
   the domain looks like deletes; sent, they would empty the Desktop of every other Mac. The menu says "choose Restore; Allow would delete on
-  every Mac".
+  every Mac" and hides Allow while leaving. Restore arrives with #1138: **merge this after #1138**. A failed release keeps the deletes
+  held and offers "Stop using..." again.
 * Deletes that do reach the server go to the space trash, as always (section 12.3).
 
 ### 14.8 Leaving (`releaseKnownFolders`)
@@ -612,11 +615,13 @@ The claim acts on the logged-in user's **real** Desktop and Documents: a fake co
    work over SSH. A **new test bundle id** (section 11 item 1: a removed id can stay refused), never the product id. The **throwaway test server**
    (`tmp-eri-files-finder-test`, invented data, its own token), never production.
 4. Seed that account's Desktop with invented files: one ordinary file, a name that also exists in the test space's `Desktop`, a folder, a
-   `.app` (any small test app), a symbolic link, an alias. Put `known_folders: {"enabled": true}` in the test settings file.
+   `.app` (any small test app), a symbolic link, an alias. Put `"known_folders": {"enabled": true}` in the test settings file (the file
+   named by `TEST_CONFIG_REL`, read through `Connection.settingsFileURL`). Build with `Spike/build.sh` (http backend: it now compiles
+   `KnownFoldersApple.swift`).
 5. Run `Host known-folders`: every check should say pass; make each fail once (a symlinked Desktop, a folder-engine `folders.json` naming
    Desktop, a LaunchAgent plist naming `~/Documents`) and see the sentence.
 6. Click "Use Desktop and Documents...": check the words (EN, then IT), that Return cancels, then confirm. Record: the consent prompt, whether
-   `add` on the existing domain took `supportedKnownFolders`, where `~/Desktop` now resolves, what the server received (the collision as a
+   `add` on the existing domain took `supportedKnownFolders`, whether the root `Desktop` of a later Mac got keep-downloaded (14.5), where `~/Desktop` now resolves, what the server received (the collision as a
    `(conflict ...)` copy, the server's file untouched, the `.app` and the link NOT uploaded), the `known-folders.json` states.
 7. A second Mac (or a second throwaway account against the same space): the merge; both see the same Desktop.
 8. Delete 40 files on the Desktop: the guard trips; Restore (#1138) brings them back.

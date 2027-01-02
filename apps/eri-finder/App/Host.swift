@@ -227,7 +227,7 @@ func realHome() -> String {
 }
 
 func knownFoldersOptions() -> KnownFoldersOptions {
-    KnownFoldersOptions.from(settingsJSON: Connection.stateDir().flatMap { try? Data(contentsOf: $0.url.appendingPathComponent("settings.json")) })
+    KnownFoldersOptions.from(settingsJSON: Connection.settingsFileURL().flatMap { try? Data(contentsOf: $0) })
 }
 func knownFoldersStatus() -> KnownFoldersStatus? { Connection.stateDir()?.read(KnownFoldersStatus.fileName, as: KnownFoldersStatus.self) }
 func writeKnownFoldersStatus(_ s: KnownFoldersStatus) { Connection.stateDir()?.write(KnownFoldersStatus.fileName, s) }
@@ -298,12 +298,8 @@ func gatherKnownFoldersFacts(connected: Bool) -> (facts: KnownFoldersFacts, plac
                          ordinaryFolderCheck(resolved: rdoc, isSymlink: isLink(documents), home: home)])
     // the system's own cloud option for Desktop and Documents: a heuristic (section 14.4), to be confirmed on the Mac
     let cloudRoot = home + "/Library/Mobile Documents/com~apple~CloudDocs"
-    let cloud: Check
-    switch (peek(cloudRoot + "/Desktop"), peek(cloudRoot + "/Documents")) {
-    case (.missing, .missing): cloud = .pass
-    case (.denied, _), (_, .denied): cloud = .unknown
-    default: cloud = .fail
-    }
+    func there(_ p: String) -> Check { var st = stat(); return lstat(p, &st) == 0 ? .fail : (errno == ENOENT ? .pass : .unknown) }
+    let cloud = combine([there(cloudRoot + "/Desktop"), there(cloudRoot + "/Documents")])   // a folder there: fail; not allowed to look: unknown
     let agentsDir = home + "/Library/LaunchAgents"
     var plists: [Data]? = []
     if let names = try? fm.contentsOfDirectory(atPath: agentsDir) {
@@ -348,9 +344,13 @@ extension Agent {
         let l = uiLang(), st = knownFoldersStatus()
         if let line = KnownFoldersText.status(st, l) { let i = NSMenuItem(title: line, action: nil, keyEquivalent: ""); i.isEnabled = false; m.addItem(i) }
         if let s = st, s.state == .releasing {
+            // while leaving, "allow" would send the held deletes and empty the Desktop of every Mac: not offered (the guard's restore is)
+            for i in m.items where i.action == #selector(allowDeletions) { m.removeItem(i) }
             let w = NSMenuItem(title: KnownFoldersText.heldWhileLeaving(l), action: nil, keyEquivalent: ""); w.isEnabled = false; m.addItem(w)
             if s.releasedAt != nil {
                 let f = NSMenuItem(title: KnownFoldersText.menuFinish(l), action: #selector(finishKnownFolders), keyEquivalent: ""); f.target = self; m.addItem(f)
+            } else if s.error != nil {   // the release failed: try again (the deletes stay held meanwhile)
+                let i = NSMenuItem(title: KnownFoldersText.menuStop(l), action: #selector(stopKnownFolders), keyEquivalent: ""); i.target = self; m.addItem(i)
             }
         } else if let s = st, s.state == .on || s.state == .claiming {
             let i = NSMenuItem(title: KnownFoldersText.menuStop(l), action: #selector(stopKnownFolders), keyEquivalent: ""); i.target = self; m.addItem(i)
@@ -392,14 +392,20 @@ extension Agent {
 
     /// "Stop using...": files not on this Mac are downloaded first; then `releaseKnownFolders`. Deletes stay HELD afterwards until "Finish".
     @objc func stopKnownFolders() {
-        let l = uiLang()
         guard let s = knownFoldersStatus() else { return }
-        let home = realHome()
-        var placeholders: [URL] = []
-        for f in KnownFolder.allCases {
-            let e = FileManager.default.enumerator(at: URL(fileURLWithPath: home).appendingPathComponent(f.rawValue), includingPropertiesForKeys: nil, options: [.skipsPackageDescendants])
-            while let u = e?.nextObject() as? URL { if isDataless(u.path) == true { placeholders.append(u) } }
+        DispatchQueue.global().async {   // the scan walks all of Documents: never on the main thread
+            let home = realHome()
+            var placeholders: [URL] = []
+            for f in KnownFolder.allCases {
+                let e = FileManager.default.enumerator(at: URL(fileURLWithPath: home).appendingPathComponent(f.rawValue), includingPropertiesForKeys: nil, options: [.skipsPackageDescendants])
+                while let u = e?.nextObject() as? URL { if isDataless(u.path) == true { placeholders.append(u) } }
+            }
+            DispatchQueue.main.async { self.askAndRelease(s, placeholders) }
         }
+    }
+
+    func askAndRelease(_ s: KnownFoldersStatus, _ placeholders: [URL]) {
+        let l = uiLang()
         guard runChoice(KnownFoldersText.releaseDialog(placeholders: placeholders.count, l)) else { return }
         if !placeholders.isEmpty {
             guard let m = NSFileProviderManager(for: domainFor(s.domain)) else { return }
