@@ -125,7 +125,13 @@ def _investment() -> C.InvestmentAccount:
                           notes=["The money-weighted rate counts when you added money."]),
         lots=[], movements=[C.Movement(id="m1", date=date(2026, 11, 3), type="BUY", symbol="WLD", quantity=5,
                                        price=148.2, amount=741, fee=1, note="Monthly purchase"),
-                            C.Movement(id="m2", date=date(2026, 9, 18), type="DIVIDEND", symbol="WLD", amount=38)],
+                            C.Movement(id="m2", date=date(2026, 9, 18), type="DIVIDEND", symbol="WLD", amount=38),
+                            C.Movement(id="m3", date=date(2026, 10, 15), type="SELL", symbol="EUS", quantity=3, price=61.5, amount=184.5, fee=1),
+                            C.Movement(id="m4", date=date(2026, 10, 1), type="DEPOSIT", amount=500),
+                            C.Movement(id="m5", date=date(2026, 8, 31), type="FEE", amount=4.5),
+                            C.Movement(id="m6", date=date(2026, 7, 1), type="INTEREST", amount=2.1),
+                            C.Movement(id="m7", date=date(2026, 6, 12), type="TRANSFER", symbol="WLD", quantity=10, amount=1450),
+                            C.Movement(id="m8", date=date(2026, 5, 20), type="WRAPPER_CHANGE", amount=0)],
         dividends=[C.Dividend(date=date(2026, 9, 18), symbol="WLD", amount=38),
                    C.Dividend(date=date(2026, 3, 20), symbol="WLD", amount=47)])
 
