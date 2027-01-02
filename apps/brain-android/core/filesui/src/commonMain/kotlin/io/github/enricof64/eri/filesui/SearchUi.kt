@@ -27,6 +27,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.enricof64.eri.files.AskState
@@ -69,7 +71,13 @@ internal fun SearchTab(env: FilesEnv, openFolder: (Entry) -> Unit, open: (Previe
             label = { Text(stringResource(if (ask && canAsk) Res.string.ask_hint else Res.string.search_hint)) },
             modifier = Modifier.fillMaxWidth().padding(16.dp),
         )
-        if (ask && canAsk) AskPane(env, q, openFolder, open) else NamesPane(env, q, index, openFolder, open)
+        // the keyboard goes away when a result is opened: it would cover half of the file
+        val focus = LocalFocusManager.current
+        val keyboard = LocalSoftwareKeyboardController.current
+        val hideKeyboard = { focus.clearFocus(); keyboard?.hide(); Unit }
+        val openFolderQuiet: (Entry) -> Unit = { hideKeyboard(); openFolder(it) }
+        val openQuiet: (PreviewRequest) -> Unit = { hideKeyboard(); open(it) }
+        if (ask && canAsk) AskPane(env, q, openFolderQuiet, openQuiet) else NamesPane(env, q, index, openFolderQuiet, openQuiet)
     }
 }
 
