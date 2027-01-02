@@ -11,12 +11,18 @@ public struct SharedSettings: Codable, Equatable, Sendable {
     public var keepDownloaded: [String]
     public var allowPlainHTTP: Bool
     public var guardLimit: Int
-    public init(server: String, space: String? = nil, deviceName: String = "Mac", keepDownloaded: [String] = [], allowPlainHTTP: Bool = false, guardLimit: Int = 25) {
+    /// The ERI server (brain-assist) that exchanges the stored token for a short-lived Files session (`POST /v1/files/session`). nil: the
+    /// stored token IS the Files credential (an `erif_` device token, what the Mac host stores). Set by the iOS host, whose profile holds
+    /// the person's ERI token: the extension then mints its own sessions (`SessionMinter`), because the app is not running to renew them.
+    public var sessionURL: String?
+    public init(server: String, space: String? = nil, deviceName: String = "Mac", keepDownloaded: [String] = [], allowPlainHTTP: Bool = false, guardLimit: Int = 25,
+                sessionURL: String? = nil) {
         self.server = server; self.space = space; self.deviceName = deviceName; self.keepDownloaded = keepDownloaded
-        self.allowPlainHTTP = allowPlainHTTP; self.guardLimit = guardLimit
+        self.allowPlainHTTP = allowPlainHTTP; self.guardLimit = guardLimit; self.sessionURL = sessionURL
     }
     enum CodingKeys: String, CodingKey {
         case server, space, deviceName = "device_name", keepDownloaded = "keep_downloaded", allowPlainHTTP = "allow_plain_http", guardLimit = "guard_limit"
+        case sessionURL = "session_url"
     }
     public func config(token: String, space domain: String) -> ServerConfig {
         ServerConfig(server: server, space: space ?? domain, token: token, allowPlainHTTP: allowPlainHTTP, deviceName: deviceName, keepDownloaded: keepDownloaded)
