@@ -66,6 +66,8 @@ class MainActivity : ComponentActivity() {
     private var share by mutableStateOf<Intent?>(null)
     /** A tapped invitation (`brain://files/invitations`): the Shared tab opens on the inbox. */
     private var invitations by mutableStateOf(false)
+    /** "Open folder" on the send screen: the destination as `space/folder/...`, opened once in the browser. */
+    private var openAt by mutableStateOf<String?>(null)
 
     private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { /* the upload still runs without the notification */ }
 
@@ -80,7 +82,7 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             BrainAppTheme {
-                Surface(Modifier.fillMaxSize(), color = BrainTheme.colors.bg) { FilesApp(filesContainer, share, invitations) { share = null; finish() } }
+                Surface(Modifier.fillMaxSize(), color = BrainTheme.colors.bg) { FilesApp(filesContainer, share, invitations, openAt, { share = null; finish() }) { path -> openAt = path; share = null; setIntent(Intent(this, MainActivity::class.java)) } }
             }
         }
     }
@@ -114,7 +116,7 @@ internal object FilesStart {
 }
 
 @Composable
-private fun FilesApp(app: FilesContainer, share: Intent?, invitations: Boolean, onShareDone: () -> Unit) {
+private fun FilesApp(app: FilesContainer, share: Intent?, invitations: Boolean, openAt: String?, onShareDone: () -> Unit, onOpenDestination: (String) -> Unit) {
     val profiles by app.profiles.state.collectAsStateWithLifecycle()
     // the demo is chosen on the sign-in screen and left from its banner or the menu; it is not stored, and a new profile ends it
     var demo by rememberSaveable { mutableStateOf(false) }
@@ -128,7 +130,7 @@ private fun FilesApp(app: FilesContainer, share: Intent?, invitations: Boolean, 
     }
     when (FilesStart.route(share != null, demo, active)) {
         // files sent from another app: copy them first, then choose where they go (needs a profile; the demo has no uploads)
-        Start.SEND -> SendTo(app, share!!, active, onShareDone)
+        Start.SEND -> SendTo(app, share!!, active, onShareDone, onOpenDestination)
         Start.DEMO -> FilesRoot(remember { app.demoEnv { demo = false } })
         Start.SIGN_IN -> Onboarding(app, firstProfile = true, back = null, tryDemo = { demo = true }, done = {})
         Start.CONNECT -> if (connecting) PasteTokenScreen(app) { connecting = false } else {
@@ -140,12 +142,12 @@ private fun FilesApp(app: FilesContainer, share: Intent?, invitations: Boolean, 
             }
         }
         Start.FILES -> if (adding) Onboarding(app, firstProfile = false, back = { adding = false }, tryDemo = null, done = { adding = false })
-            else FilesRoot(remember(active!!.id, active.serverUrl, active.filesUrl) { app.envFor(active) { adding = true }!! }, openInvitations = invitations)
+            else FilesRoot(remember(active!!.id, active.serverUrl, active.filesUrl) { app.envFor(active) { adding = true }!! }, openAt = openAt, openInvitations = invitations)
     }
 }
 
 @Composable
-private fun SendTo(app: FilesContainer, intent: Intent, active: io.github.enricof64.eri.shared.profile.Profile?, onDone: () -> Unit) {
+private fun SendTo(app: FilesContainer, intent: Intent, active: io.github.enricof64.eri.shared.profile.Profile?, onDone: () -> Unit, onOpen: (String) -> Unit) {
     val env = remember(active?.id, active?.serverUrl, active?.filesUrl) { active?.let { app.envFor(it) } }
     if (env == null) {
         Column(Modifier.fillMaxSize().safeDrawingPadding(), verticalArrangement = Arrangement.Center) {
@@ -165,7 +167,21 @@ private fun SendTo(app: FilesContainer, intent: Intent, active: io.github.enrico
             if (batch.failed > 0) Toast.makeText(ctx, someFailed.replaceFirst("0", batch.failed.toString()), Toast.LENGTH_LONG).show()
         }
     }
-    saved?.let { s -> ShareToFilesScreen(env, IncomingSaved.decode(s), onDone) }
+    // the last normal destination is kept per profile; «Remove animations» also stops the progress animation
+    val prefs = remember { ctx.getSharedPreferences("files_share", android.content.Context.MODE_PRIVATE) }
+    val lastKey = "last-" + (active?.id ?: "")
+    val last = remember(lastKey) { io.github.enricof64.eri.files.DestinationCodec.decode(prefs.getString(lastKey, null)) }
+    val calm = remember { runCatching { android.provider.Settings.Global.getFloat(ctx.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }.getOrDefault(false) }
+    saved?.let { s ->
+        ShareToFilesScreen(
+            env, IncomingSaved.decode(s),
+            lastDestination = last,
+            rememberDestination = { d -> prefs.edit().putString(lastKey, io.github.enricof64.eri.files.DestinationCodec.encode(d)).apply() },
+            openFolder = { d -> onOpen((listOf(d.space) + io.github.enricof64.eri.files.FilePath.split(d.path)).joinToString("/")) },
+            reduceMotion = calm,
+            onFinished = onDone,
+        )
+    }
 }
 
 @Composable

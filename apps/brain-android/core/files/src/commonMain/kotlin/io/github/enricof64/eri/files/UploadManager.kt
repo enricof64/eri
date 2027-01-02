@@ -25,7 +25,12 @@ class UploadManager(
     private val names: NameNormalizer = NoNormalizer,
     chunkBytes: Int = UploadDriver.DEFAULT_CHUNK,
 ) {
-    private val driver = UploadDriver(backend, store, source, nowMs, chunkBytes)
+    private var lastProgressMs = Long.MIN_VALUE
+    /** While a file is on its way the observed [jobs] follow the saved offsets, at most every [PROGRESS_EVERY_MS] (each refresh reads the store). */
+    private val driver = UploadDriver(backend, store, source, nowMs, chunkBytes, onStep = {
+        val t = nowMs()
+        if (lastProgressMs == Long.MIN_VALUE || t - lastProgressMs >= PROGRESS_EVERY_MS) { lastProgressMs = t; refresh() }
+    })
     private val _jobs = MutableStateFlow(store.load())
     val jobs: StateFlow<List<UploadJob>> = _jobs.asStateFlow()
     private val _finished = MutableStateFlow(0)
@@ -57,17 +62,22 @@ class UploadManager(
      * Files sent from another app (the share sheet): all to `folderPath` of [space]. A name that is taken is NOT refused: it gets a number
      * (`report (2).pdf`), also against what is already queued for that folder. Returns how many were queued.
      */
-    fun enqueueIncoming(space: String, folderPath: String, files: List<IncomingFile>, existingNames: Collection<String> = emptyList()): Int {
+    fun enqueueIncoming(space: String, folderPath: String, files: List<IncomingFile>, existingNames: Collection<String> = emptyList()): Int =
+        enqueueIncomingJobs(space, folderPath, files, existingNames).size
+
+    /** As [enqueueIncoming], but returns the jobs made, so a screen can follow them (see [ShareTrack]). */
+    fun enqueueIncomingJobs(space: String, folderPath: String, files: List<IncomingFile>, existingNames: Collection<String> = emptyList()): List<UploadJob> {
+        val made = ArrayList<UploadJob>()
         val taken = ArrayList(existingNames)
         taken += store.load().filter { it.active && it.space == space && FilePath.parent(it.request.path) == FilePath.split(folderPath).joinToString("/") }
             .map { FilePath.name(it.request.path) }
-        var n = 0
         for (f in files) {
             val name = FilesNames.uniqueName(f.name.ifBlank { "file" }, taken, names)
             if (FilesNames.problem(name) != null) continue
-            if (enqueue(space, folderPath, name, f.size, f.ref, taken) is EnqueueResult.Queued) { taken += name; n++ }
+            val r = enqueue(space, folderPath, name, f.size, f.ref, taken)
+            if (r is EnqueueResult.Queued) { taken += name; made += r.job }
         }
-        return n
+        return made
     }
 
     /** A picked file goes at `folderPath/name`. [existingNames] are the names of that folder as listed (a different spelling is refused before any request). */
@@ -163,6 +173,8 @@ class UploadManager(
     }
 
     private fun refresh() { _jobs.value = store.load() }
+
+    companion object { const val PROGRESS_EVERY_MS = 250L }
 }
 
 /** A file another app sent: [ref] is what [UploadSource.read] reads (the platform copied it to private storage first: the sender's grant ends with the receiving screen). */

@@ -48,3 +48,14 @@ fun errorTextResource(e: FilesError): StringResource = when (e.i18nKey.removePre
     "unknown" -> Res.string.error_files_unknown
     else -> Res.string.error_files_unknown
 }
+
+/**
+ * The reason alone, for a message that goes on to say "it will try again by itself": the same text as [errorTextResource] without the
+ * "try again later" it may end with (the two sentences would contradict each other).
+ */
+fun retryReasonResource(code: String): StringResource = when (code) {
+    "no_space" -> Res.string.reason_no_space
+    "busy" -> Res.string.reason_busy
+    "internal" -> Res.string.reason_internal
+    else -> errorTextResource(FilesError.Other(code, 0))
+}

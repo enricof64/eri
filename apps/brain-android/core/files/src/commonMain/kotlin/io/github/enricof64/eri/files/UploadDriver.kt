@@ -26,6 +26,8 @@ class UploadDriver(
     private val chunkBytes: Int = DEFAULT_CHUNK,
     /** Send the BLAKE3 of the content when a session is opened, so the server checks the bytes it received (not only their count). */
     private val hashContent: Boolean = true,
+    /** Called after every step that ran (a chunk sent, a session opened): a screen may look at the saved job. */
+    private val onStep: () -> Unit = {},
 ) {
     sealed interface Step {
         /** One effect ran (its answer is saved). Call again. */
@@ -123,7 +125,7 @@ class UploadDriver(
         var n = 0
         while (true) {
             when (val s = step(localId)) {
-                Step.Progressed -> if (++n > maxSteps) error("upload $localId did not converge in $maxSteps steps")
+                Step.Progressed -> { onStep(); if (++n > maxSteps) error("upload $localId did not converge in $maxSteps steps") }
                 else -> return s
             }
         }

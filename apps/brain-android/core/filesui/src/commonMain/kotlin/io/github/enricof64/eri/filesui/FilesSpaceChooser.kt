@@ -79,13 +79,20 @@ private fun noteText(c: SpaceChoice) = when (c.note) {
  * spaces. [selected] marks one row (also for screen readers, not by colour alone). One component for the add flow, Move to and Save to Files.
  */
 @Composable
-internal fun SpaceChoiceList(spaces: List<Space>, last: String?, inbox: Boolean, selected: String?, onPick: (SpaceChoice) -> Unit, modifier: Modifier = Modifier) {
-    var query by remember { mutableStateOf("") }
+internal fun SpaceChoiceList(
+    spaces: List<Space>, last: String?, inbox: Boolean, selected: String?, onPick: (SpaceChoice) -> Unit, modifier: Modifier = Modifier,
+    /** When set, the caller owns the search field: none is drawn here and this text filters the rows. */
+    externalQuery: String? = null,
+    /** More rows after the spaces (the folders a search found). */
+    extra: (androidx.compose.foundation.lazy.LazyListScope.() -> Unit)? = null,
+) {
+    var inner by remember { mutableStateOf("") }
+    val query = externalQuery ?: inner
     val inboxTitle = stringResource(Res.string.sort_title)
     val rows = remember(spaces, last, inbox, query, inboxTitle) { SpaceChoices.build(spaces, last, inbox, query, inboxTitle) }
     Column(modifier) {
-        if (spaces.size > SpaceChoices.SEARCH_FROM) OutlinedTextField(
-            query, { query = it }, singleLine = true, leadingIcon = { Icon(Icons.Rounded.Search, null) },
+        if (externalQuery == null && spaces.size > SpaceChoices.SEARCH_FROM) OutlinedTextField(
+            query, { inner = it }, singleLine = true, leadingIcon = { Icon(Icons.Rounded.Search, null) },
             label = { Text(stringResource(Res.string.space_search)) },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
         )
@@ -100,7 +107,8 @@ internal fun SpaceChoiceList(spaces: List<Space>, last: String?, inbox: Boolean,
                 }
                 item(key = c.key) { SpaceChoiceRow(c, c.key == selected) { onPick(c) } }
             }
-            if (rows.isEmpty()) item { Text(stringResource(Res.string.picker_no_writable), Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            extra?.invoke(this)
+            if (rows.isEmpty() && extra == null) item { Text(stringResource(Res.string.picker_no_writable), Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
     }
 }
