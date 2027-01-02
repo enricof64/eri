@@ -82,7 +82,7 @@ final class ThrottleAndLatchTests: XCTestCase {
     }
 
     func testTheProbePausesGrowThenStop() {
-        XCTAssertEqual((0..<OfflineLatch.maxAttempts).map(OfflineLatch.delay(attempt:)), [5, 10, 20, 60, 60, 60, 60, 60, 60, 60])
+        XCTAssertEqual((0..<OfflineLatch.maxAttempts).map(OfflineLatch.delay(attempt:)), [3, 5, 10, 15, 20, 30, 30, 30, 30, 30, 30, 30, 30, 30])
     }
 }
 

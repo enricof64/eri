@@ -119,7 +119,13 @@ final class ERITrashItem: NSObject, NSFileProviderItem {
     var itemVersion: NSFileProviderItemVersion {
         NSFileProviderItemVersion(contentVersion: Data(t.identifier.utf8), metadataVersion: Data(t.identifier.utf8))
     }
-    var capabilities: NSFileProviderItemCapabilities { writable ? [.allowsDeleting, .allowsReparenting] : [] }
+    var creationDate: Date? { t.deletedAt }
+    // a trash entry is complete on the system's side: without these the row stays grey with "Waiting..." and Recover is disabled
+    var isUploaded: Bool { true }
+    var isUploading: Bool { false }
+    var isDownloaded: Bool { false }
+    var isDownloading: Bool { false }
+    var capabilities: NSFileProviderItemCapabilities { writable ? [.allowsReading, .allowsDeleting, .allowsReparenting] : [.allowsReading] }
 }
 
 /// The system's trash container over the server's trash. Every call reads the whole trash (bounded), so names are consistent; the change

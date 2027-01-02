@@ -358,6 +358,10 @@ public final class ERIFilesExtension: NSObject, NSFileProviderReplicatedExtensio
                 done(NSFileProviderError(.cannotSynchronize)); return   // stays in the trash; nothing is sent
             }
             do { try be.purgeTrash(trashId) } catch BackendErrorCode.notFound {}   // already gone: that is what was asked
+            // the answer is checked, not assumed: an entry still in the trash is an error the system retries, never a silent "done"
+            if let left = try? loadTrash(be), left.contains(where: { TrashIdentifier.entry($0.identifier) == trashId }) {
+                note("purge", BackendErrorCode.internal); done(NSFileProviderError(.cannotSynchronize)); return
+            }
             trashView.forget(TrashIdentifier.of(trashId)); TrashIdMap.forget(trashId: trashId, in: state)
             manager?.signalEnumerator(for: .trashContainer) { _ in }
             done(nil)
