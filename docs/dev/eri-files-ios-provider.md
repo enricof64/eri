@@ -1,0 +1,101 @@
+# ERI Files on iOS: the File Provider extension
+
+Status: the code is written and its pure parts are unit-tested on Linux; **nothing Apple-side has been compiled or run** (see section 9).
+Mac counterpart and shared core: [`eri-files-file-provider.md`](eri-files-file-provider.md). Share extension and scanner: spec 1017.
+
+## 1. What it is
+
+The ERI Files app for iOS adds its spaces as locations of the system Files app (Browse > Locations). The work is done by a File Provider
+extension (`ERIFilesProvider`) that reuses the same Swift core as the Mac extension (`apps/eri-finder/Sources/ERIFilesCore`, plus
+`ERIFilesExtension.swift` and `Provider.swift`). The app itself (`ERIFiles`, the "host") only registers the locations and keeps them up to date.
+
+There is **one domain per space**, as on the Mac: each `NSFileProviderDomain` is one location and its display name is the space name. This keeps
+roles separate (a viewer gets read-only items), lets a revoked space disappear alone, and keeps the `Domains`/`planDomains` code identical on both
+platforms. If measurements on a device show that many domains are too heavy, the fallback is a single domain with the spaces as folders of its root
+(not built).
+
+## 2. The targets
+
+| Target | Type | Sources | Min iOS | Bundle id suffix |
+|---|---|---|---|---|
+| `ERIFiles` | app | `ERIFilesApp.swift`, `FileProviderHost.swift` | 16.0 | `files.ios` |
+| `ERIFilesCore` | static library | the shared core of `apps/eri-finder` | 16.0 | none |
+| `ERIFilesShare` | app extension | `ShareExtension/ShareViewController.swift` | 16.0 | `files.ios.share` |
+| `ERIFilesProvider` | app extension | `ERIFilesExtension.swift`, `Provider.swift` | 17.0 | `files.ios.provider` |
+
+`generate-xcodeproj.rb` builds them; `ERI_FILE_PROVIDER=0` leaves the provider out. Both extensions carry the App Group; the provider also names the
+shared keychain group. The testing-mode entitlement is never set.
+
+## 3. Credential and sessions
+
+- The host stores its settings in `<App Group>/eri-files/settings.json` and the token in the shared keychain group, under a service and account
+  distinct from the Kotlin items. The group names reach the code through `Info.plist` keys filled from the build settings; without a team id they are
+  empty and the locations stay off.
+- The person's ERI token is never sent to the Files host. brain-assist exchanges it for a **15-minute session**. On iOS the app is usually not
+  running, so the **extension mints its own sessions**: when `session_url` is set in the settings, `Connection.filesToken` asks a `SessionMinter`
+  (in memory) for a token. It renews 60 s before expiry and waits 10 s after a failure. A failed mint yields an empty token, which the provider
+  reports as `serverUnreachable` offline or `notAuthenticated` on a 401.
+- A Files-only device token (`erif_` prefix) is used as it is.
+- The existing HTTP backend already re-loads the connection on a 401, so renewal needs no change to the backend code.
+
+## 4. Host round
+
+There is **no poller**. One round runs at launch and on every return to the foreground:
+
+1. the login is fetched from the Kotlin side (`FileProviderHooksKt.fileProviderLogin`);
+2. the connection is saved for the extension;
+3. one `GET /v1/files/spaces`;
+4. `planHostRound` adds the missing domains and signals the spaces whose head changed (all of them on the first round or when the server changes);
+5. `signalErrorResolved` for the unreachable and not-authenticated errors.
+
+The Files server sends no change notifications today, so while the app is closed the system enumerates a folder when the person opens it.
+A push-based refresh would need a server endpoint and is out of scope.
+
+## 5. Errors and offline
+
+The core maps backend error codes to provider failures in `failure(for:)` (`Errors.swift`). Offline the Files app shows "server unreachable"; the
+extension never hangs and never deletes local files because of a network error. A failed round, or a login state of `unknown`, removes nothing.
+
+## 6. Delete guard
+
+`DeleteGuard` is shared with the Mac. When the extension holds back a large batch of deletions, the host shows an alert (English and Italian) on the
+next return to the app. Today the only answer is **Allow the deletion** (writes the allow file and signals `cannotSynchronize` resolved).
+"Restore the files" depends on the Finder work and is not implemented here.
+
+## 7. Limits on iOS
+
+- **Removal only on sign-out.** Domains are removed only when the login state is `signed_out` (no profiles at all). On iOS, removing a domain drops
+  the local copies and unsynced edits. A space that disappears from the list is not removed automatically.
+- **Memory.** Transfers stream: downloads go to a file, uploads come from a file or in 4 MiB pieces, hashing reads through a file handle. No file is
+  held whole in memory. The extension uses an ordinary URLSession because the system keeps it alive during an operation; a background session is an
+  optional later step.
+- **No ranged reads yet.** `fetchPartialContents` is not implemented, so opening a big file downloads it whole.
+- Conflict copies are named `name (conflict iPhone <date>).ext` (or `iPad`), never with the person's name.
+- Keep Downloaded is honoured on iOS 18 and later only.
+
+## 8. How to test
+
+Build checks on a Mac with Xcode: `swift build && swift test` in `apps/eri-finder`; `xcodebuild -scheme ERIFilesProvider -destination
+'generic/platform=iOS' build`; generate the project with `ruby generate-xcodeproj.rb ERIFiles` and build for the simulator without signing.
+
+Simulator with a fake server (invented data, a space called `nova-docs`): sign with a team so the App Group and keychain group work, paste a Files
+device token in the app, then background and foreground the app and check the settings and heads files in the App Group container and the location in
+the Files app. Try list, open, create folder, rename, delete (goes to the server trash), a conflict, the delete guard with many deletions, offline
+(server stopped), and sign-out (the location disappears).
+
+Device only: how the Files app shows several locations, the icon, extension memory with a large file, the Local Network prompt with a plain-HTTP LAN
+server, Keep Downloaded, a real session expiry after 15 minutes, and battery and traffic of the rounds.
+
+On Linux: the Swift core tests (container `tmp-eri-swift-*`, `swift test -j 2`), the Ruby generator test, and the pytest iOS tests.
+
+**Secrets** (environment `testflight-build`), one per signed target:
+`IOS_PROFILE_FILES_IOS_BASE64`, `IOS_PROFILE_FILES_SHARE_BASE64`, `IOS_PROFILE_FILES_PROVIDER_BASE64`, plus the shared `IOS_DIST_P12_BASE64`,
+`IOS_DIST_P12_PASSWORD`, `APPLE_TEAM_ID`, `IOS_ASC_KEY_ID`, `IOS_ASC_KEY_ISSUER`, `IOS_ASC_KEY_P8_BASE64`. The "Decode signing secrets" step stops in
+the first minute and lists the missing names. The profiles are named as the bundle ids and each needs the App Groups capability with the shared group.
+
+## 9. Not verified
+
+- No Apple code has been compiled: `ERIFilesProvider`, `FileProviderHost.swift`, `ERIFilesApp.swift`, `Connection.filesToken`, the iOS keychain path.
+- The Kotlin `FileProviderHooks.kt` has not been compiled.
+- Signing, profiles and TestFlight have not been run; no secret has been set for this app.
+- The behaviour of the Files app with several domains, and the cost of several extension instances, are unmeasured.

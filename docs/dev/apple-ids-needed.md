@@ -19,7 +19,7 @@ because the login keychain is locked.
 
 ## The one manual portal step
 
-For each of the four App IDs `files.ios`, `files.ios.provider`, `files.mac`, `files.mac.provider` (prefix `io.github.enricof64.eri.`): Identifiers > the App ID >
+For each of the five App IDs `files.ios`, `files.ios.share`, `files.ios.provider`, `files.mac`, `files.mac.provider` (prefix `io.github.enricof64.eri.`): Identifiers > the App ID >
 App Groups > Configure > tick the existing group `group.io.github.enricof64.eri` > Save. Reason: Apple exposes no API for that assignment. Then regenerate the
 profiles with `asc-ids.rb delprofile` + `profile` (the profile goes INVALID when the App ID changes). Keychain Sharing is not a portal capability: the group
 `io.github.enricof64.eri.shared` is named by the signed entitlements.
@@ -47,6 +47,7 @@ profiles with `asc-ids.rb delprofile` + `profile` (the profile goes INVALID when
 | 13 | `io.github.enricof64.eri.notes.ios.nse` | none |
 | 14 | `io.github.enricof64.eri.tasks.ios.nse` | none |
 | 15 | `io.github.enricof64.eri.files.ios` | App Groups (group to assign in the portal) |
+| 20 | `io.github.enricof64.eri.files.ios.share` | App Groups (idem): share extension of ERI Files iOS |
 | 16 | `io.github.enricof64.eri.files.ios.provider` | App Groups (idem): File Provider extension of ERI Files iOS |
 | 17 | `io.github.enricof64.eri.files.mac` | App Groups (idem): Finder host app |
 | 18 | `io.github.enricof64.eri.files.mac.provider` | App Groups (idem): Finder File Provider extension |
@@ -73,9 +74,12 @@ io.github.enricof64.eri.brain.ios.nse
 io.github.enricof64.eri.chat.ios.nse
 io.github.enricof64.eri.notes.ios.nse
 io.github.enricof64.eri.tasks.ios.nse
+io.github.enricof64.eri.files.ios
+io.github.enricof64.eri.files.ios.share
+io.github.enricof64.eri.files.ios.provider
 ```
 
-14 profiles. If a profile is missing the script stops with `no profile named '<bundle id>'`.
+17 profiles. If a profile is missing the script stops with `no profile named '<bundle id>'`.
 
 ## 4. App Store Connect
 

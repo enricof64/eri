@@ -58,7 +58,7 @@ jobs:
           set -euo pipefail
           case "$APP" in
             all) echo 'apps=["chat","note","task","brain"]' >> "$GITHUB_OUTPUT" ;;
-            # `files` (ERI Files) is built on request only: `all` stays the four released apps (it has no TestFlight profile yet)
+            # `files` (ERI Files) is built on request only: `all` stays the four released apps (it needs its own three profile secrets, docs/dev/eri-files-ios-provider.md)
             chat|note|task|brain|files) echo "apps=[\"$APP\"]" >> "$GITHUB_OUTPUT" ;;
             *) echo "unknown app: $APP" >&2; exit 1 ;;
           esac
