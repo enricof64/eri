@@ -68,6 +68,8 @@
     <string name="share">Condividi</string>
     <string name="preview_loading">Apro il file</string>
     <string name="preview_truncated">Si vede solo l'inizio</string>
+    <string name="preview_saved_copy">Copia salvata sul telefono</string>
+    <string name="preview_saved_copy_old">Versione salvata, potrebbe non essere aggiornata</string>
     <string name="preview_cannot">Questo file non si può mostrare qui</string>
     <string name="preview_unknown_hint">Puoi comunque vederne i dettagli e condividerlo.</string>
     <string name="preview_download">Scarico %1$d%%</string>

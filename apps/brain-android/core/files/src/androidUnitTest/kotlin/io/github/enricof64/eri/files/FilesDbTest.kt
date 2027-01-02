@@ -71,6 +71,15 @@ class FilesDbTest {
         assertNull(idx.find("alice", "i1", "1-aa", 3)); assertEquals("f2", idx.find("alice", "i1", "2-bb", 3)?.file)
     }
 
+    @Test fun aCopyOfAnyRevisionIsFoundForTheOfflineFallbackAndCountsAsUsed() {
+        val idx = LocalFileIndex(db, "alice", SqlPinStore(db, "alice"), capBytes = 1000)
+        idx.record(LocalFile("alice", "i1", "1-aa", "f1", 100, 1))
+        assertNull(idx.find("alice", "i1", "2-bb", 5), "the exact lookup does not return another revision")
+        val any = idx.findAny("alice", "i1", 7)
+        assertEquals("f1", any?.file); assertEquals(7, any?.lastUsedMs)
+        assertNull(idx.findAny("alice", "other", 7)); assertNull(idx.findAny("bob", "i1", 7))
+    }
+
     @Test fun lruEvictsUnpinnedOldestFirstAndNeverPinned() {
         val pins = SqlPinStore(db, "alice"); val idx = LocalFileIndex(db, "alice", pins, capBytes = 250)
         pins.put(Pin("alice", "keep", "k.pdf", "1", 200, 0))

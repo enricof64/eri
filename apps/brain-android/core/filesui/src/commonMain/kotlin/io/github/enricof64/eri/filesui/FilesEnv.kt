@@ -32,6 +32,18 @@ interface LocalFileHost {
      */
     fun stagePreviewPdf(space: String, item: FileItem, pdf: ByteArray): String? = null
 
+    /**
+     * The copy of [item] that is ALREADY on this phone, found without the network (disk and index only); null when there is none. It is
+     * marked as used (so "keep opened files for..." counts an open). [CachedCopy.fresh] = the revision is the one the app last knew.
+     */
+    fun cachedCopy(space: String, item: FileItem): CachedCopy? = null
+
+    /** The office preview PDF kept by [stagePreviewPdf] for [item], found without the network; [CachedCopy.fresh] as above. Null when none. */
+    fun cachedPreviewPdf(space: String, item: FileItem): CachedCopy? = null
+
+    /** The bytes of the entry [entry] of the ZIP-based local copy [handle] (a .docx keeps its text in `word/document.xml`), at most [maxBytes]; null when this platform cannot or the entry is missing or larger. */
+    fun readZipEntry(handle: String, entry: String, maxBytes: Int): ByteArray? = null
+
     /** Whether the local copy [handle] can really be drawn (a damaged or password PDF cannot): false = the details card. Cheap; default yes. */
     fun canRender(kind: PreviewKind, handle: String): Boolean = true
 
@@ -111,6 +123,9 @@ interface LocalFileHost {
     /** The bytes of the local copy at [handle], at most [maxBytes]; null when unknown or larger. Used to send a file straight to a saved printer. */
     fun readLocal(handle: String, maxBytes: Int): ByteArray? = null
 }
+
+/** A copy found on the phone without the network. [fresh] = it is of the revision the app last knew; otherwise an older one. */
+class CachedCopy(val handle: String, val fresh: Boolean)
 
 /** Any failure of a local-copy step as a [FilesError] the screens know how to show (a full disk, a storage or index error); a [FilesError] stays as it is. */
 internal fun Throwable.toFilesError(): io.github.enricof64.eri.files.FilesError =

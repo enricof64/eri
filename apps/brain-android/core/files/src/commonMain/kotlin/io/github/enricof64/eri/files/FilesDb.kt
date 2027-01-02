@@ -140,6 +140,20 @@ class LocalFileIndex(private val db: SqlDb, private val owner: String, private v
         return f.copy(lastUsedMs = now)
     }
 
+    /**
+     * The copy of the item at ANY revision (the newest used one), for the offline fallback: a copy whose revision is not the last one the
+     * app knows is still worth showing, with a notice. Marks it used. Null when the item has no copy.
+     */
+    fun findAny(space: String, itemId: String, now: Long): LocalFile? {
+        val f = db.query(
+            "SELECT * FROM local_file WHERE owner = ? AND space = ? AND item_id = ? ORDER BY last_used DESC",
+            listOf(owner, space, itemId),
+        ) { LocalFile(it.string("space"), it.string("item_id"), it.string("etag"), it.string("file"), it.long("size"), it.long("last_used")) }
+            .firstOrNull() ?: return null
+        db.execute("UPDATE local_file SET last_used = ? WHERE owner = ? AND space = ? AND item_id = ? AND etag = ?", now, owner, space, itemId, f.etag)
+        return f.copy(lastUsedMs = now)
+    }
+
     /** Records a finished download and returns the files to delete: older revisions of the same item, then LRU over the cap. */
     fun record(f: LocalFile): List<String> {
         db.execute(

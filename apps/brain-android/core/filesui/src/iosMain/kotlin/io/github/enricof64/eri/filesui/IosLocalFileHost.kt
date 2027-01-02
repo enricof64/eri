@@ -129,6 +129,22 @@ class IosLocalFileHost(
             }
         }
 
+    /** The copy on the phone, found without the network: the exact revision first ([CachedCopy.fresh]), any other one second. Both count as a use. */
+    override fun cachedCopy(space: String, item: FileItem): CachedCopy? = runCatching {
+        val now = nowMs()
+        fun path(f: LocalFile) = "$dir/${f.file}".takeIf { IosFiles.exists(it) && IosFiles.size(it) == f.size }
+        index.find(space, item.id, item.etag, now)?.let(::path)?.let { return@runCatching CachedCopy(it, true) }
+        index.findAny(space, item.id, now)?.let(::path)?.let { CachedCopy(it, false) }
+    }.getOrNull()
+
+    /** One staged PDF per item (`preview/<space>_<item>/<revision>.pdf`): this revision's is fresh, the one that is there otherwise is older. */
+    override fun cachedPreviewPdf(space: String, item: FileItem): CachedCopy? = runCatching {
+        val folder = "$previews/${safeBase(space, item.id)}"
+        val exact = "$folder/${clean(item.etag)}.pdf"
+        if (IosFiles.exists(exact) && IosFiles.size(exact) > 0) return@runCatching CachedCopy(exact, true)
+        IosFiles.list(folder).firstOrNull { it.endsWith(".pdf") }?.let { "$folder/$it" }?.takeIf { IosFiles.size(it) > 0 }?.let { CachedCopy(it, false) }
+    }.getOrNull()
+
     /** The index names `<revision>/<name>`: the whole revision folder goes. */
     private fun dropCopy(file: String) = IosFiles.delete("$dir/${file.substringBefore('/')}")
 

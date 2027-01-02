@@ -420,6 +420,15 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Uni
     val writer = remember(env, crumb.space) { WriteController(env.backend, crumb.space, { OpIds.newId() }, { env.nowMs() / 1000 }, env.names) }
     var dialog by remember { mutableStateOf<WriteDialog?>(null) }
     var notice by remember { mutableStateOf<WriteNotice?>(null) }
+    // a write error belongs to the folder and the action that raised it: it goes with a change of folder, and by itself after a few seconds
+    val folderKey = NoticeRules.folderKey(crumb.space, crumb.path)
+    var noticeFolder by remember { mutableStateOf(folderKey) }
+    LaunchedEffect(notice) {
+        val n = notice ?: return@LaunchedEffect
+        noticeFolder = folderKey
+        if (NoticeRules.autoClears(n)) { delay(NoticeRules.AUTO_CLEAR_MS); if (notice === n) notice = null }
+    }
+    LaunchedEffect(folderKey) { if (notice != null && !NoticeRules.belongsTo(noticeFolder, folderKey)) notice = null }
     var addMenu by remember { mutableStateOf(false) }
     var trashOpen by remember { mutableStateOf(false) }
     val siblings = state.entries.map { it.item.name }
@@ -437,6 +446,7 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Uni
         for (f in files) {
             val r = uploads?.enqueue(crumb.space, crumb.path, f.name, f.size, f.ref, siblings)
             if (r is EnqueueResult.Rejected) notice = WriteNotice.Failed(r.error())
+            else if (r != null && notice?.let(NoticeRules::autoClears) == true) notice = null
         }
         if (skipped > 0 && notice == null) notice = WriteNotice.PhotosSkipped(skipped)
         env.kickUploads?.invoke()
@@ -849,6 +859,8 @@ private sealed interface PageState {
     /** No renderer here: the details card, with the actions. */
     data class Details(val kind: PreviewKind, val handle: String?) : PageState
     data class Failed(val error: FilesError) : PageState
+    /** [inner] is drawn from the phone's own copy, with [notice] above it. */
+    data class Noted(val notice: CopyNotice, val inner: PageState) : PageState
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -945,17 +957,17 @@ private fun PreviewPage(env: FilesEnv, space: String, entry: Entry, sharedId: St
     var progress by remember { mutableStateOf<Float?>(null) }
     // an office file first asks the server for the page-for-page PDF (spec 1015); the wait says so
     val preparing = FileKinds.of(item.name) == PreviewKind.OFFICE && env.local.canShow(PreviewKind.PDF) && env.local.canStagePreviewPdf
+    val scope = rememberCoroutineScope()
     val state by produceState<PageState>(PageState.Loading(null), item.id, item.etag, attempt) {
         value = PageState.Loading(null)
         value = try {
-            val officePdf = if (preparing) officePdfPage(env, space, item) else null
-            if (officePdf != null) officePdf else when (val c = PreviewLoader.load(env.backend, space, item)) {
-                is PreviewContent.ServerImage -> runCatching { PageState.Image(c.jpeg.decodeToImageBitmap()) }.getOrElse { localOrDetails(env, space, item, PreviewKind.IMAGE) { progress = it } }
-                is PreviewContent.Text -> PageState.Text(c.text, c.markdown, c.truncated)
-                is PreviewContent.Office -> OfficeBlocks.parse(c.json).let { if (it.blocks.isEmpty()) PageState.Details(PreviewKind.OFFICE, null) else PageState.Office(it) }
-                is PreviewContent.LocalFile -> localOrDetails(env, space, item, c.kind) { progress = it }
-                PreviewContent.Unknown -> PageState.Details(PreviewKind.UNKNOWN, null)
-            }
+            // the phone's own copy first when it is of the last known revision; the server second; any copy when the server is away
+            OfflinePreview.resolve(
+                env.local, space, item,
+                remote = { serverPage(env, space, item, preparing) { progress = it } },
+                show = { lp -> localPage(lp) },
+                keep = { scope.launch { runCatchingCancellable { env.local.fetch(env.backend, space, item) {} } } },
+            )
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -963,22 +975,53 @@ private fun PreviewPage(env: FilesEnv, space: String, entry: Entry, sharedId: St
             PageState.Failed(e.toFilesError())
         }
     }
-    Box(Modifier.fillMaxSize()) {
-        when (val s = state) {
-            is PageState.Loading -> Column(Modifier.align(Alignment.Center).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                val p = progress
-                if (p != null) { LinearProgressIndicator(progress = { p }, Modifier.fillMaxWidth()); Text(stringResource(Res.string.preview_download, (p * 100).toInt())) }
-                else { LinearProgressIndicator(Modifier.fillMaxWidth()); Text(stringResource(if (preparing) Res.string.office_preview_preparing else Res.string.preview_loading)) }
-            }
-            is PageState.Image -> ZoomableImage(s.bitmap, item.name, if (sharedId != null) Modifier.sharedThumb(sharedId, preview = true) else Modifier)
-            is PageState.Text -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-                if (s.truncated) Text(stringResource(Res.string.preview_truncated), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (s.markdown) MarkdownText(s.text) else SelectionContainer { Text(s.text, style = BrainType.reading.copy(fontFamily = FontFamily.Monospace)) }
-            }
-            is PageState.Office -> OfficeView(s.doc, officeAction)
-            is PageState.Local -> env.local.View(s.kind, s.handle, item.name, Modifier.fillMaxSize())
-            is PageState.Details -> DetailsCard(env, space, entry, s.handle, if (s.kind == PreviewKind.OFFICE) officeAction else null)
-            is PageState.Failed -> ErrorBox(s.error) { attempt++ }
+    Box(Modifier.fillMaxSize()) { PageBody(env, space, entry, state, progress, preparing, sharedId, officeAction) { attempt++ } }
+}
+
+/** The page as the server (or the original on disk) answers it: the one path that asks the network. */
+private suspend fun serverPage(env: FilesEnv, space: String, item: FileItem, preparing: Boolean, progress: (Float) -> Unit): PageState {
+    val officePdf = if (preparing) officePdfPage(env, space, item) else null
+    if (officePdf != null) return officePdf
+    return when (val c = PreviewLoader.load(env.backend, space, item)) {
+        is PreviewContent.ServerImage -> runCatching { PageState.Image(c.jpeg.decodeToImageBitmap()) }.getOrElse { localOrDetails(env, space, item, PreviewKind.IMAGE, progress) }
+        is PreviewContent.Text -> PageState.Text(c.text, c.markdown, c.truncated)
+        is PreviewContent.Office -> OfficeBlocks.parse(c.json).let { if (it.blocks.isEmpty()) PageState.Details(PreviewKind.OFFICE, null) else PageState.Office(it) }
+        is PreviewContent.LocalFile -> localOrDetails(env, space, item, c.kind, progress)
+        PreviewContent.Unknown -> PageState.Details(PreviewKind.UNKNOWN, null)
+    }
+}
+
+/** A preview from the phone's own copy as a page, with the notice when there is something to say. */
+private fun localPage(lp: LocalPreview): PageState {
+    val page = when (lp) {
+        is LocalPreview.Text -> PageState.Text(lp.text, lp.markdown, lp.truncated)
+        is LocalPreview.Doc -> PageState.Office(lp.doc)
+        is LocalPreview.File -> if (lp.kind == PreviewKind.PDF || lp.kind == PreviewKind.IMAGE) PageState.Local(lp.kind, lp.handle) else PageState.Details(lp.kind, lp.handle)
+    }
+    return if (lp.notice == CopyNotice.NONE) page else PageState.Noted(lp.notice, page)
+}
+
+@Composable
+private fun PageBody(env: FilesEnv, space: String, entry: Entry, s: PageState, progress: Float?, preparing: Boolean, sharedId: String?, officeAction: OfficeAction?, retry: () -> Unit) {
+    val item = entry.item
+    when (s) {
+        is PageState.Loading -> Box(Modifier.fillMaxSize()) { Column(Modifier.align(Alignment.Center).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            val p = progress
+            if (p != null) { LinearProgressIndicator(progress = { p }, Modifier.fillMaxWidth()); Text(stringResource(Res.string.preview_download, (p * 100).toInt())) }
+            else { LinearProgressIndicator(Modifier.fillMaxWidth()); Text(stringResource(if (preparing) Res.string.office_preview_preparing else Res.string.preview_loading)) }
+        } }
+        is PageState.Image -> ZoomableImage(s.bitmap, item.name, if (sharedId != null) Modifier.sharedThumb(sharedId, preview = true) else Modifier)
+        is PageState.Text -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+            if (s.truncated) Text(stringResource(Res.string.preview_truncated), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (s.markdown) MarkdownText(s.text) else SelectionContainer { Text(s.text, style = BrainType.reading.copy(fontFamily = FontFamily.Monospace)) }
+        }
+        is PageState.Office -> OfficeView(s.doc, officeAction)
+        is PageState.Local -> env.local.View(s.kind, s.handle, item.name, Modifier.fillMaxSize())
+        is PageState.Details -> DetailsCard(env, space, entry, s.handle, if (s.kind == PreviewKind.OFFICE) officeAction else null)
+        is PageState.Failed -> ErrorBox(s.error, retry)
+        is PageState.Noted -> Column(Modifier.fillMaxSize()) {
+            Banner(stringResource(if (s.notice == CopyNotice.MAYBE_OLD) Res.string.preview_saved_copy_old else Res.string.preview_saved_copy), tone = BrainTone.Offline)
+            Box(Modifier.weight(1f).fillMaxWidth()) { PageBody(env, space, entry, s.inner, progress, preparing, sharedId, officeAction, retry) }
         }
     }
 }

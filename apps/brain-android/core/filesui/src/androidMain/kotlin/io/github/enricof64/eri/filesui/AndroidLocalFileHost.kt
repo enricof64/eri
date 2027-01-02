@@ -256,6 +256,42 @@ class AndroidLocalFileHost(
         out.absolutePath
     }.getOrNull()
 
+    /** The copy on the phone, found without the network: the exact revision first ([CachedCopy.fresh]), any other one second. Both count as a use. */
+    override fun cachedCopy(space: String, item: FileItem): CachedCopy? = runCatching {
+        val now = nowMs()
+        fun file(f: LocalFile) = store.resolve(f.file)?.takeIf { it.length() == f.size }
+        index.find(space, item.id, item.etag, now)?.let(::file)?.let { return@runCatching CachedCopy(it.absolutePath, true) }
+        index.findAny(space, item.id, now)?.let(::file)?.let { CachedCopy(it.absolutePath, false) }
+    }.getOrNull()
+
+    override fun cachedPreviewPdf(space: String, item: FileItem): CachedCopy? = runCatching {
+        val base = safeName(space, item).substringBeforeLast('.', safeName(space, item))
+        File(dir, "$base.preview.pdf").takeIf { it.isFile && it.length() > 0 }?.let { return@runCatching CachedCopy(it.absolutePath, true) }
+        val prefix = "${space}_${item.id}_".map { if (it.isLetterOrDigit() || it == '-') it else '_' }.joinToString("")
+        dir.listFiles()?.filter { it.isFile && it.name.startsWith(prefix) && it.name.endsWith(".preview.pdf") && it.length() > 0 }
+            ?.maxByOrNull { it.lastModified() }?.let { CachedCopy(it.absolutePath, false) }
+    }.getOrNull()
+
+    /** Only the files this host holds; the entry is read with a hard limit (a declared size is not trusted). */
+    override fun readZipEntry(handle: String, entry: String, maxBytes: Int): ByteArray? = runCatching {
+        val f = File(handle)
+        if (!store.owns(f) || !f.isFile) return@runCatching null
+        ZipFile(f).use { z ->
+            val e = z.getEntry(entry) ?: return@use null
+            z.getInputStream(e).use { ins ->
+                val out = java.io.ByteArrayOutputStream()
+                val buf = ByteArray(16 * 1024)
+                while (true) {
+                    val n = ins.read(buf)
+                    if (n <= 0) break
+                    if (out.size() + n > maxBytes) return@use null
+                    out.write(buf, 0, n)
+                }
+                out.toByteArray()
+            }
+        }
+    }.getOrNull()
+
     override fun forget(space: String, itemId: String) {
         val prefix = "${space}_${itemId}_".map { if (it.isLetterOrDigit() || it == '-') it else '_' }.joinToString("")
         dir.listFiles()?.filter { it.name.startsWith(prefix) && it.name.endsWith(".preview.pdf") }?.forEach { it.delete() }

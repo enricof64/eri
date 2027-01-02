@@ -61,6 +61,9 @@ internal object IosFiles {
 
     fun delete(path: String) { fm.removeItemAtPath(path, null) }
 
+    /** The names inside a folder (empty when it is missing). */
+    fun list(path: String): List<String> = (fm.contentsOfDirectoryAtPath(path, null) as? List<*>)?.filterIsInstance<String>().orEmpty()
+
     fun mkdirs(path: String) { fm.createDirectoryAtPath(path, true, null, null) }
 
     fun move(from: String, to: String): Boolean { fm.removeItemAtPath(to, null); return fm.moveItemAtPath(from, to, null) }
