@@ -3,8 +3,8 @@
 #
 # MINUTES: macOS runners bill ~10x, so this runs ONLY by hand (workflow_dispatch), never on a PR or a push, and the paths it reads are
 # the only ones that matter. It needs NO secret and does NOT use the `release` environment: everything is built unsigned (no signing
-# identity, CODE_SIGNING_ALLOWED=NO) and nothing is notarised. A signed, notarised build is a separate workflow that is added when the
-# host app and the extension target exist (it will wait for the owner's approval like files-mac-release.yml).
+# identity, CODE_SIGNING_ALLOWED=NO) and nothing is notarised. A signed, notarised build is the separate workflow, finder-mac-release.yml
+# (it waits for the owner's approval like files-mac-release.yml).
 # What it does: (1) the portable core: `swift test` (XCTest, fake backend, runs on Linux too); (2) the Rust core for the Mac: eri-files-sync-ffi
 # as a static library for aarch64-apple-darwin, plus the header test; (3) the Apple side: `xcodebuild build` of the ERIFilesProvider
 # scheme for macOS (FileProvider.framework), so a typing error in the extension shows up here and not on the owner's Mac.
