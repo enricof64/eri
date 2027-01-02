@@ -8,7 +8,8 @@ public struct SpaceHead: Equatable, Sendable {
     public let name: String
     public let anchor: Int64     // the server journal cursor packed as `ServerCursor` does
     public let role: Role
-    public init(name: String, anchor: Int64, role: Role) { self.name = name; self.anchor = anchor; self.role = role }
+    public let kind: String?     // `personal`, a team space, ...: what the server says (used to place Desktop and Documents, section 14)
+    public init(name: String, anchor: Int64, role: Role, kind: String? = nil) { self.name = name; self.anchor = anchor; self.role = role; self.kind = kind }
 }
 
 public enum LinkState: Equatable, Sendable {

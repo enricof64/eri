@@ -17,7 +17,7 @@ space, and nothing can be lost by it.
 | B. The File Provider "known folders" redirection | macOS moves Desktop and Documents *into* a File Provider domain (`claimKnownFolders`, macOS 15+) | Best on paper: placeholders, "keep downloaded" | Highest: the system moves the person's real folders; the approval path for third parties is not verified; the provider is not compiled yet | the File Provider (Slice 1 to 3), an Apple account, the owner's Mac |
 | C. A symlink or alias of `~/Desktop` into a mirror folder | Desktop becomes a pointer | Poor: Finder treats it as an alias, apps save through the pointer, some refuse | High: moves the person's data under a path the apps do not expect | nothing, and not recommended |
 
-**Decision: A now; B stays milestone M6 behind a spike, never the default; C is rejected.** A gives the same result the owner
+**Decision: A now; B stays milestone M6 behind a spike, never the default; C is rejected.** *(2027-01-02: the owner chose B for his Macs; its design and a first implementation behind an off switch are in [`eri-files-finder.md`](eri-files-finder.md) section 14. A stays for everyone else, and the two never hold the same folder.)* A gives the same result the owner
 asked for on the screen (the Desktop's files are in ERI Files) with no change to how the Mac behaves, and it can be turned off without
 a trace (stop the folder: the files are where they always were).
 

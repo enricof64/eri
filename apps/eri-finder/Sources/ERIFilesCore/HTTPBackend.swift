@@ -234,7 +234,7 @@ public final class HTTPBackend: WritableBackend, @unchecked Sendable {
             // (`spaceState` needs the root) and would say "sign in again" for ever. Not offered until folder grants are supported.
             guard let name = me["name"] as? String, me["root"] is String else { return nil }
             let epoch = (me["epoch"] as? NSNumber)?.int64Value ?? 0, head = (me["head"] as? NSNumber)?.int64Value ?? 0
-            return SpaceHead(name: name, anchor: ServerCursor.pack(epoch: epoch, seq: head), role: Self.role(of: me))
+            return SpaceHead(name: name, anchor: ServerCursor.pack(epoch: epoch, seq: head), role: Self.role(of: me), kind: me["kind"] as? String)
         }
     }
 
