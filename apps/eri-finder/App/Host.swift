@@ -383,8 +383,10 @@ extension Agent {
                 writeKnownFoldersStatus(KnownFoldersStatus(state: .failed, domain: space, keepDownloaded: keep, error: "no_locations")); return
             }
             m.claimKnownFolders(locs, localizedReason: KnownFoldersText.reason(l)) { e in
-                writeKnownFoldersStatus(KnownFoldersStatus(state: e == nil ? .on : .failed, domain: space, keepDownloaded: keep,
-                                                           error: e.map { "\(($0 as NSError).domain):\(($0 as NSError).code)" }))
+                // the system asks the person for consent: a refusal is "cancelled by the person", not a failure
+                let cancelled = (e as NSError?).map { $0.domain == NSCocoaErrorDomain && $0.code == NSUserCancelledError } ?? false
+                writeKnownFoldersStatus(KnownFoldersStatus(state: e == nil ? .on : (cancelled ? .off : .failed), domain: space, keepDownloaded: keep,
+                                                           error: (e == nil || cancelled) ? nil : e.map { "\(($0 as NSError).domain):\(($0 as NSError).code)" }))
                 DispatchQueue.main.async { self.rebuildMenu() }
             }
         }
@@ -435,10 +437,10 @@ extension Agent {
 
 @available(macOS 15.0, *)
 func knownFolderLocations(_ places: [KnownFolder: KnownFolderPlace]) throws -> NSFileProviderKnownFolderLocations {
-    func loc(_ p: KnownFolderPlace?) throws -> NSFileProviderKnownFolderLocation {
+    func loc(_ p: KnownFolderPlace?) throws -> NSFileProviderKnownFolderLocations.Location {
         switch p {
-        case let .existing(id)?: return NSFileProviderKnownFolderLocation(existingItemIdentifier: NSFileProviderItemIdentifier(id))
-        case let .create(name)?: return NSFileProviderKnownFolderLocation(parentItemIdentifier: .rootContainer, filename: name)
+        case let .existing(id)?: return NSFileProviderKnownFolderLocations.Location(existingItemIdentifier: NSFileProviderItemIdentifier(id))
+        case let .create(name)?: return NSFileProviderKnownFolderLocations.Location(parentItemIdentifier: .rootContainer, filename: name)
         default: throw BackendErrorCode.nameExists
         }
     }

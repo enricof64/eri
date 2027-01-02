@@ -2,7 +2,7 @@
 // Desktop and Documents in ERI Files, the extension's half (docs/dev/eri-files-finder.md section 14). macOS 15+ only; not on iOS (the
 // known-folder API does not exist there). The portable rules are in ERIFilesCore/KnownFolders.swift.
 //
-// UNVERIFIED: the Swift spellings below (`NSFileProviderKnownFolderSupporting.getKnownFolderLocations`, `NSFileProviderKnownFolderLocation`
+// UNVERIFIED: the Swift spellings below (`NSFileProviderKnownFolderSupporting.getKnownFolderLocations`, `NSFileProviderKnownFolderLocations.Location`
 // initialisers, `NSFileProviderKnownFolders` members) were written without the SDK header at hand. Step 1 of the Mac test plan (section 14.10)
 // is to compile this file against Xcode 26.6 and correct any spelling; the behaviour described in the comments is what must be kept.
 #if canImport(FileProvider) && os(macOS)
@@ -50,10 +50,10 @@ extension ERIFilesExtension: NSFileProviderKnownFolderSupporting {
 
 /// The root-level folder if the server has it (every Mac after the first: the Macs MERGE into one Desktop), else a new one under the root.
 @available(macOS 15.0, *)
-func location(_ p: KnownFolderPlace?) throws -> NSFileProviderKnownFolderLocation {
+func location(_ p: KnownFolderPlace?) throws -> NSFileProviderKnownFolderLocations.Location {
     switch p {
-    case let .existing(id)?: return NSFileProviderKnownFolderLocation(existingItemIdentifier: NSFileProviderItemIdentifier(id))
-    case let .create(name)?: return NSFileProviderKnownFolderLocation(parentItemIdentifier: .rootContainer, filename: name)
+    case let .existing(id)?: return NSFileProviderKnownFolderLocations.Location(existingItemIdentifier: NSFileProviderItemIdentifier(id))
+    case let .create(name)?: return NSFileProviderKnownFolderLocations.Location(parentItemIdentifier: .rootContainer, filename: name)
     case .blockedByFile?, nil: throw BackendErrorCode.nameExists   // a FILE holds the name: not ours to move (section 14.4)
     }
 }

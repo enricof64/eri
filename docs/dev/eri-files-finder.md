@@ -603,6 +603,20 @@ checks gets an error). Status file: `known-folders.json` `{state: off|claiming|o
 code), released_at}`. Switch: `known_folders: {enabled, keep_downloaded, conflicting_agent_labels}` in `settings.json`; missing = off, and a new
 sign-in keeps it as it was.
 
+### 14.9b Sandbox reach and consent (2027-01-02, after the first compile on a Mac)
+
+The known-folder spellings now compile (`NSFileProviderKnownFolderLocations.Location`). The first `Host known-folders` run showed the host's
+sandbox cannot read `~/Library/LaunchAgents` nor the content of `~/Desktop` and `~/Documents`, so the checks came back as false blockers
+(`other_agent?`, `dataless_files?`, `not_same_volume?`). The host entitlements (`Signed/Host.entitlements.in` and `Spike/Host.entitlements`) now carry
+**read-only** temporary exceptions (`files.home-relative-path.read-only`) for exactly three paths: `/Library/LaunchAgents/`, `/Desktop/`,
+`/Documents/`. Nothing is writable and nothing else is opened. **To be reviewed before notarization**: temporary exceptions are tolerated by the
+notary service only for some apps and can be refused or need a justification; if so, the checks must move to a non-sandboxed helper or be
+reduced (an `unknown` check keeps blocking, which is the safe side).
+
+The consent is asked by the system. A refusal comes back as `NSUserCancelledError`: the host records it as "cancelled by the person" (state
+`off`, no error code), never as a failure. The offer stays limited to **Desktop and Documents together, with the same parent folder on the same
+volume** (checks `same_parent` and `same_volume`).
+
 ### 14.10 Test plan for the Mac (nothing of this has been run)
 
 The claim acts on the logged-in user's **real** Desktop and Documents: a fake copy of the Desktop cannot stand in for them. So:
