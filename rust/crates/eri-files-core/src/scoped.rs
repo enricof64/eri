@@ -545,6 +545,27 @@ impl Store {
         })
     }
 
+    /// One stored version of a space: item, rev, recorded hash, path below `.eri/versions`, size. `None` when the id is unknown or
+    /// belongs to another space.
+    pub fn version_row(&self, space: i64, version_id: i64) -> Result<Option<VersionRow>> {
+        self.read(|c| {
+            Ok(c.query_row(
+                "SELECT item,rev,hash,rel,size FROM version WHERE id=?1 AND space=?2",
+                params![version_id, space],
+                |r| {
+                    Ok(VersionRow {
+                        item: r.get(0)?,
+                        rev: r.get(1)?,
+                        hash: r.get(2)?,
+                        rel: r.get(3)?,
+                        size: u64::try_from(r.get::<_, i64>(4)?).unwrap_or(0),
+                    })
+                },
+            )
+            .optional()?)
+        })
+    }
+
     /// The item a stored version belongs to.
     pub fn version_item(&self, space: i64, version_id: i64) -> Result<Option<i64>> {
         self.read(|c| {
@@ -556,6 +577,16 @@ impl Store {
             .optional()?)
         })
     }
+}
+
+/// A stored version as the index records it.
+#[derive(Debug, Clone)]
+pub struct VersionRow {
+    pub item: i64,
+    pub rev: i64,
+    pub hash: Option<Vec<u8>>,
+    pub rel: String,
+    pub size: u64,
 }
 
 fn rel_in(c: &Connection, item: i64, roots: &[Grant]) -> Result<Option<([u8; 16], Vec<String>)>> {

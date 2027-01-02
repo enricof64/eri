@@ -55,6 +55,13 @@ weaknesses and decisions, is SPEC 991; the tests that break every boundary are `
   `hash`, `deleted`) or answers 404 `unknown_op` with the retention floor (`op_result_floor`, `X-Op-Floor`; results are kept
   30 days, `?sent=<ts>` turns an older-than-retention 404 into `op_expired`). Entries of `ops` that address a path accept
   `expected_item` (409 `item_mismatch` when another item is there). SPEC 994.
+- **An earlier version's bytes.** `GET /v1/files/{space}/versions/{vid}/content` streams one kept version, with `Range` (one range, 206, 416)
+  exactly like `GET .../items/{uid}/content`. It needs read on the item the version belongs to (a folder-only member reads the versions of
+  files inside the granted folders). A version that does not exist, belongs to another space, belongs to an item the caller cannot see or to
+  a deleted item, or that retention or "delete for good" removed, is 404 `not_found` (`no such version`), the same body for all of these.
+  `ETag` is `"{rev}-{hash16}"`, the value the item had while that content was current; `X-Content-Hash` carries the recorded BLAKE3 (hex),
+  which is also the new `hash` field of each entry of `GET .../items/{uid}/versions`. The route is read-only: restoring stays
+  `POST .../versions/{vid}/restore`.
 - **Many items at once.** `POST /v1/files/{space}/lookup` `{"ids": [...]}` (1 to 500) answers `items` (the listing JSON, in the order
   asked) and `missing` (unknown, elsewhere, deleted or not visible to the caller, with no distinction). A client that read the journal
   describes the changed items with it instead of one `GET .../items/{uid}` each.

@@ -226,6 +226,10 @@ pub fn routes() -> axum::Router<Arc<App>> {
         )
         .route("/v1/files/{space}/uploads/{id}/commit", post(upload_commit))
         .route(
+            "/v1/files/{space}/versions/{vid}/content",
+            get(version_content),
+        )
+        .route(
             "/v1/files/{space}/versions/{vid}/restore",
             post(version_restore),
         )
@@ -784,13 +788,64 @@ async fn versions(
             .filter(|m| m.space == sc.sp.id)
             .ok_or_else(|| err(StatusCode::NOT_FOUND, "not_found", "no such item"))?;
         sc.item_ok(&s, &m, false)?;
-        s.versions(m.id).map_err(|e| from_core(e, &s))
+        let rows = s.versions(m.id).map_err(|e| from_core(e, &s))?;
+        // the recorded BLAKE3 of each version, so a client can check what `.../versions/{vid}/content` returned
+        Ok::<_, ApiErr>(
+            rows.into_iter()
+                .map(|(id, rev, size, ts)| {
+                    let hash = s
+                        .version_row(sc.sp.id, id)
+                        .ok()
+                        .flatten()
+                        .and_then(|r| r.hash)
+                        .map(|h| hex(&h));
+                    json!({"id": id, "rev": rev, "size": size, "ts": ts, "hash": hash})
+                })
+                .collect::<Vec<Value>>(),
+        )
     })?;
-    let out: Vec<Value> = v
-        .into_iter()
-        .map(|(id, rev, size, ts)| json!({"id": id, "rev": rev, "size": size, "ts": ts}))
-        .collect();
-    Ok(Json(json!({ "versions": out })).into_response())
+    Ok(Json(json!({ "versions": v })).into_response())
+}
+
+/// `GET /v1/files/{space}/versions/{vid}/content`: the bytes of one kept version (a file's earlier content), with `Range` like the
+/// current-content routes. Needs read on the item the version belongs to; a version of another space, of an item the person cannot
+/// see, of a deleted item, or one that retention or a purge removed is 404 (the three cases look the same). The ETag is
+/// `"{rev}-{hash16}"`, the value the item had while this content was current, and the recorded BLAKE3 is in the `X-Content-Hash` header.
+async fn version_content(
+    State(app): A,
+    axum::Extension(pr): Pr,
+    Path((space, vid)): Path<(String, i64)>,
+    headers: HeaderMap,
+) -> R {
+    let sc = scope_for(&app, &pr, &space)?;
+    let no = || err(StatusCode::NOT_FOUND, "not_found", "no such version");
+    let (root, path, row, name) = blocking!(app, |s| {
+        let row = s
+            .version_row(sc.sp.id, vid)
+            .map_err(|e| from_core(e, &s))?
+            .ok_or_else(no)?;
+        let m = s
+            .get(row.item)
+            .map_err(|e| from_core(e, &s))?
+            .filter(|m| m.space == sc.sp.id && !m.is_dir)
+            .ok_or_else(no)?;
+        // the same 404 whether the item is hidden from the person or the version does not exist
+        sc.item_ok(&s, &m, false).map_err(|_| no())?;
+        let vroot = s.meta_dir(&sc.sp.volume).ok_or_else(no)?.join("versions");
+        let p = vroot.join(&row.rel);
+        Ok::<_, ApiErr>((vroot, p, row, m.name))
+    })?;
+    let etag = match &row.hash {
+        Some(h) => format!("{}-{}", row.rev, hex(&h[..h.len().min(8)])),
+        None => format!("{}-v{vid}", row.rev),
+    };
+    let mut resp = serve_file(root, path, row.size, &etag, &headers, &name).await?;
+    if let Some(h) = &row.hash
+        && let Ok(v) = header::HeaderValue::from_str(&hex(h))
+    {
+        resp.headers_mut().insert("X-Content-Hash", v);
+    }
+    Ok(resp)
 }
 
 /// Serve a file with `Range` support (one range), as a stream.

@@ -134,7 +134,7 @@ server: Apple's licence allows macOS only on Apple hardware. Minutes: macOS runn
 **Data path.** Extension (Swift) -> C ABI `eri_fs_*` (JSON) -> `eri-files-sync` -> server `/v1/files`. The server contract the extension needs
 already exists *(repo)*: `GET /spaces`, `GET /{space}/tree` (paged), `GET /{space}/changes?cursor=<epoch>.<seq>` (a journal, 410 on an old
 cursor or a new epoch), `GET /items/{id}`, `GET /items/{id}/content` (Range), conditional `PUT /content`, `POST /ops` (+ `GET /ops/{op_id}`),
-resumable `/uploads`, `GET /items/{id}/versions`, `POST /versions/{vid}/restore`, trash routes, share links (`/v1/share-links`). Gaps remain as listed
+resumable `/uploads`, `GET /items/{id}/versions`, `GET /versions/{vid}/content` (Range; an earlier version's bytes), `POST /versions/{vid}/restore`, trash routes, share links (`/v1/share-links`). Gaps remain as listed
 in `eri-files-mac.md` section 9 (opaque cursor for folder-only members, no push, no tags).
 
 **Sharing the device token (extension and app are different sandboxed processes).** The current Compose app keeps the token in a login-keychain
