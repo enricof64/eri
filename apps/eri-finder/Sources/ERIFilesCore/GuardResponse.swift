@@ -3,8 +3,8 @@ import Foundation
 
 // What the person answers when the delete guard stopped a run of deletions (docs/dev/eri-files-finder.md section 12.3).
 // Two answers, and they are different things:
-//   * "Restore the files": the deletions were a mistake. The server still has every item (nothing was sent), so the host asks the system to
-//     look at the space again and bring the items back on the Mac. The answer is `guard-restore.json`.
+//   * "Restore the files": the deletions were a mistake. The server still has every item (nothing was sent): the host tells the system to retry
+//     the stopped deletes and the extension rejects each one explicitly (`deletionRejected`), so the system puts the item back on the Mac. The answer is `guard-restore.json`.
 //   * "Allow the deletion": the deletions were meant. The answer is `guard-allow.json` (an end time), unchanged since slice 2.
 // `guard-trip.json` (GuardTrip) keeps its format. Everything here is Foundation only: the Apple calls live in the host and the extension.
 
@@ -34,8 +34,8 @@ public enum GuardStep: Equatable, Sendable {
     case evaluate
     /// The person restored after the trip: clear the latch (once), then evaluate normally.
     case clearLatchThenEvaluate
-    /// A delete the guard had refused and the person then restored: refuse again, send nothing. The system's retry of the old delete must not
-    /// remove what was just brought back. Expires (`restoreGrace`) so that a deliberate delete of that item later is not blocked for ever.
+    /// A delete the guard had refused and the person then restored: reject it (`deletionRejected`), send nothing: the system puts the item back.
+    /// This is the answer to the retry the host provokes, and to any later retry. Expires (`restoreGrace`) so that a deliberate delete of that item later is not blocked for ever.
     case refuseRestored
 }
 
@@ -117,5 +117,20 @@ public enum GuardAnswers {
         dir.write("guard-allow.json", GuardAllow(until: now.addingTimeInterval(allowSeconds).timeIntervalSince1970))
         dir.remove("guard-restore.json")
         dir.remove("guard-refused.json")
+    }
+}
+
+/// Writes what the guard refused, as ONE step under one lock: the trip's count and the list of ids are written together, from the guard's count
+/// at that moment. Parallel deletes used to write the trip file out of order (a lower count landing last), so the menu said 12 while 15 ids
+/// were recorded.
+public final class GuardRecorder: @unchecked Sendable {
+    private let lock = NSLock()
+    public init() {}
+    public func record(dir: StateDir?, guard g: DeleteGuard, space: String, id: String) {
+        lock.lock(); defer { lock.unlock() }
+        var f = dir?.read("guard-refused.json", as: GuardRefused.self).flatMap { $0.space == space ? $0 : nil } ?? GuardRefused(space: space)
+        f.add(id)
+        dir?.write("guard-refused.json", f)
+        dir?.write("guard-trip.json", GuardTrip(since: (g.trippedSince ?? Date()).timeIntervalSince1970, refused: max(g.refusedCount, 1), space: space))
     }
 }

@@ -367,12 +367,15 @@ and the old text stayed; the next check, the edit on the server, passed). No fai
   showed `deletions_stopped: 15`, "allow" cleared the 15 within 3 s. A 60-file folder deleted whole: refused (counted as one call of weight 61).
   After "allow" it was deleted, but that run happened BEFORE the agent learned to resolve the error and took about ten minutes (the system's own
   retry schedule); the instant path was verified on files only.
-  **Restore (written 2027-01-02, NOT yet run on a Mac):** the host writes `guard-restore.json` (`at`, `space`) and removes `guard-trip.json`, then calls
-  `reimportItems(below: .rootContainer)` on the space's domain and `signalEnumerator(for: .workingSet)` (never `signalErrorResolved`, which would retry the
-  deletes). From then on the extension refuses, for 30 minutes, the system's retries of the ids in `guard-refused.json` (`GuardResponse.decide`) and clears
-  the latch, so a later deliberate delete works. `deletionRejected` is not in the SDK headers (looked for, case-insensitive), so the design relies on
-  the reimport making the system compare its state with the provider's and recreate what the provider still has. To prove on the Mac: the items come
-  back in Finder after the reimport, with no leftover pending delete that removes them again. CLI: `restore-deletions`.
+  **Restore (verified on a Mac, 2027-01-02):** the host writes `guard-restore.json` (`at`, `space`), removes `guard-trip.json`, and calls
+  `signalErrorResolved(.cannotSynchronize)` on the space's domain: the system retries the pending deletes at once and the extension answers each id in
+  `guard-refused.json` with `NSError.fileProviderErrorForRejectedDeletion(of:)` (`deletionRejected`, code -1006, macOS 11+/iOS 16+, in `NSFileProviderError.h`),
+  which makes the system recreate the item on the disk: 15 of 15 back in about a second, with their content. The extension also clears the latch, so a
+  later deliberate delete works; retries of the refused ids keep getting the rejection for 30 minutes (the system may retry later than the signal).
+  (An earlier version of this section said `deletionRejected` is not in the headers: it is.) **Never `reimportItems`** (root or folder): the system
+  drops its database ("reimporting the root item, dropping the database") and the files never downloaded come back as 0-byte conflict copies on the
+  server; a folder that already went through a reimport stays empty and is NOT recovered by this method. `guard-trip.json` and `guard-refused.json` are
+  written together under one lock (parallel deletes once left the count lower than the ids). CLI: `restore-deletions`.
   The limit is `guard_limit` in the settings.
 * **Trash on the server**: a delete from Finder is the server's `delete` operation, which **moves to the space trash** (`GET /trash`, `restore`):
   confirmed on the test server (42 entries after the runs above). Nothing is deleted for good by the extension.
@@ -421,7 +424,7 @@ and the old text stayed; the next check, the edit on the server, passed). No fai
 * More than one domain at the same time (a second space) and how heavy N extension instances are.
 * An iOS build; macOS older than 26.5.2.
 * "Keep Downloaded" from the Finder context menu; the error text as Finder shows it; badges.
-* Role changes on already described items; the Mac proof of "Restore the files" for stopped deletions; resuming an upload after the *server* restarted.
+* Role changes on already described items; resuming an upload after the *server* restarted.
 * The 4 stubbed transfer tests on Linux (skipped there, run on the Mac).
 * BLAKE3 speed: **measured 2026-12-28** (Mac M3, release build, 64 MiB in memory, best of 3): the first version **102 MiB/s**, the SIMD
   version (four lanes, unrolled rounds, no allocation per block, whole chunks hashed in place) **409 MiB/s**, 4.0x. Same digests: the

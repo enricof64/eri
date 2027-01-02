@@ -232,15 +232,14 @@ func allowPending() {
 }
 
 /// "Restore the files" after the guard stopped deletions (docs/dev/eri-files-finder.md section 12.3). The server never received the deletes, so
-/// it still holds every item; what is wrong is the Mac, where Finder already removed them and the system keeps a pending delete for each.
-/// Order matters:
-///   1. the answer goes to the state folder FIRST (`guard-restore.json`, the trip file removed): from now on the extension refuses the system's
-///      retries of the stopped deletes (they must not take away what comes back) and lifts the guard's latch for later, deliberate deletes;
-///   2. `reimportItems(below: .rootContainer)`: the system drops what it believes about the domain and enumerates it again from the extension,
-///      so the items the server has and the Mac lacks are created again. It is the documented repair for "local state and provider disagree";
-///   3. `signalEnumerator(for: .workingSet)` so that the change feed runs once now.
-/// Not `signalErrorResolved`: that would make the system retry the DELETES at once, the opposite of what was chosen.
-/// `done(true)` when every domain accepted the reimport. The name of the space is the one the trip recorded (every domain when unknown).
+/// it still holds every item; the Mac lost them and the system keeps a pending delete for each.
+///   1. the answer goes to the state folder FIRST (`guard-restore.json`, the trip file removed): from then on the extension answers the system's
+///      retry of each stopped delete with `deletionRejected`, and lifts the guard's latch for later, deliberate deletes;
+///   2. `signalErrorResolved(.cannotSynchronize)`: the system retries the pending deletes NOW, gets the explicit rejection for each, and puts the
+///      item back on the disk (verified on a Mac: 15 of 15 back in about a second, with their content).
+/// NEVER `reimportItems` (root or folder): the system drops its database and the files never downloaded come back as 0-byte conflict copies on the
+/// server (seen on a Mac), and a folder that went through it stays empty.
+/// `done(true)` once the signal went to the space's domain (every domain when the trip did not say which).
 func restoreStopped(done finish: @escaping (Bool) -> Void) {
     guard let dir = Connection.stateDir() else { finish(false); return }
     let trip = dir.read("guard-trip.json", as: GuardTrip.self)
@@ -251,11 +250,11 @@ func restoreStopped(done finish: @escaping (Bool) -> Void) {
         let g = DispatchGroup()
         let lock = NSLock(); var ok = true
         for d in targets {
-            guard let m = NSFileProviderManager(for: d) else { ok = false; continue }
+            guard let m = NSFileProviderManager(for: d) else { lock.lock(); ok = false; lock.unlock(); continue }
             g.enter()
-            m.reimportItems(below: .rootContainer) { e in
-                if let e { print("reimport \(d.identifier.rawValue) -> ERROR \((e as NSError).code)"); lock.lock(); ok = false; lock.unlock() }
-                m.signalEnumerator(for: .workingSet) { _ in g.leave() }
+            m.signalErrorResolved(NSFileProviderError(.cannotSynchronize)) { e in
+                if let e { print("resolve \(d.identifier.rawValue) -> ERROR \((e as NSError).code)"); lock.lock(); ok = false; lock.unlock() }
+                g.leave()
             }
         }
         g.notify(queue: .global()) { finish(ok) }

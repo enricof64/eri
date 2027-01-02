@@ -491,6 +491,18 @@ final class GuardResponseTests: XCTestCase {
         XCTAssertTrue(f.contains("id\(GuardRefused.cap + 9)"))
         XCTAssertFalse(f.contains("a"))
     }
+    func testParallelRefusalsLeaveTheCountAndTheIdsConsistent() {
+        let d = dir(); defer { try? FileManager.default.removeItem(at: d.url) }
+        let g = DeleteGuard(policy: .init(window: 60, limit: 1)), rec = GuardRecorder()
+        _ = g.admit(weight: 1)
+        DispatchQueue.concurrentPerform(iterations: 40) { i in
+            if case .block = g.admit(weight: 1) { rec.record(dir: d, guard: g, space: "s", id: "id\(i)") }
+        }
+        let trip = d.read("guard-trip.json", as: GuardTrip.self), f = d.read("guard-refused.json", as: GuardRefused.self)
+        XCTAssertEqual(f?.ids.count, 40)
+        XCTAssertEqual(trip?.refused, 40, "the last write carries the guard's full count")
+        XCTAssertEqual(trip?.space, "s")
+    }
     func testTheGuardResetClearsTheLatchAndTheWindow() {
         let g = DeleteGuard(policy: .init(window: 60, limit: 2))
         _ = g.admit(weight: 2); XCTAssertEqual(g.admit(weight: 1), .block(tripped: 1))

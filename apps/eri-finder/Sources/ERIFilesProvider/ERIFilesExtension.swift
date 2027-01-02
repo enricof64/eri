@@ -26,6 +26,7 @@ public final class ERIFilesExtension: NSObject, NSFileProviderReplicatedExtensio
     private var role: Role = .editor            // until the server says otherwise; the server enforces anyway
     private var roleAt = Date.distantPast, roleKnown = false
     private let deleteGuard: DeleteGuard
+    private let recorder = GuardRecorder()
     private var roleFile: String { "role-\(domain.identifier.rawValue).json" }
 
     public required init(domain: NSFileProviderDomain) {
@@ -220,17 +221,16 @@ public final class ERIFilesExtension: NSObject, NSFileProviderReplicatedExtensio
                 switch GuardResponse.decide(id: target, tripSince: deleteGuard.trippedSince, restore: state?.read("guard-restore.json", as: GuardRestore.self),
                                             refused: state?.read("guard-refused.json", as: GuardRefused.self), space: space, now: Date()) {
                 case .refuseRestored:
-                    completionHandler(NSFileProviderError(.cannotSynchronize)); p.completedUnitCount = 1; return
+                    // an explicit "this deletion is rejected": the system puts the item back on the disk (NSFileProviderError.h, deletionRejected)
+                    do { completionHandler(NSError.fileProviderErrorForRejectedDeletion(of: wrap(try be.item(target)))) }
+                    catch BackendErrorCode.notFound { completionHandler(nil) }   // gone on the server meanwhile: nothing to bring back
+                    catch { completionHandler(mapError(error)) }
+                    p.completedUnitCount = 1; return
                 case .clearLatchThenEvaluate: deleteGuard.reset()
                 case .evaluate: break
                 }
                 if case .block = deleteGuard.admit(weight: weight, allowedUntil: allowed) {
-                    state?.write("guard-trip.json", GuardTrip(since: (deleteGuard.trippedSince ?? Date()).timeIntervalSince1970, refused: deleteGuard.refusedCount, space: space))
-                    // remember WHICH items were refused (a separate file: guard-trip.json keeps its format)
-                    stateLock.lock()
-                    var f = state?.read("guard-refused.json", as: GuardRefused.self).flatMap { $0.space == space ? $0 : nil } ?? GuardRefused(space: space)
-                    f.add(target); state?.write("guard-refused.json", f)
-                    stateLock.unlock()
+                    recorder.record(dir: state, guard: deleteGuard, space: space, id: target)   // count and ids together, under one lock
                     manager?.signalEnumerator(for: .workingSet) { _ in }
                     completionHandler(NSFileProviderError(.cannotSynchronize))   // the item stays on the server; nothing is sent
                     p.completedUnitCount = 1
