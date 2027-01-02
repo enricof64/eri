@@ -8,7 +8,7 @@ set -u   # not -e: a scenario records failed expectations and keeps going (see l
 echo "== S8-inode-reuse"
 command -v cargo >/dev/null || sc_skip "cargo not found (run through container.sh)"
 cd "$SC_ROOT/rust" || exit 1
-out="$(cargo test -j2 ${CARGO_NET_OFFLINE:+--offline} -p eri-sync-core --test chaos_inode_reuse -- --ignored --test-threads=2 2>&1)"; rc=$?
+out="$(cargo test -j2 ${CARGO_NET_OFFLINE:+--offline} -p eri-sync-core --test chaos_inode_reuse -- --test-threads=2 2>&1)"; rc=$?
 echo "$out" | grep -E '^test |test result|panicked|left:|right:' | sed 's/^/  | /'
 [ "$rc" -eq 0 ] && { echo "RESULT: ok"; exit 0; }
 echo "RESULT: expectation(s) not met"; exit 1

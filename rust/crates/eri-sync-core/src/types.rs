@@ -119,6 +119,9 @@ pub struct LocalEntry {
     pub mtime_ns: i64,
     /// A stable identity of the file across renames (inode). `None` where the platform has none.
     pub fid: Option<u64>,
+    /// Creation time of the file in nanoseconds, where the platform gives one that can be trusted: a second proof that an
+    /// inode number still names the same file. `None` where it is not known (and always on Android).
+    pub born: Option<i64>,
     /// Not changed for long enough and not being written: safe to read now.
     pub stable: bool,
     /// Seen, but not readable (`hash` is then `None`). See [`Unreadable`].
@@ -136,6 +139,7 @@ impl LocalEntry {
             size: 0,
             mtime_ns: 0,
             fid,
+            born: None,
             stable: true,
             unreadable: Some(why),
         }
@@ -169,4 +173,8 @@ pub struct BaseEntry {
     pub place_rev: i64,
     pub etag: String,
     pub fid: Option<u64>,
+    /// Creation time as of the last agreement. Absent in state written by an older client (read as `None`), and never
+    /// written over a known value with `None`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub born: Option<i64>,
 }
