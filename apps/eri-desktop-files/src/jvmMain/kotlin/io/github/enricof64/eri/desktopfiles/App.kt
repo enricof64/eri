@@ -39,6 +39,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import io.github.enricof64.eri.filesui.FilesEnv
 import io.github.enricof64.eri.filesui.FilesRoot
+import io.github.enricof64.eri.filesui.SignOutConfirm
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainStoredTheme
 import io.github.enricof64.eri.ui.theme.ThemeStorage
@@ -76,8 +77,13 @@ fun MacApp(container: MacContainer, engine: SyncEngine, texts: MacTexts = MacTex
         Box(Modifier.fillMaxSize().padding(0.dp)) {
             when {
                 env == null && config == null -> Connect(texts, onConnect = { container.config.save(it); config = it }, onDemo = { demo = true })
-                env == null -> Message(if (config?.let { TransportPolicy.refusesAny(it.serverUrl, it.filesUrl) } == true) texts.plainHttpRefused else texts.notConfigured, texts.signOut) { container.config.clear(); config = null }
-                else -> Shell(env, config, demo, texts, engine, remember(config, demo) { container.noticesFor(config, demo) }, onSignOut = { engine.stopAll(); container.config.clear(); config = null; demo = false })
+                env == null -> {
+                    var askOut by remember { mutableStateOf(false) }
+                    Message(if (config?.let { TransportPolicy.refusesAny(it.serverUrl, it.filesUrl) } == true) texts.plainHttpRefused else texts.notConfigured, texts.signOut) { askOut = true }
+                    // nothing is dropped before the person has seen how many files are not uploaded yet
+                    if (askOut) SignOutConfirm(remember { container.pendingUploads() }, { askOut = false; container.wipeLocal(); container.config.clear(); config = null }) { askOut = false }
+                }
+                else -> Shell(env, config, demo, texts, engine, remember(config, demo) { container.noticesFor(config, demo) }, onSignOut = { engine.stopAll(); container.wipeLocal(); container.config.clear(); config = null; demo = false })
             }
         }
       }
@@ -95,12 +101,14 @@ private fun macThemeStorage(): ThemeStorage = object : ThemeStorage {
 private fun Shell(env: FilesEnv, config: MacConfig?, demo: Boolean, texts: MacTexts, engine: SyncEngine, notices: FilingNoticeSource, onSignOut: () -> Unit) {
     var section by remember { mutableStateOf(Section.FILES) }
     var askSignOut by remember { mutableStateOf(false) }
-    if (askSignOut) AlertDialog(
+    if (askSignOut && demo) AlertDialog(
         { askSignOut = false },
-        text = { Text(if (demo) texts.leaveDemoAsk else texts.signOutAsk) },
-        confirmButton = { TextButton({ askSignOut = false; onSignOut() }) { Text(if (demo) texts.leaveDemo else texts.signOut) } },
+        text = { Text(texts.leaveDemoAsk) },
+        confirmButton = { TextButton({ askSignOut = false; onSignOut() }) { Text(texts.leaveDemo) } },
         dismissButton = { TextButton({ askSignOut = false }) { Text(texts.cancel) } },
     )
+    // with files still waiting to go up the person is told how many, and "Go back" / "Sign out anyway" say what each button does
+    else if (askSignOut) SignOutConfirm(env.uploads?.jobs?.value?.count { it.active } ?: 0, { askSignOut = false; onSignOut() }) { askSignOut = false }
     Row(Modifier.fillMaxSize()) {
         NavigationRail {
             NavigationRailItem(section == Section.FILES, { section = Section.FILES }, { Icon(Icons.Default.Folder, null) }, label = { Text(texts.files) })

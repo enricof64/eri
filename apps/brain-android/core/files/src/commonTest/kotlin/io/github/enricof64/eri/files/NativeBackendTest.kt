@@ -8,6 +8,7 @@ import io.ktor.client.request.HttpResponseData
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.engine.mock.respondError
 import io.ktor.client.request.HttpRequestData
+import io.ktor.client.plugins.HttpTimeoutCapability
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
@@ -37,6 +38,19 @@ class NativeBackendTest {
         assertEquals("alice", s.name); assertEquals(SpaceRole.OWNER, s.spaceRole)
         assertEquals("https://files.example.test/v1/files/spaces", seen.single().url.toString())
         assertEquals("Bearer sbmcp_test", seen.single().headers[HttpHeaders.Authorization])
+    }
+
+    @Test fun onlyListingsGetTheShortTimeout() = runTest {
+        val b = backend { req ->
+            when {
+                req.url.encodedPath.endsWith("/tree") -> respond("""{"items":[]}""", HttpStatusCode.OK, json)
+                req.url.encodedPath.endsWith("/spaces") -> respond("""{"spaces":[]}""", HttpStatusCode.OK, json)
+                else -> respond("""{"id":"x","name":"n"}""", HttpStatusCode.OK, json)
+            }
+        }
+        b.listFolder("alice"); b.spaces(); b.item("alice", "i1")
+        val limits = seen.map { it.getCapabilityOrNull(HttpTimeoutCapability)?.requestTimeoutMillis }
+        assertEquals(listOf(NativeBackend.LIST_TIMEOUT_MS, NativeBackend.LIST_TIMEOUT_MS, null), limits, "an item read keeps the client's own limit")
     }
 
     @Test fun folderPageCarriesParentAfterAndLimit() = runTest {

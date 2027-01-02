@@ -74,6 +74,17 @@ class FilesRepository(
         }
     }
 
+    /**
+     * The first page of a folder exactly as it was last read, with NO network call, or null when this folder was never read. The browser
+     * shows it at once while [folder] asks the server again. The age is in [FilesOffline.ageMs]; it says "when", not "because offline".
+     */
+    fun cachedFolder(space: String, parentId: String?, path: String): FilesLoad.Ready<Folder>? {
+        val c = cache.get(key("folder", space, parentId.orEmpty(), "")) ?: return null
+        val page = runCatching { FilesJson.decodeFromString(FolderPage.serializer(), c.json) }.getOrNull() ?: return null
+        val folder = Folder(space, parentId, path, page.items.map { Entry(it, it.path ?: FilePath.child(path, it.name)) }, page.etag, page.next)
+        return FilesLoad.Ready(folder, FilesOffline(c.savedAtMs, (now() - c.savedAtMs).coerceAtLeast(0)))
+    }
+
     /** Filename search. Results carry their own `path`; a search is never served from the cache of another query. */
     suspend fun search(query: String, space: String? = null, limit: Int = 50): FilesLoad<List<Entry>> {
         val q = query.trim()

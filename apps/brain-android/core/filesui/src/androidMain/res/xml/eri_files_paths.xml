@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
     <cache-path name="eri_files" path="eri-files/" />
+    <files-path name="eri_files_opened" path="eri-files-opened/" />
     <files-path name="eri_files_pinned" path="eri-files-pinned/" />
 </paths>
