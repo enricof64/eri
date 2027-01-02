@@ -86,7 +86,7 @@ public struct SignOutPlan: Equatable, Sendable {
 
 /// Names of the App Group files that belong to the signed-in account.
 public func isAccountStateFile(_ name: String) -> Bool {
-    ["settings.json", "ios-heads.json", "ext-last-error.json"].contains(name) || name.hasPrefix("guard-") || name.hasPrefix("role-")
+    ["settings.json", "ios-heads.json", "ext-last-error.json", TrashIdMap.file].contains(name) || name.hasPrefix("guard-") || name.hasPrefix("role-")
 }
 
 /// `registered`: the domain identifiers the system holds. `stateFiles`: the file names in the App Group folder.

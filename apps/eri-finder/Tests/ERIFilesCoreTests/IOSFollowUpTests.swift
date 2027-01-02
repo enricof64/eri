@@ -118,3 +118,44 @@ final class TrashViewTests: XCTestCase {
         XCTAssertEqual(c.interpretMove(identifier: TrashIdentifier.of(1), toParent: TrashIdentifier.container), .refuse)
     }
 }
+
+final class TrashIdMapTests: XCTestCase {
+    func entry(_ id: Int64, _ path: String, _ t: Double) -> TrashEntry { TrashEntry(id: id, path: path, size: 1, isDir: false, deletedAt: Date(timeIntervalSince1970: t)) }
+
+    func testOriginalIdAndEntryIdBothResolveAndTheMapSurvivesARestart() {
+        let dir = StateDir(FileManager.default.temporaryDirectory.appendingPathComponent("eri-tmap-\(UUID().uuidString)"))
+        defer { try? FileManager.default.removeItem(at: dir.url) }
+        XCTAssertEqual(TrashIdMap.resolve(TrashIdentifier.of(9), in: dir), 9)
+        XCTAssertNil(TrashIdMap.resolve("file-nova", in: dir))
+        TrashIdMap.record("file-nova", trashId: 9, in: dir)
+        XCTAssertEqual(TrashIdMap.resolve("file-nova", in: dir), 9, "read back from disk: a new process sees it")
+        XCTAssertNil(TrashIdMap.resolve("other", in: dir))
+        TrashIdMap.forget(trashId: 9, in: dir)
+        XCTAssertNil(TrashIdMap.resolve("file-nova", in: dir))
+        XCTAssertNil(TrashIdMap.resolve("file-nova", in: nil))
+    }
+
+    func testTheMapIsBounded() {
+        var m = TrashIdMap()
+        for i in 0..<(TrashIdMap.cap + 5) { m.set("f\(i)", trashId: Int64(i)) }
+        XCTAssertNil(m.lookup("f0"))
+        XCTAssertEqual(m.lookup("f\(TrashIdMap.cap + 4)"), Int64(TrashIdMap.cap + 4))
+        XCTAssertEqual(m.ids.count, TrashIdMap.cap)
+    }
+
+    func testTheEntryOfADeleteIsTheNewestAtThatPathAndRecoverAndDeleteUseIt() throws {
+        let fake = FakeTrashBackend([entry(1, "Docs/a.txt", 100), entry(2, "Docs/a.txt", 200), entry(3, "Docs/b.txt", 300)])
+        let items = try loadTrash(fake)
+        let mine = try XCTUnwrap(TrashIdMap.entry(forPath: "Docs/a.txt", in: items))
+        XCTAssertEqual(mine.identifier, TrashIdentifier.of(2))
+        XCTAssertNil(TrashIdMap.entry(forPath: "Docs/none.txt", in: items))
+        // the two paths of the extension, on the core types: Recover is a restore of the mapped entry, Delete a purge of it
+        var map = TrashIdMap(); map.set("file-a", trashId: 2)
+        let c = TrashContainer(fake)
+        XCTAssertEqual(c.interpretMove(identifier: TrashIdentifier.of(try XCTUnwrap(map.lookup("file-a"))), toParent: "folder-docs"), .restore(2))
+        try c.restore(TrashIdentifier.of(2))
+        XCTAssertEqual(fake.restored, [2])
+        try c.purge(TrashIdentifier.of(3))
+        XCTAssertEqual(try loadTrash(fake).map(\.identifier), [TrashIdentifier.of(1)])
+    }
+}

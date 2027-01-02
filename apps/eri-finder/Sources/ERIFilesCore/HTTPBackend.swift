@@ -516,7 +516,7 @@ public final class HTTPBackend: WritableBackend, @unchecked Sendable {
     // MARK: writes
 
     /// The path of an item in the space: one request (the server's `path`), or a walk up the folders from a server that does not send it.
-    func pathOf(_ id: String) throws -> [String] {
+    public func pathOf(_ id: String) throws -> [String] {
         if id == Item.rootId { return [] }
         if let p = try itemAndPath(id).path { return p }
         var parts: [String] = [], cur = id, hops = 0

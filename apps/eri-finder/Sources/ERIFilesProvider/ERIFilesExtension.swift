@@ -143,7 +143,7 @@ public final class ERIFilesExtension: NSObject, NSFileProviderReplicatedExtensio
         run { [self] in
             #if os(iOS)
             if TrashIdentifier.entry(identifier.rawValue) != nil {
-                if let t = trashView.item(identifier.rawValue) { completionHandler(ERITrashItem(t, writable: caps.contains(.deleting)), nil) }
+                if let t = trashView.item(identifier.rawValue) ?? (try? loadTrash(need()))?.first(where: { $0.identifier == identifier.rawValue }) { completionHandler(ERITrashItem(t, writable: caps.contains(.deleting)), nil) }
                 else { completionHandler(nil, NSFileProviderError(.noSuchItem)) }
                 p.completedUnitCount = 1; return
             }
@@ -228,7 +228,8 @@ public final class ERIFilesExtension: NSObject, NSFileProviderReplicatedExtensio
         let p = Progress(totalUnitCount: 1)
         run { [self] in
             #if os(iOS)
-            if let trashId = TrashIdentifier.entry(item.itemIdentifier.rawValue) {
+            // the entry's own id, or the id the item had before it was deleted (the system may come back with either): BEFORE any server lookup
+            if let trashId = TrashIdMap.resolve(item.itemIdentifier.rawValue, in: state) {
                 recoverFromTrash(trashId, changedFields: changedFields, newParent: item.parentItemIdentifier) { item, error in
                     completionHandler(item, [], false, error); p.completedUnitCount = 1
                 }
@@ -245,10 +246,19 @@ public final class ERIFilesExtension: NSObject, NSFileProviderReplicatedExtensio
                 // delete lands there: the same guarded delete as `deleteItem`, and the item is handed back as trashed so the system lets it go.
                 if changedFields.contains(.parentItemIdentifier), item.parentItemIdentifier == .trashContainer {
                     let trashed = current
+                    let path = (try? be.pathOf(itemId))?.joined(separator: "/")
                     removeOnServer(item.itemIdentifier, version: version) { [self] outcome in
                         switch outcome {
                         case .done:
-                            completionHandler(ERIFileProviderItem(trashed, capabilities: caps, keepDownloaded: false, parent: .trashContainer), [], false, nil)
+                            // hand back the TRASH entry (its own id, parent the trash), and remember original id -> trash id: Recover and Delete
+                            // arrive with whichever of the two the system holds
+                            if let path, let all = try? loadTrash(be), let mine = TrashIdMap.entry(forPath: path, in: all) {
+                                if let n = TrashIdentifier.entry(mine.identifier) { TrashIdMap.record(itemId, trashId: n, in: state) }
+                                trashView.replace(with: all)
+                                completionHandler(ERITrashItem(mine, writable: caps.contains(.deleting)), [], false, nil)
+                            } else {
+                                completionHandler(ERIFileProviderItem(trashed, capabilities: caps, keepDownloaded: false, parent: .trashContainer), [], false, nil)
+                            }
                             manager?.signalEnumerator(for: .trashContainer) { _ in }   // "Recently Deleted" lists it now
                         // "Restore the files": `deletionRejected` is documented for `deleteItem` only, so a refused move to the trash hands the live
                         // server item back, in its real place: the system sees the move undone and shows the item again
@@ -291,7 +301,7 @@ public final class ERIFilesExtension: NSObject, NSFileProviderReplicatedExtensio
         let p = Progress(totalUnitCount: 1)
         run { [self] in
             #if os(iOS)
-            if let trashId = TrashIdentifier.entry(identifier.rawValue) {
+            if let trashId = TrashIdMap.resolve(identifier.rawValue, in: state) {
                 purgeFromTrash(trashId, identifier: identifier) { e in completionHandler(e); p.completedUnitCount = 1 }
                 return
             }
@@ -327,11 +337,11 @@ public final class ERIFilesExtension: NSObject, NSFileProviderReplicatedExtensio
             }
             guard let restored = try be.restoreTrashItem(trashId) else {
                 // restored, but the server did not describe the item: the next change round brings it; the entry is gone from the trash
-                trashView.forget(TrashIdentifier.of(trashId))
+                trashView.forget(TrashIdentifier.of(trashId)); TrashIdMap.forget(trashId: trashId, in: state)
                 manager?.signalEnumerator(for: .trashContainer) { _ in }; manager?.signalEnumerator(for: .workingSet) { _ in }
                 done(nil, NSFileProviderError(.cannotSynchronize)); return
             }
-            trashView.forget(TrashIdentifier.of(trashId))
+            trashView.forget(TrashIdentifier.of(trashId)); TrashIdMap.forget(trashId: trashId, in: state)
             manager?.signalEnumerator(for: .trashContainer) { _ in }
             manager?.signalEnumerator(for: .workingSet) { _ in }
             done(wrap(restored), nil)
@@ -348,7 +358,7 @@ public final class ERIFilesExtension: NSObject, NSFileProviderReplicatedExtensio
                 done(NSFileProviderError(.cannotSynchronize)); return   // stays in the trash; nothing is sent
             }
             do { try be.purgeTrash(trashId) } catch BackendErrorCode.notFound {}   // already gone: that is what was asked
-            trashView.forget(identifier.rawValue)
+            trashView.forget(TrashIdentifier.of(trashId)); TrashIdMap.forget(trashId: trashId, in: state)
             manager?.signalEnumerator(for: .trashContainer) { _ in }
             done(nil)
         } catch { note("purge", error); done(fail(error)) }
