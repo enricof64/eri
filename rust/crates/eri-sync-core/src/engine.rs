@@ -62,6 +62,9 @@ pub struct RoundReport {
     pub disk_full: bool,
     pub resynced: bool,
     pub guard: Option<String>,
+    /// The set of deletions the guard holds (with `guard`), or the one a person's answer was applied to (`mass_applied`).
+    pub mass: Option<crate::plan::MassHeld>,
+    pub mass_applied: Option<crate::plan::MassAction>,
     pub blocked: Vec<(String, String)>,
     /// Entries the folder could not read for a reason that may pass (a permission, an I/O error, a cloud placeholder): the
     /// round can be quiet, but the folder is not in step while they last. Links, special files and names that are not
@@ -263,6 +266,16 @@ impl Engine {
         rep.planned = p.ops.len();
         rep.deferred = p.deferred;
         rep.guard = p.guard.clone();
+        rep.mass = p.mass.clone();
+        rep.mass_applied = p.mass_applied;
+        // the person's answer matched this set: what later rounds of this pass plan of it (a part the first round could not
+        // finish) is answered too. A set that grows is not.
+        if p.mass_applied.is_some()
+            && let (Some(m), Some(d)) = (&p.mass, self.cfg.plan.mass_decision.as_mut())
+        {
+            d.approved
+                .extend(m.keys.iter().map(|k| crate::plan::loose_key(k)));
+        }
         rep.blocked = p.blocked.clone();
         rep.unreadable = local
             .iter()
@@ -277,6 +290,9 @@ impl Engine {
         }
         for path in &p.unquarantine {
             d.push(Delta::QDel(path.clone()));
+        }
+        for rid in &p.forget {
+            d.push(Delta::BaseDel(rid.clone()));
         }
         self.commit(cx.store, d)?;
         rep.quarantined = self
@@ -308,9 +324,10 @@ impl Engine {
                 Out::Full => rep.disk_full = true,
             }
         }
-        // deletions a person confirmed (`confirm_mass`) are theirs: only the unconfirmed ones are logged for the 24-hour window
+        // deletions a person confirmed (`confirm_mass`, or an answer for the set) are theirs: only the unconfirmed ones are logged for the 24-hour window
         if deleted_now > 0
             && !pc.confirm_mass
+            && p.mass_applied.is_none()
             && let Some(now) = now
         {
             self.commit(
