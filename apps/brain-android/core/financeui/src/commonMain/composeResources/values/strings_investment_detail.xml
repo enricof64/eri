@@ -22,7 +22,7 @@
     <string name="invd_return_desc">%1$s return, %4$s. Over the period %2$s, yearly rate %3$s</string>
     <string name="invd_perf_none">Not available with this provider.</string>
     <string name="invd_src_provider">Calculated by the provider.</string>
-    <string name="invd_src_computed">Calculated by ERI from the dated money flows.</string>
+    <string name="invd_src_computed">Calculated from the dated money flows.</string>
     <string name="invd_src_other">Source: %1$s.</string>
     <string name="invd_src_none">Who calculated these figures is not stated.</string>
     <string name="invd_lots_na">This provider does not supply lots.</string>

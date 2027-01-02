@@ -22,7 +22,7 @@
     <string name="invd_return_desc">Rendimento %1$s, %4$s. Nel periodo %2$s, tasso annuo %3$s</string>
     <string name="invd_perf_none">Non disponibile con questo provider.</string>
     <string name="invd_src_provider">Calcolato dal provider.</string>
-    <string name="invd_src_computed">Calcolato da ERI dai flussi di denaro datati.</string>
+    <string name="invd_src_computed">Calcolato dai flussi di denaro datati.</string>
     <string name="invd_src_other">Fonte: %1$s.</string>
     <string name="invd_src_none">Non è indicato chi ha calcolato queste cifre.</string>
     <string name="invd_lots_na">Questo provider non fornisce i lotti.</string>
