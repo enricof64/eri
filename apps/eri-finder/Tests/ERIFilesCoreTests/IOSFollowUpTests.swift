@@ -82,7 +82,7 @@ final class ThrottleAndLatchTests: XCTestCase {
     }
 
     func testTheProbePausesGrowThenStop() {
-        XCTAssertEqual((0..<OfflineLatch.maxAttempts).map(OfflineLatch.delay(attempt:)), [3, 5, 10, 15, 20, 30, 30, 30, 30, 30, 30, 30, 30, 30])
+        XCTAssertEqual((0..<OfflineLatch.maxAttempts).map(OfflineLatch.delay(attempt:)), [2, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30])
     }
 }
 
@@ -157,5 +157,40 @@ final class TrashIdMapTests: XCTestCase {
         XCTAssertEqual(fake.restored, [2])
         try c.purge(TrashIdentifier.of(3))
         XCTAssertEqual(try loadTrash(fake).map(\.identifier), [TrashIdentifier.of(1)])
+    }
+}
+
+final class TrashIdentityTests: XCTestCase {
+    func item(_ id: Int64, _ path: String) -> TrashItem {
+        trashItems([TrashEntry(id: id, path: path, size: 1, isDir: false, deletedAt: Date(timeIntervalSince1970: 1_800_000_000))])[0]
+    }
+
+    func testTheEntryShowsTheOriginalIdAndVersionsWhenKnown() {
+        var m = TrashIdMap()
+        m.set("file-nova", trashId: 4, content: "7-abc", metadata: "12")
+        XCTAssertEqual(m.original(forTrashId: 4), "file-nova")
+        XCTAssertNil(m.original(forTrashId: 5))
+        let known = TrashIdMap.identity(of: item(4, "Docs/nova.txt"), in: m)
+        XCTAssertEqual(known.id, "file-nova"); XCTAssertEqual(known.content, "7-abc"); XCTAssertEqual(known.metadata, "12")
+        let unknown = TrashIdMap.identity(of: item(5, "Docs/luna.txt"), in: m)
+        XCTAssertEqual(unknown.id, TrashIdentifier.of(5), "the entry's own id is the fallback")
+        m.remove(trashId: 4)
+        XCTAssertNil(m.original(forTrashId: 4)); XCTAssertNil(m.itemVersions("file-nova"))
+    }
+
+    func testTheSameVersionsComeBackFromDisk() {
+        let dir = StateDir(FileManager.default.temporaryDirectory.appendingPathComponent("eri-tid-\(UUID().uuidString)"))
+        defer { try? FileManager.default.removeItem(at: dir.url) }
+        TrashIdMap.record("file-nova", trashId: 4, content: "7-abc", metadata: "12", in: dir)
+        let m = TrashIdMap.load(dir)
+        XCTAssertEqual(m.itemVersions("file-nova")?.content, "7-abc")
+        XCTAssertEqual(TrashIdMap.identity(of: item(4, "Docs/nova.txt"), in: m).id, "file-nova")
+    }
+
+    func testARemovalIsReportedWithTheIdTheSystemKnows() {
+        let v = TrashView()
+        v.noteDisplay(TrashIdentifier.of(4), as: "file-nova")
+        XCTAssertEqual(v.shownID(TrashIdentifier.of(4)), "file-nova")
+        XCTAssertEqual(v.shownID(TrashIdentifier.of(9)), TrashIdentifier.of(9))
     }
 }

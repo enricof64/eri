@@ -104,48 +104,65 @@ public final class ERIEnumerator: NSObject, NSFileProviderEnumerator {
 }
 
 #if os(iOS)
-/// One entry of the server trash as the system's "Recently Deleted" shows it. Its identifier is the trash id (`eri.trash.<n>`), not the
-/// item's own: "Recover" moves it out (a restore on the server), "Delete" removes it for good. Its content is not offered.
+/// One entry of the server trash as the system's "Recently Deleted" shows it. It keeps the IDENTITY of the item that was deleted: the
+/// original id and the versions the item had, with the trash as its parent (so the system sees one item that moved, which keeps Recover
+/// and Delete enabled). An entry the extension never saw being deleted has no original: it shows under its own id (`eri.trash.<n>`).
+/// Recover moves it out (a restore on the server), Delete removes it for good.
 final class ERITrashItem: NSObject, NSFileProviderItem {
     private let t: TrashItem
     private let writable: Bool
-    init(_ t: TrashItem, writable: Bool) { self.t = t; self.writable = writable }
-    var itemIdentifier: NSFileProviderItemIdentifier { NSFileProviderItemIdentifier(t.identifier) }
+    private let shownId: String, content: String, metadata: String
+    init(_ t: TrashItem, writable: Bool, map: TrashIdMap) {
+        self.t = t; self.writable = writable
+        let i = TrashIdMap.identity(of: t, in: map)
+        shownId = i.id; content = i.content; metadata = i.metadata
+    }
+    var itemIdentifier: NSFileProviderItemIdentifier { NSFileProviderItemIdentifier(shownId) }
     var parentItemIdentifier: NSFileProviderItemIdentifier { .trashContainer }
     var filename: String { t.displayName }
     var contentType: UTType { t.isDir ? .folder : (UTType(filenameExtension: (t.entry.name as NSString).pathExtension) ?? .data) }
     var documentSize: NSNumber? { t.isDir ? nil : NSNumber(value: t.size) }
     var contentModificationDate: Date? { t.deletedAt }
-    var itemVersion: NSFileProviderItemVersion {
-        NSFileProviderItemVersion(contentVersion: Data(t.identifier.utf8), metadataVersion: Data(t.identifier.utf8))
-    }
     var creationDate: Date? { t.deletedAt }
-    // a trash entry is complete on the system's side: without these the row stays grey with "Waiting..." and Recover is disabled
+    var itemVersion: NSFileProviderItemVersion { NSFileProviderItemVersion(contentVersion: Data(content.utf8), metadataVersion: Data(metadata.utf8)) }
+    // complete for the system: without these the row stays "Waiting..." and Recover is disabled
     var isUploaded: Bool { true }
     var isUploading: Bool { false }
     var isDownloaded: Bool { false }
     var isDownloading: Bool { false }
-    var capabilities: NSFileProviderItemCapabilities { writable ? [.allowsReading, .allowsDeleting, .allowsReparenting] : [.allowsReading] }
+    var capabilities: NSFileProviderItemCapabilities {
+        writable ? [.allowsReading, .allowsWriting, .allowsDeleting, .allowsRenaming, .allowsReparenting] : [.allowsReading]
+    }
 }
 
 /// The system's trash container over the server's trash. Every call reads the whole trash (bounded), so names are consistent; the change
-/// round compares with what `TrashView` last told the system, and without a baseline asks the system to start again.
+/// round compares with what `TrashView` last told the system, and without a baseline asks the system to start again. `state` holds the map
+/// of original ids (`TrashIdMap`), read at each call: the extension writes it when something is deleted.
 final class TrashEnumerator: NSObject, NSFileProviderEnumerator {
-    private let backend: TrashBackend, view: TrashView, writable: Bool, onError: @Sendable (Error) -> Void
+    private let backend: TrashBackend, view: TrashView, writable: Bool, state: StateDir?, onError: @Sendable (Error) -> Void
     private static let queue = DispatchQueue(label: "eri.files.trash-enumerator", attributes: .concurrent)
-    init(backend: TrashBackend, view: TrashView, writable: Bool, onError: @escaping @Sendable (Error) -> Void) {
-        self.backend = backend; self.view = view; self.writable = writable; self.onError = onError
+    init(backend: TrashBackend, view: TrashView, writable: Bool, state: StateDir?, onError: @escaping @Sendable (Error) -> Void) {
+        self.backend = backend; self.view = view; self.writable = writable; self.state = state; self.onError = onError
     }
     func invalidate() {}
 
     private func anchor() -> NSFileProviderSyncAnchor { NSFileProviderSyncAnchor(Data(String(Int(Date().timeIntervalSince1970 * 1000)).utf8)) }
+
+    private func shown(_ items: [TrashItem]) -> [ERITrashItem] {
+        let map = TrashIdMap.load(state)
+        return items.map { t in
+            let i = ERITrashItem(t, writable: writable, map: map)
+            view.noteDisplay(t.identifier, as: i.itemIdentifier.rawValue)
+            return i
+        }
+    }
 
     func enumerateItems(for observer: NSFileProviderEnumerationObserver, startingAt page: NSFileProviderPage) {
         Self.queue.async { [self] in
             do {
                 let all = try loadTrash(backend)
                 view.replace(with: all)
-                observer.didEnumerate(all.map { ERITrashItem($0, writable: writable) })
+                observer.didEnumerate(shown(all))
                 observer.finishEnumerating(upTo: nil)
             } catch { onError(error); observer.finishEnumeratingWithError(mapError(error)) }
         }
@@ -158,8 +175,8 @@ final class TrashEnumerator: NSObject, NSFileProviderEnumerator {
             do {
                 let all = try loadTrash(backend)
                 guard let diff = view.replace(with: all) else { observer.finishEnumeratingWithError(NSFileProviderError(.syncAnchorExpired)); return }
-                observer.didUpdate(diff.updated.map { ERITrashItem($0, writable: writable) })
-                observer.didDeleteItems(withIdentifiers: diff.deleted.map { NSFileProviderItemIdentifier($0) })
+                observer.didUpdate(shown(diff.updated))
+                observer.didDeleteItems(withIdentifiers: diff.deleted.map { NSFileProviderItemIdentifier(view.shownID($0)) })
                 observer.finishEnumeratingChanges(upTo: anchor(), moreComing: false)
             } catch { onError(error); observer.finishEnumeratingWithError(mapError(error)) }
         }

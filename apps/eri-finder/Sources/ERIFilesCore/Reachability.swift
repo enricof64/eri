@@ -26,10 +26,9 @@ public final class RefreshThrottle: @unchecked Sendable {
 /// cannot know the server is back unless it looks, so after the first failure it probes a few times with growing pauses, then stops
 /// (the host app's next round and the system's own retries take over; nothing polls for ever).
 public final class OfflineLatch: @unchecked Sendable {
-    public static let maxAttempts = 14
-    /// The pause before probe number `attempt` (0-based): 3 s, 5 s, 10 s, 15 s, 20 s, then 30 s (about 7 minutes in all). Short at first: a person is
-    /// watching the failed screen.
-    public static func delay(attempt: Int) -> TimeInterval { let d: [TimeInterval] = [3, 5, 10, 15, 20]; return attempt >= 0 && attempt < d.count ? d[attempt] : 30 }
+    public static let maxAttempts = 24
+    /// The pause before probe number `attempt` (0-based): 2 s, then every 5 s up to a minute in all, then every 30 s up to about 7 minutes.
+    public static func delay(attempt: Int) -> TimeInterval { attempt <= 0 ? 2 : (attempt <= 11 ? 5 : 30) }
 
     private let lock = NSLock()
     private var failing = false

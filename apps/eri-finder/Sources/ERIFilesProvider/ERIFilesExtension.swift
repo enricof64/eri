@@ -94,19 +94,40 @@ public final class ERIFilesExtension: NSObject, NSFileProviderReplicatedExtensio
     private func probe(attempt: Int) {
         guard attempt < OfflineLatch.maxAttempts else { _ = offline.clear(); return }   // give up: the host's next round and the system's retries remain
         queue.asyncAfter(deadline: .now() + OfflineLatch.delay(attempt: attempt)) { [self] in
-            guard let backend else { _ = offline.clear(); return }
-            var reachable = true
-            do { _ = try backend.spaceState() } catch { reachable = !OfflineLatch.isUnreachable(error) }   // a refusal is an answer
-            if reachable {
-                if offline.clear() {
-                    manager?.signalErrorResolved(NSFileProviderError(.serverUnreachable)) { _ in }
-                    manager?.signalEnumerator(for: .workingSet) { _ in }
-                    manager?.signalEnumerator(for: .rootContainer) { _ in }
-                    stateLock.lock(); let open = openFolders; stateLock.unlock()
-                    for f in open { manager?.signalEnumerator(for: f) { _ in } }   // the screen showing the error reloads now
-                }
-            } else { probe(attempt: attempt + 1) }
+            guard backend != nil else { _ = offline.clear(); return }
+            if !resolveIfReachable() { probe(attempt: attempt + 1) }
         }
+    }
+
+    /// One look at the server. When it answers (a refusal is an answer too), the system is told that what it holds as an error is resolved and every
+    /// screen that may show it is asked to load again. "Syncing Paused" in the Files app is the system's back-off after `serverUnreachable`: it
+    /// lasts until the provider calls `signalErrorResolved` (or the person taps Try Again), so this is what lifts it.
+    @discardableResult
+    private func resolveIfReachable() -> Bool {
+        guard let backend else { return true }
+        var reachable = true
+        do { _ = try backend.spaceState() } catch { reachable = !OfflineLatch.isUnreachable(error) }
+        guard reachable else { return false }
+        if offline.clear() {
+            manager?.signalErrorResolved(NSFileProviderError(.serverUnreachable)) { _ in }
+            manager?.signalErrorResolved(NSFileProviderError(.cannotSynchronize)) { _ in }
+            manager?.signalEnumerator(for: .workingSet) { _ in }
+            manager?.signalEnumerator(for: .rootContainer) { _ in }
+            #if os(iOS)
+            manager?.signalEnumerator(for: .trashContainer) { _ in }
+            #endif
+            stateLock.lock(); let open = openFolders; stateLock.unlock()
+            for f in open { manager?.signalEnumerator(for: f) { _ in } }   // the screen showing the error reloads now
+        }
+        return true
+    }
+
+    /// The system is asking for an enumerator while an outage is recorded: the person is looking, so look now instead of waiting for the next probe.
+    private func probeNowIfFailing() {
+        #if os(iOS)
+        guard offline.isFailing else { return }
+        queue.async { [self] in resolveIfReachable() }
+        #endif
     }
 
     /// A folder was opened in the Files app: the one moment the extension knows the person is looking. Ask the system to look for changes
@@ -142,9 +163,8 @@ public final class ERIFilesExtension: NSObject, NSFileProviderReplicatedExtensio
         let p = Progress(totalUnitCount: 1)
         run { [self] in
             #if os(iOS)
-            if TrashIdentifier.entry(identifier.rawValue) != nil {
-                if let t = trashView.item(identifier.rawValue) ?? (try? loadTrash(need()))?.first(where: { $0.identifier == identifier.rawValue }) { completionHandler(ERITrashItem(t, writable: caps.contains(.deleting)), nil) }
-                else { completionHandler(nil, NSFileProviderError(.noSuchItem)) }
+            if let n = TrashIdMap.resolve(identifier.rawValue, in: state) {
+                if let t = trashItem(n) { completionHandler(shownTrashItem(t), nil) } else { completionHandler(nil, NSFileProviderError(.noSuchItem)) }
                 p.completedUnitCount = 1; return
             }
             #endif
@@ -174,6 +194,7 @@ public final class ERIFilesExtension: NSObject, NSFileProviderReplicatedExtensio
     public func enumerator(for c: NSFileProviderItemIdentifier, request: NSFileProviderRequest) throws -> NSFileProviderEnumerator {
         let be: HTTPBackend
         do { be = try need() } catch { throw fail(error) }   // an NSFileProviderError, never a bare code: the system shows the reason instead of an empty folder
+        probeNowIfFailing()
         _ = caps          // the role: from the last answer on disk, asked again in the background; the first ever answer is waited for
         let names = Set(be.config.keepDownloaded)
         let keep: @Sendable (Item) -> Bool = { $0.id != Item.rootId && names.contains($0.name) }
@@ -183,7 +204,7 @@ public final class ERIFilesExtension: NSObject, NSFileProviderReplicatedExtensio
         case .workingSet: return WorkingSetEnumerator(ERIEnumerator(backend: be, folder: Item.rootId, capabilities: caps, keep: keep, onError: onError))
         case .trashContainer:
             #if os(iOS)
-            return TrashEnumerator(backend: be, view: trashView, writable: caps.contains(.deleting), onError: onError)   // the server's trash
+            return TrashEnumerator(backend: be, view: trashView, writable: caps.contains(.deleting), state: state, onError: onError)   // the server's trash
             #else
             throw NSFileProviderError(.noSuchItem)
             #endif
@@ -252,10 +273,11 @@ public final class ERIFilesExtension: NSObject, NSFileProviderReplicatedExtensio
                         case .done:
                             // hand back the TRASH entry (its own id, parent the trash), and remember original id -> trash id: Recover and Delete
                             // arrive with whichever of the two the system holds
-                            if let path, let all = try? loadTrash(be), let mine = TrashIdMap.entry(forPath: path, in: all) {
-                                if let n = TrashIdentifier.entry(mine.identifier) { TrashIdMap.record(itemId, trashId: n, in: state) }
+                            if let path, let all = try? loadTrash(be), let mine = TrashIdMap.entry(forPath: path, in: all), let n = TrashIdentifier.entry(mine.identifier) {
+                                TrashIdMap.record(itemId, trashId: n, content: trashed.contentVersion, metadata: trashed.metadataVersion, in: state)
                                 trashView.replace(with: all)
-                                completionHandler(ERITrashItem(mine, writable: caps.contains(.deleting)), [], false, nil)
+                                // the SAME item the listing will show: original id, the versions it had, the trash as parent
+                                completionHandler(shownTrashItem(mine), [], false, nil)
                             } else {
                                 completionHandler(ERIFileProviderItem(trashed, capabilities: caps, keepDownloaded: false, parent: .trashContainer), [], false, nil)
                             }
@@ -324,12 +346,26 @@ public final class ERIFilesExtension: NSObject, NSFileProviderReplicatedExtensio
     private enum RemoveOutcome { case done, putBack(Item), failed(Error) }
 
     #if os(iOS)
+    /// The entry with this trash id, from what the system was last told or from the server.
+    private func trashItem(_ n: Int64) -> TrashItem? {
+        trashView.item(TrashIdentifier.of(n)) ?? (try? loadTrash(need()))?.first(where: { TrashIdentifier.entry($0.identifier) == n })
+    }
+
+    /// An entry as the listing shows it (original id and versions when the map knows them); remembers how it was shown.
+    private func shownTrashItem(_ t: TrashItem) -> ERITrashItem {
+        let i = ERITrashItem(t, writable: caps.contains(.deleting), map: TrashIdMap.load(state))
+        trashView.noteDisplay(t.identifier, as: i.itemIdentifier.rawValue)
+        return i
+    }
+
     /// "Recover" in "Recently Deleted": the server puts the entry back (its restore), and the restored item is handed to the system. A move
     /// anywhere else, or a rename, is refused: the trash is not a place to edit in.
     private func recoverFromTrash(_ trashId: Int64, changedFields: NSFileProviderItemFields, newParent: NSFileProviderItemIdentifier,
                                   done: @escaping (NSFileProviderItem?, Error?) -> Void) {
         do {
             let be = try need()
+            // the move to the trash arriving again for an item that is already there: the answer is the entry
+            if newParent == .trashContainer, let t = trashItem(trashId) { done(shownTrashItem(t), nil); return }
             guard changedFields.contains(.parentItemIdentifier), !changedFields.contains(.filename) else { done(nil, NSFileProviderError(.cannotSynchronize)); return }
             let target = newParent == .trashContainer ? TrashIdentifier.container : id(newParent)
             guard case .restore = TrashContainer(be).interpretMove(identifier: TrashIdentifier.of(trashId), toParent: target) else {
@@ -337,11 +373,11 @@ public final class ERIFilesExtension: NSObject, NSFileProviderReplicatedExtensio
             }
             guard let restored = try be.restoreTrashItem(trashId) else {
                 // restored, but the server did not describe the item: the next change round brings it; the entry is gone from the trash
-                trashView.forget(TrashIdentifier.of(trashId)); TrashIdMap.forget(trashId: trashId, in: state)
+                TrashIdMap.forget(trashId: trashId, in: state)
                 manager?.signalEnumerator(for: .trashContainer) { _ in }; manager?.signalEnumerator(for: .workingSet) { _ in }
                 done(nil, NSFileProviderError(.cannotSynchronize)); return
             }
-            trashView.forget(TrashIdentifier.of(trashId)); TrashIdMap.forget(trashId: trashId, in: state)
+            TrashIdMap.forget(trashId: trashId, in: state)
             manager?.signalEnumerator(for: .trashContainer) { _ in }
             manager?.signalEnumerator(for: .workingSet) { _ in }
             done(wrap(restored), nil)
@@ -362,7 +398,7 @@ public final class ERIFilesExtension: NSObject, NSFileProviderReplicatedExtensio
             if let left = try? loadTrash(be), left.contains(where: { TrashIdentifier.entry($0.identifier) == trashId }) {
                 note("purge", BackendErrorCode.internal); done(NSFileProviderError(.cannotSynchronize)); return
             }
-            trashView.forget(TrashIdentifier.of(trashId)); TrashIdMap.forget(trashId: trashId, in: state)
+            TrashIdMap.forget(trashId: trashId, in: state)
             manager?.signalEnumerator(for: .trashContainer) { _ in }
             done(nil)
         } catch { note("purge", error); done(fail(error)) }

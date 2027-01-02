@@ -21,7 +21,13 @@ public func loadTrash(_ backend: TrashBackend, pageSize: Int = 200, cap: Int = 1
 public final class TrashView: @unchecked Sendable {
     private let lock = NSLock()
     private var known: [String: TrashItem]?
+    private var display: [String: String] = [:]
     public init() {}
+
+    /// The identifier the system knows an entry by (the item's original id, or the entry's own id): remembered when the entry is shown, so
+    /// that its removal is reported with the SAME id even after the map forgot the pair.
+    public func noteDisplay(_ entryIdentifier: String, as shown: String) { lock.lock(); display[entryIdentifier] = shown; lock.unlock() }
+    public func shownID(_ entryIdentifier: String) -> String { lock.lock(); defer { lock.unlock() }; return display[entryIdentifier] ?? entryIdentifier }
 
     /// The current trash replaces what was known. `nil`: there was no baseline (the caller answers "anchor expired"); otherwise the entries that are
     /// new or changed, and the identifiers that are gone.
@@ -49,14 +55,22 @@ public struct TrashIdMap: Codable, Equatable, Sendable {
     public static let cap = 500
     public private(set) var order: [String] = []
     public private(set) var ids: [String: Int64] = [:]
+    /// `[content, metadata]` version strings the item had when it was deleted: the trash entry is shown with the SAME versions, so the system
+    /// sees one item that moved, not a new one.
+    public private(set) var versions: [String: [String]] = [:]
     public init() {}
-    public func lookup(_ original: String) -> Int64? { ids[original] }
-    public mutating func set(_ original: String, trashId: Int64) {
-        if ids[original] != nil { order.removeAll { $0 == original } }
-        order.append(original); ids[original] = trashId
-        while order.count > Self.cap { ids[order.removeFirst()] = nil }
+    public func original(forTrashId n: Int64) -> String? { order.last { ids[$0] == n } }
+    public func itemVersions(_ original: String) -> (content: String, metadata: String)? {
+        guard let v = versions[original], v.count == 2 else { return nil }
+        return (v[0], v[1])
     }
-    public mutating func remove(_ original: String) { ids[original] = nil; order.removeAll { $0 == original } }
+    public func lookup(_ original: String) -> Int64? { ids[original] }
+    public mutating func set(_ original: String, trashId: Int64, content: String = "", metadata: String = "") {
+        if ids[original] != nil { order.removeAll { $0 == original } }
+        order.append(original); ids[original] = trashId; versions[original] = [content, metadata]
+        while order.count > Self.cap { let o = order.removeFirst(); ids[o] = nil; versions[o] = nil }
+    }
+    public mutating func remove(_ original: String) { ids[original] = nil; versions[original] = nil; order.removeAll { $0 == original } }
     /// Drops every pair that points at this trash entry (it was recovered or deleted for good).
     public mutating func remove(trashId: Int64) { for (k, v) in ids where v == trashId { remove(k) } }
 
@@ -65,9 +79,16 @@ public struct TrashIdMap: Codable, Equatable, Sendable {
         if let n = TrashIdentifier.entry(identifier) { return n }
         return state?.read(file, as: TrashIdMap.self)?.lookup(identifier)
     }
-    public static func record(_ original: String, trashId: Int64, in state: StateDir?) {
+    public static func record(_ original: String, trashId: Int64, content: String = "", metadata: String = "", in state: StateDir?) {
         var m = state?.read(file, as: TrashIdMap.self) ?? TrashIdMap()
-        m.set(original, trashId: trashId); state?.write(file, m)
+        m.set(original, trashId: trashId, content: content, metadata: metadata); state?.write(file, m)
+    }
+    public static func load(_ state: StateDir?) -> TrashIdMap { state?.read(file, as: TrashIdMap.self) ?? TrashIdMap() }
+
+    /// How the system sees an entry: the original item's id and versions when known (the trash entry IS the item that moved), else the entry's own.
+    public static func identity(of entry: TrashItem, in map: TrashIdMap) -> (id: String, content: String, metadata: String) {
+        if let n = TrashIdentifier.entry(entry.identifier), let o = map.original(forTrashId: n), let v = map.itemVersions(o) { return (o, v.content, v.metadata) }
+        return (entry.identifier, entry.identifier, entry.identifier)
     }
     public static func forget(trashId: Int64, in state: StateDir?) {
         guard var m = state?.read(file, as: TrashIdMap.self) else { return }
