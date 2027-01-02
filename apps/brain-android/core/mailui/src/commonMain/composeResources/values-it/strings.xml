@@ -525,13 +525,13 @@
     <string name="filing_failed">Non riesco a preparare i file (%1$s).</string>
     <string name="filing_none">Nessun allegato di questo messaggio si può salvare.</string>
     <string name="filing_skipped">Alcuni allegati non sono proposti: non sono documenti.</string>
-    <string name="filing_to_sort">Da smistare</string>
+    <string name="filing_to_sort">Da sistemare</string>
     <string name="filing_other">Un'altra cartella</string>
     <string name="filing_save_one">Salva</string>
     <string name="filing_save_all">Salva tutti</string>
     <string name="filing_saving">Salvo…</string>
     <string name="filing_saved_in">Salvato in %1$s</string>
-    <string name="filing_saved_sort">Salvato in Da smistare. ERI proporrà il posto giusto.</string>
+    <string name="filing_saved_sort">Salvato in Da sistemare. ERI proporrà il posto giusto.</string>
     <string name="filing_saved_twin">Lo stesso file c'era già: nessuna seconda copia.</string>
     <string name="filing_undo">Annulla</string>
     <string name="filing_row_failed">Non salvato (%1$s).</string>

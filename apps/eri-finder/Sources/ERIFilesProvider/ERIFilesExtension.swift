@@ -27,6 +27,10 @@ public final class ERIFilesExtension: NSObject, NSFileProviderReplicatedExtensio
     private var roleAt = Date.distantPast, roleKnown = false
     private let deleteGuard: DeleteGuard
     private let recorder = GuardRecorder()
+    private let openRefresh = RefreshThrottle(interval: 20)   // at most one change round per 20 s when folders are opened
+    private let offline = OfflineLatch()
+    private let trashView = TrashView()           // what "Recently Deleted" was last told (iOS)
+    private var openFolders: [NSFileProviderItemIdentifier] = []   // the last folders a person opened: told to reload when the server is back
     private var roleFile: String { "role-\(domain.identifier.rawValue).json" }
 
     public required init(domain: NSFileProviderDomain) {
@@ -75,6 +79,65 @@ public final class ERIFilesExtension: NSObject, NSFileProviderReplicatedExtensio
     private func device() -> String { backend?.config.deviceName ?? "Mac" }
 
     private func run(_ work: @escaping () -> Void) { queue.async(execute: work) }
+
+    // MARK: offline
+
+    /// Every error the system is handed goes through here: it is mapped, and the first offline one starts a few probes, so that when the
+    /// server answers again the system is told at once (`signalErrorResolved`) instead of after its own, slower, retry.
+    private func fail(_ error: Error) -> NSError {
+        #if os(iOS)
+        if offline.noteFailure(error) { probe(attempt: 0) }   // iOS only: the Mac host has its own poller and resolves the errors itself
+        #endif
+        return mapError(error)
+    }
+
+    private func probe(attempt: Int) {
+        guard attempt < OfflineLatch.maxAttempts else { _ = offline.clear(); return }   // give up: the host's next round and the system's retries remain
+        queue.asyncAfter(deadline: .now() + OfflineLatch.delay(attempt: attempt)) { [self] in
+            guard backend != nil else { _ = offline.clear(); return }
+            if !resolveIfReachable() { probe(attempt: attempt + 1) }
+        }
+    }
+
+    /// One look at the server. When it answers (a refusal is an answer too), the system is told that what it holds as an error is resolved and every
+    /// screen that may show it is asked to load again. "Syncing Paused" in the Files app is the system's back-off after `serverUnreachable`: it
+    /// lasts until the provider calls `signalErrorResolved` (or the person taps Try Again), so this is what lifts it.
+    @discardableResult
+    private func resolveIfReachable() -> Bool {
+        guard let backend else { return true }
+        var reachable = true
+        do { _ = try backend.spaceState() } catch { reachable = !OfflineLatch.isUnreachable(error) }
+        guard reachable else { return false }
+        if offline.clear() {
+            manager?.signalErrorResolved(NSFileProviderError(.serverUnreachable)) { _ in }
+            manager?.signalErrorResolved(NSFileProviderError(.cannotSynchronize)) { _ in }
+            manager?.signalEnumerator(for: .workingSet) { _ in }
+            manager?.signalEnumerator(for: .rootContainer) { _ in }
+            #if os(iOS)
+            manager?.signalEnumerator(for: .trashContainer) { _ in }
+            #endif
+            stateLock.lock(); let open = openFolders; stateLock.unlock()
+            for f in open { manager?.signalEnumerator(for: f) { _ in } }   // the screen showing the error reloads now
+        }
+        return true
+    }
+
+    /// The system is asking for an enumerator while an outage is recorded: the person is looking, so look now instead of waiting for the next probe.
+    private func probeNowIfFailing() {
+        #if os(iOS)
+        guard offline.isFailing else { return }
+        queue.async { [self] in resolveIfReachable() }
+        #endif
+    }
+
+    /// A folder was opened in the Files app: the one moment the extension knows the person is looking. Ask the system to look for changes
+    /// (the working set asks the server what moved since its anchor). Throttled; nothing runs while no folder is opened.
+    private func refreshOnOpen() {
+        #if os(iOS)   // the Mac host's long-lived poller already signals this domain when the server moves
+        guard openRefresh.admit() else { return }
+        run { [self] in manager?.signalEnumerator(for: .workingSet) { _ in } }
+        #endif
+    }
     private func note(_ op: String, _ error: Error) {
         let code = (error as? BackendErrorCode)?.rawValue ?? "system"
         state?.write("ext-last-error.json", ExtensionNote(op: op, code: code))
@@ -99,7 +162,13 @@ public final class ERIFilesExtension: NSObject, NSFileProviderReplicatedExtensio
     public func item(for identifier: NSFileProviderItemIdentifier, request: NSFileProviderRequest, completionHandler: @escaping (NSFileProviderItem?, Error?) -> Void) -> Progress {
         let p = Progress(totalUnitCount: 1)
         run { [self] in
-            do { completionHandler(wrap(try need().item(id(identifier))), nil) } catch { completionHandler(nil, mapError(error)) }
+            #if os(iOS)
+            if let n = TrashIdMap.resolve(identifier.rawValue, in: state) {
+                if let t = trashItem(n) { completionHandler(shownTrashItem(t), nil) } else { completionHandler(nil, NSFileProviderError(.noSuchItem)) }
+                p.completedUnitCount = 1; return
+            }
+            #endif
+            do { completionHandler(wrap(try need().item(id(identifier))), nil) } catch { completionHandler(nil, fail(error)) }
             p.completedUnitCount = 1
         }
         return p
@@ -117,20 +186,32 @@ public final class ERIFilesExtension: NSObject, NSFileProviderReplicatedExtensio
                 if !r.etag.isEmpty { it = it.atContentVersion(r.etag) }   // the bytes we hand over are THIS version, whatever the server holds now
                 p.completedUnitCount = 100
                 completionHandler(dest, wrap(it), nil)
-            } catch { note("fetch", error); completionHandler(nil, nil, mapError(error)) }
+            } catch { note("fetch", error); completionHandler(nil, nil, fail(error)) }
         }
         return p
     }
 
     public func enumerator(for c: NSFileProviderItemIdentifier, request: NSFileProviderRequest) throws -> NSFileProviderEnumerator {
-        let be = try need()
+        let be: HTTPBackend
+        do { be = try need() } catch { throw fail(error) }   // an NSFileProviderError, never a bare code: the system shows the reason instead of an empty folder
+        probeNowIfFailing()
         _ = caps          // the role: from the last answer on disk, asked again in the background; the first ever answer is waited for
         let names = Set(be.config.keepDownloaded)
         let keep: @Sendable (Item) -> Bool = { $0.id != Item.rootId && names.contains($0.name) }
+        // a listing that fails is recorded (`ext-last-error.json`: what the listing saw, for support) and counts as an outage too
+        let onError: @Sendable (Error) -> Void = { [weak self] e in self?.note("list", e); _ = self?.fail(e) }
         switch c {
-        case .workingSet: return WorkingSetEnumerator(ERIEnumerator(backend: be, folder: Item.rootId, capabilities: caps, keep: keep))
-        case .trashContainer: throw NSFileProviderError(.noSuchItem)
-        default: return ERIEnumerator(backend: be, folder: id(c), capabilities: caps, keep: keep)
+        case .workingSet: return WorkingSetEnumerator(ERIEnumerator(backend: be, folder: Item.rootId, capabilities: caps, keep: keep, onError: onError))
+        case .trashContainer:
+            #if os(iOS)
+            return TrashEnumerator(backend: be, view: trashView, writable: caps.contains(.deleting), state: state, onError: onError)   // the server's trash
+            #else
+            throw NSFileProviderError(.noSuchItem)
+            #endif
+        default:
+            stateLock.lock(); openFolders.removeAll { $0 == c }; openFolders.append(c); if openFolders.count > 5 { openFolders.removeFirst() }; stateLock.unlock()
+            refreshOnOpen()
+            return ERIEnumerator(backend: be, folder: id(c), capabilities: caps, keep: keep, onError: onError)
         }
     }
 
@@ -158,7 +239,7 @@ public final class ERIFilesExtension: NSObject, NSFileProviderReplicatedExtensio
                     created = try createFileTolerant(be, parent: parent, name: t.filename, file: file!, mayAlreadyExist: options.contains(.mayAlreadyExist), device: device())
                 }
                 completionHandler(wrap(created), [], false, nil)
-            } catch { note("create", error); completionHandler(nil, [], false, mapError(error)) }
+            } catch { note("create", error); completionHandler(nil, [], false, fail(error)) }
             p.completedUnitCount = 1
         }
         return p
@@ -167,11 +248,50 @@ public final class ERIFilesExtension: NSObject, NSFileProviderReplicatedExtensio
     public func modifyItem(_ item: NSFileProviderItem, baseVersion version: NSFileProviderItemVersion, changedFields: NSFileProviderItemFields, contents newContents: URL?, options: NSFileProviderModifyItemOptions = [], request: NSFileProviderRequest, completionHandler: @escaping (NSFileProviderItem?, NSFileProviderItemFields, Bool, Error?) -> Void) -> Progress {
         let p = Progress(totalUnitCount: 1)
         run { [self] in
+            #if os(iOS)
+            // the entry's own id, or the id the item had before it was deleted (the system may come back with either): BEFORE any server lookup
+            if let trashId = TrashIdMap.resolve(item.itemIdentifier.rawValue, in: state) {
+                recoverFromTrash(trashId, changedFields: changedFields, newParent: item.parentItemIdentifier) { item, error in
+                    completionHandler(item, [], false, error); p.completedUnitCount = 1
+                }
+                return
+            }
+            #endif
             do {
                 let be = try need()
                 _ = caps
                 let itemId = id(item.itemIdentifier)
                 var current = try be.item(itemId)
+                #if os(iOS)
+                // "Delete" in the Files app on iOS is a move to the system's trash (`allowsTrashing`). The server has a trash of its own, and a
+                // delete lands there: the same guarded delete as `deleteItem`, and the item is handed back as trashed so the system lets it go.
+                if changedFields.contains(.parentItemIdentifier), item.parentItemIdentifier == .trashContainer {
+                    let trashed = current
+                    let path = (try? be.pathOf(itemId))?.joined(separator: "/")
+                    removeOnServer(item.itemIdentifier, version: version) { [self] outcome in
+                        switch outcome {
+                        case .done:
+                            // hand back the TRASH entry (its own id, parent the trash), and remember original id -> trash id: Recover and Delete
+                            // arrive with whichever of the two the system holds
+                            if let path, let all = try? loadTrash(be), let mine = TrashIdMap.entry(forPath: path, in: all), let n = TrashIdentifier.entry(mine.identifier) {
+                                TrashIdMap.record(itemId, trashId: n, content: trashed.contentVersion, metadata: trashed.metadataVersion, in: state)
+                                trashView.replace(with: all)
+                                // the SAME item the listing will show: original id, the versions it had, the trash as parent
+                                completionHandler(shownTrashItem(mine), [], false, nil)
+                            } else {
+                                completionHandler(ERIFileProviderItem(trashed, capabilities: caps, keepDownloaded: false, parent: .trashContainer), [], false, nil)
+                            }
+                            manager?.signalEnumerator(for: .trashContainer) { _ in }   // "Recently Deleted" lists it now
+                        // "Restore the files": `deletionRejected` is documented for `deleteItem` only, so a refused move to the trash hands the live
+                        // server item back, in its real place: the system sees the move undone and shows the item again
+                        case let .putBack(it): completionHandler(wrap(it), [], false, nil)
+                        case let .failed(e): completionHandler(nil, [], false, e)
+                        }
+                        p.completedUnitCount = 1
+                    }
+                    return
+                }
+                #endif
                 if changedFields.contains(.contents), let file = newContents, !current.isDir {
                     let base = String(data: version.contentVersion, encoding: .utf8) ?? ""
                     switch try replaceOrConflictCopy(be, id: itemId, baseEtag: base, file: file, device: device()) {
@@ -193,7 +313,7 @@ public final class ERIFilesExtension: NSObject, NSFileProviderReplicatedExtensio
                     current = try moveTolerant(be, id: itemId, toParent: parent, name: name, isDir: current.isDir, device: device())
                 }
                 completionHandler(wrap(current), [], false, nil)
-            } catch { note("modify", error); completionHandler(nil, [], false, mapError(error)) }
+            } catch { note("modify", error); completionHandler(nil, [], false, fail(error)) }
             p.completedUnitCount = 1
         }
         return p
@@ -202,54 +322,138 @@ public final class ERIFilesExtension: NSObject, NSFileProviderReplicatedExtensio
     public func deleteItem(identifier: NSFileProviderItemIdentifier, baseVersion version: NSFileProviderItemVersion, options: NSFileProviderDeleteItemOptions = [], request: NSFileProviderRequest, completionHandler: @escaping (Error?) -> Void) -> Progress {
         let p = Progress(totalUnitCount: 1)
         run { [self] in
-            do {
-                let be = try need()
-                let target = id(identifier)
-                // the mass-delete guard: what this call removes (a folder takes everything below it) against the recent deletions
-                // FAIL CLOSED: a lookup or a listing that does not answer is an error the system retries, never "weight 1"
-                let weight: Int
-                do {
-                    let it = try be.item(target)
-                    weight = it.isDir ? max(1, try countBelow(be, folder: target, cap: deleteGuard.policy.limit)) : 1
-                } catch BackendErrorCode.notFound {
-                    completionHandler(nil); p.completedUnitCount = 1; return   // already gone: that is what was asked
-                }
-                let allowed = state?.read("guard-allow.json", as: GuardAllow.self).map { Date(timeIntervalSince1970: $0.until) }
-                let space = domain.identifier.rawValue
-                // the person chose "Restore the files" after a trip: the system's retries of the refused deletes stay refused (they must not
-                // take away what was just brought back), and the latch is cleared so that a later, deliberate delete works
-                switch GuardResponse.decide(id: target, tripSince: deleteGuard.trippedSince, restore: state?.read("guard-restore.json", as: GuardRestore.self),
-                                            space: space, now: Date()) {
-                case .refuseRestored:
-                    // an explicit "this deletion is rejected": the system puts the item back on the disk (NSFileProviderError.h, deletionRejected)
-                    // ONE rejection per id is enough, and it is then out of the snapshot: a later delete of that item is a normal delete
-                    do { let it = try be.item(target); recorder.delivered(dir: state, id: target); completionHandler(NSError.fileProviderErrorForRejectedDeletion(of: wrap(it))) }
-                    catch BackendErrorCode.notFound { completionHandler(nil) }   // gone on the server meanwhile: nothing to bring back
-                    catch { completionHandler(mapError(error)) }
-                    p.completedUnitCount = 1; return
-                case .clearLatchThenEvaluate: deleteGuard.reset()
-                case .evaluate: break
-                }
-                if case .block = deleteGuard.admit(weight: weight, allowedUntil: allowed) {
-                    recorder.record(dir: state, guard: deleteGuard, space: space, id: target)   // count and ids together, under one lock
-                    manager?.signalEnumerator(for: .workingSet) { _ in }
-                    completionHandler(NSFileProviderError(.cannotSynchronize))   // the item stays on the server; nothing is sent
-                    p.completedUnitCount = 1
-                    return
-                }
-                if allowed != nil { state?.remove("guard-trip.json"); state?.remove("guard-refused.json") }
-                do { try be.delete(target, baseEtag: String(data: version.contentVersion, encoding: .utf8)) }
-                catch BackendErrorCode.notFound {}   // already gone: that is what was asked
-                completionHandler(nil)
-            } catch {
-                // a file that changed on the server since is NOT deleted (edit beats delete): the item comes back with the next change round
-                if (error as? BackendErrorCode) == .stale { manager?.signalEnumerator(for: .workingSet) { _ in } }
-                note("delete", error)
-                completionHandler(mapError(error))
+            #if os(iOS)
+            if let trashId = TrashIdMap.resolve(identifier.rawValue, in: state) {
+                purgeFromTrash(trashId, identifier: identifier) { e in completionHandler(e); p.completedUnitCount = 1 }
+                return
             }
-            p.completedUnitCount = 1
+            #endif
+            removeOnServer(identifier, version: version) { [self] outcome in
+                switch outcome {
+                case .done: completionHandler(nil)
+                // an explicit "this deletion is rejected": the system puts the item back on the disk (NSFileProviderError.h, deletionRejected)
+                case let .putBack(it): completionHandler(NSError.fileProviderErrorForRejectedDeletion(of: wrap(it)))
+                case let .failed(e): completionHandler(e)
+                }
+                p.completedUnitCount = 1
+            }
         }
         return p
+    }
+
+    /// What one guarded delete came to. `putBack`: the person restored after a stopped run, so the delete is refused and the system must bring the
+    /// item back; it carries the live server item. How that is told to the system depends on the call (a delete or a move to the trash).
+    private enum RemoveOutcome { case done, putBack(Item), failed(Error) }
+
+    #if os(iOS)
+    /// The entry with this trash id, from what the system was last told or from the server.
+    private func trashItem(_ n: Int64) -> TrashItem? {
+        trashView.item(TrashIdentifier.of(n)) ?? (try? loadTrash(need()))?.first(where: { TrashIdentifier.entry($0.identifier) == n })
+    }
+
+    /// An entry as the listing shows it (original id and versions when the map knows them); remembers how it was shown.
+    private func shownTrashItem(_ t: TrashItem) -> ERITrashItem {
+        let i = ERITrashItem(t, writable: caps.contains(.deleting), map: TrashIdMap.load(state))
+        trashView.noteDisplay(t.identifier, as: i.itemIdentifier.rawValue)
+        return i
+    }
+
+    /// "Recover" in "Recently Deleted": the server puts the entry back (its restore), and the restored item is handed to the system. A move
+    /// anywhere else, or a rename, is refused: the trash is not a place to edit in.
+    private func recoverFromTrash(_ trashId: Int64, changedFields: NSFileProviderItemFields, newParent: NSFileProviderItemIdentifier,
+                                  done: @escaping (NSFileProviderItem?, Error?) -> Void) {
+        do {
+            let be = try need()
+            // the move to the trash arriving again for an item that is already there: the answer is the entry
+            if newParent == .trashContainer, let t = trashItem(trashId) { done(shownTrashItem(t), nil); return }
+            guard changedFields.contains(.parentItemIdentifier), !changedFields.contains(.filename) else { done(nil, NSFileProviderError(.cannotSynchronize)); return }
+            let target = newParent == .trashContainer ? TrashIdentifier.container : id(newParent)
+            guard case .restore = TrashContainer(be).interpretMove(identifier: TrashIdentifier.of(trashId), toParent: target) else {
+                done(nil, NSFileProviderError(.cannotSynchronize)); return
+            }
+            guard let restored = try be.restoreTrashItem(trashId) else {
+                // restored, but the server did not describe the item: the next change round brings it; the entry is gone from the trash
+                TrashIdMap.forget(trashId: trashId, in: state)
+                manager?.signalEnumerator(for: .trashContainer) { _ in }; manager?.signalEnumerator(for: .workingSet) { _ in }
+                done(nil, NSFileProviderError(.cannotSynchronize)); return
+            }
+            TrashIdMap.forget(trashId: trashId, in: state)
+            manager?.signalEnumerator(for: .trashContainer) { _ in }
+            manager?.signalEnumerator(for: .workingSet) { _ in }
+            done(wrap(restored), nil)
+        } catch { note("recover", error); done(nil, fail(error)) }
+    }
+
+    /// "Delete" in "Recently Deleted": the entry goes for good. It is a deletion like any other for the mass-delete guard.
+    private func purgeFromTrash(_ trashId: Int64, identifier: NSFileProviderItemIdentifier, done: @escaping (Error?) -> Void) {
+        do {
+            let be = try need()
+            let allowed = state?.read("guard-allow.json", as: GuardAllow.self).map { Date(timeIntervalSince1970: $0.until) }
+            if case .block = deleteGuard.admit(weight: 1, allowedUntil: allowed) {
+                recorder.record(dir: state, guard: deleteGuard, space: domain.identifier.rawValue, id: identifier.rawValue)
+                done(NSFileProviderError(.cannotSynchronize)); return   // stays in the trash; nothing is sent
+            }
+            do { try be.purgeTrash(trashId) } catch BackendErrorCode.notFound {}   // already gone: that is what was asked
+            // the answer is checked, not assumed: an entry still in the trash is an error the system retries, never a silent "done"
+            if let left = try? loadTrash(be), left.contains(where: { TrashIdentifier.entry($0.identifier) == trashId }) {
+                note("purge", BackendErrorCode.internal); done(NSFileProviderError(.cannotSynchronize)); return
+            }
+            TrashIdMap.forget(trashId: trashId, in: state)
+            manager?.signalEnumerator(for: .trashContainer) { _ in }
+            done(nil)
+        } catch { note("purge", error); done(fail(error)) }
+    }
+    #endif
+
+    /// One delete, guard included. The server puts what it deletes in the trash of the space. Used by `deleteItem` and, on iOS, by a move to
+    /// the system's trash (`modifyItem` with the new parent `.trashContainer`), so both go through the same mass-delete guard.
+    /// Call it from the extension's queue: it blocks on the network.
+    private func removeOnServer(_ identifier: NSFileProviderItemIdentifier, version: NSFileProviderItemVersion, done finish: @escaping (RemoveOutcome) -> Void) {
+        let completionHandler: (Error?) -> Void = { finish($0.map { .failed($0) } ?? .done) }
+        do {
+            let be = try need()
+            let target = id(identifier)
+            // the mass-delete guard: what this call removes (a folder takes everything below it) against the recent deletions
+            // FAIL CLOSED: a lookup or a listing that does not answer is an error the system retries, never "weight 1"
+            let weight: Int
+            do {
+                let it = try be.item(target)
+                weight = it.isDir ? max(1, try countBelow(be, folder: target, cap: deleteGuard.policy.limit)) : 1
+            } catch BackendErrorCode.notFound {
+                completionHandler(nil); return   // already gone: that is what was asked
+            }
+            let allowed = state?.read("guard-allow.json", as: GuardAllow.self).map { Date(timeIntervalSince1970: $0.until) }
+            let space = domain.identifier.rawValue
+            // the person chose "Restore the files" after a trip: the system's retries of the refused deletes stay refused (they must not
+            // take away what was just brought back), and the latch is cleared so that a later, deliberate delete works
+            switch GuardResponse.decide(id: target, tripSince: deleteGuard.trippedSince, restore: state?.read("guard-restore.json", as: GuardRestore.self),
+                                        space: space, now: Date()) {
+            case .refuseRestored:
+                // an explicit "this deletion is rejected": the system puts the item back on the disk (NSFileProviderError.h, deletionRejected)
+                // ONE rejection per id is enough, and it is then out of the snapshot: a later delete of that item is a normal delete
+                do { let it = try be.item(target); recorder.delivered(dir: state, id: target); finish(.putBack(it)) }
+                catch BackendErrorCode.notFound { completionHandler(nil) }   // gone on the server meanwhile: nothing to bring back
+                catch { completionHandler(fail(error)) }
+                return
+            case .clearLatchThenEvaluate: deleteGuard.reset()
+            case .evaluate: break
+            }
+            if case .block = deleteGuard.admit(weight: weight, allowedUntil: allowed) {
+                recorder.record(dir: state, guard: deleteGuard, space: space, id: target)   // count and ids together, under one lock
+                manager?.signalEnumerator(for: .workingSet) { _ in }
+                completionHandler(NSFileProviderError(.cannotSynchronize))   // the item stays on the server; nothing is sent
+                return
+            }
+            if allowed != nil { state?.remove("guard-trip.json"); state?.remove("guard-refused.json") }
+            do { try be.delete(target, baseEtag: String(data: version.contentVersion, encoding: .utf8)) }
+            catch BackendErrorCode.notFound {}   // already gone: that is what was asked
+            completionHandler(nil)
+        } catch {
+            // a file that changed on the server since is NOT deleted (edit beats delete): the item comes back with the next change round
+            if (error as? BackendErrorCode) == .stale { manager?.signalEnumerator(for: .workingSet) { _ in } }
+            note("delete", error)
+            completionHandler(fail(error))
+        }
     }
 }
 #endif

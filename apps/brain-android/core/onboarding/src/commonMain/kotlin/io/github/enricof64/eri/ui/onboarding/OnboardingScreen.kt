@@ -287,21 +287,22 @@ fun OnboardingScreen(
                 unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
             )
             OutlinedTextField(
-                value = name, onValueChange = { name = it },
-                label = { Text(stringResource(Res.string.onboarding_profile_name)) }, placeholder = { Text(stringResource(Res.string.onboarding_profile_name_example)) },
-                leadingIcon = { Icon(Icons.Rounded.Person, null) },
-                singleLine = true, shape = MaterialTheme.shapes.medium, colors = fieldColors,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Spacer(Modifier.height(Space.md))
-            OutlinedTextField(
                 value = server, onValueChange = { server = it },
                 label = { Text(stringResource(Res.string.onboarding_server)) },
                 leadingIcon = { Icon(Icons.Rounded.Dns, null) },
                 supportingText = { Text(stringResource(Res.string.onboarding_server_hint)) },
                 singleLine = true, shape = MaterialTheme.shapes.medium, colors = fieldColors,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(Space.md))
+            // optional: left empty it is taken from the server's answer (the person's own name), see `BrainRepository.addProfile`
+            OutlinedTextField(
+                value = name, onValueChange = { name = it },
+                label = { Text(stringResource(Res.string.onboarding_profile_name)) }, placeholder = { Text(stringResource(Res.string.onboarding_profile_name_example)) },
+                leadingIcon = { Icon(Icons.Rounded.Person, null) },
+                singleLine = true, shape = MaterialTheme.shapes.medium, colors = fieldColors,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                 modifier = Modifier.fillMaxWidth(),
             )
             if (oidcApp != null && providers.isEmpty()) {

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="filing_title">To tidy</string>
+    <string name="filing_title">To sort</string>
     <string name="filing_blurb">%1$s suggests where new files belong. Nothing moves until you say yes.</string>
     <string name="filing_session">Weekly tidy-up</string>
     <string name="filing_close">Close</string>

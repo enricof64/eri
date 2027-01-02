@@ -31,11 +31,27 @@ public enum Connection {
     public static func load(domain: String, _ b: Bundle = .main) -> Loaded? {
         if let g = groups(b) {
             guard let state = stateDir(b), let s = state.read("settings.json", as: SharedSettings.self),
-                  let token = (try? KeychainTokenStore(.shared(accessGroup: g.keychainGroup)).read()) ?? nil else { return nil }
-            return Loaded(config: s.config(token: token, space: domain), state: state)
+                  let stored = (try? KeychainTokenStore(.shared(accessGroup: g.keychainGroup)).read()) ?? nil else { return nil }
+            return Loaded(config: s.config(token: filesToken(stored: stored, sessionURL: s.sessionURL), space: domain), state: state)
         }
         guard let url = testFile(b), let data = try? Data(contentsOf: url), let cfg = try? ServerConfig.parse(data) else { return nil }
         return Loaded(config: cfg, state: StateDir(url.deletingLastPathComponent()))
+    }
+
+    private static let minterLock = NSLock()
+    private static var minter: SessionMinter?   // guarded by minterLock
+
+    /// What goes to the Files host for the stored token. A device token (`erif_`), or settings without `session_url` (the Mac host): the
+    /// token itself. An ERI token (the iOS host): a session minted from it, held in memory until it is about to end. A mint that fails
+    /// answers an empty token: the request is then refused (401, `notAuthenticated`) or, offline, never leaves (`serverUnreachable`), and
+    /// the next 401 asks again through `HTTPBackend.tokenSource`, which calls `load` (at most one mint every 10 s).
+    static func filesToken(stored: String, sessionURL: String?) -> String {
+        guard let brain = sessionURL, !brain.isEmpty, !isDeviceToken(stored) else { return stored }
+        minterLock.lock()
+        let m: SessionMinter
+        if let held = minter, held.serves(brainURL: brain, eriToken: stored) { m = held } else { m = SessionMinter(brainURL: brain, eriToken: stored); minter = m }
+        minterLock.unlock()
+        return (try? m.token()) ?? ""
     }
 
     /// The onboarding's last step: remember the server address (App Group) and the token (shared keychain). Signed builds only.

@@ -132,7 +132,7 @@
     <string name="onboarding_confirm_no">Annulla</string>
     <string name="onboarding_new_profile">Nuovo profilo</string>
     <string name="onboarding_new_profile_hint">Un profilo è un token di ERI Brain con il suo scope.</string>
-    <string name="onboarding_profile_name">Nome del profilo</string>
+    <string name="onboarding_profile_name">Nome del profilo (facoltativo)</string>
     <string name="onboarding_profile_name_example">es. Anna</string>
     <string name="onboarding_server">Server</string>
     <string name="onboarding_server_hint">Indirizzo del tuo server ERI</string>

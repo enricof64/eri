@@ -1,0 +1,21 @@
+/* ERI Files nell'app File: la protezione dalle cancellazioni (docs/dev/eri-files-ios-provider.md sezione 6). %d è un numero di cancellazioni. */
+"guard.title" = "Cancellazioni fermate";
+"guard.body.one" = "1 cancellazione fermata. Questo file è ancora sul server.";
+"guard.body.many" = "%d cancellazioni fermate. Questi file sono ancora sul server.";
+"guard.restore" = "Ripristina i file";
+"guard.allow" = "Consenti la cancellazione...";
+"guard.later" = "Non ora";
+"guard.confirm.title.one" = "Cancellare davvero 1 elemento?";
+"guard.confirm.title.many" = "Cancellare davvero %d elementi?";
+"guard.confirm.body.one" = "Stai permettendo al server di cancellare 1 elemento. Va nel cestino dello spazio e da lì puoi riprenderlo.";
+"guard.confirm.body.many" = "Stai permettendo al server di cancellare %d elementi. Vanno nel cestino dello spazio e da lì puoi riprenderli.";
+"guard.confirm.allow" = "Consenti la cancellazione";
+"guard.confirm.cancel" = "Non consentire";
+"guard.restored.title" = "Sto riportando i file";
+"guard.restored.body" = "Tornano nell'app File fra qualche istante.";
+"guard.restorefailed.title" = "Non sono riuscito a ripristinare i file";
+"guard.restorefailed.body" = "Riprova fra un minuto. I file sono ancora al sicuro sul server.";
+"hint.title" = "Attiva ERI Files nell'app File";
+"hint.body" = "Apri File > Sfoglia > ... > Modifica, poi attiva ERI Files. Se compare già in Posizioni, è tutto a posto.";
+"hint.open" = "Apri File";
+"hint.dismiss" = "Ho capito";

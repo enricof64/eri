@@ -183,9 +183,14 @@ public struct Blake3: Sendable {
         defer { try? f.close() }
         var h = Blake3()
         while true {
-            let d = try f.read(upToCount: 1 << 20) ?? Data()
-            if d.isEmpty { break }
-            h.update(d)
+            // one autorelease pool per piece: the pieces are freed as we go, not when the whole file has been read (see `inAutoreleasePool`)
+            let finished: Bool = try inAutoreleasePool {
+                let d = try f.read(upToCount: 1 << 20) ?? Data()
+                if d.isEmpty { return true }
+                h.update(d)
+                return false
+            }
+            if finished { break }
         }
         return h.hexDigest()
     }

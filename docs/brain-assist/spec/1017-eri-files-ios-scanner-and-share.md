@@ -26,12 +26,12 @@ Brings to the iOS app the two things Android has: scanning paper into one PDF, a
   person picks a folder. With no signed-in profile the screen is not reached and the share stays in the inbox (forgotten after 3 days, spec 470).
 - Pure rules, shared and tested (`SharedToFiles`): a file name from the manifest must be one plain path component (no separator, no hidden
   name); shown names are cleaned; a web link becomes `<title or host>.url` containing an internet shortcut; at most 50 items per share.
-- Without the App Group (builds with no team, or `ERI_APP_GROUP=0`) there is no extension and nothing arrives.
+- Without the App Group (builds with no team) there is no extension and nothing arrives.
 
 ### 1017.3 Owner steps
 
 Register `group.io.github.enricof64.eri` on `io.github.enricof64.eri.files.ios` and on the new App ID `io.github.enricof64.eri.files.ios.share`;
-then drop `ERI_APP_GROUP=0` from the `files)` line of `apps/brain-ios/scripts/testflight.sh`.
+then regenerate their profiles. The `files)` line of `apps/brain-ios/scripts/testflight.sh` no longer sets `ERI_APP_GROUP=0`.
 
 ### 1017.4 Not verified
 

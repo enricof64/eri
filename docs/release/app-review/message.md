@@ -6,7 +6,7 @@
 
 ## Where to type the server address and the credentials
 
-On the first screen open *New profile* and fill the three fields: *Profile name* (anything), *Server* `<DEMO_ADDRESS>` (it must start with `https://`: the app accepts plain `http://` only for a LAN or VPN address) and *Token* (type it or use *Paste*: `<REVIEW_TOKEN>`), then tap *Connect*. The app talks to a **Matrix home server** for its chat list; the demo server version of this release does not include one, so the chat list is empty (see below).
+On the first screen open *New profile* and fill the fields: *Server* `<DEMO_ADDRESS>` (it must start with `https://`: the app accepts plain `http://` only for a LAN or VPN address), *Profile name* (optional: left empty it is taken from the server) and *Token* (type it or use *Paste*: `<REVIEW_TOKEN>`), then tap *Connect*. The app talks to a **Matrix home server** for its chat list; the demo server version of this release does not include one, so the chat list is empty (see below).
 
 Credentials: the block of the [review pack](README.md#the-credentials-block-the-same-in-every-app) (address `<DEMO_ADDRESS>`, token `<REVIEW_TOKEN>`).
 

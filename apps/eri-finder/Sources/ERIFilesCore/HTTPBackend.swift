@@ -486,18 +486,21 @@ public final class HTTPBackend: WritableBackend, @unchecked Sendable {
         defer { try? fh.close() }
         func discard() { if let u = sessionURL(key) { try? fm.removeItem(at: u) } }
         while offset < size {
-            try fh.seek(toOffset: UInt64(offset))
-            let piece = try fh.read(upToCount: min(pieceSize, Int(size - offset))) ?? Data()
-            if piece.isEmpty { throw BackendErrorCode.io }
-            var req = request("PATCH", "/uploads/\(s.id)", headers: ["Upload-Offset": String(offset), "Content-Type": "application/offset+octet-stream"])
-            req.httpBody = nil
-            let r = try run { done in session_upload(req, piece, done) }
-            if r.status == 409, let o = (Self.json(r)["error"] as? [String: Any]).flatMap({ ($0["current"] as? [String: Any])?["offset"] as? NSNumber })?.int64Value, o != offset {
-                offset = o; continue    // the server holds a different amount than we thought: believe it
+            // one autorelease pool per piece: the 4 MiB pieces are freed as we go, not when the whole file is sent (see `inAutoreleasePool`)
+            try inAutoreleasePool {
+                try fh.seek(toOffset: UInt64(offset))
+                let piece = try fh.read(upToCount: min(pieceSize, Int(size - offset))) ?? Data()
+                if piece.isEmpty { throw BackendErrorCode.io }
+                var req = request("PATCH", "/uploads/\(s.id)", headers: ["Upload-Offset": String(offset), "Content-Type": "application/offset+octet-stream"])
+                req.httpBody = nil
+                let r = try run { done in session_upload(req, piece, done) }
+                if r.status == 409, let o = (Self.json(r)["error"] as? [String: Any]).flatMap({ ($0["current"] as? [String: Any])?["offset"] as? NSNumber })?.int64Value, o != offset {
+                    offset = o; return    // the server holds a different amount than we thought: believe it
+                }
+                guard r.status == 204 || r.status == 200 else { if [400, 404, 410, 412].contains(r.status) { discard() }; try check(r); throw BackendErrorCode.internal }
+                guard let o = r.headers["upload-offset"].flatMap({ Int64($0) }), o > offset else { throw BackendErrorCode.transport }
+                offset = o
             }
-            guard r.status == 204 || r.status == 200 else { if [400, 404, 410, 412].contains(r.status) { discard() }; try check(r); throw BackendErrorCode.internal }
-            guard let o = r.headers["upload-offset"].flatMap({ Int64($0) }), o > offset else { throw BackendErrorCode.transport }
-            offset = o
         }
         let r = try call("POST", "/uploads/\(s.id)/commit")
         if r.status != 200 && r.status != 201 { if [400, 404, 409, 410, 412].contains(r.status) { discard() }; try check(r); throw BackendErrorCode.internal }
@@ -513,7 +516,7 @@ public final class HTTPBackend: WritableBackend, @unchecked Sendable {
     // MARK: writes
 
     /// The path of an item in the space: one request (the server's `path`), or a walk up the folders from a server that does not send it.
-    func pathOf(_ id: String) throws -> [String] {
+    public func pathOf(_ id: String) throws -> [String] {
         if id == Item.rootId { return [] }
         if let p = try itemAndPath(id).path { return p }
         var parts: [String] = [], cur = id, hops = 0
@@ -592,5 +595,28 @@ public final class HTTPBackend: WritableBackend, @unchecked Sendable {
             op["base_content_rev"] = rev
         }
         _ = try opsOne(op)
+    }
+}
+
+// MARK: the server trash (docs/dev/eri-files-ios-provider.md section 6)
+
+extension HTTPBackend: TrashBackend {
+    public func trashPage(offset: Int, limit: Int) throws -> TrashPage {
+        let r = try call("GET", "/trash", query: [("limit", String(limit)), ("offset", String(offset))])
+        try check(r)
+        return try TrashWire.parse(r.body)
+    }
+
+    /// Puts an entry back (the server's own `restore` operation, so it lands where the server decides: its former place) and answers the
+    /// restored item when the server describes it.
+    @discardableResult
+    public func restoreTrashItem(_ id: Int64) throws -> Item? { try opsOne(["op": "restore", "trash_id": id]) }
+
+    public func restoreTrash(_ id: Int64) throws { _ = try restoreTrashItem(id) }
+
+    public func purgeTrash(_ id: Int64) throws {
+        let r = try call("DELETE", "/trash/\(id)")
+        try check(r)
+        forgetListings()
     }
 }

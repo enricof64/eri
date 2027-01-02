@@ -1,0 +1,21 @@
+/* ERI Files in the Files app: the delete guard (docs/dev/eri-files-ios-provider.md section 6). %d is a number of deletions. */
+"guard.title" = "Deletions stopped";
+"guard.body.one" = "1 deletion stopped. This file is still on the server.";
+"guard.body.many" = "%d deletions stopped. These files are still on the server.";
+"guard.restore" = "Restore the files";
+"guard.allow" = "Allow the deletion...";
+"guard.later" = "Not now";
+"guard.confirm.title.one" = "Delete 1 item for real?";
+"guard.confirm.title.many" = "Delete %d items for real?";
+"guard.confirm.body.one" = "You are allowing the server to delete 1 item. It goes to the trash of the space, and you can take it back from there.";
+"guard.confirm.body.many" = "You are allowing the server to delete %d items. They go to the trash of the space, and you can take them back from there.";
+"guard.confirm.allow" = "Allow the deletion";
+"guard.confirm.cancel" = "Do not allow";
+"guard.restored.title" = "Bringing the files back";
+"guard.restored.body" = "They come back in the Files app in a few moments.";
+"guard.restorefailed.title" = "Could not restore the files";
+"guard.restorefailed.body" = "Try again in a minute. The files are still safe on the server.";
+"hint.title" = "Turn on ERI Files in the Files app";
+"hint.body" = "Open Files > Browse > ... > Edit, then switch on ERI Files. If it is already listed under Locations, you are done.";
+"hint.open" = "Open Files";
+"hint.dismiss" = "Got it";

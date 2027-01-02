@@ -26,8 +26,9 @@ case "$APP" in
   chat)  NAME=ERIChat;  BUNDLE=io.github.enricof64.eri.chat.ios;  EXTRAS="share widgets nse" ;;
   note)  NAME=ERINote;  BUNDLE=io.github.enricof64.eri.notes.ios; EXTRAS="share widgets nse" ;;
   task)  NAME=ERITask;  BUNDLE=io.github.enricof64.eri.tasks.ios; EXTRAS="share widgets nse" ;;
-  # ERI Files and ERI Finance: no push, no App Group, no extensions (generate-xcodeproj.rb `push: false`), so the profile needs no capability
-  files)   NAME=ERIFiles;   BUNDLE=io.github.enricof64.eri.files.ios;   EXTRAS=""; export ERI_PUSH=0 ERI_APP_GROUP=0 ;;
+  # ERI Files: no push; the App Group on the app, the share extension (spec 1017) and the File Provider extension (ERI Files as locations of
+  # the Files app, docs/dev/eri-files-ios-provider.md): three profiles, each carrying the group. ERI Finance: no push, no group, no extensions.
+  files)   NAME=ERIFiles;   BUNDLE=io.github.enricof64.eri.files.ios;   EXTRAS="share provider"; export ERI_PUSH=0 ;;
   finance) NAME=ERIFinance; BUNDLE=io.github.enricof64.eri.finance.ios; EXTRAS=""; export ERI_PUSH=0 ERI_APP_GROUP=0 ;;
   *) echo "usage: $0 <brain|chat|note|task|files|finance> <archive|export|check|validate|upload>" >&2; exit 2 ;;
 esac
@@ -221,8 +222,8 @@ expected_entitlements() {   # $1 = bundle id: the keys its profile must carry (s
   case "$bid" in
     *.ios)
       [ "${ERI_PUSH:-1}" = 0 ] || echo "aps-environment com.apple.developer.usernotifications.time-sensitive"
-      case " $EXTRAS " in *" share "*|*" widgets "*) [ "${ERI_APP_GROUP:-1}" = 0 ] || echo "com.apple.security.application-groups" ;; esac ;;
-    *.ios.share|*.ios.widgets)
+      case " $EXTRAS " in *" share "*|*" widgets "*|*" provider "*) [ "${ERI_APP_GROUP:-1}" = 0 ] || echo "com.apple.security.application-groups" ;; esac ;;
+    *.ios.share|*.ios.widgets|*.ios.provider)
       [ "${ERI_APP_GROUP:-1}" = 0 ] || echo "com.apple.security.application-groups" ;;
   esac
 }
@@ -244,7 +245,8 @@ sign_bundle() {   # $1 = bundle dir (.app or .appex), $2 = identity sha1
   # Host apps only (bundle id `...<name>.ios`): the share extension and the widgets never touch the login.
   case "$bid" in
     # SPEC 792: the Notification Service Extension reads the shared login only, so only the shared group
-    *.ios.nse)
+    # The File Provider extension of ERI Files reads the token its host stores in the shared group (Connection.swift): the same one group
+    *.ios.nse|*.ios.provider)
       local team; team="$(plutil -extract application-identifier raw -o - "$ent")"; team="${team%%.*}"
       plutil -replace keychain-access-groups -json "[\"$team.io.github.enricof64.eri.shared\"]" "$ent" ;;
     *.ios)

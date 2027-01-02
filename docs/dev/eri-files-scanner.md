@@ -282,9 +282,9 @@ internet shortcut (`<title or host>.url`). Pure rules (safe names, link detectio
 - iOS (spec 1017): the Kotlin is compiled for iOS on Linux (klib) and its pure parts are unit-tested; NOT verified without a Mac: the
   VisionKit camera at runtime (permission prompt, page quality, memory with many pages), the link step, the Share extension's Swift (never compiled
   here), the App Group, and the extension's behaviour on a device. The Ruby project-generator test was updated but not run (no Ruby on the server).
-- Owner steps for the Share extension: register the App Group `group.io.github.enricof64.eri` on the App IDs `io.github.enricof64.eri.files.ios`
-  and `io.github.enricof64.eri.files.ios.share` (create the second one), then remove `ERI_APP_GROUP=0` from the `files)` line of
-  `apps/brain-ios/scripts/testflight.sh`. Until then the TestFlight build of ERI Files has no extension (as before).
+- Owner step for the Share extension: register the App Group `group.io.github.enricof64.eri` on the App IDs `io.github.enricof64.eri.files.ios`
+  and `io.github.enricof64.eri.files.ios.share` and regenerate their profiles. The `ERI_APP_GROUP=0` workaround has been removed from the `files)`
+  line of `apps/brain-ios/scripts/testflight.sh` (Files now builds the share and File Provider extensions, `docs/dev/eri-files-ios-provider.md`).
 - A share that was shown and closed without choosing a folder leaves its copy in `shared-in/` until it is a week old.
 - No OCR or text layer in the PDF (the server pipeline reads the file after upload).
 - No curl or glare correction on Android.

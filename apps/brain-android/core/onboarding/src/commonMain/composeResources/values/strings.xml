@@ -132,7 +132,7 @@
     <string name="onboarding_confirm_no">Cancel</string>
     <string name="onboarding_new_profile">New profile</string>
     <string name="onboarding_new_profile_hint">A profile is an ERI Brain token with its scope.</string>
-    <string name="onboarding_profile_name">Profile name</string>
+    <string name="onboarding_profile_name">Profile name (optional)</string>
     <string name="onboarding_profile_name_example">e.g. Anna</string>
     <string name="onboarding_server">Server</string>
     <!-- eri-ok: ERI server (platform) -->
