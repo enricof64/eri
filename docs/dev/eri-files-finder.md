@@ -494,3 +494,35 @@ routes. **Not measured**: battery on the Mac (the request every 5 s is unchanged
 
 Verified: unit test `testA401WithANewStoredTokenRetriesOnceWithItAndTheSameTokenDoesNot` (one retry, with the new token, and it stays);
 the host compiles (type-checked on the Mac). **Not verified on a live domain** (needs the signed build: the shared keychain).
+
+## 14. Leaving the system cloud drive: check before you switch it off
+
+A folder that the system's cloud service keeps in sync (Desktop, Documents) may hold **placeholders**: files whose bytes are not on the
+disk. Copying or claiming such a folder silently skips them. So the order is fixed: **download, measure, compare, only then switch the
+cloud option off and claim the folder.** The tool is `apps/eri-finder/scripts/folder-manifest.py` (Python 3 standard library; it uses the
+`blake3` module or `b3sum` when one is installed, else a slow pure Python hash). It never writes to the folder or to the server: `scan`
+writes one local manifest, `compare` only sends `GET` requests. Logs carry counts and the verdict; names live only in files that the
+script writes with mode 0600.
+
+1. **Back up the Mac first.** Nothing below replaces a backup.
+2. **Download every placeholder.** In Finder, select the folder, choose "Download Now" (or the equivalent of your system version), and
+   wait until nothing is waiting. A scan lists the placeholders it meets and the verdict will not pass until there are none:
+   `folder-manifest.py scan ~/Documents --out before.json`. Repeat steps 2 and 3 until it reports `placeholders: 0`.
+3. **Make the manifest** (count, bytes, BLAKE3 of every file) with the command above. Add `--dry-run` to only look at the numbers.
+4. **Switch the cloud option off for that folder and claim it in ERI Files.** Only after steps 2 and 3 are clean.
+5. **Compare with the space**, using a device token from the environment or a 0600 file (never on the command line):
+
+   ```
+   export ERI_FILES_TOKEN=...            # or: --token-file ~/.eri-token (chmod 600)
+   folder-manifest.py compare before.json --server https://files.example.org --space nova-docs --report diff.json
+   ```
+
+   `--tree-file` takes a listing saved earlier (`--save-tree`) instead of the network.
+6. **Read the verdict.**
+   * `PASS`: 0 missing, 0 different, 0 placeholders, 0 without a server hash. Files that exist only in the space are reported and do not
+     fail the check (another device may have added them); `--strict-extra` makes them fail.
+   * `NOT PASS`: do not delete anything on the Mac. `diff.json` (names, local only) says what to look at; fix it and compare again.
+   Exit code: 0 pass, 1 not pass, 2 an error (unreadable input, server unreachable).
+
+Not covered: folders and empty directories are not counted, links are not followed, `.DS_Store` is skipped, and names are compared after
+Unicode normalisation (NFC). Tags and extended attributes are not part of the manifest.
