@@ -1,0 +1,204 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# ERI Files Finder (apps/eri-finder, docs/dev/eri-files-finder.md): the SIGNED and NOTARIZED "ERI Files Finder.app" (menu bar host app +
+# File Provider extension) as a zip on a GitHub pre-release `finder-mac-v<version>` (a Release asset, with SHA256SUMS).
+#
+# MINUTES: macOS runners bill ~10x, so this runs ONLY by hand (workflow_dispatch), never on a PR or a push.
+# SECRETS (all in the `release` environment, required reviewer: one approval per run): APPLE_CERTIFICATE (Developer ID Application .p12,
+# base64), APPLE_CERTIFICATE_PASSWORD, APPLE_SIGNING_IDENTITY, APPLE_API_ISSUER, APPLE_API_KEY (key id), APPLE_API_KEY_CONTENT (the .p8 text),
+# and the two Developer ID provisioning profiles of the host and of the extension, base64:
+# MAC_PROFILE_FILES_HOST_DEVID_BASE64 and MAC_PROFILE_FILES_PROVIDER_DEVID_BASE64. The certificate lives in a throwaway keychain (random
+# password) deleted at the end and nothing is printed. NO unsigned fallback: a missing secret fails the run with a message naming it.
+# Steps: keychain > profiles > scripts/build-signed.sh in distribution mode (hardened runtime, timestamp, Developer ID entitlements) > verify >
+# zip with ditto > notarytool submit --wait > stapler staple > spctl assess > re-zip > Release.
+# Runner: macos-15 (arm64), fixed like files-mac-release.yml (CI_RUNNER names a Linux runner, used for the Release job).
+# ─────────────────────────────────────────────────────────────────────────────
+name: 🍎 Finder Mac release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag (finder-mac-vX.Y.Z)
+        required: true
+        default: finder-mac-v0.1.0
+        type: string
+      rebuild:
+        description: "Build again even if the Release already has the zip (default: skip)."
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: finder-mac-release-${{ inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Release (pre-release)
+    runs-on: ${{ fromJSON((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Create the pre-release (once)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          printf '%s' "$TAG" | grep -Eq '^finder-mac-v[0-9]+\.[0-9]+\.[0-9]+$' || { echo "tag must look like finder-mac-v1.2.3"; exit 1; }
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create "$TAG" --target "$GITHUB_SHA" --repo "$GITHUB_REPOSITORY" --prerelease --latest=false --title "ERI Files Finder ${TAG#finder-mac-v}" \
+              --notes "ERI Files Finder for the Mac (Apple silicon), signed with a Developer ID and notarized. Download ERI-Files-Finder-mac.zip, check it against SHA256SUMS, unzip, drag ERI Files Finder.app to Applications, open it, then switch the extension on in System Settings. Updates: download the next release the same way."
+
+  build:
+    name: Build, sign, notarize
+    needs: release
+    runs-on: macos-15
+    timeout-minutes: 60
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    # The secrets live in the `release` environment (required reviewer): the run waits here for one approval.
+    environment: release
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.tag }}
+    steps:
+      - name: Already on the Release?
+        id: have
+        shell: bash
+        run: |
+          if [ "${{ inputs.rebuild }}" != true ] && gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -qx "ERI-Files-Finder-mac.zip"; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"; echo "ERI-Files-Finder-mac.zip is already on $TAG (rebuild=false): nothing to do"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        if: steps.have.outputs.skip != 'true'
+        with:
+          persist-credentials: false
+      - name: Signing keychain and profiles (throwaway)
+        if: steps.have.outputs.skip != 'true'
+        shell: bash
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_CONTENT: ${{ secrets.APPLE_API_KEY_CONTENT }}
+          MAC_PROFILE_FILES_HOST_DEVID_BASE64: ${{ secrets.MAC_PROFILE_FILES_HOST_DEVID_BASE64 }}
+          MAC_PROFILE_FILES_PROVIDER_DEVID_BASE64: ${{ secrets.MAC_PROFILE_FILES_PROVIDER_DEVID_BASE64 }}
+        run: |
+          for v in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_API_ISSUER APPLE_API_KEY APPLE_API_KEY_CONTENT \
+                   MAC_PROFILE_FILES_HOST_DEVID_BASE64 MAC_PROFILE_FILES_PROVIDER_DEVID_BASE64; do
+            [ -n "${!v}" ] || { echo "::error::the secret $v is not set in the release environment: this workflow does not fall back to an unsigned build"; exit 1; }
+          done
+          KEYCHAIN_PASSWORD=$(openssl rand -base64 24)
+          echo "::add-mask::$KEYCHAIN_PASSWORD"
+          KEYCHAIN="$RUNNER_TEMP/eri-signing.keychain-db"
+          echo "KEYCHAIN_PATH=$KEYCHAIN" >> "$GITHUB_ENV"
+          printf '%s' "$APPLE_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/eri-cert.p12"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security import "$RUNNER_TEMP/eri-cert.p12" -P "$APPLE_CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN" >/dev/null
+          rm -f "$RUNNER_TEMP/eri-cert.p12"
+          security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" >/dev/null
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          # the identity hash (build-signed.sh compares it with the certificates listed in the profiles); it must be a Developer ID Application one
+          case "$APPLE_SIGNING_IDENTITY" in "Developer ID Application"*) ;; *) echo "::error::APPLE_SIGNING_IDENTITY is not a Developer ID Application identity"; exit 1;; esac
+          ID_HASH=$(security find-identity -v -p codesigning "$KEYCHAIN" | grep -F "\"$APPLE_SIGNING_IDENTITY\"" | head -1 | awk '{print $2}')
+          [ -n "$ID_HASH" ] || { echo "::error::the certificate does not contain the identity named in APPLE_SIGNING_IDENTITY"; exit 1; }
+          echo "ID_HASH=$ID_HASH" >> "$GITHUB_ENV"
+          KEYFILE="$RUNNER_TEMP/AuthKey_${APPLE_API_KEY}.p8"
+          ( umask 077; printf '%s' "$APPLE_API_KEY_CONTENT" > "$KEYFILE" )
+          echo "APPLE_API_KEY_PATH=$KEYFILE" >> "$GITHUB_ENV"
+          # the two Developer ID profiles; the team id is read from the host profile and masked before anything else can print it
+          HOST_PROFILE="$RUNNER_TEMP/finder-host.provisionprofile"; EXT_PROFILE="$RUNNER_TEMP/finder-provider.provisionprofile"
+          printf '%s' "$MAC_PROFILE_FILES_HOST_DEVID_BASE64" | base64 --decode > "$HOST_PROFILE"
+          printf '%s' "$MAC_PROFILE_FILES_PROVIDER_DEVID_BASE64" | base64 --decode > "$EXT_PROFILE"
+          for p in "$HOST_PROFILE" "$EXT_PROFILE"; do
+            security cms -D -i "$p" > "$RUNNER_TEMP/profile.plist" 2>/dev/null || { echo "::error::a provisioning profile secret is not a readable .provisionprofile"; exit 1; }
+            # a Developer ID profile has no provisioned devices (a development profile lists them)
+            ! plutil -extract ProvisionedDevices raw "$RUNNER_TEMP/profile.plist" >/dev/null 2>&1 || { echo "::error::a profile lists devices: it is a development profile, not Developer ID"; exit 1; }
+          done
+          security cms -D -i "$HOST_PROFILE" > "$RUNNER_TEMP/profile.plist"
+          TEAM=$(plutil -extract TeamIdentifier.0 raw "$RUNNER_TEMP/profile.plist")
+          rm -f "$RUNNER_TEMP/profile.plist"
+          [ -n "$TEAM" ] || { echo "::error::the host profile names no team"; exit 1; }
+          echo "::add-mask::$TEAM"
+          { echo "ERI_APPLE_TEAM=$TEAM"; echo "HOST_PROFILE=$HOST_PROFILE"; echo "EXT_PROFILE=$EXT_PROFILE"; } >> "$GITHUB_ENV"
+      - name: Build and sign (distribution mode)
+        if: steps.have.outputs.skip != 'true'
+        shell: bash
+        run: |
+          mkdir -p out build
+          ERI_DISTRIBUTION=1 ERI_VERSION="${TAG#finder-mac-v}" \
+            bash apps/eri-finder/scripts/build-signed.sh "$PWD/build" "$ID_HASH" "$HOST_PROFILE" "$EXT_PROFILE" 2>&1 | grep -v '^next:'
+          [ "${PIPESTATUS[0]}" = 0 ] || { echo "::error::the signed build failed (see above)"; exit 1; }
+      - name: Verify the signature and the entitlements
+        if: steps.have.outputs.skip != 'true'
+        shell: bash
+        run: |
+          app="build/ERI Files Finder.app"; appex="$app/Contents/PlugIns/Provider.appex"
+          codesign --verify --deep --strict --verbose=2 "$app" 2>&1 | sed -E 's/[A-Z0-9]{10}\./<team>./g'
+          for t in "$app" "$appex"; do
+            n=$(basename "$t")
+            ents=$(codesign -d --entitlements :- "$t" 2>/dev/null)
+            flags=$(codesign -dvv "$t" 2>&1)
+            echo "$flags" | grep -q "flags=.*runtime" || { echo "::error::$n: hardened runtime is missing"; exit 1; }
+            echo "$flags" | grep -q "^Authority=Developer ID Application" || { echo "::error::$n: not signed with Developer ID Application"; exit 1; }
+            echo "$flags" | grep -q "^Timestamp=" || { echo "::error::$n: no secure timestamp"; exit 1; }
+            echo "$ents" | grep -q "group.io.github.enricof64.eri" || { echo "::error::$n: the App Group entitlement is missing"; exit 1; }
+            echo "$ents" | grep -q "keychain-access-groups" || { echo "::error::$n: the keychain access group entitlement is missing"; exit 1; }
+            echo "$ents" | grep -q "get-task-allow" && { echo "::error::$n: get-task-allow present (debug build)"; exit 1; }
+            echo "$ents" | grep -q "com.apple.security.app-sandbox" || { echo "::error::$n: not sandboxed"; exit 1; }
+            echo "ok: $n (hardened runtime, timestamp, Developer ID, App Group, keychain group, no get-task-allow)"
+          done
+          [ -x "$app/Contents/MacOS/Host" ] && [ -x "$appex/Contents/MacOS/Provider" ] || { echo "::error::an executable is missing from the bundle"; exit 1; }
+      - name: Notarize and staple
+        if: steps.have.outputs.skip != 'true'
+        shell: bash
+        env:
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+        run: |
+          app="build/ERI Files Finder.app"
+          ditto -c -k --keepParent "$app" "$RUNNER_TEMP/submit.zip"
+          if ! xcrun notarytool submit "$RUNNER_TEMP/submit.zip" --key "$APPLE_API_KEY_PATH" --key-id "$APPLE_API_KEY" --issuer "$APPLE_API_ISSUER" --wait --output-format json > "$RUNNER_TEMP/notary.json"; then
+            cat "$RUNNER_TEMP/notary.json" || true; exit 1
+          fi
+          status=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("status",""))' "$RUNNER_TEMP/notary.json")
+          id=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("id",""))' "$RUNNER_TEMP/notary.json")
+          echo "notarization $id: $status"
+          if [ "$status" != "Accepted" ]; then
+            xcrun notarytool log "$id" --key "$APPLE_API_KEY_PATH" --key-id "$APPLE_API_KEY" --issuer "$APPLE_API_ISSUER" || true
+            echo "::error::Apple did not accept the app ($status): the log above says why"; exit 1
+          fi
+          xcrun stapler staple "$app"
+          xcrun stapler validate "$app"
+          spctl --assess --type execute -vv "$app"
+          # the zip that is published holds the STAPLED app
+          ditto -c -k --keepParent "$app" out/ERI-Files-Finder-mac.zip
+          (cd out && shasum -a 256 ERI-Files-Finder-mac.zip > SHA256SUMS && cat SHA256SUMS)
+      - name: Attest the zip (build provenance)
+        if: steps.have.outputs.skip != 'true'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: out/ERI-Files-Finder-mac.zip
+      - name: Publish to the pre-release
+        if: steps.have.outputs.skip != 'true'
+        shell: bash
+        run: gh release upload "$TAG" out/ERI-Files-Finder-mac.zip out/SHA256SUMS --repo "$GITHUB_REPOSITORY" --clobber
+      - name: Remove the signing material
+        if: always()
+        shell: bash
+        run: |
+          [ -n "${KEYCHAIN_PATH:-}" ] && security delete-keychain "$KEYCHAIN_PATH" 2>/dev/null || true
+          [ -n "${APPLE_API_KEY_PATH:-}" ] && rm -f "$APPLE_API_KEY_PATH" || true
+          rm -f "$RUNNER_TEMP/eri-cert.p12" "$RUNNER_TEMP/notary.json" "$RUNNER_TEMP/profile.plist" "${HOST_PROFILE:-}" "${EXT_PROFILE:-}" || true

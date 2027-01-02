@@ -26,6 +26,7 @@ public final class ERIFilesExtension: NSObject, NSFileProviderReplicatedExtensio
     private var role: Role = .editor            // until the server says otherwise; the server enforces anyway
     private var roleAt = Date.distantPast, roleKnown = false
     private let deleteGuard: DeleteGuard
+    private let recorder = GuardRecorder()
     private var roleFile: String { "role-\(domain.identifier.rawValue).json" }
 
     public required init(domain: NSFileProviderDomain) {
@@ -248,14 +249,29 @@ public final class ERIFilesExtension: NSObject, NSFileProviderReplicatedExtensio
                     completionHandler(nil); p.completedUnitCount = 1; return   // already gone: that is what was asked
                 }
                 let allowed = state?.read("guard-allow.json", as: GuardAllow.self).map { Date(timeIntervalSince1970: $0.until) }
+                let space = domain.identifier.rawValue
+                // the person chose "Restore the files" after a trip: the system's retries of the refused deletes stay refused (they must not
+                // take away what was just brought back), and the latch is cleared so that a later, deliberate delete works
+                switch GuardResponse.decide(id: target, tripSince: deleteGuard.trippedSince, restore: state?.read("guard-restore.json", as: GuardRestore.self),
+                                            space: space, now: Date()) {
+                case .refuseRestored:
+                    // an explicit "this deletion is rejected": the system puts the item back on the disk (NSFileProviderError.h, deletionRejected)
+                    // ONE rejection per id is enough, and it is then out of the snapshot: a later delete of that item is a normal delete
+                    do { let it = try be.item(target); recorder.delivered(dir: state, id: target); completionHandler(NSError.fileProviderErrorForRejectedDeletion(of: wrap(it))) }
+                    catch BackendErrorCode.notFound { completionHandler(nil) }   // gone on the server meanwhile: nothing to bring back
+                    catch { completionHandler(mapError(error)) }
+                    p.completedUnitCount = 1; return
+                case .clearLatchThenEvaluate: deleteGuard.reset()
+                case .evaluate: break
+                }
                 if case .block = deleteGuard.admit(weight: weight, allowedUntil: allowed) {
-                    state?.write("guard-trip.json", GuardTrip(since: (deleteGuard.trippedSince ?? Date()).timeIntervalSince1970, refused: deleteGuard.refusedCount, space: domain.identifier.rawValue))
+                    recorder.record(dir: state, guard: deleteGuard, space: space, id: target)   // count and ids together, under one lock
                     manager?.signalEnumerator(for: .workingSet) { _ in }
                     completionHandler(NSFileProviderError(.cannotSynchronize))   // the item stays on the server; nothing is sent
                     p.completedUnitCount = 1
                     return
                 }
-                if allowed != nil { state?.remove("guard-trip.json") }
+                if allowed != nil { state?.remove("guard-trip.json"); state?.remove("guard-refused.json") }
                 do { try be.delete(target, baseEtag: String(data: version.contentVersion, encoding: .utf8)) }
                 catch BackendErrorCode.notFound {}   // already gone: that is what was asked
                 completionHandler(nil)

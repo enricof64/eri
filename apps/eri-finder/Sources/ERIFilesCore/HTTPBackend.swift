@@ -54,8 +54,10 @@ public struct ServerConfig: Equatable, Sendable {
 
 /// How a conflict copy is named: `name (conflict <device> <date>).ext`, the same shape the folder engine uses.
 /// A folder (`keepExtension: false`) keeps its whole name as the base: `Photos.2024 (conflict ...)`.
-public func conflictName(_ name: String, device: String, date: Date = Date(), keepExtension: Bool = true) -> String {
-    let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = TimeZone(identifier: "UTC"); f.dateFormat = "yyyy-MM-dd HHmmss"
+/// The stamp is the person's LOCAL time (`yyyy-MM-dd HHmmss`, digits only, so names still sort by time): an edit made at 00:55 on 2 January
+/// must not read as the evening of 1 January. `timeZone` is a parameter only so that tests do not depend on the machine's zone.
+public func conflictName(_ name: String, device: String, date: Date = Date(), keepExtension: Bool = true, timeZone: TimeZone = .current) -> String {
+    let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = timeZone; f.calendar = Calendar(identifier: .gregorian); f.dateFormat = "yyyy-MM-dd HHmmss"
     let stamp = f.string(from: date)
     let ext = keepExtension ? (name as NSString).pathExtension : ""
     let base = ext.isEmpty ? name : String(name.dropLast(ext.count + 1))
