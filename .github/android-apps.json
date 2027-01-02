@@ -360,7 +360,8 @@
       ":core:network:testDebugUnitTest",
       ":core:files:testDebugUnitTest",
       ":core:filesui:testDebugUnitTest",
-      ":core:devices:testDebugUnitTest"
+      ":core:devices:testDebugUnitTest",
+      ":app-files:testDebugUnitTest"
     ],
     "lint": [
       ":app-files:lintDebug",
