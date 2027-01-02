@@ -146,6 +146,11 @@ pub(crate) fn from_core(e: Error, store: &Store) -> ApiErr {
             "dir_rev_required",
             "deleting a non-empty folder needs base_dir_rev (the folder revision you saw)",
         ),
+        Error::ChangedSince { .. } => err(
+            StatusCode::CONFLICT,
+            "changed_since",
+            "something below the folder changed after the state you saw",
+        ),
         Error::Resync => err(
             StatusCode::GONE,
             "resync",
@@ -1384,6 +1389,26 @@ async fn ops(
             } else {
                 Vec::new()
             };
+            // optional `as_of` on a delete: the journal position the caller has applied (the `cursor` of `GET .../changes`); the delete
+            // is refused with 409 `changed_since` when something below the folder changed after it
+            let as_of = match o.get("as_of").filter(|v| !v.is_null()) {
+                Some(v) if op == "delete" => match parse_as_of(&sc, &s, v.as_str()) {
+                    Ok(x) => Some(x),
+                    Err(e) => {
+                        results.push(json!({"ok": false, "status": e.0.as_u16(), "error": {"code": e.1, "message": e.2}}));
+                        continue;
+                    }
+                },
+                _ => None,
+            };
+            let guard = match as_of {
+                Some((epoch, seq)) => DirGuard::Since {
+                    seen: base_dir_rev,
+                    epoch,
+                    seq,
+                },
+                None => DirGuard::Required(base_dir_rev),
+            };
             let r = match op {
                 "mkdir" => s
                     .commit_mkdir_op(&sp, &p1, &a, ctx.as_ref())
@@ -1401,14 +1426,7 @@ async fn ops(
                     .map(|m| sc.out(&s, &m)),
                 // a folder is deleted only against the folder revision the caller saw
                 "delete" => s
-                    .commit_delete_op(
-                        &sp,
-                        &p1,
-                        &revs,
-                        &a,
-                        ctx.as_ref(),
-                        DirGuard::Required(base_dir_rev),
-                    )
+                    .commit_delete_op(&sp, &p1, &revs, &a, ctx.as_ref(), guard)
                     .map(|m| sc.out(&s, &m)),
                 "restore" => s
                     .restore_trash(&sp, o["trash_id"].as_i64().unwrap_or(-1), &a)
@@ -1418,6 +1436,13 @@ async fn ops(
             results.push(match r {
                 Ok(v) if !held.is_empty() => json!({"ok": true, "item": v, "public_links": held}),
                 Ok(v) => json!({"ok": true, "item": v}),
+                // the descendants that changed: item ids and a count, never names
+                Err(Error::ChangedSince { count, ids }) => {
+                    let ids: Vec<String> = ids.iter().map(uuid_str).collect();
+                    json!({"ok": false, "status": 409, "error": {"code": "changed_since",
+                        "message": "something below the folder changed after the state you saw: nothing was deleted",
+                        "changed_count": count, "changed": ids}})
+                }
                 Err(e) => {
                     let ae = sc.err(e, &s);
                     json!({"ok": false, "status": ae.0.as_u16(), "error": {"code": ae.1, "message": ae.2, "current": ae.3}})
@@ -1427,6 +1452,33 @@ async fn ops(
         results
     });
     Ok(Json(json!({ "results": out })).into_response())
+}
+
+/// `(epoch, seq)` of an `as_of` value: the `cursor` of `GET .../changes` (`<epoch>.<seq>`; a sealed one for a person who sees only
+/// some folders). 400 for anything else, 410 `resync` for a sealed cursor that is not theirs.
+fn parse_as_of(sc: &Scope, s: &Store, v: Option<&str>) -> Result<(i64, i64), ApiErr> {
+    let bad = || {
+        err(
+            StatusCode::BAD_REQUEST,
+            "bad_request",
+            "as_of must be a cursor of GET .../changes",
+        )
+    };
+    let c = v.ok_or_else(bad)?;
+    if sc.folder_only() {
+        return s.open_cursor(c, sc.sp.id, sc.stamp()).ok_or_else(|| {
+            err(
+                StatusCode::GONE,
+                "resync",
+                "the cursor is missing, too old or no longer valid: list the folder again",
+            )
+        });
+    }
+    let (e, q) = c.split_once('.').ok_or_else(bad)?;
+    Ok((
+        e.parse::<i64>().map_err(|_| bad())?,
+        q.parse::<i64>().map_err(|_| bad())?,
+    ))
 }
 
 /// Was the operation with this id applied? Only reads (spec 0994). `200` with the stored result, or

@@ -64,6 +64,16 @@ weaknesses and decisions, is SPEC 991; the tests that break every boundary are `
 - **Journal.** `seq` never goes back (the floor is the high-water mark after a compaction); a 410 body carries `head` and
   `cursor` to resume from after listing. The journal does not name ancestors: SPEC 994, "Known gap".
 - **Recursive delete** in the native API needs `base_dir_rev`: 428 `dir_rev_required` otherwise.
+- **Recursive delete "as of" what the caller saw.** A `delete` entry of `POST /v1/files/{space}/ops` may carry `as_of`: the `cursor` of
+  `GET .../changes` the caller had applied (`<epoch>.<seq>`; the sealed cursor for a person who sees only some folders). The server then
+  refuses the delete, inside the same write lock that performs it, when any live item below the folder has a journal row after that
+  position (added, edited, moved in, restored): the entry answers `status` 409, `error.code` `changed_since`, `error.changed_count` (how
+  many) and `error.changed` (the first 20 item ids, never names or paths), and nothing is deleted. With nothing changed the delete goes
+  ahead even though the folder is not empty (no `base_dir_rev` needed); when `base_dir_rev` is sent as well, both must hold (412
+  `stale_revision` otherwise). A position of another epoch or older than the journal horizon, or a sealed cursor that is not the
+  caller's, is 410 `resync` (list the folder again); a malformed one is 400 `bad_request`. Retried with the same `op_id` after success it
+  answers the stored result; a refused attempt stores nothing. Without `as_of` nothing changes (428 `dir_rev_required` for a non-empty
+  folder without `base_dir_rev`). Clients (`eri-sync`, the Finder) are connected to it separately.
 - **External writers.** A managed space is writable only through ERI Files. A commit over a file that changed outside is
   409 `external_change` and nothing is written; the periodic scan **reports** a changed hash (`GET /v1/files/{space}/anomalies`)
   instead of adopting it (`ERI_FILES_EXTERNAL_WRITES=report`, default; `accept` restores the old behaviour); a person accepts
