@@ -120,8 +120,8 @@ public enum GuardAnswers {
     }
 }
 
-/// Writes what the guard refused, as ONE step under one lock: the trip's count and the list of ids are written together, from the guard's count
-/// at that moment. Parallel deletes used to write the trip file out of order (a lower count landing last), so the menu said 12 while 15 ids
+/// Writes what the guard refused, as ONE step under one lock: the trip's count and the list of ids are written together, from the set of distinct
+/// refused ids (a retry of the same delete does not count twice). Parallel deletes used to write the trip file out of order (a lower count landing last), so the menu said 12 while 15 ids
 /// were recorded.
 public final class GuardRecorder: @unchecked Sendable {
     private let lock = NSLock()
@@ -131,6 +131,6 @@ public final class GuardRecorder: @unchecked Sendable {
         var f = dir?.read("guard-refused.json", as: GuardRefused.self).flatMap { $0.space == space ? $0 : nil } ?? GuardRefused(space: space)
         f.add(id)
         dir?.write("guard-refused.json", f)
-        dir?.write("guard-trip.json", GuardTrip(since: (g.trippedSince ?? Date()).timeIntervalSince1970, refused: max(g.refusedCount, 1), space: space))
+        dir?.write("guard-trip.json", GuardTrip(since: (g.trippedSince ?? Date()).timeIntervalSince1970, refused: f.ids.count, space: space))   // DISTINCT items: the system's retries of the same delete do not raise it
     }
 }

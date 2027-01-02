@@ -496,12 +496,21 @@ final class GuardResponseTests: XCTestCase {
         let g = DeleteGuard(policy: .init(window: 60, limit: 1)), rec = GuardRecorder()
         _ = g.admit(weight: 1)
         DispatchQueue.concurrentPerform(iterations: 40) { i in
-            if case .block = g.admit(weight: 1) { rec.record(dir: d, guard: g, space: "s", id: "id\(i)") }
+            if case .block = g.admit(weight: 1) { rec.record(dir: d, guard: g, space: "s", id: "id\(i % 15)") }   // every id refused several times
         }
         let trip = d.read("guard-trip.json", as: GuardTrip.self), f = d.read("guard-refused.json", as: GuardRefused.self)
-        XCTAssertEqual(f?.ids.count, 40)
-        XCTAssertEqual(trip?.refused, 40, "the last write carries the guard's full count")
+        XCTAssertEqual(f?.ids.count, 15)
+        XCTAssertEqual(trip?.refused, 15, "the count is the number of DISTINCT ids, not of refusals")
+        XCTAssertGreaterThan(g.refusedCount, 15)
         XCTAssertEqual(trip?.space, "s")
+    }
+    func testTheSameIdRefusedTwiceCountsOnce() {
+        let d = dir(); defer { try? FileManager.default.removeItem(at: d.url) }
+        let g = DeleteGuard(policy: .init(window: 60, limit: 0)), rec = GuardRecorder()
+        for _ in 0..<2 { _ = g.admit(weight: 1); rec.record(dir: d, guard: g, space: "s", id: "a") }
+        XCTAssertEqual(d.read("guard-trip.json", as: GuardTrip.self)?.refused, 1)
+        _ = g.admit(weight: 1); rec.record(dir: d, guard: g, space: "s", id: "b")
+        XCTAssertEqual(d.read("guard-trip.json", as: GuardTrip.self)?.refused, 2)
     }
     func testTheGuardResetClearsTheLatchAndTheWindow() {
         let g = DeleteGuard(policy: .init(window: 60, limit: 2))

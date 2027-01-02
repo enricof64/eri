@@ -375,7 +375,7 @@ and the old text stayed; the next check, the edit on the server, passed). No fai
   (An earlier version of this section said `deletionRejected` is not in the headers: it is.) **Never `reimportItems`** (root or folder): the system
   drops its database ("reimporting the root item, dropping the database") and the files never downloaded come back as 0-byte conflict copies on the
   server; a folder that already went through a reimport stays empty and is NOT recovered by this method. `guard-trip.json` and `guard-refused.json` are
-  written together under one lock (parallel deletes once left the count lower than the ids). CLI: `restore-deletions`.
+  written together under one lock, and `refused` in the trip is the number of DISTINCT refused ids (the system retries the same delete, which must not raise the number the menu shows). CLI: `restore-deletions`.
   The limit is `guard_limit` in the settings.
 * **Trash on the server**: a delete from Finder is the server's `delete` operation, which **moves to the space trash** (`GET /trash`, `restore`):
   confirmed on the test server (42 entries after the runs above). Nothing is deleted for good by the extension.
