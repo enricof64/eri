@@ -555,7 +555,7 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Uni
     Column(Modifier.fillMaxSize()) {
         BrainTopBar(
             crumb.title, onBack = { scope.launch { if (!ctl.back()) ctl.closeAll() } }, backLabel = stringResource(Res.string.back),
-            subtitle = crumb.path.ifEmpty { null },
+            subtitle = FolderSubtitle.of(crumb.path),
             actions = {
                 if (FilesGridLogic.hasPictures(state.entries)) BrainIconAction(
                     if (grid) Icons.Rounded.ViewList else Icons.Rounded.GridView,
@@ -577,15 +577,20 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Uni
             scope.launch { ctl.refresh() }
         }
         notice?.let { n -> WriteNoticeBox(n, { op -> write { writer.settle(op) } }) { notice = null } }
+        val upJobs = uploads?.jobs?.collectAsState()?.value.orEmpty()
+            .filter { it.space == crumb.space && FilePath.parent(it.request.path) == crumb.path && it.state != UploadState.CANCELLED && it.state != UploadState.DONE }
+        // offline with files waiting: ONE line ("Offline · 1 file waiting") instead of the offline banner plus the upload chip
+        val upSum = UploadSummary.of(upJobs)
+        val offlineWaiting = state.offline != null && upSum.onlyWaiting
         if (uploads != null) {
-            val jobs by uploads.jobs.collectAsState()
             UploadList(
-                jobs.filter { it.space == crumb.space && FilePath.parent(it.request.path) == crumb.path && it.state != UploadState.CANCELLED && it.state != UploadState.DONE },
+                upJobs,
                 { id -> scope.launch { uploads.cancel(id) } }, { id -> uploads.retry(id); env.kickUploads?.invoke() }, { id -> uploads.dismiss(id) },
                 { id -> if (uploads.keepBoth(id, siblings)) env.kickUploads?.invoke() },
+                waitingLabel = if (offlineWaiting) pluralStringResource(Res.plurals.offline_waiting_n, upSum.inFlight, upSum.inFlight) else null,
             )
         }
-        state.offline?.let { Banner(offlineText(it), tone = BrainTone.Offline) }
+        if (!offlineWaiting) state.offline?.let { Banner(offlineText(it), tone = BrainTone.Offline) }
         FreshnessLine(state, env.nowMs)
         state.error?.let { ErrorBox(it) { scope.launch { ctl.refresh() } } }
         if (state.loading && state.entries.isEmpty()) BrainLoading(stringResource(Res.string.loading_desc), rows = 5)
@@ -609,7 +614,7 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Uni
                     else TextButton({ scope.launch { ctl.more() } }, Modifier.padding(8.dp)) { Text(stringResource(Res.string.load_more)) }
                 }
             },
-        ) else LazyColumn(Modifier.fillMaxSize(), listState, contentPadding = PaddingValues(bottom = 88.dp)) {
+        ) else LazyColumn(Modifier.fillMaxSize(), listState, contentPadding = PaddingValues(bottom = LIST_END_PADDING)) {
             // the links of a project folder, above its files: shortcuts to folders that live elsewhere (never part of the tree)
             items(state.links, key = { "link-" + it.id }) { l ->
                 LinkRow(l, { scope.launch { ctl.openLink(l) } }, if (state.linksWritable && may(FilesAction.ADD_LINK)) ({ scope.launch { ctl.removeLink(l)?.let { notice = WriteNotice.Failed(it) } } }) else null)
@@ -653,7 +658,23 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Uni
     }
     when (val d = dialog) {
         null -> Unit
-        WriteDialog.NewFolder -> NameDialog(stringResource(Res.string.action_new_folder), "", { dialog = null }) { name -> dialog = null; write { writer.mkdir(crumb.path, name, siblings) } }
+        WriteDialog.NewFolder -> {
+            // a name problem stays inside the dialog, under the field, so the name can be fixed in place; anything else closes it as before
+            var problem by remember { mutableStateOf<FilesError?>(null) }
+            var busy by remember { mutableStateOf(false) }
+            NameDialog(stringResource(Res.string.action_new_folder), "", { dialog = null }, error = problem?.let { folderNameProblemText(it) }, onEdit = { problem = null }) { name ->
+                if (!busy) {
+                    busy = true
+                    scope.launch {
+                        when (val r = writer.mkdir(crumb.path, name, siblings)) {
+                            is WriteResult.Failed -> if (r.error.isNameProblem()) { problem = r.error; busy = false } else { dialog = null; notice = WriteNotice.Failed(r.error) }
+                            is WriteResult.Done -> { dialog = null; notice = null; ctl.refresh() }
+                            is WriteResult.Unknown -> { dialog = null; notice = lostAnswer(r.op); ctl.refresh() }
+                        }
+                    }
+                }
+            }
+        }
         is WriteDialog.Rename -> NameDialog(stringResource(Res.string.action_rename), d.item.name, { dialog = null }) { name -> dialog = null; write { writer.rename(d.item, crumb.path, name, siblings) } }
         is WriteDialog.Move -> MoveDialog(env, crumb.space, d.item, d.path, (spaces as? FilesLoad.Ready)?.data.orEmpty(), { dialog = null }) { dest, names ->
             dialog = null
@@ -766,7 +787,7 @@ internal class EntryActions(
     val onPin: (() -> Unit)?,
 )
 
-/** The items of an entry's menu. [withPin] adds the offline switch (the grid has no pin button; the row has one). */
+/** The items of an entry's menu. [withPin] adds the offline switch. */
 @Composable
 internal fun EntryMenuItems(a: EntryActions, pinned: Boolean, withPin: Boolean, dismiss: () -> Unit) {
     val mode = a.officeMode
@@ -782,6 +803,9 @@ internal fun EntryMenuItems(a: EntryActions, pinned: Boolean, withPin: Boolean, 
     a.onTrash?.let { f -> DropdownMenuItem({ Text(stringResource(Res.string.action_trash)) }, { dismiss(); f() }) }
 }
 
+/** Room under the last row so the "+" never covers it when the list is scrolled to the end: the button (56) and its two margins (16 + 16). */
+private val LIST_END_PADDING = 88.dp
+
 /**
  * One row of a folder (a Brain list row): a 40 dp thumbnail or kind icon, the name, size and date below. Every control is 48 dp or more.
  */
@@ -794,15 +818,11 @@ private fun EntryRow(env: FilesEnv, space: String, e: Entry, modifier: Modifier,
         leading = { FileThumb(env, space, e.item) },
         trailing = {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                actions.onPin?.let { onPin ->
-                    BrainIconAction(
-                        if (pinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin, stringResource(if (pinned) Res.string.unpin else Res.string.pin), onPin,
-                        tint = if (pinned) BrainTheme.colors.t1 else BrainTheme.colors.t3,
-                    )
-                }
+                // kept on the phone: a small mark, not a button (the switch is in the menu, so a tap near the "+" cannot hit it)
+                if (pinned) Icon(Icons.Rounded.PushPin, stringResource(Res.string.pin_badge), Modifier.size(16.dp), tint = BrainTheme.colors.t3)
                 Box {
                     BrainIconAction(Icons.Rounded.MoreVert, stringResource(Res.string.more_actions), { menu = true })
-                    DropdownMenu(menu, { menu = false }) { EntryMenuItems(actions, pinned, withPin = false) { menu = false } }
+                    DropdownMenu(menu, { menu = false }) { EntryMenuItems(actions, pinned, withPin = true) { menu = false } }
                 }
             }
         },
@@ -1034,7 +1054,7 @@ private fun DetailsCard(env: FilesEnv, space: String, entry: Entry, handle: Stri
             OfficeNote(officeAction, empty = true)
         } else {
             Text(stringResource(Res.string.preview_cannot), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
-            Text(stringResource(if (env.local !== NoLocalFiles) Res.string.preview_unknown_hint else Res.string.preview_unknown_hint_view), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(if (env.local !== NoLocalFiles) Res.string.preview_open_hint else Res.string.preview_unknown_hint_view), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Column(Modifier.padding(top = 24.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Detail(stringResource(Res.string.details_size), FilesFormat.size(item.size))
@@ -1044,8 +1064,9 @@ private fun DetailsCard(env: FilesEnv, space: String, entry: Entry, handle: Stri
         // Secondary actions: need the original on disk. Offered only when the platform can hold local files.
         Row(Modifier.padding(top = 24.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             if (env.local !== NoLocalFiles) {
-                Button({ withFile { env.local.share(it, item.name) } }, enabled = !busy) { Text(stringResource(Res.string.share)) }
-                OutlinedButton({ withFile { env.local.openWith(it, item.name) } }, enabled = !busy) { Text(stringResource(Res.string.open_with)) }
+                // "Open with another app" is the way to read this file, so it is the filled button; sharing is the quieter one
+                Button({ withFile { env.local.openWith(it, item.name) } }, enabled = !busy) { Text(stringResource(Res.string.open_with)) }
+                OutlinedButton({ withFile { env.local.share(it, item.name) } }, enabled = !busy) { Text(stringResource(Res.string.share)) }
             }
         }
         if (busy) Row(Modifier.padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

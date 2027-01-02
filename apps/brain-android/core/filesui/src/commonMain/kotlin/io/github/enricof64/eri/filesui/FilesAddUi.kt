@@ -144,14 +144,21 @@ internal fun SpacesAddButton(env: FilesEnv, spaces: List<Space>, modifier: Modif
         }
     }
     val t = target
-    if (naming && t != null) NameDialog(stringResource(Res.string.action_new_folder), "", { naming = false }) { name ->
-        naming = false
-        scope.launch {
-            val w = WriteController(env.backend, t.name, { OpIds.newId() }, { env.nowMs() / 1000 }, env.names)
-            when (val r = w.mkdir("", name)) {
-                is WriteResult.Done -> { notice = null; queued = t.name }
-                is WriteResult.Failed -> notice = WriteNotice.Failed(r.error)
-                is WriteResult.Unknown -> { notice = lostAnswer(r.op); waiting = notice as? WriteNotice.Waiting; waitingSpace = t.name }
+    if (naming && t != null) {
+        // a name problem stays inside the dialog, under the field
+        var problem by remember { mutableStateOf<FilesError?>(null) }
+        var busy by remember { mutableStateOf(false) }
+        NameDialog(stringResource(Res.string.action_new_folder), "", { naming = false }, error = problem?.let { folderNameProblemText(it) }, onEdit = { problem = null }) { name ->
+            if (!busy) {
+                busy = true
+                scope.launch {
+                    val w = WriteController(env.backend, t.name, { OpIds.newId() }, { env.nowMs() / 1000 }, env.names)
+                    when (val r = w.mkdir("", name)) {
+                        is WriteResult.Failed -> if (r.error.isNameProblem()) { problem = r.error; busy = false } else { naming = false; notice = WriteNotice.Failed(r.error) }
+                        is WriteResult.Done -> { naming = false; notice = null; queued = t.name }
+                        is WriteResult.Unknown -> { naming = false; notice = lostAnswer(r.op); waiting = notice as? WriteNotice.Waiting; waitingSpace = t.name }
+                    }
+                }
             }
         }
     }

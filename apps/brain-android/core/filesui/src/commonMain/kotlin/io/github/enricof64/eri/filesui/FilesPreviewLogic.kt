@@ -28,6 +28,9 @@ internal data class UploadSummary(
 ) {
     val isEmpty: Boolean get() = inFlight == 0 && blocked.isEmpty()
 
+    /** Files are queued and nothing is moving: with no network this is what "waiting" means. */
+    val onlyWaiting: Boolean get() = inFlight > 0 && !sending && !confirming
+
     companion object {
         fun of(jobs: List<UploadJob>): UploadSummary {
             val live = jobs.filter { !it.terminal && it.state != UploadState.BLOCKED }
@@ -43,4 +46,9 @@ internal data class UploadSummary(
             )
         }
     }
+}
+
+/** The small line under a folder's name: the folder it sits in, or nothing (never the name again). */
+internal object FolderSubtitle {
+    fun of(path: String): String? = io.github.enricof64.eri.files.FilePath.parent(path).ifEmpty { null }
 }

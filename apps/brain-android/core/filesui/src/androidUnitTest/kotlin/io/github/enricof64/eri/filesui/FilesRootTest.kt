@@ -60,8 +60,10 @@ class FilesRootTest {
         rule.onNodeWithText("alice").performClick()
         rule.waitUntil(5_000) { rule.onAllNodesWithText("Notes").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText("Notes").performClick()
-        rule.waitUntil(5_000) { rule.onAllNodesWithContentDescription("Keep on this phone").fetchSemanticsNodes().isNotEmpty() }
-        rule.onAllNodesWithContentDescription("Keep on this phone")[0].performClick()
+        // the keep-on-phone switch lives in the row menu (no button beside the "+")
+        rule.waitUntil(5_000) { rule.onAllNodesWithContentDescription("More actions").fetchSemanticsNodes().isNotEmpty() }
+        rule.onAllNodesWithContentDescription("More actions")[0].performClick()
+        rule.onNodeWithText("Keep on this phone").performClick()
         rule.waitForIdle()
         assertEquals(1, pins.all().size)
     }
@@ -129,6 +131,19 @@ class FilesRootTest {
         rule.onNodeWithText("Name").performTextInput("Drafts")
         rule.onNodeWithText("OK").performClick()
         rule.waitUntil(5_000) { rule.onAllNodesWithText("Drafts").fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @Test fun aTakenFolderNameIsSaidInsideTheDialogWhichStaysOpen() {
+        show(env())
+        openSpace("alice")
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("Notes").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithContentDescription("Add").performClick()
+        rule.onNodeWithText("New folder").performClick()
+        rule.onNodeWithText("Name").performTextInput("notes")
+        rule.onNodeWithText("OK").performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("A folder with this name already exists").fetchSemanticsNodes().isNotEmpty() }
+        // still open: the field and OK are there, and the text is kept for fixing
+        rule.onNodeWithText("OK").assertIsDisplayed()
     }
 
     @Test fun aReaderIsOfferedNoWriteAction() {
