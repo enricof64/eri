@@ -219,10 +219,11 @@ public final class ERIFilesExtension: NSObject, NSFileProviderReplicatedExtensio
                 // the person chose "Restore the files" after a trip: the system's retries of the refused deletes stay refused (they must not
                 // take away what was just brought back), and the latch is cleared so that a later, deliberate delete works
                 switch GuardResponse.decide(id: target, tripSince: deleteGuard.trippedSince, restore: state?.read("guard-restore.json", as: GuardRestore.self),
-                                            refused: state?.read("guard-refused.json", as: GuardRefused.self), space: space, now: Date()) {
+                                            space: space, now: Date()) {
                 case .refuseRestored:
                     // an explicit "this deletion is rejected": the system puts the item back on the disk (NSFileProviderError.h, deletionRejected)
-                    do { completionHandler(NSError.fileProviderErrorForRejectedDeletion(of: wrap(try be.item(target)))) }
+                    // ONE rejection per id is enough, and it is then out of the snapshot: a later delete of that item is a normal delete
+                    do { let it = try be.item(target); recorder.delivered(dir: state, id: target); completionHandler(NSError.fileProviderErrorForRejectedDeletion(of: wrap(it))) }
                     catch BackendErrorCode.notFound { completionHandler(nil) }   // gone on the server meanwhile: nothing to bring back
                     catch { completionHandler(mapError(error)) }
                     p.completedUnitCount = 1; return

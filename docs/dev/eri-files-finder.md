@@ -371,7 +371,9 @@ and the old text stayed; the next check, the edit on the server, passed). No fai
   `signalErrorResolved(.cannotSynchronize)` on the space's domain: the system retries the pending deletes at once and the extension answers each id in
   `guard-refused.json` with `NSError.fileProviderErrorForRejectedDeletion(of:)` (`deletionRejected`, code -1006, macOS 11+/iOS 16+, in `NSFileProviderError.h`),
   which makes the system recreate the item on the disk: 15 of 15 back in about a second, with their content. The extension also clears the latch, so a
-  later deliberate delete works; retries of the refused ids keep getting the rejection for 30 minutes (the system may retry later than the signal).
+  later deliberate delete works. `guard-restore.json` carries a SNAPSHOT (`ids`) of what was stopped at that moment; each id gets ONE rejection (for at most 30 minutes) and then leaves
+  the snapshot, so a later delete of a restored file, or a new run of deletions, is judged by the guard as usual. Restore empties `guard-refused.json`; Allow removes the trip notice.
+  The host menu (notice, answers, Connect, Show spaces, Remove, Open at login, Quit, the state line) reads English or Italian (`GuardTexts`, `MenuTexts`); the status file stays English.
   (An earlier version of this section said `deletionRejected` is not in the headers: it is.) **Never `reimportItems`** (root or folder): the system
   drops its database ("reimporting the root item, dropping the database") and the files never downloaded come back as 0-byte conflict copies on the
   server; a folder that already went through a reimport stays empty and is NOT recovered by this method. `guard-trip.json` and `guard-refused.json` are

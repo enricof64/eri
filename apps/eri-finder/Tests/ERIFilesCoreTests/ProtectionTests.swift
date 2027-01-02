@@ -464,23 +464,52 @@ final class GuardResponseTests: XCTestCase {
         XCTAssertEqual(d.read("guard-allow.json", as: GuardAllow.self)?.until, t0.timeIntervalSince1970 + 600)
     }
     func testNoRestoreMeansTheGuardDecides() {
-        XCTAssertEqual(GuardResponse.decide(id: "a", tripSince: t0, restore: nil, refused: GuardRefused(space: "s", ids: ["a"]), space: "s", now: t0), .evaluate)
+        XCTAssertEqual(GuardResponse.decide(id: "a", tripSince: t0, restore: nil, space: "s", now: t0), .evaluate)
     }
-    func testAfterARestoreTheOldRetriesAreRefusedAndTheLatchIsCleared() {
-        let r = GuardRestore(at: t0.timeIntervalSince1970 + 10, space: "s")
-        let f = GuardRefused(space: "s", ids: ["a", "b"])
+    func testAfterARestoreOnlyTheSnapshotIsRejectedAndTheLatchIsCleared() {
+        let r = GuardRestore(at: t0.timeIntervalSince1970 + 10, space: "s", ids: ["a", "b"])
         let now = t0.addingTimeInterval(20)
-        XCTAssertEqual(GuardResponse.decide(id: "a", tripSince: t0, restore: r, refused: f, space: "s", now: now), .refuseRestored)
-        XCTAssertEqual(GuardResponse.decide(id: "z", tripSince: t0, restore: r, refused: f, space: "s", now: now), .clearLatchThenEvaluate)
-        XCTAssertEqual(GuardResponse.decide(id: "z", tripSince: nil, restore: r, refused: f, space: "s", now: now), .evaluate, "latch already cleared")
-        // a NEW trip after the restore is not cleared by the old answer
-        XCTAssertEqual(GuardResponse.decide(id: "z", tripSince: now, restore: r, refused: f, space: "s", now: now), .evaluate)
+        XCTAssertEqual(GuardResponse.decide(id: "a", tripSince: t0, restore: r, space: "s", now: now), .refuseRestored)
+        XCTAssertEqual(GuardResponse.decide(id: "z", tripSince: t0, restore: r, space: "s", now: now), .clearLatchThenEvaluate)
+        XCTAssertEqual(GuardResponse.decide(id: "z", tripSince: nil, restore: r, space: "s", now: now), .evaluate, "latch already cleared")
+        XCTAssertEqual(GuardResponse.decide(id: "z", tripSince: now, restore: r, space: "s", now: now), .evaluate, "a NEW trip is not cleared by the old answer")
     }
-    func testTheRefusalExpiresAndIsPerSpace() {
-        let r = GuardRestore(at: t0.timeIntervalSince1970, space: "s")
-        let f = GuardRefused(space: "s", ids: ["a"])
-        XCTAssertEqual(GuardResponse.decide(id: "a", tripSince: nil, restore: r, refused: f, space: "s", now: t0.addingTimeInterval(GuardResponse.restoreGrace + 1)), .evaluate)
-        XCTAssertEqual(GuardResponse.decide(id: "a", tripSince: nil, restore: r, refused: f, space: "other", now: t0), .evaluate)
+    func testOneRejectionPerIdThenADeliberateDeleteOfTheRestoredFilePasses() {
+        let d = dir(); defer { try? FileManager.default.removeItem(at: d.url) }
+        let rec = GuardRecorder(), g = DeleteGuard(policy: .init(window: 60, limit: 0))
+        for id in ["a", "b"] { _ = g.admit(weight: 1); rec.record(dir: d, guard: g, space: "s", id: id) }
+        GuardAnswers.restore(d, space: "s", now: t0)
+        XCTAssertNil(d.read("guard-trip.json", as: GuardTrip.self)); XCTAssertNil(d.read("guard-refused.json", as: GuardRefused.self))
+        let now = t0.addingTimeInterval(5)
+        func step(_ id: String) -> GuardStep { GuardResponse.decide(id: id, tripSince: nil, restore: d.read("guard-restore.json", as: GuardRestore.self), space: "s", now: now) }
+        XCTAssertEqual(step("a"), .refuseRestored)
+        rec.delivered(dir: d, id: "a")
+        XCTAssertEqual(step("a"), .evaluate, "the person deletes the restored file on purpose: a normal delete")
+        XCTAssertEqual(step("b"), .refuseRestored, "the other one has not had its rejection yet")
+    }
+    func testNewDeletionsAfterARestoreAreAFreshRunWithItsOwnCount() {
+        let d = dir(); defer { try? FileManager.default.removeItem(at: d.url) }
+        let rec = GuardRecorder(), g = DeleteGuard(policy: .init(window: 60, limit: 0))
+        for id in ["a", "b"] { _ = g.admit(weight: 1); rec.record(dir: d, guard: g, space: "s", id: id) }
+        GuardAnswers.restore(d, space: "s", now: t0)
+        g.reset()
+        for i in 0..<40 { _ = g.admit(weight: 1); rec.record(dir: d, guard: g, space: "s", id: "n\(i)") }
+        XCTAssertEqual(d.read("guard-trip.json", as: GuardTrip.self)?.refused, 40, "only the new ones")
+        let r = d.read("guard-restore.json", as: GuardRestore.self)
+        for i in 0..<40 { XCTAssertEqual(GuardResponse.decide(id: "n\(i)", tripSince: nil, restore: r, space: "s", now: t0.addingTimeInterval(5)), .evaluate) }
+        GuardAnswers.allow(d, now: t0)
+        XCTAssertNil(d.read("guard-trip.json", as: GuardTrip.self), "the notice resets with Allow")
+        XCTAssertNil(d.read("guard-refused.json", as: GuardRefused.self))
+    }
+    func testTheRestoreFileOfAnOlderVersionStillReads() throws {
+        let r = try JSONDecoder().decode(GuardRestore.self, from: Data(#"{"at":5,"space":"s"}"#.utf8))
+        XCTAssertEqual(r.ids, [])
+    }
+    func testTheMenuWordsAreEnglishAndItalian() {
+        XCTAssertEqual(MenuTexts.forLanguage("it-IT").quit, "Esci"); XCTAssertEqual(MenuTexts.forLanguage("en").quit, "Quit")
+        XCTAssertEqual(MenuTexts.head(.connected, preferred: ["it"]), "ERI Files: collegato")
+        XCTAssertEqual(MenuTexts.head(.connected, preferred: ["en"]), "ERI Files: connected")
+        XCTAssertEqual(MenuTexts.state(.offline(retryInSeconds: 30), language: "it"), "non raggiungibile, riprovo fra 30 s")
     }
     func testRefusedIdsAreUniqueAndBounded() {
         var f = GuardRefused(space: "s")

@@ -109,7 +109,7 @@ final class Agent: NSObject, NSApplicationDelegate {
 
     func rebuildMenu() {
         let m = NSMenu()
-        let head = NSMenuItem(title: "ERI Files: \(state.label)", action: nil, keyEquivalent: ""); head.isEnabled = false; m.addItem(head)
+        let head = NSMenuItem(title: MenuTexts.head(state), action: nil, keyEquivalent: ""); head.isEnabled = false; m.addItem(head)
         if let t = dir?.read("guard-trip.json", as: GuardTrip.self), t.refused > 0 {
             // two different answers: bring the files back (recommended, first) or let the deletion go through (asks again, with the number)
             let x = GuardTexts.current(count: t.refused)
@@ -119,13 +119,14 @@ final class Agent: NSObject, NSApplicationDelegate {
             let a = NSMenuItem(title: x.allow, action: #selector(allowDeletions), keyEquivalent: ""); a.target = self; m.addItem(a)
         }
         m.addItem(.separator())
-        for (title, sel) in [("Connect...", #selector(connect)), ("Show spaces in Finder", #selector(addDomains)), ("Remove spaces from Finder", #selector(removeDomains))] {
+        let mt = MenuTexts.current()
+        for (title, sel) in [(mt.connect, #selector(connect)), (mt.showSpaces, #selector(addDomains)), (mt.removeSpaces, #selector(removeDomains))] {
             let i = NSMenuItem(title: title, action: sel, keyEquivalent: ""); i.target = self; m.addItem(i)
         }
-        let login = NSMenuItem(title: "Open at login", action: #selector(toggleLogin), keyEquivalent: ""); login.target = self
+        let login = NSMenuItem(title: mt.openAtLogin, action: #selector(toggleLogin), keyEquivalent: ""); login.target = self
         login.state = SMAppService.mainApp.status == .enabled ? .on : .off; m.addItem(login)
         m.addItem(.separator())
-        let q = NSMenuItem(title: "Quit", action: #selector(quit), keyEquivalent: "q"); q.target = self; m.addItem(q)
+        let q = NSMenuItem(title: mt.quit, action: #selector(quit), keyEquivalent: "q"); q.target = self; m.addItem(q)
         item.menu = m
     }
 
