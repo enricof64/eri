@@ -400,6 +400,23 @@ and the old text stayed; the next check, the edit on the server, passed). No fai
 * **Errors that must not look alike**: 401 (token revoked) is `unauthorized` and the system is told `notAuthenticated`; 403 on one operation is
   `forbidden` and fails that item only (before, a viewer's refused write would have signalled a disconnected domain).
 
+### 12.3a Menu refresh, guard reset, and the order of remove and add (2027-01-02)
+
+Three small faults found on a Mac, fixed together. The logic is in `ERIFilesCore` and tested on Linux; the Apple calls are in `App/Host.swift`.
+
+* **The menu is refreshed when it opens** (`NSMenuDelegate.menuWillOpen`), not only by the 30 s timer: about 10 s after the guard stopped something the
+  notice was missing and the entries sat elsewhere. The entries come from `MenuPlan` (tested): the guard block (notice, Restore, Allow) is always first
+  and present only when `guard-trip.json` says something was stopped; everything after it (state line, Connect, Show spaces, Remove spaces, Open at login, Quit) is
+  in the same order with or without it.
+* **Remove / Show spaces clears the guard's notice**: `GuardRecorder.reset` removes `guard-trip.json`, `guard-refused.json` and `guard-restore.json` under the
+  recorder's lock (not `guard-allow.json`, which is the person's own ten minutes). Before, the notice stayed for files that had come back.
+  The lock is per process: the host and the extension are two processes, so a `record` from the extension racing with the reset can write a file again.
+* **Remove, then add, in order** (`DomainSequence`, behind `DomainSystem`): one observation on a Mac was a folder that did not answer for about
+  1 min 30 s after "Remove spaces" + "Show spaces" and came back after about 3 min, with File Provider errors -1005 (`noSuchItem`) in the log: the system still asked
+  for items of the domain being torn down. Remove now awaits each `remove` completion and then waits (up to 60 s, every 0.5 s) until `getDomains` no longer
+  lists the domain. Add never goes on top of a domain still listed (it removes and awaits that first), awaits each `add`, checks the domain is listed, and
+  signals `signalEnumerator(for: .workingSet)` on each. Problems are printed (`remove`, `gone`, `add`, `listed`, `signal`), never silent.
+
 ### 12.4 Re-runs asked for
 
 * **Name collision** (`Notes 2.txt`): the earlier fix did not work, and the cause was found: a create of a taken name is a conditional `PUT` with
@@ -424,6 +441,10 @@ and the old text stayed; the next check, the edit on the server, passed). No fai
 
 ### 12.5 Not verified
 
+* Section 12.3a on a Mac: whether awaiting the domain list really removes the 1 min 30 s of silence (the cause is inferred from one observation
+  and the -1005 log lines; it may be the system's own teardown time, in which case the wait only makes it visible), that `menuWillOpen` rebuilds the menu
+  in place without flicker, the exact moment `getDomains` stops listing a removed domain, and the host build itself (the Apple part of this change was
+  not compiled on Linux; the logic under it runs in 15 unit tests).
 * A long idle (hours, display asleep) under App Nap: 12.1 gives the interval over minutes only.
 * The signed build *run end to end*, the App Group container and the access-group keychain in use: the profiles and the script's checks are verified (12.2), but the
   signed app and the token hand-over through the access group have not been exercised yet (command above).

@@ -20,7 +20,53 @@ struct HostStatus: Codable {
 }
 
 func wait(_ body: (@escaping () -> Void) -> Void) { let s = DispatchSemaphore(value: 0); body { s.signal() }; _ = s.wait(timeout: .now() + 30) }
-func domainFor(_ name: String) -> NSFileProviderDomain { NSFileProviderDomain(identifier: NSFileProviderDomainIdentifier(rawValue: name), displayName: name) }
+func domainFor(_ name: String, displayName: String? = nil) -> NSFileProviderDomain { NSFileProviderDomain(identifier: NSFileProviderDomainIdentifier(rawValue: name), displayName: displayName ?? name) }
+
+/// One recorder for the host: the guard's notice files are cleared under its lock (`GuardRecorder.reset`).
+let guardRecorder = GuardRecorder()
+
+/// Run an async body from a plain thread and wait for it (the CLI commands and the menu actions run on plain threads). Never call it on the main thread.
+final class Box<T>: @unchecked Sendable { var value: T?; init() {} }
+func blocking<T: Sendable>(timeout: Double = 240, _ body: @escaping @Sendable () async -> T) -> T? {
+    let s = DispatchSemaphore(value: 0), b = Box<T>()
+    Task.detached { b.value = await body(); s.signal() }
+    _ = s.wait(timeout: .now() + timeout)
+    return b.value
+}
+
+/// The real system behind `DomainSequence`: every call is awaited through its completion handler.
+struct AppleDomains: DomainSystem {
+    func listed() async -> [String] {
+        await withCheckedContinuation { c in NSFileProviderManager.getDomainsWithCompletionHandler { ds, _ in c.resume(returning: ds.map { $0.identifier.rawValue }) } }
+    }
+    func remove(_ id: String) async throws {
+        let d: NSFileProviderDomain? = await withCheckedContinuation { c in
+            NSFileProviderManager.getDomainsWithCompletionHandler { ds, _ in c.resume(returning: ds.first { $0.identifier.rawValue == id }) }
+        }
+        guard let d else { return }   // already gone
+        try await withCheckedThrowingContinuation { (c: CheckedContinuation<Void, Error>) in
+            NSFileProviderManager.remove(d, mode: .removeAll) { _, e in
+                print("remove \(id) -> \(e.map { "ERROR \(($0 as NSError).code)" } ?? "ok")")
+                if let e { c.resume(throwing: e) } else { c.resume() }
+            }
+        }
+    }
+    func add(_ id: String, displayName: String) async throws {
+        try await withCheckedThrowingContinuation { (c: CheckedContinuation<Void, Error>) in
+            NSFileProviderManager.add(domainFor(id, displayName: displayName)) { e in
+                print("add \(id) -> \(e.map { "ERROR \(($0 as NSError).code)" } ?? "ok")")
+                if let e { c.resume(throwing: e) } else { c.resume() }
+            }
+        }
+    }
+    func signalWorkingSet(_ id: String) async throws {
+        guard let m = NSFileProviderManager(for: domainFor(id)) else { throw NSError(domain: "eri.files", code: 1) }
+        try await withCheckedThrowingContinuation { (c: CheckedContinuation<Void, Error>) in
+            m.signalEnumerator(for: .workingSet) { e in if let e { c.resume(throwing: e) } else { c.resume() } }
+        }
+    }
+    func sleep(_ seconds: Double) async { try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000)) }
+}
 
 func loginItemLabel() -> String {
     switch SMAppService.mainApp.status {
@@ -32,7 +78,7 @@ func loginItemLabel() -> String {
     }
 }
 
-final class Agent: NSObject, NSApplicationDelegate {
+final class Agent: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var item: NSStatusItem!
     private var poller: Poller?
     private var backend: HTTPBackend?
@@ -44,6 +90,7 @@ final class Agent: NSObject, NSApplicationDelegate {
     private let dir = Connection.stateDir()
     private var heartbeat: Timer?
     private var lastConfig: ServerConfig?
+    private let menu = NSMenu()
 
     func applicationDidFinishLaunching(_ n: Notification) {
         // a background agent's timers are stretched by App Nap: ask not to be napped (the network stays the only cost)
@@ -52,6 +99,8 @@ final class Agent: NSObject, NSApplicationDelegate {
         item.button?.image = NSImage(systemSymbolName: "externaldrive.badge.icloud", accessibilityDescription: "ERI Files")
         monitor.pathUpdateHandler = { [weak self] p in self?.poller?.setNetwork(up: p.status == .satisfied) }
         monitor.start(queue: DispatchQueue(label: "eri.files.path"))
+        menu.delegate = self
+        item.menu = menu
         startPolling()
         heartbeat = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in self?.beat() }
         rebuildMenu()
@@ -107,28 +156,39 @@ final class Agent: NSObject, NSApplicationDelegate {
                                                     avgIntervalSeconds: avg, spaces: names, pid: getpid(), deletionsStopped: trip?.refused, loginItem: loginItemLabel()))
     }
 
+    /// The menu is filled from `MenuPlan` (its order is tested on Linux) and refreshed when it OPENS: the timer only runs every 30 s, so a guard trip
+    /// a few seconds old was not there yet and the entries sat in other places. The notice block is always on top; the actions never move.
     func rebuildMenu() {
-        let m = NSMenu()
-        let head = NSMenuItem(title: MenuTexts.head(state), action: nil, keyEquivalent: ""); head.isEnabled = false; m.addItem(head)
-        if let t = dir?.read("guard-trip.json", as: GuardTrip.self), t.refused > 0 {
-            // two different answers: bring the files back (recommended, first) or let the deletion go through (asks again, with the number)
-            let x = GuardTexts.current(count: t.refused)
-            let w = NSMenuItem(title: x.notice, action: nil, keyEquivalent: ""); w.isEnabled = false; m.addItem(w)
-            let r = NSMenuItem(title: x.restore, action: #selector(restoreFiles), keyEquivalent: ""); r.target = self
-            r.image = NSImage(systemSymbolName: "arrow.uturn.backward.circle.fill", accessibilityDescription: x.restore); m.addItem(r)
-            let a = NSMenuItem(title: x.allow, action: #selector(allowDeletions), keyEquivalent: ""); a.target = self; m.addItem(a)
+        let trip = dir?.read("guard-trip.json", as: GuardTrip.self)
+        let plan = MenuPlan.build(state: state, refused: trip?.refused, loginOn: SMAppService.mainApp.status == .enabled,
+                                  language: Locale.preferredLanguages.first ?? "en")
+        menu.removeAllItems()
+        for e in plan {
+            switch e {
+            case .separator: menu.addItem(.separator())
+            case let .notice(t), let .state(t):
+                let i = NSMenuItem(title: t, action: nil, keyEquivalent: ""); i.isEnabled = false; menu.addItem(i)
+            case let .action(a, title, on):
+                let sel: Selector
+                switch a {
+                case .restore: sel = #selector(restoreFiles)
+                case .allow: sel = #selector(allowDeletions)
+                case .connect: sel = #selector(connect)
+                case .showSpaces: sel = #selector(addDomains)
+                case .removeSpaces: sel = #selector(removeDomains)
+                case .openAtLogin: sel = #selector(toggleLogin)
+                case .quit: sel = #selector(quit)
+                }
+                let i = NSMenuItem(title: title, action: sel, keyEquivalent: a == .quit ? "q" : ""); i.target = self
+                if a == .restore { i.image = NSImage(systemSymbolName: "arrow.uturn.backward.circle.fill", accessibilityDescription: title) }
+                if a == .openAtLogin { i.state = on ? .on : .off }
+                menu.addItem(i)
+            }
         }
-        m.addItem(.separator())
-        let mt = MenuTexts.current()
-        for (title, sel) in [(mt.connect, #selector(connect)), (mt.showSpaces, #selector(addDomains)), (mt.removeSpaces, #selector(removeDomains))] {
-            let i = NSMenuItem(title: title, action: sel, keyEquivalent: ""); i.target = self; m.addItem(i)
-        }
-        let login = NSMenuItem(title: mt.openAtLogin, action: #selector(toggleLogin), keyEquivalent: ""); login.target = self
-        login.state = SMAppService.mainApp.status == .enabled ? .on : .off; m.addItem(login)
-        m.addItem(.separator())
-        let q = NSMenuItem(title: mt.quit, action: #selector(quit), keyEquivalent: "q"); q.target = self; m.addItem(q)
-        item.menu = m
     }
+
+    /// Opening the menu: read the newest state first (the trip file, the login item), write the status file, then show.
+    func menuWillOpen(_ menu: NSMenu) { writeStatus(); rebuildMenu() }
 
     @objc func quit() { NSApp.terminate(nil) }
     @objc func toggleLogin() { toggleLoginItem(); rebuildMenu() }
@@ -157,8 +217,8 @@ final class Agent: NSObject, NSApplicationDelegate {
             }
         }
     }
-    @objc func addDomains() { let b = backend; DispatchQueue.global().async { registerDomains(b) { n in DispatchQueue.main.async { self.names = n; self.writeStatus() } } } }
-    @objc func removeDomains() { DispatchQueue.global().async { removeAllDomains(); DispatchQueue.main.async { self.names = []; self.writeStatus() } } }
+    @objc func addDomains() { let b = backend; DispatchQueue.global().async { registerDomains(b) { n in DispatchQueue.main.async { self.names = n; self.writeStatus(); self.rebuildMenu() } } } }
+    @objc func removeDomains() { DispatchQueue.global().async { removeAllDomains(); DispatchQueue.main.async { self.names = []; self.writeStatus(); self.rebuildMenu() } } }
 
     /// Onboarding: the server address and a device token (made in the ERI Files web app, "Devices"). The token field hides what is typed.
     @objc func connect() {
@@ -195,22 +255,24 @@ func connectTo(server: String, token: String) -> String? {
     return nil
 }
 
+/// Put the spaces in, in the order of `DomainSequence.add`: a domain still being removed is awaited first, each add is awaited, then the working set is signalled.
+/// What the guard had recorded is cleared (those files are about an earlier set of domains).
 func registerDomains(_ backend: HTTPBackend?, then: @escaping ([String]) -> Void) {
     guard let b = backend ?? (Connection.load(domain: "").flatMap { try? HTTPBackend($0.config) }), let heads = try? b.heads() else { then([]); return }
-    for h in heads {
-        wait { done in NSFileProviderManager.add(domainFor(h.name)) { e in print("add \(h.name) -> \(e.map { "ERROR \(($0 as NSError).code)" } ?? "ok")"); done() } }
-    }
-    then(heads.map(\.name))
+    let plans = heads.map { (id: $0.name, name: $0.name) }
+    let r = blocking { await DomainSequence(system: AppleDomains()).add(plans) }
+    if let r, !r.ok { print("domains: problems \(r.problems.map { "\($0.step) \($0.id)" }.joined(separator: ", "))") }
+    guardRecorder.reset(dir: Connection.stateDir())
+    then(r?.added ?? [])
 }
 
+/// Take every domain out and return when the system no longer lists them (or after the wait, with the problem printed): a quick "Show spaces"
+/// after this must not land on a domain that is still being torn down.
 func removeAllDomains() {
-    wait { done in
-        NSFileProviderManager.getDomainsWithCompletionHandler { ds, _ in
-            let g = DispatchGroup()
-            for d in ds { g.enter(); NSFileProviderManager.remove(d, mode: .removeAll) { _, e in print("remove \(d.identifier.rawValue) -> \(e.map { "ERROR \(($0 as NSError).code)" } ?? "ok")"); g.leave() } }
-            g.notify(queue: .global()) { done() }
-        }
-    }
+    guardRecorder.reset(dir: Connection.stateDir())
+    let r = blocking { await DomainSequence(system: AppleDomains()).remove() }
+    if let r, !r.ok { print("domains: problems \(r.problems.map { "\($0.step) \($0.id)" }.joined(separator: ", "))") }
+    guardRecorder.reset(dir: Connection.stateDir())
 }
 
 /// Tell every domain that an error it is holding items for is resolved: the system retries them now instead of on its own schedule.

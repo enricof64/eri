@@ -158,6 +158,20 @@ extension GuardRecorder {
     }
 }
 
+extension GuardRecorder {
+    /// The spaces were taken out of the Finder (or put back): what the guard recorded is about files that are no longer there (or are there again
+    /// from the server), so the notice must not outlive them. Removes the trip, the refused ids and the restore snapshot under the same lock
+    /// as `record`. The lock is per process: the host and the extension are two processes, and a `record` racing from the extension can
+    /// write a file again right after; the extension's own latch goes when its process restarts with the domain.
+    public func reset(dir: StateDir?) {
+        lockedUpdate {
+            for name in GuardRecorder.stateFiles { dir?.remove(name) }
+        }
+    }
+    /// The three files of the guard's notice (not `guard-allow.json`, the person's own time-limited allowance).
+    public static let stateFiles = ["guard-trip.json", "guard-refused.json", "guard-restore.json"]
+}
+
 /// The words of the host menu (besides the guard's notice), English and Italian. The state line reads in the person's language; the status file
 /// keeps the English `LinkState.label` (it is read by tools).
 public struct MenuTexts: Equatable, Sendable {
