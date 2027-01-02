@@ -104,7 +104,17 @@ class FilesContainer(private val context: Context) {
     private val netDevices by lazy { DevicesEnv(SavedDevices(KeystoreSecretStorage(context)), AndroidDeviceDiscovery(context), { netHttp }) }
     private val netHttp by lazy { platformDeviceHttpClient() }
 
-    private fun host(owner: String) = AndroidLocalFileHost(context, LocalFileIndex(db, owner, SqlPinStore(db, owner)), { System.currentTimeMillis() })
+    /** ONE host per profile: the screens and the documents provider share its download gate (two writers on one `.part` file would trample each other). */
+    private val hosts = HashMap<String, AndroidLocalFileHost>()
+    private fun host(owner: String): AndroidLocalFileHost = synchronized(hosts) {
+        hosts.getOrPut(owner) { AndroidLocalFileHost(context, LocalFileIndex(db, owner, SqlPinStore(db, owner)), { System.currentTimeMillis() }) }
+    }
+
+    /** What the documents provider (the spaces in the system Files app) needs for a profile: the same session, queue and local files as the screens. Null for an unknown profile or one with no files server. */
+    fun providerEnv(profileId: String): FilesEnv? = profiles.state.value.profiles.firstOrNull { it.id == profileId }?.let { envFor(it) }
+
+    /** The upload queue's store of a profile, for an edit saved by another app through the provider (the worker runs it). */
+    fun uploadStoreFor(owner: String): io.github.enricof64.eri.files.UploadStore = SqlUploadStore(db, owner)
 
     /** The upload queue of a profile for the background worker; null when the profile is gone or has no files server. */
     fun uploadsFor(owner: String): UploadManager? =

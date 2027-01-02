@@ -36,4 +36,11 @@
     <string name="other_ways">Altri modi per accedere</string>
     <string name="use_eri_profile_hint">Riusa l\'accesso di ERI Brain su questo telefono.</string>
     <string name="paste_open_hint">Per un server in self-hosting o un account di servizio.</string>
+    <!-- Gli spazi di ERI Files nell'app File del sistema (il documents provider) -->
+    <string name="provider_offline_list">Offline — elenco del %1$s</string>
+    <string name="provider_more_items">Mostro i primi %1$d elementi</string>
+    <string name="provider_error_network">ERI Files non è raggiungibile</string>
+    <string name="provider_error_forbidden">Non hai accesso</string>
+    <string name="provider_error_generic">Qualcosa è andato storto</string>
+    <string name="provider_offline_search">Risultati da questo telefono (offline)</string>
 </resources>

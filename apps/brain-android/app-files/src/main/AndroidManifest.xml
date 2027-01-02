@@ -59,6 +59,18 @@
             </intent-filter>
         </activity>
 
+        <!-- The spaces of ERI Files as locations of the system Files app and of every Open / Save as picker (docs/dev/eri-files-app.md, "In the system Files app"). -->
+        <provider
+            android:name=".app.provider.FilesDocumentsProvider"
+            android:authorities="${applicationId}.files.documents"
+            android:exported="true"
+            android:grantUriPermissions="true"
+            android:permission="android.permission.MANAGE_DOCUMENTS">
+            <intent-filter>
+                <action android:name="android.content.action.DOCUMENTS_PROVIDER" />
+            </intent-filter>
+        </provider>
+
         <service
             android:name="androidx.work.impl.foreground.SystemForegroundService"
             android:foregroundServiceType="dataSync"

@@ -37,4 +37,11 @@
     <string name="other_ways">Other ways to sign in</string>
     <string name="use_eri_profile_hint">Reuses the access of ERI Brain on this phone.</string>
     <string name="paste_open_hint">For a self-hosted server or a service account.</string>
+    <!-- The spaces of ERI Files in the system Files app (the documents provider) -->
+    <string name="provider_offline_list">Offline — list from %1$s</string>
+    <string name="provider_more_items">Showing the first %1$d items</string>
+    <string name="provider_error_network">Cannot reach ERI Files</string>
+    <string name="provider_error_forbidden">You do not have access</string>
+    <string name="provider_error_generic">Something went wrong</string>
+    <string name="provider_offline_search">Results from this phone (offline)</string>
 </resources>
