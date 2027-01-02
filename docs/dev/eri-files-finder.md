@@ -269,7 +269,7 @@ to a private address and `NSAllowsLocalNetworking` did not cover a Tailscale one
 | 7 | Offline: a file already downloaded | pass: opens and edits; the edit is kept |
 | 8 | Offline: a file never downloaded | the read fails after about 1 s with `Operation timed out` (the system's face of `serverUnreachable`); a folder never listed does not list. Nothing hangs. With the server **hanging** (container paused) the read fails after 17 s (8 s request timeout, then one retry) |
 | 9 | Offline: create a file and a folder, edit a file | pass: they stay on disk and **upload on their own after the network returned** (2 to 4 s) |
-| 10 | Conflict: edit on the Mac offline, edit of the same file on the server, then reconnect | pass: the server keeps its version, the Mac's bytes become `Notes (conflict Mac 2026-12-28 194627).txt` on the server, and the Mac's `Notes.txt` shows the server version. Nothing was overwritten, nothing lost |
+| 10 | Conflict: edit on the Mac offline, edit of the same file on the server, then reconnect | pass: the server keeps its version, the Mac's bytes become `Notes (conflict Mac 2026-12-28 194627).txt` (the stamp was UTC then; since 2027-01-02 it is the person's local time) on the server, and the Mac's `Notes.txt` shows the server version. Nothing was overwritten, nothing lost |
 | 11 | Name taken on the server (the system creates `Notes.txt` locally while the server already has one) | seen once with the first build: a plain `cannotSynchronize` left the local file stuck as `Notes 2.txt` with the system retrying. The extension now answers the system's collision error carrying the server item (`fileProviderErrorForCollision`); **that fix was not exercised again** (the later runs never hit a collision). *(Section 12 re-ran it and found the fix was not enough: the server answers 412, not 409, to a create on a taken name.)* |
 | 12 | "Keep downloaded" | declared by the extension per item (`contentPolicy`), today from the `keep_downloaded` names of the settings file: the files were downloaded **without being read**, stayed readable offline, and the system refused to evict them (`-2008`). The Finder context-menu "Keep Downloaded" was **not** tried (no UI scripting of Finder is allowed here), and the system sends the extension nothing when the person picks it, so a stored choice needs the shared container |
 | 13 | Evict | `evictItem` works on a synced file; offline the evicted file then fails to open as in item 8; online it comes back |
@@ -354,22 +354,56 @@ and the old text stayed; the next check, the edit on the server, passed). No fai
 
   Then: menu bar item, "Connect..." (server address and a device token from the web app), "Show spaces in Finder", switch the provider on once in
   System Settings > Login Items & Extensions > File Providers. The script ends by printing `codesign -d --entitlements` proof of both groups. With the
-  Developer ID profiles (`_devid`) and a Developer ID identity the same script makes the distribution build (notarisation is a separate job).
+  Developer ID profiles (`_devid`) and a Developer ID identity the same script makes the distribution build (notarisation: section 12.2.1).
   Do **not** run an ad-hoc build under the product bundle id (`io.github.enricof64.eri.files.mac`): a removed domain's id can stay refused
   (section 11, item 1), which would poison the real id on that Mac.
+
+### 12.2.1 Notarised build in CI
+
+`.github/workflows/finder-mac-release.yml` makes the distributable "ERI Files Finder.app" (host app + File Provider extension) without the owner's
+Mac, the same way `files-mac-release.yml` does for ERI Files. It is `workflow_dispatch` only (macOS minutes bill ~10x), runs on `macos-15` in the
+`release` environment (one approval per run) and has no unsigned fallback.
+
+* **What it needs** (environment `release`, names only): the six existing secrets `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`,
+  `APPLE_SIGNING_IDENTITY` (a "Developer ID Application" identity), `APPLE_API_ISSUER`, `APPLE_API_KEY`, `APPLE_API_KEY_CONTENT`, plus two new ones: the
+  Developer ID profiles of the host (`io.github.enricof64.eri.files.mac`) and of the extension (`...files.mac.provider`), `_devid`, as base64:
+  `MAC_PROFILE_FILES_HOST_DEVID_BASE64` and `MAC_PROFILE_FILES_PROVIDER_DEVID_BASE64` (`base64 -i <profile> | gh secret set <name> --env release`).
+  Both profiles must carry the App Group and the keychain access group (section 8). A missing secret stops the run at the first step, naming it.
+* **How to run it**: Actions > "Finder Mac release" > Run workflow, tag `finder-mac-vX.Y.Z` (the number becomes the bundle version), approve the
+  `release` environment. An existing zip on the Release is not rebuilt unless `rebuild` is ticked.
+* **What it does**: a throwaway keychain with the certificate; the profiles are decoded and must be Developer ID ones (no device list); the team id is
+  read from the host profile and masked in the log; `apps/eri-finder/scripts/build-signed.sh` with `ERI_DISTRIBUTION=1` (hardened runtime, secure
+  timestamp, the entitlement templates in `Signed/`, which carry no `get-task-allow` and no testing setting); then it checks `codesign --verify --deep
+  --strict`, and for both bundles the runtime flag, the Developer ID authority, the timestamp, the App Group, the keychain access group and the absence
+  of `get-task-allow`. Then `notarytool submit --wait` (on refusal the Apple log is printed), `stapler staple`/`validate`, `spctl --assess`, the zip of the
+  stapled app with `ditto`, build provenance, and the pre-release `finder-mac-v<version>` with `ERI-Files-Finder-mac.zip` and `SHA256SUMS`.
+* **Not verified yet**: no run has happened. The first one may show a Developer ID specific problem (for example a restricted entitlement Apple
+  rejects at notarisation); the notary log printed by the run says which.
 
 ### 12.3 Protections
 
 * **Mass-delete guard** (`DeleteGuard`): more than 25 deletions inside 60 s (a folder counts for what is below it, counted up to the limit) TRIPS the guard; every
   further delete is refused (`cannotSynchronize`: nothing is sent, the item stays on the server; **on the Mac the items stay gone and the system keeps
   retrying the delete**) and the guard STAYS tripped for that domain (a latch: the system's retries after the window must not slip through, and it blocks
-  EVERY later delete there). "Allow" is the only way out. The extension writes `guard-trip.json` beside the settings; the agent shows "N deletions were stopped.
-  Allow them (10 min)"; the answer is `guard-allow.json` (an end time) and the agent tells the system the error is resolved so it retries at once.
+  EVERY later delete there). There are two ways out, both in the host menu (English and Italian, `GuardTexts`): **Restore the files** (recommended, first) and
+  **Allow the deletion...** (asks again and repeats the number; "Do not allow" is the default button). The extension writes `guard-trip.json` beside the settings
+  (format unchanged) and, next to it, `guard-refused.json` (the ids it refused). "Allow" writes `guard-allow.json` (an end time) and the agent tells the system the error
+  is resolved so it retries at once.
   The trip survives an extension restart. **Verified:** 40 files deleted in a loop: 25 went (to the server trash), 15 were stopped, the status file
   showed `deletions_stopped: 15`, "allow" cleared the 15 within 3 s. A 60-file folder deleted whole: refused (counted as one call of weight 61).
   After "allow" it was deleted, but that run happened BEFORE the agent learned to resolve the error and took about ten minutes (the system's own
-  retry schedule); the instant path was verified on files only. **Not built:** "cancel" (bring the stopped items back in Finder): they do not come
-  back by themselves. A later "keep them" button could use `reimportItems(below:)`; `deletionRejected` was looked for in the SDK headers (case-insensitive) and is not there.
+  retry schedule); the instant path was verified on files only.
+  **Restore (verified on a Mac, 2027-01-02):** the host writes `guard-restore.json` (`at`, `space`), removes `guard-trip.json`, and calls
+  `signalErrorResolved(.cannotSynchronize)` on the space's domain: the system retries the pending deletes at once and the extension answers each id in
+  `guard-refused.json` with `NSError.fileProviderErrorForRejectedDeletion(of:)` (`deletionRejected`, code -1006, macOS 11+/iOS 16+, in `NSFileProviderError.h`),
+  which makes the system recreate the item on the disk: 15 of 15 back in about a second, with their content. The extension also clears the latch, so a
+  later deliberate delete works. `guard-restore.json` carries a SNAPSHOT (`ids`) of what was stopped at that moment; each id gets ONE rejection (for at most 30 minutes) and then leaves
+  the snapshot, so a later delete of a restored file, or a new run of deletions, is judged by the guard as usual. Restore empties `guard-refused.json`; Allow removes the trip notice.
+  The host menu (notice, answers, Connect, Show spaces, Remove, Open at login, Quit, the state line) reads English or Italian (`GuardTexts`, `MenuTexts`); the status file stays English.
+  (An earlier version of this section said `deletionRejected` is not in the headers: it is.) **Never `reimportItems`** (root or folder): the system
+  drops its database ("reimporting the root item, dropping the database") and the files never downloaded come back as 0-byte conflict copies on the
+  server; a folder that already went through a reimport stays empty and is NOT recovered by this method. `guard-trip.json` and `guard-refused.json` are
+  written together under one lock, and `refused` in the trip is the number of DISTINCT refused ids (the system retries the same delete, which must not raise the number the menu shows). CLI: `restore-deletions`.
   The limit is `guard_limit` in the settings.
 * **Trash on the server**: a delete from Finder is the server's `delete` operation, which **moves to the space trash** (`GET /trash`, `restore`):
   confirmed on the test server (42 entries after the runs above). Nothing is deleted for good by the extension.
@@ -419,7 +453,7 @@ and the old text stayed; the next check, the edit on the server, passed). No fai
 * More than one domain at the same time (a second space) and how heavy N extension instances are.
 * An iOS build; macOS older than 26.5.2.
 * "Keep Downloaded" from the Finder context menu; the error text as Finder shows it; badges.
-* Role changes on already described items; a "cancel" for stopped deletions; resuming an upload after the *server* restarted.
+* Role changes on already described items; resuming an upload after the *server* restarted.
 * The 4 stubbed transfer tests on Linux (skipped there, run on the Mac).
 * BLAKE3 speed: **measured 2026-12-28** (Mac M3, release build, 64 MiB in memory, best of 3): the first version **102 MiB/s**, the SIMD
   version (four lanes, unrolled rounds, no allocation per block, whole chunks hashed in place) **409 MiB/s**, 4.0x. Same digests: the
@@ -494,3 +528,35 @@ routes. **Not measured**: battery on the Mac (the request every 5 s is unchanged
 
 Verified: unit test `testA401WithANewStoredTokenRetriesOnceWithItAndTheSameTokenDoesNot` (one retry, with the new token, and it stays);
 the host compiles (type-checked on the Mac). **Not verified on a live domain** (needs the signed build: the shared keychain).
+
+## 14. Leaving the system cloud drive: check before you switch it off
+
+A folder that the system's cloud service keeps in sync (Desktop, Documents) may hold **placeholders**: files whose bytes are not on the
+disk. Copying or claiming such a folder silently skips them. So the order is fixed: **download, measure, compare, only then switch the
+cloud option off and claim the folder.** The tool is `apps/eri-finder/scripts/folder-manifest.py` (Python 3 standard library; it uses the
+`blake3` module or `b3sum` when one is installed, else a slow pure Python hash). It never writes to the folder or to the server: `scan`
+writes one local manifest, `compare` only sends `GET` requests. Logs carry counts and the verdict; names live only in files that the
+script writes with mode 0600.
+
+1. **Back up the Mac first.** Nothing below replaces a backup.
+2. **Download every placeholder.** In Finder, select the folder, choose "Download Now" (or the equivalent of your system version), and
+   wait until nothing is waiting. A scan lists the placeholders it meets and the verdict will not pass until there are none:
+   `folder-manifest.py scan ~/Documents --out before.json`. Repeat steps 2 and 3 until it reports `placeholders: 0`.
+3. **Make the manifest** (count, bytes, BLAKE3 of every file) with the command above. Add `--dry-run` to only look at the numbers.
+4. **Switch the cloud option off for that folder and claim it in ERI Files.** Only after steps 2 and 3 are clean.
+5. **Compare with the space**, using a device token from the environment or a 0600 file (never on the command line):
+
+   ```
+   export ERI_FILES_TOKEN=...            # or: --token-file ~/.eri-token (chmod 600)
+   folder-manifest.py compare before.json --server https://files.example.org --space nova-docs --report diff.json
+   ```
+
+   `--tree-file` takes a listing saved earlier (`--save-tree`) instead of the network.
+6. **Read the verdict.**
+   * `PASS`: 0 missing, 0 different, 0 placeholders, 0 without a server hash. Files that exist only in the space are reported and do not
+     fail the check (another device may have added them); `--strict-extra` makes them fail.
+   * `NOT PASS`: do not delete anything on the Mac. `diff.json` (names, local only) says what to look at; fix it and compare again.
+   Exit code: 0 pass, 1 not pass, 2 an error (unreadable input, server unreachable).
+
+Not covered: folders and empty directories are not counted, links are not followed, `.DS_Store` is skipped, and names are compared after
+Unicode normalisation (NFC). Tags and extended attributes are not part of the manifest.

@@ -506,7 +506,7 @@ impl Engine {
                     d.push(Delta::RemotePut(it.clone()));
                     // the base is what the operation left, not what the item is now: whatever changed since is a change
                     // to be merged like any other (a server edit is downloaded, not mistaken for a local edit)
-                    let mut be = Self::base_from(&it, fid);
+                    let mut be = Self::base_from(&it, fid, cand.and_then(|l| l.born));
                     be.hash = hash.or(Some(p.hash));
                     be.content_rev = content_rev;
                     be.place_rev = place_rev;
@@ -862,7 +862,7 @@ impl Engine {
         Ok(())
     }
 
-    fn base_from(it: &RItem, fid: Option<u64>) -> BaseEntry {
+    fn base_from(it: &RItem, fid: Option<u64>, born: Option<i64>) -> BaseEntry {
         BaseEntry {
             rid: it.id.clone(),
             parent: it.parent.clone().unwrap_or_else(|| Rid(String::new())),
@@ -873,6 +873,7 @@ impl Engine {
             place_rev: it.place_rev,
             etag: it.etag.clone(),
             fid,
+            born,
         }
     }
 
@@ -893,8 +894,13 @@ impl Engine {
         }
     }
 
-    fn fid_of(cx: &mut Cx, path: &str) -> Option<u64> {
-        cx.fs.stat(path).ok().flatten().and_then(|e| e.fid)
+    /// The inode number and the creation time of what stands at `path` now.
+    fn fid_of(cx: &mut Cx, path: &str) -> (Option<u64>, Option<i64>) {
+        cx.fs
+            .stat(path)
+            .ok()
+            .flatten()
+            .map_or((None, None), |e| (e.fid, e.born))
     }
 
     fn exec(&mut self, op: &Op, cx: &mut Cx) -> Result<Out, EngineErr> {
@@ -909,7 +915,18 @@ impl Engine {
                 if l.unreadable.is_some() || (!l.is_dir && l.hash != r.hash) {
                     return Ok(Out::Replan);
                 }
-                self.commit(cx.store, vec![Delta::BasePut(Self::base_from(&r, l.fid))])?;
+                // a creation time already known is kept when this scan has none (the platform stopped giving it), unless the
+                // inode changed too: then it belonged to another file
+                let kept = self
+                    .st
+                    .base
+                    .get(rid)
+                    .filter(|b| b.fid == l.fid)
+                    .and_then(|b| b.born);
+                self.commit(
+                    cx.store,
+                    vec![Delta::BasePut(Self::base_from(&r, l.fid, l.born.or(kept)))],
+                )?;
                 Ok(Out::Done)
             }
             Op::Forget { rid } => {
@@ -928,8 +945,11 @@ impl Engine {
                         return Ok(Out::Replan);
                     }
                 }
-                let fid = Self::fid_of(cx, lpath);
-                self.commit(cx.store, vec![Delta::BasePut(Self::base_from(&r, fid))])?;
+                let (fid, born) = Self::fid_of(cx, lpath);
+                self.commit(
+                    cx.store,
+                    vec![Delta::BasePut(Self::base_from(&r, fid, born))],
+                )?;
                 Ok(Out::Done)
             }
             Op::Mkdir { lpath, rpath } => {
@@ -942,7 +962,7 @@ impl Engine {
                 if !here.is_dir {
                     return Ok(Out::Replan);
                 }
-                let made_fid = here.fid;
+                let (made_fid, made_born) = (here.fid, here.born);
                 let retried = self.st.opids.contains_key(&fp);
                 let id = self.opid(cx, &fp)?;
                 cp!(cx, "before_remote");
@@ -968,7 +988,7 @@ impl Engine {
                             cx.store,
                             vec![
                                 Delta::RemotePut(it.clone()),
-                                Delta::BasePut(Self::base_from(&it, made_fid)),
+                                Delta::BasePut(Self::base_from(&it, made_fid, made_born)),
                                 Delta::OpIdDel(fp.clone()),
                             ],
                         )?;
@@ -997,7 +1017,14 @@ impl Engine {
                 }
                 // the base must stop following this inode BEFORE the bytes move, or the copy would be read as a rename
                 if let Some(b) = self.st.base.get(rid).cloned() {
-                    self.commit(cx.store, vec![Delta::BasePut(BaseEntry { fid: None, ..b })])?;
+                    self.commit(
+                        cx.store,
+                        vec![Delta::BasePut(BaseEntry {
+                            fid: None,
+                            born: None,
+                            ..b
+                        })],
+                    )?;
                 }
                 cp!(cx, "before_conflict_rename");
                 if cx.fs.rename(lpath, copy).is_err() {
@@ -1021,7 +1048,7 @@ impl Engine {
                 if here.is_dir {
                     return Ok(Out::Replan);
                 }
-                let sent_fid = here.fid;
+                let (sent_fid, sent_born) = (here.fid, here.born);
                 let retried = self.st.opids.contains_key(&fp);
                 let id = self.opid(cx, &fp)?;
                 let mut body = match cx.fs.open(lpath) {
@@ -1065,7 +1092,7 @@ impl Engine {
                         }
                         let mut d = vec![
                             Delta::RemotePut(it.clone()),
-                            Delta::BasePut(Self::base_from(&it, sent_fid)),
+                            Delta::BasePut(Self::base_from(&it, sent_fid, sent_born)),
                             Delta::OpIdDel(fp.clone()),
                             Delta::PendOpDel(fp.clone()),
                         ];
@@ -1315,7 +1342,7 @@ impl Engine {
         ) else {
             return self.commit(cx.store, vec![Delta::PendDone(rid.clone())]);
         };
-        let fid = Self::fid_of(cx, to);
+        let (fid, born) = Self::fid_of(cx, to);
         self.commit(
             cx.store,
             vec![
@@ -1324,6 +1351,8 @@ impl Engine {
                     name: r.name.clone(),
                     place_rev: r.place_rev,
                     fid: fid.or(b.fid),
+                    // (a creation time already known goes with its inode: kept unless the inode is another one)
+                    born: born.or(b.born.filter(|_| fid.is_none() || fid == b.fid)),
                     ..b
                 }),
                 Delta::PendDone(rid.clone()),
@@ -1363,7 +1392,7 @@ impl Engine {
             Ok(entry) => {
                 self.commit(
                     cx.store,
-                    vec![Delta::BasePut(Self::base_from(&r, entry.fid))],
+                    vec![Delta::BasePut(Self::base_from(&r, entry.fid, entry.born))],
                 )?;
                 cp!(cx, "after_commit");
                 Ok(Out::Done)

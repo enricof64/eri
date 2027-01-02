@@ -381,6 +381,46 @@ scan of its tree). A server scan that marks an item as vanished while a client m
 `MkdirLocal` still reads the inode of the folder it just made after making it (a person renaming it in that instant gives
 a base entry without an inode; with fixes 2 and 3 the worst case is a folder made again, not a deletion).
 
+## Inode reuse: an inode number is a hint, not an identity (M1)
+
+A file system hands a freed inode number out again at once (ext4, f2fs). Binding a local entry to a base entry by number alone
+took a NEW file for the old item renamed and rewritten: `MoveRemote` plus an update over the old bytes, which also broke the
+promise of `upload-keep` that a local delete stays a server copy. Scenario S8 (`tests/chaos_inode_reuse.rs`) is the test.
+
+**Rule (`plan.rs`, `fid_proof`, step 1 of `match_local`).** A match on the number binds only with a second proof:
+
+| Both entries | Second proof | Result |
+|---|---|---|
+| a creation time (`born`) is known on both sides | equal: the same file. Different: another file that got the number | bind / do not bind |
+| a file, a creation time missing on at least one side | the bytes: equal hash binds (a rename without an edit), another hash does not | bind / do not bind |
+| a file not settled yet (no usable bytes) | none yet | bound but held: nothing is planned for it this round, and its item is not read as missing; decided when settled |
+| a folder, a creation time missing on at least one side | what it holds: it binds when the base folder holds no file, or a file that it held is found inside it (bound by the rules above) | bind / do not bind |
+| an entry that could not be read | none | bound and held, as before |
+
+An entry that does not bind leaves its base item free for the path and for the bytes to claim (step 2 and 3), so a safe save
+(new inode, same path) is still an edit. Cost of the safe side: a file renamed AND edited in one round, on a platform with no
+creation time, is a delete and a create (`upload-keep` keeps the old copy, two-way sends the old one to the server trash).
+Folders are decided by content and not by a stricter proof, because every rename of a folder would otherwise become
+delete-and-create of its subtree.
+
+**Creation time.** `LocalEntry.born` and `BaseEntry.born` (nanoseconds, `Option<i64>`). Read on Linux with one more `statx`
+on the same folder handle and name (only when the system says it filled the field, and only if it names the same inode), and
+as `st_birthtime` on macOS and iOS. **Never read on Android**: a call the app sandbox does not allow can end the process with
+a signal, and the shared storage rarely has the field; there the bytes are the second proof. `BaseEntry.born` is serialized
+only when present (`#[serde(default)]`): no SQL migration, state from an older client reads as `None`, and a newer state read
+by an older build just carries an unknown field. The planner's `Adopt` writes it into an old base on the first scan
+(backfill); a value already known is never replaced by `None`, unless the inode changed with it.
+
+**Migration cases, all covered by tests:** an old base with an unchanged file is adopted in place, nothing transferred; renamed
+without an edit follows by bytes; a number handed to another file is not followed; a platform that stops giving the time keeps
+the recorded one and falls back to bytes; a safe save learns its new identity.
+
+Tests: the planner unit tests in `plan.rs` (`a_new_file_with_a_reused_inode...` and following), `chaos_inode_reuse.rs` (each
+direction with and without creation times, renames of a file and a folder, an edit in place, a reused folder number, the old
+state upgraded in place), `eri-sync-fs/tests/dirfs.rs` (the time follows a rename and differs for a new file), and the
+simulation (about half of the simulated clients report no creation time, chosen from the seed so recorded seeds keep their
+schedules).
+
 ## What the simulation found in the server (fixed in PR #136 unless said)
 
 1. **Trash slot collision (ENOTDIR).** A file and then a folder of the same name deleted within one second: `trash_target`

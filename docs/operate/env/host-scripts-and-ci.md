@@ -179,3 +179,9 @@ Guide: [docs/dev/smoke-test.md](../../dev/smoke-test.md). Throwaway stack with i
 | `FILES_URL` / `SHARE_URL` / `SEARCH_URL` | in-network names | Where the driver finds the three services inside the throwaway network. |
 | `FILES_TOKEN` / `SEARCH_TOKEN` | generated per run | Device token and client token the script creates for the driver (a throwaway token of the throwaway stack). |
 | `FETCH_EXPECTED` | `1` when this source has page fetch | Tells the driver to also check that a fetch of a private address is refused. |
+
+## Folder manifest (`apps/eri-finder/scripts/folder-manifest.py`)
+
+| Variable | Default | What it does |
+|---|---|---|
+| `ERI_FILES_TOKEN` | unset | A device token for the `compare` step of the folder manifest tool (read-only `GET` requests to the space's `tree`). Created in the Files app as a device token of the person who runs the check. Use this variable or `--token-file` (a file only its owner can read, mode 0600, which the tool enforces). It is never printed or logged. See `docs/dev/eri-files-finder.md`, section 14. |

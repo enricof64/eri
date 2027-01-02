@@ -646,3 +646,39 @@ fn a_volume_mounted_inside_is_never_scanned_into() {
         "unmounted: empty, remembered"
     );
 }
+
+/// The creation time is a second proof that an inode number still names the same file: a rename keeps it, an edit in place
+/// keeps it, a file saved anew (another inode, or the same number handed out again) has another. Only where the file system
+/// of the test gives one, and never on Android (the scanner does not ask there).
+#[test]
+fn a_creation_time_follows_a_rename_and_differs_for_a_file_made_anew() {
+    let d = dir("born");
+    std::fs::write(d.join("a.txt"), "one").unwrap();
+    let mut fs = DirFs::new(&d);
+    let born_of = |fs: &mut DirFs, path: &str| {
+        fs.scan()
+            .unwrap()
+            .into_iter()
+            .find(|e| e.path == path)
+            .map(|e| (e.fid, e.born))
+    };
+    let (fid, born) = born_of(&mut fs, "a.txt").expect("scanned");
+    if cfg!(target_os = "android") {
+        assert_eq!(born, None, "never read on Android");
+        return;
+    }
+    let Some(born) = born else {
+        eprintln!("this file system gives no creation time: nothing to compare");
+        return;
+    };
+    // rename and edit in place: the same file
+    std::fs::rename(d.join("a.txt"), d.join("b.txt")).unwrap();
+    std::fs::write(d.join("b.txt"), "one and more").unwrap();
+    assert_eq!(born_of(&mut fs, "b.txt"), Some((fid, Some(born))));
+    // deleted, then a new file created: whatever inode it gets, its time is later
+    std::fs::remove_file(d.join("b.txt")).unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    std::fs::write(d.join("c.txt"), "other").unwrap();
+    let (_, born2) = born_of(&mut fs, "c.txt").expect("scanned");
+    assert_ne!(born2, Some(born), "a new file has a new creation time");
+}

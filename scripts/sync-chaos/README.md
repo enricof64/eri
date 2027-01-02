@@ -32,7 +32,7 @@ root), with a 1 MiB tmpfs for S7, under `nice`, `ionice` and the shared heavy-jo
 | S5 | `kill -9` of `once` at random moments while a writer creates/edits/renames/deletes | folder = writer's model = server; no byte lost (`S5_SECONDS`, default 45) |
 | S6 | two `watch` processes on one folder plus a writer | no spurious `(conflict ...)` copy; sides agree (`S6_SECONDS`, default 45) |
 | S7 | download that does not fit on a 1 MiB filesystem | `disk_full` in the status file, no `.eri-part` left, local files intact |
-| S8 | planner test: a freed inode number reused by a new file (`eri-sync-core/tests/chaos_inode_reuse.rs`) | never "old item renamed and rewritten"; upload-keep keeps the old bytes |
+| S8 | planner test: a freed inode number reused by a new file (`eri-sync-core/tests/chaos_inode_reuse.rs`); fixed, no longer in `known-failing.txt` | never "old item renamed and rewritten"; upload-keep keeps the old bytes |
 | S9 | property/path tests for names, ignore rules and the directory seam | see "Not covered" |
 | S10 | the seeded simulation at a larger size (`S10_SEEDS`, default 20000) | no failing seed |
 
@@ -47,8 +47,7 @@ with the reason) or `78` (ran, but only partly covers the plan). `run-all.sh` pr
 
 `known-failing.txt` lists the scenarios that reproduce a bug whose fix is not in `main` yet. While such a scenario fails it is
 shown as `known-failing` and does not turn the run red; `--strict` turns it red. When the fix lands the scenario passes and
-the table says `FIXED?`: remove its line from `known-failing.txt` in the same PR as the fix (and the `#[ignore]` of the S8
-tests in `chaos_inode_reuse.rs`). **Data loss is never excused** by that file. S4 (hostile proxy, fixed by the strict HTTP client) and S6 (two watchers, fixed by the single-process lock) were removed from the list once they passed on a tree that contains those fixes.
+the table says `FIXED?`: remove its line from `known-failing.txt` in the same PR as the fix (and any `#[ignore]` the scenario's tests carry). **Data loss is never excused** by that file. S4 (hostile proxy, fixed by the strict HTTP client) and S6 (two watchers, fixed by the single-process lock) were removed from the list once they passed on a tree that contains those fixes.
 
 ## Adding a scenario
 
