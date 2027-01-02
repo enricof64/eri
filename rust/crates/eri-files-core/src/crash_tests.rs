@@ -641,6 +641,60 @@ fn a_recursive_delete_needs_the_folder_revision() {
 }
 
 #[test]
+fn a_recursive_delete_as_of_refuses_what_changed_after_the_position_and_leaves_everything() {
+    let base = tmpdir("dirguard-since");
+    let (s, sp) = open(&base);
+    let a = Actor::new("t");
+    s.commit_mkdir(&sp, &rel("d"), &a).unwrap();
+    put(&s, &sp, "d/x.txt", b"x").unwrap();
+    let seq = s.journal_head(sp.id).unwrap();
+    let since = DirGuard::Since {
+        seen: None,
+        epoch: sp.epoch,
+        seq,
+    };
+    // a file added after the position: refused, and it is the only one named
+    put(&s, &sp, "d/y.txt", b"y").unwrap();
+    let r = s.commit_delete_op(&sp, &rel("d"), &Base::Any, &a, None, since);
+    match r {
+        Err(Error::ChangedSince { count, ids }) => assert_eq!((count, ids.len()), (1, 1)),
+        other => panic!("{other:?}"),
+    }
+    assert!(live(&base, "d/x.txt").is_some() && live(&base, "d/y.txt").is_some());
+    assert_eq!(count(&s, "SELECT count(*) FROM trash"), 0);
+    // a position from another epoch cannot be judged
+    let r = s.commit_delete_op(
+        &sp,
+        &rel("d"),
+        &Base::Any,
+        &a,
+        None,
+        DirGuard::Since {
+            seen: None,
+            epoch: sp.epoch + 1,
+            seq,
+        },
+    );
+    assert!(matches!(r, Err(Error::Resync)), "{r:?}");
+    // the position now current: nothing changed since, so a non-empty folder goes
+    let seq = s.journal_head(sp.id).unwrap();
+    s.commit_delete_op(
+        &sp,
+        &rel("d"),
+        &Base::Any,
+        &a,
+        None,
+        DirGuard::Since {
+            seen: None,
+            epoch: sp.epoch,
+            seq,
+        },
+    )
+    .unwrap();
+    assert!(live(&base, "d/x.txt").is_none());
+}
+
+#[test]
 fn mkdir_over_an_untracked_folder_is_a_conflict_and_adopts_nothing() {
     let base = tmpdir("mkdir-untracked");
     let (s, sp) = open(&base);

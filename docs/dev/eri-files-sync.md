@@ -73,6 +73,8 @@ convergence -> I2 (and "no convergence"). I1 (no loss) guards all of them.
   one `Chain` that goes through a transient `.eri-swap-*` name; a crash in the middle is finished by the planner (that
   name means "unsettled").
 * A recursive delete of a folder carries `base_dir_rev` and is planned only when everything below is known and unchanged.
+  The server also accepts `as_of` (the `changes` cursor the client has applied) on a `delete`: 409 `changed_since` with the ids of what
+  changed below the folder, so a device that was offline cannot send a folder's new files to the trash. See `eri-files.md`.
   The engine reads the folder's current revision first (the journal does not name ancestors).
 * **410 / epoch change / lost database -> resync.** Ids are not trusted; the old base becomes *hints* (path -> hash).
   A local file the server lacks is **uploaded only with evidence that it is new** (no hint, or edited since); a known and

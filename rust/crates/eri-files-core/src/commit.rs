@@ -135,7 +135,18 @@ pub enum DirGuard {
     /// The native API: `Some(rev)` must equal the folder's `dir_rev`; `None` is refused when the
     /// folder is not empty.
     Required(Option<i64>),
+    /// The native API with `as_of`: the caller names the journal position it has seen (`epoch`, `seq`). Nothing below the folder may
+    /// have changed after it (409 `changed_since`), otherwise the delete goes ahead even when the folder is not empty. `seen`, when
+    /// given, is the `Required(Some(_))` check as well. A position older than the journal horizon, or of another epoch, is `Resync`.
+    Since {
+        seen: Option<i64>,
+        epoch: i64,
+        seq: i64,
+    },
 }
+
+/// Most descendants a `changed_since` answer names.
+pub const CHANGED_LIST_MAX: usize = 20;
 
 impl Store {
     /// Copy-on-replace slot: the file `.eri/versions/<space>/<path>/<stamp>--r<rev>[-n]<ext>`,
@@ -496,6 +507,16 @@ impl Store {
         let cur = Self::lookup_in(&conn, space.id, rel)?.ok_or(Error::NotFound)?;
         check_base(Some(&cur), base)?;
         if cur.is_dir
+            && let DirGuard::Since { seen, epoch, seq } = guard
+        {
+            if let Some(r) = seen
+                && r != cur.dir_rev
+            {
+                return Err(Error::Stale(Some(Box::new(cur))));
+            }
+            Self::changed_since_in(&conn, space.id, cur.id, epoch, seq)?;
+        }
+        if cur.is_dir
             && let DirGuard::Required(seen) = guard
         {
             match seen {
@@ -543,6 +564,64 @@ impl Store {
             Ok(()) => Ok(cur),
             Err(e) => Err(self.settle(&mut conn, &it, e)),
         }
+    }
+
+    /// `Err(ChangedSince)` when a live descendant of folder `dir` has a journal row after `seq`; `Err(Resync)` when `epoch` is not the
+    /// space's or `seq` is older than the journal horizon (nothing can be decided, so nothing is deleted). Read inside the writer's
+    /// connection, so no commit can land between this check and the delete.
+    fn changed_since_in(
+        conn: &Connection,
+        space: i64,
+        dir: i64,
+        epoch: i64,
+        seq: i64,
+    ) -> Result<()> {
+        let (cur_epoch, floor): (i64, i64) = conn.query_row(
+            "SELECT epoch,journal_floor FROM space WHERE id=?1",
+            [space],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?;
+        if cur_epoch != epoch || seq < floor {
+            return Err(Error::Resync);
+        }
+        const SUB: &str = "WITH RECURSIVE sub(id) AS (
+               SELECT id FROM item WHERE parent=?1 AND deleted=0
+               UNION ALL SELECT i.id FROM item i JOIN sub s ON i.parent=s.id WHERE i.deleted=0)";
+        let hit = "sub.id IN (SELECT item FROM journal WHERE space=?2 AND seq>?3)";
+        let count: i64 = conn.query_row(
+            &format!("{SUB} SELECT COUNT(*) FROM sub WHERE {hit}"),
+            params![dir, space, seq],
+            |r| r.get(0),
+        )?;
+        if count == 0 {
+            return Ok(());
+        }
+        let mut st = conn.prepare(&format!(
+            "{SUB} SELECT i.uid FROM sub JOIN item i ON i.id=sub.id WHERE {hit} ORDER BY i.id LIMIT ?4"
+        ))?;
+        let ids = st
+            .query_map(
+                params![
+                    dir,
+                    space,
+                    seq,
+                    i64::try_from(CHANGED_LIST_MAX).unwrap_or(20)
+                ],
+                |r| r.get::<_, Vec<u8>>(0),
+            )?
+            .collect::<std::result::Result<Vec<_>, _>>()?
+            .iter()
+            .map(|u| {
+                let mut a = [0_u8; 16];
+                let n = u.len().min(16);
+                a[..n].copy_from_slice(&u[..n]);
+                a
+            })
+            .collect();
+        Err(Error::ChangedSince {
+            count: u64::try_from(count).unwrap_or(0),
+            ids,
+        })
     }
 
     /// `.eri/trash/<space>/<stamp>[-n]/<path>`: returns (path relative to `.eri/trash`, absolute path).

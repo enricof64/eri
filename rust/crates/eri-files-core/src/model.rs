@@ -154,6 +154,12 @@ pub enum Error {
     OpIdReused,
     /// 428: deleting a non-empty folder needs the folder revision the caller saw.
     DirRevRequired,
+    /// 409 `changed_since`: a delete of a folder named the journal position the caller had seen (`as_of`), and something below
+    /// the folder changed after it. `count` is how many live descendants changed; `ids` the first few (item uids, never names).
+    ChangedSince {
+        count: u64,
+        ids: Vec<[u8; 16]>,
+    },
     /// The cursor is older than the journal horizon or from another epoch: resync (410).
     Resync,
     /// The volume cannot do atomic no-replace renames (shfs, for one).
@@ -190,6 +196,12 @@ impl fmt::Display for Error {
             Error::OpIdReused => f.write_str("operation id already used for another request"),
             Error::DirRevRequired => {
                 f.write_str("a folder revision is required to delete a non-empty folder")
+            }
+            Error::ChangedSince { count, .. } => {
+                write!(
+                    f,
+                    "{count} item(s) below the folder changed after the state you saw"
+                )
             }
             Error::Resync => f.write_str("resync required"),
             Error::BadVolume(s) => write!(f, "unusable volume: {s}"),
