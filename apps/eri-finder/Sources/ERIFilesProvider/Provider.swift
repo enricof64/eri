@@ -37,8 +37,16 @@ public final class ERIFileProviderItem: NSObject, NSFileProviderItem {
         return c
     }
     /// "Keep downloaded": the system downloads the item (and what is inside a folder) ahead of any read and does not evict it under disk pressure.
-    @available(macOS 13.0, iOS 18.0, *)
-    public var contentPolicy: NSFileProviderContentPolicy { keep ? .downloadEagerlyAndKeepDownloaded : .inherited }
+    /// `contentPolicy` exists from iOS 16. `.downloadEagerlyAndKeepDownloaded` exists on macOS only: on iOS the policy stays `.inherited` (the
+    /// person keeps an item with "Keep Downloaded" in the Files app; the system then reads it through the provider as any other item).
+    @available(macOS 13.0, iOS 16.0, *)
+    public var contentPolicy: NSFileProviderContentPolicy {
+        #if os(macOS)
+        return keep ? .downloadEagerlyAndKeepDownloaded : .inherited
+        #else
+        return .inherited
+        #endif
+    }
 }
 
 /// Folder enumerator over the portable core. The backend blocks (it is the network), so every call leaves the system's queue at once.

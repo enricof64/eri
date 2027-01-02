@@ -71,7 +71,11 @@ next return to the app. Today the only answer is **Allow the deletion** (writes 
   optional later step.
 - **No ranged reads yet.** `fetchPartialContents` is not implemented, so opening a big file downloads it whole.
 - Conflict copies are named `name (conflict iPhone <date>).ext` (or `iPad`), never with the person's name.
-- Keep Downloaded is honoured on iOS 18 and later only.
+- **No "keep downloaded" policy from the provider on iOS.** `contentPolicy` is declared from iOS 16, but the value
+  `.downloadEagerlyAndKeepDownloaded` exists on macOS only; iOS offers just `.inherited` and `.downloadLazilyAndEvictOnRemoteUpdate`. So the provider
+  always answers `.inherited` on iOS and the app makes no promise of "keep downloaded" there. What the person can do is the Files app's own
+  "Keep Downloaded" action on an item or folder (the system decides; the provider sees ordinary reads). To be checked on a device: whether that
+  action is offered for this provider and what it does to evictions. The pinned-files list of the Mac app stays a Mac feature.
 
 ## 8. How to test
 
@@ -84,7 +88,7 @@ the Files app. Try list, open, create folder, rename, delete (goes to the server
 (server stopped), and sign-out (the location disappears).
 
 Device only: how the Files app shows several locations, the icon, extension memory with a large file, the Local Network prompt with a plain-HTTP LAN
-server, Keep Downloaded, a real session expiry after 15 minutes, and battery and traffic of the rounds.
+server, the Files app's own Keep Downloaded action, a real session expiry after 15 minutes, and battery and traffic of the rounds.
 
 On Linux: the Swift core tests (container `tmp-eri-swift-*`, `swift test -j 2`), the Ruby generator test, and the pytest iOS tests.
 
