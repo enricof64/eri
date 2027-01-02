@@ -46,4 +46,18 @@ class FilesPreviewLogicTest {
         assertTrue(UploadSummary.of(listOf(job("1", UploadState.COMMITTING, 10, 10), job("2", UploadState.CHECKING, 10, 10))).confirming)
         assertEquals(false, UploadSummary.of(listOf(job("1", UploadState.COMMITTING, 10, 10), job("2", UploadState.QUEUED))).confirming)
     }
+
+    @Test fun queuedAndNotMovingIsWaiting() {
+        assertTrue(UploadSummary.of(listOf(job("1", UploadState.QUEUED))).onlyWaiting)
+        assertTrue(!UploadSummary.of(listOf(job("1", UploadState.UPLOADING, 100, 5), job("2", UploadState.QUEUED))).onlyWaiting)
+        assertTrue(!UploadSummary.of(listOf(job("1", UploadState.BLOCKED))).onlyWaiting)
+        assertTrue(!UploadSummary.of(emptyList()).onlyWaiting)
+    }
+
+    @Test fun folderSubtitleIsTheParentNeverTheNameItself() {
+        assertNull(FolderSubtitle.of(""))
+        assertNull(FolderSubtitle.of("Many"))
+        assertEquals("Projects", FolderSubtitle.of("Projects/Many"))
+        assertEquals("Projects/2027", FolderSubtitle.of("Projects/2027/Many"))
+    }
 }

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="offline_waiting_n">
+        <item quantity="one">Offline · %1$d file in attesa</item>
+        <item quantity="other">Offline · %1$d file in attesa</item>
+    </plurals>
+    <string name="folder_name_taken">C'è già una cartella con questo nome</string>
+    <string name="preview_open_hint">Aprilo con un'altra app per leggerlo.</string>
+</resources>

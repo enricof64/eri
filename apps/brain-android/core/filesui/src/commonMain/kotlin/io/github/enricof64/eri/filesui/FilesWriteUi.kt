@@ -16,11 +16,19 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -88,17 +96,41 @@ internal fun AutoSettleWaiting(n: WriteNotice?, settle: suspend (FileOp) -> Writ
     }
 }
 
+/**
+ * A name to type. The cursor is in the field and the keyboard is open as the dialog appears. [error] is a short line under the field
+ * (the dialog stays open so the name can be fixed in place); it goes away with the next keystroke ([onEdit]).
+ */
 @Composable
-internal fun NameDialog(title: String, initial: String, onDismiss: () -> Unit, onOk: (String) -> Unit) {
-    var text by remember { mutableStateOf(initial) }
+internal fun NameDialog(title: String, initial: String, onDismiss: () -> Unit, error: String? = null, onEdit: () -> Unit = {}, onOk: (String) -> Unit) {
+    var text by remember { mutableStateOf(TextFieldValue(initial, TextRange(0, initial.length))) }
+    val focus = remember { FocusRequester() }
+    // one frame later: inside a dialog the field is attached after the first composition
+    LaunchedEffect(Unit) { withFrameNanos { }; try { focus.requestFocus() } catch (_: IllegalStateException) { } }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
-        text = { OutlinedTextField(text, { text = it }, singleLine = true, label = { Text(stringResource(Res.string.name_label)) }) },
-        confirmButton = { TextButton({ onOk(text.trim()) }, enabled = text.isNotBlank()) { Text(stringResource(Res.string.dialog_ok)) } },
+        text = {
+            OutlinedTextField(
+                text, { if (it.text != text.text) onEdit(); text = it }, singleLine = true, isError = error != null,
+                label = { Text(stringResource(Res.string.name_label)) },
+                supportingText = error?.let { e -> { Text(e, Modifier.semantics { liveRegion = LiveRegionMode.Polite }) } },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { if (text.text.isNotBlank()) onOk(text.text.trim()) }),
+                modifier = Modifier.focusRequester(focus),
+            )
+        },
+        confirmButton = { TextButton({ onOk(text.text.trim()) }, enabled = text.text.isNotBlank()) { Text(stringResource(Res.string.dialog_ok)) } },
         dismissButton = { TextButton(onDismiss) { Text(stringResource(Res.string.dialog_cancel)) } },
     )
 }
+
+/** A name the server or the list refuses: shown inside the name dialog instead of closing it. */
+internal fun FilesError.isNameProblem(): Boolean = this is FilesError.NameExists || this is FilesError.InvalidName
+
+/** The short line under the name field for [e] (a [isNameProblem] error). */
+@Composable
+internal fun folderNameProblemText(e: FilesError): String =
+    if (e is FilesError.NameExists) stringResource(Res.string.folder_name_taken) else stringResource(errorTextResource(e))
 
 @Composable
 internal fun ConfirmDialog(text: String, confirm: String, onDismiss: () -> Unit, onOk: () -> Unit) {
@@ -134,14 +166,14 @@ internal fun WriteNoticeBox(n: WriteNotice, onCheckAgain: (FileOp) -> Unit, onDi
  * that stopped and needs a person keeps its own row (name, retry, dismiss): only a person can settle it.
  */
 @Composable
-internal fun UploadList(jobs: List<UploadJob>, onCancel: (String) -> Unit, onRetry: (String) -> Unit, onDismiss: (String) -> Unit, onKeepBoth: (String) -> Unit = {}) {
+internal fun UploadList(jobs: List<UploadJob>, onCancel: (String) -> Unit, onRetry: (String) -> Unit, onDismiss: (String) -> Unit, onKeepBoth: (String) -> Unit = {}, waitingLabel: String? = null) {
     val sum = UploadSummary.of(jobs)
     if (sum.inFlight > 0) {
         val live = jobs.filter { !it.terminal && it.state != UploadState.BLOCKED }
         val label = when {
             sum.sending -> pluralStringResource(Res.plurals.upload_running_n, sum.inFlight, sum.inFlight, sum.percent)
             sum.confirming -> stringResource(Res.string.upload_in_doubt)
-            else -> pluralStringResource(Res.plurals.upload_waiting_n, sum.inFlight, sum.inFlight)
+            else -> waitingLabel ?: pluralStringResource(Res.plurals.upload_waiting_n, sum.inFlight, sum.inFlight)
         }
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
