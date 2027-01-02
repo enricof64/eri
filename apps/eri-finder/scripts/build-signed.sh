@@ -11,6 +11,9 @@
 #   <identity hash>  from `security find-identity -v -p codesigning` (an "Apple Development" one for the development profiles)
 #   <host profile>   ...files.mac_dev.provisionprofile        (or _devid with a Developer ID identity)
 #   <extension profile> ...files.mac.provider_dev.provisionprofile
+# Distribution (notarised build, .github/workflows/finder-mac-release.yml): ERI_DISTRIBUTION=1 with a "Developer ID Application" identity and the
+#              _devid profiles adds the secure timestamp Apple's notary service requires, and refuses a build that is not fit to notarise
+#              (no hardened runtime, a debug entitlement, an identity that is not Developer ID). ERI_VERSION=x.y.z sets the bundle versions.
 # Environment: HOST_ID (default io.github.enricof64.eri.files.mac), APP_GROUP (default group.io.github.enricof64.eri),
 #              KEYCHAIN_SUFFIX (default io.github.enricof64.eri.files: the access group is <team id>.<suffix>)
 set -euo pipefail
@@ -20,6 +23,7 @@ HOST_ID=${HOST_ID:-io.github.enricof64.eri.files.mac}; EXT_ID="$HOST_ID.provider
 GROUP=${APP_GROUP:-group.io.github.enricof64.eri}; KCS=${KEYCHAIN_SUFFIX:-io.github.enricof64.eri.files}
 SRC=$(cd "$(dirname "$0")/.." && pwd)
 APP="$OUT/ERI Files Finder.app"; APPEX="$APP/Contents/PlugIns/Provider.appex"
+DIST=${ERI_DISTRIBUTION:-0}; TS=(); [ "$DIST" = 1 ] && TS=(--timestamp)
 die() { echo "build-signed: $*" >&2; exit 1; }
 
 # 1. the profiles must belong to this team and these bundle ids, and the identity must be one the profile lists
@@ -57,13 +61,16 @@ plutil -replace NSExtension.NSExtensionFileProviderDocumentGroup -string "$GROUP
 for f in "$PI" "$HI"; do
   plutil -replace ERIFinderAppGroup -string "$GROUP" "$f"; plutil -replace ERIFinderKeychainGroup -string "$TEAM.$KCS" "$f"
 done
+if [ -n "${ERI_VERSION:-}" ]; then
+  for f in "$PI" "$HI"; do plutil -replace CFBundleShortVersionString -string "$ERI_VERSION" "$f"; plutil -replace CFBundleVersion -string "$ERI_VERSION" "$f"; done
+fi
 cp "$HP" "$APP/Contents/embedded.provisionprofile"; cp "$PP" "$APPEX/Contents/embedded.provisionprofile"
 
 # 4. entitlements from the templates, then sign (extension first)
 ent() { sed -e "s/@TEAM@/$TEAM/g; s/@BUNDLE@/$2/g; s/@GROUP@/$GROUP/g; s/@KEYCHAIN@/$KCS/g" "$SRC/Signed/$1.entitlements.in" > "$3"; }
 ent Provider "$EXT_ID" "$OUT/Provider.entitlements"; ent Host "$HOST_ID" "$OUT/Host.entitlements"
-codesign -f -s "$ID" --entitlements "$OUT/Provider.entitlements" -o runtime "$APPEX"
-codesign -f -s "$ID" --entitlements "$OUT/Host.entitlements" -o runtime "$APP"
+codesign -f -s "$ID" --entitlements "$OUT/Provider.entitlements" -o runtime ${TS[@]+"${TS[@]}"} "$APPEX"
+codesign -f -s "$ID" --entitlements "$OUT/Host.entitlements" -o runtime ${TS[@]+"${TS[@]}"} "$APP"
 
 # 5. the proof: what is really embedded
 codesign -vvv --deep --strict "$APP" 2>&1 | tail -2
@@ -71,5 +78,18 @@ for t in "$APP" "$APPEX"; do
   codesign -d --entitlements :- "$t" 2>/dev/null | grep -q "keychain-access-groups" || die "$t carries no keychain-access-groups"
   codesign -d --entitlements :- "$t" 2>/dev/null | grep -q "$GROUP" || die "$t carries no App Group"
 done
+if [ "$DIST" = 1 ]; then   # fit to notarise: checked on the signed result, not assumed
+  codesign -vvv --deep --strict "$APP" >/dev/null 2>&1 || die "codesign --verify --deep --strict failed"
+  for t in "$APP" "$APPEX"; do
+    info=$(codesign -dvv "$t" 2>&1); ents=$(codesign -d --entitlements :- "$t" 2>/dev/null)
+    echo "$info" | grep -q "flags=.*runtime" || die "$(basename "$t"): hardened runtime is missing"
+    echo "$info" | grep -q "^Authority=Developer ID Application" || die "$(basename "$t"): not signed with a Developer ID Application identity"
+    echo "$info" | grep -q "^Timestamp=" || die "$(basename "$t"): no secure timestamp"
+    echo "$ents" | grep -q "get-task-allow" && die "$(basename "$t"): carries get-task-allow (a debug build cannot be notarised)"
+    echo "$ents" | grep -q "com.apple.security.app-sandbox" || die "$(basename "$t"): not sandboxed"
+    [ -f "$t/Contents/embedded.provisionprofile" ] || die "$(basename "$t"): no embedded provisioning profile"
+  done
+  echo "distribution checks passed"
+fi
 echo "built: $APP"
 echo "next:  open \"$APP\" --args connect <server>   (token on stdin) -- then the menu bar item, 'Show spaces in Finder'"

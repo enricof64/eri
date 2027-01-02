@@ -354,9 +354,31 @@ and the old text stayed; the next check, the edit on the server, passed). No fai
 
   Then: menu bar item, "Connect..." (server address and a device token from the web app), "Show spaces in Finder", switch the provider on once in
   System Settings > Login Items & Extensions > File Providers. The script ends by printing `codesign -d --entitlements` proof of both groups. With the
-  Developer ID profiles (`_devid`) and a Developer ID identity the same script makes the distribution build (notarisation is a separate job).
+  Developer ID profiles (`_devid`) and a Developer ID identity the same script makes the distribution build (notarisation: section 12.2.1).
   Do **not** run an ad-hoc build under the product bundle id (`io.github.enricof64.eri.files.mac`): a removed domain's id can stay refused
   (section 11, item 1), which would poison the real id on that Mac.
+
+### 12.2.1 Notarised build in CI
+
+`.github/workflows/finder-mac-release.yml` makes the distributable "ERI Files Finder.app" (host app + File Provider extension) without the owner's
+Mac, the same way `files-mac-release.yml` does for ERI Files. It is `workflow_dispatch` only (macOS minutes bill ~10x), runs on `macos-15` in the
+`release` environment (one approval per run) and has no unsigned fallback.
+
+* **What it needs** (environment `release`, names only): the six existing secrets `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`,
+  `APPLE_SIGNING_IDENTITY` (a "Developer ID Application" identity), `APPLE_API_ISSUER`, `APPLE_API_KEY`, `APPLE_API_KEY_CONTENT`, plus two new ones: the
+  Developer ID profiles of the host (`io.github.enricof64.eri.files.mac`) and of the extension (`...files.mac.provider`), `_devid`, as base64:
+  `MAC_PROFILE_FILES_HOST_DEVID_BASE64` and `MAC_PROFILE_FILES_PROVIDER_DEVID_BASE64` (`base64 -i <profile> | gh secret set <name> --env release`).
+  Both profiles must carry the App Group and the keychain access group (section 8). A missing secret stops the run at the first step, naming it.
+* **How to run it**: Actions > "Finder Mac release" > Run workflow, tag `finder-mac-vX.Y.Z` (the number becomes the bundle version), approve the
+  `release` environment. An existing zip on the Release is not rebuilt unless `rebuild` is ticked.
+* **What it does**: a throwaway keychain with the certificate; the profiles are decoded and must be Developer ID ones (no device list); the team id is
+  read from the host profile and masked in the log; `apps/eri-finder/scripts/build-signed.sh` with `ERI_DISTRIBUTION=1` (hardened runtime, secure
+  timestamp, the entitlement templates in `Signed/`, which carry no `get-task-allow` and no testing setting); then it checks `codesign --verify --deep
+  --strict`, and for both bundles the runtime flag, the Developer ID authority, the timestamp, the App Group, the keychain access group and the absence
+  of `get-task-allow`. Then `notarytool submit --wait` (on refusal the Apple log is printed), `stapler staple`/`validate`, `spctl --assess`, the zip of the
+  stapled app with `ditto`, build provenance, and the pre-release `finder-mac-v<version>` with `ERI-Files-Finder-mac.zip` and `SHA256SUMS`.
+* **Not verified yet**: no run has happened. The first one may show a Developer ID specific problem (for example a restricted entitlement Apple
+  rejects at notarisation); the notary log printed by the run says which.
 
 ### 12.3 Protections
 
