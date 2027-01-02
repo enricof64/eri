@@ -10,10 +10,15 @@ public final class ERIFileProviderItem: NSObject, NSFileProviderItem {
     private let item: Item
     private let caps: Capabilities
     private let keep: Bool
-    public init(_ item: Item, capabilities: Capabilities, keepDownloaded: Bool = false) { self.item = item; self.caps = capabilities; self.keep = keepDownloaded }
+    private let parentOverride: NSFileProviderItemIdentifier?
+    /// `parent`: set only for an item handed back as moved to the system's trash (`.trashContainer`).
+    public init(_ item: Item, capabilities: Capabilities, keepDownloaded: Bool = false, parent: NSFileProviderItemIdentifier? = nil) {
+        self.item = item; self.caps = capabilities; self.keep = keepDownloaded; self.parentOverride = parent
+    }
 
     public var itemIdentifier: NSFileProviderItemIdentifier { item.id == Item.rootId ? .rootContainer : NSFileProviderItemIdentifier(item.id) }
     public var parentItemIdentifier: NSFileProviderItemIdentifier {
+        if let o = parentOverride { return o }
         guard let p = item.parent else { return .rootContainer }
         return p == Item.rootId ? .rootContainer : NSFileProviderItemIdentifier(p)
     }
@@ -32,6 +37,10 @@ public final class ERIFileProviderItem: NSObject, NSFileProviderItem {
         if caps.contains(.reading) { c.insert(.allowsReading); if item.isDir { c.insert(.allowsContentEnumerating) } }
         if caps.contains(.writing) { c.insert(.allowsWriting) }
         if caps.contains(.deleting) { c.insert(.allowsDeleting) }
+        #if os(iOS)
+        // iOS says "deleted immediately, you can't undo" unless the item can be trashed; the server keeps what is deleted in its trash
+        if caps.contains(.deleting) { c.insert(.allowsTrashing) }
+        #endif
         if caps.contains(.renaming) { c.insert([.allowsRenaming, .allowsReparenting]) }
         if caps.contains(.addingChildren) && item.isDir { c.insert(.allowsAddingSubItems) }
         return c
@@ -52,9 +61,12 @@ public final class ERIFileProviderItem: NSObject, NSFileProviderItem {
 /// Folder enumerator over the portable core. The backend blocks (it is the network), so every call leaves the system's queue at once.
 public final class ERIEnumerator: NSObject, NSFileProviderEnumerator {
     private let backend: Backend, folder: String, caps: Capabilities, keep: @Sendable (Item) -> Bool
+    private let onError: @Sendable (Error) -> Void
     private static let queue = DispatchQueue(label: "eri.files.enumerator", attributes: .concurrent)
-    public init(backend: Backend, folder: String, capabilities: Capabilities, keep: @escaping @Sendable (Item) -> Bool = { _ in false }) {
-        self.backend = backend; self.folder = folder; self.caps = capabilities; self.keep = keep
+    /// `onError`: told of every failure before the system is (the extension uses it to notice an outage).
+    public init(backend: Backend, folder: String, capabilities: Capabilities, keep: @escaping @Sendable (Item) -> Bool = { _ in false },
+                onError: @escaping @Sendable (Error) -> Void = { _ in }) {
+        self.backend = backend; self.folder = folder; self.caps = capabilities; self.keep = keep; self.onError = onError
     }
     public func invalidate() {}
 
@@ -68,7 +80,7 @@ public final class ERIEnumerator: NSObject, NSFileProviderEnumerator {
                 let step = try listingStep(backend, folder: folder, page: token)
                 observer.didEnumerate(step.items.map(wrap))
                 observer.finishEnumerating(upTo: step.next.map { NSFileProviderPage($0) })
-            } catch { observer.finishEnumeratingWithError(mapError(error)) }
+            } catch { onError(error); observer.finishEnumeratingWithError(mapError(error)) }
         }
     }
 
@@ -86,10 +98,21 @@ public final class ERIEnumerator: NSObject, NSFileProviderEnumerator {
                     observer.didDeleteItems(withIdentifiers: deleted.map { NSFileProviderItemIdentifier($0) })
                     observer.finishEnumeratingChanges(upTo: NSFileProviderSyncAnchor(newAnchor), moreComing: more)
                 }
-            } catch { observer.finishEnumeratingWithError(mapError(error)) }
+            } catch { onError(error); observer.finishEnumeratingWithError(mapError(error)) }
         }
     }
 }
+
+#if os(iOS)
+/// The system's trash, as far as this extension goes: empty. What the person deletes goes to the server's trash (it can be taken back in
+/// the ERI Files app); listing and restoring it from the Files app needs the trash types of the Finder work and is not wired.
+final class EmptyTrashEnumerator: NSObject, NSFileProviderEnumerator {
+    func invalidate() {}
+    func enumerateItems(for observer: NSFileProviderEnumerationObserver, startingAt page: NSFileProviderPage) { observer.finishEnumerating(upTo: nil) }
+    func currentSyncAnchor(completionHandler: @escaping (NSFileProviderSyncAnchor?) -> Void) { completionHandler(nil) }
+    func enumerateChanges(for observer: NSFileProviderChangeObserver, from anchor: NSFileProviderSyncAnchor) { observer.finishEnumeratingChanges(upTo: anchor, moreComing: false) }
+}
+#endif
 
 /// What the system is told. Offline is `serverUnreachable`: Finder says so in words and the system retries by itself, and nothing local is
 /// dropped. A revoked token or space is `notAuthenticated`: the person signs in again; nothing is deleted.

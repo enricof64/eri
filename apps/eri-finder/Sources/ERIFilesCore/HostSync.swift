@@ -74,3 +74,27 @@ public func conflictDeviceLabel(model: String) -> String {
     if m.lowercased().hasPrefix("iphone") { return "iPhone" }
     return m.isEmpty ? "iPhone" : String(m.prefix(20))
 }
+
+/// What a sign-out removes (docs/dev/eri-files-ios-provider.md section 4): every domain the system holds, and every file in the App Group
+/// folder that belongs to the account (settings, remembered heads, the delete guard's files, the roles). The token is removed from the
+/// shared keychain by `Connection.forget`. The host runs this at once when the app reports that no profile is left, not at the next return to
+/// the front, so the Files app does not go on showing a list of someone who signed out.
+public struct SignOutPlan: Equatable, Sendable {
+    public var removeDomains: [String]
+    public var removeFiles: [String]
+}
+
+/// Names of the App Group files that belong to the signed-in account.
+public func isAccountStateFile(_ name: String) -> Bool {
+    ["settings.json", "ios-heads.json", "ext-last-error.json"].contains(name) || name.hasPrefix("guard-") || name.hasPrefix("role-")
+}
+
+/// `registered`: the domain identifiers the system holds. `stateFiles`: the file names in the App Group folder.
+public func planSignOut(registered: Set<String>, stateFiles: [String]) -> SignOutPlan {
+    SignOutPlan(removeDomains: registered.sorted(), removeFiles: stateFiles.filter(isAccountStateFile).sorted())
+}
+
+extension StateDir {
+    /// The file names in this folder (none when it does not exist).
+    public func names() -> [String] { (try? FileManager.default.contentsOfDirectory(atPath: url.path)) ?? [] }
+}

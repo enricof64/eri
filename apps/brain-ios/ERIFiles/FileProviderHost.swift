@@ -16,17 +16,19 @@ import ERIFilesCore   // not ERIFilesShared: the Kotlin framework exports types 
 
 enum FileProviderHost {
     private static let queue = DispatchQueue(label: "eri.files.provider-host")
-    private static var running = false
+    private static let lock = NSLock()
+    private static var latest: (json: String, model: String)?   // guarded by `lock`: the newest login not yet looked at
 
-    /// One round with the login the app handed over (`FileProviderHooksKt.fileProviderLogin`). Safe to call often: rounds never overlap
-    /// (a call while one runs is dropped), and a round that finds nothing new does one request.
+    /// One round with the login the app handed over (`FileProviderHooksKt.fileProviderLogin`). Safe to call often: rounds run one after
+    /// the other on a serial queue, and only the NEWEST login waiting is looked at (an older one that nobody ran is replaced, never the
+    /// other way round: a sign-out must not be lost behind a round that started earlier). A round that finds nothing new does one request.
     @MainActor static func refresh(loginJSON json: String, then done: (() -> Void)? = nil) {
         let model = UIDevice.current.model   // main thread only
+        lock.lock(); latest = (json, model); lock.unlock()
         queue.async {
-            if running { done?(); return }
-            running = true
-            defer { running = false; done?() }
-            round(ProviderLogin.parse(json), model: model)
+            lock.lock(); let job = latest; latest = nil; lock.unlock()
+            if let job { round(ProviderLogin.parse(job.json), model: job.model) }
+            done?()
         }
     }
 
@@ -35,8 +37,10 @@ enum FileProviderHost {
         switch login {
         case .unknown: return
         case .signedOut:
-            Connection.forget()
-            dir.remove("ios-heads.json")
+            // at once, from the app's own sign-out (not at the next return to the front): no location of someone who left, no token, no settings
+            Connection.forget()   // the token in the shared keychain and settings.json
+            let plan = planSignOut(registered: Set(domains().map { $0.identifier.rawValue }), stateFiles: dir.names())
+            for n in plan.removeFiles { dir.remove(n) }   // remembered heads, guard files, roles
             removeAllDomains()
             return
         case .signedIn:
@@ -93,12 +97,37 @@ enum FileProviderHost {
     }
 
     /// "Allow the deletion" (10 minutes): the extension lets the stopped deletes through and the system retries them now.
-    /// "Restore the files" needs the extension's `deletionRejected` answer of the Finder work (docs/dev/eri-files-ios-provider.md section 6).
     static func allowStoppedDeletions() {
         queue.async {
             guard let dir = Connection.stateDir() else { return }
-            dir.write("guard-allow.json", GuardAllow(until: Date().addingTimeInterval(600).timeIntervalSince1970))
+            GuardAnswers.allow(dir)
             resolveAll(.cannotSynchronize)
+        }
+    }
+
+    /// "Restore the files": the server still has every item (nothing was sent). The extension rejects each stopped delete explicitly
+    /// (`deletionRejected`) when the system retries it, and the system puts the item back. A copy of `restoreStopped` in
+    /// apps/eri-finder/App/Host.swift. NEVER `reimportItems`: the system drops its database and files never downloaded come back as
+    /// empty conflict copies. `done(true)` once the signal went to the space's domain (every domain when the trip did not say which).
+    static func restoreStoppedDeletions(done finish: @escaping (Bool) -> Void) {
+        queue.async {
+            guard let dir = Connection.stateDir() else { finish(false); return }
+            let trip = dir.read("guard-trip.json", as: GuardTrip.self)
+            GuardAnswers.restore(dir, space: trip?.space ?? "")
+            let targets = domains().filter { trip == nil || $0.identifier.rawValue == trip!.space }
+            guard !targets.isEmpty else { finish(false); return }
+            let group = DispatchGroup()
+            let resultLock = NSLock()
+            var ok = true
+            for d in targets {
+                guard let m = NSFileProviderManager(for: d) else { resultLock.lock(); ok = false; resultLock.unlock(); continue }
+                group.enter()
+                m.signalErrorResolved(NSFileProviderError(.cannotSynchronize)) { e in
+                    if e != nil { resultLock.lock(); ok = false; resultLock.unlock() }
+                    group.leave()
+                }
+            }
+            group.notify(queue: .global()) { finish(ok) }
         }
     }
 }
