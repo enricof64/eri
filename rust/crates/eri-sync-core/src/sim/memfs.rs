@@ -20,17 +20,22 @@ pub struct Node {
     pub data: Vec<u8>,
     pub fid: u64,
     pub mtime: i64,
+    /// Creation time: given once to a new file, kept by a rename and by an edit in place, new for a replaced file.
+    pub born: i64,
 }
 
 #[derive(Clone, Debug, Default)]
 pub struct MemFs {
     pub nodes: BTreeMap<String, Node>,
     next_fid: u64,
+    next_born: i64,
     clock: i64,
     /// Case-insensitive volume: names that fold to one key cannot coexist.
     pub ci: bool,
     /// The platform reports no inode numbers.
     pub no_fid: bool,
+    /// The platform reports no creation time (a FUSE mount, an older kernel).
+    pub no_born: bool,
     pub root_gone: bool,
     pub full: bool,
     /// Entries a writer still holds open.
@@ -133,6 +138,7 @@ impl MemFs {
             self.nodes.remove(&d);
         }
         let (m, fid) = (self.tick(), self.fid());
+        let born = self.born();
         self.nodes.insert(
             p.clone(),
             Node {
@@ -140,6 +146,7 @@ impl MemFs {
                 data: vec![],
                 fid,
                 mtime: m,
+                born,
             },
         );
         self.unreadable.insert(p, Unreadable::Symlink);
@@ -164,6 +171,11 @@ impl MemFs {
     fn tick(&mut self) -> i64 {
         self.clock += 1;
         self.clock
+    }
+
+    fn born(&mut self) -> i64 {
+        self.next_born += 1;
+        self.next_born
     }
 
     fn fid(&mut self) -> u64 {
@@ -226,6 +238,7 @@ impl MemFs {
                 self.fresh(path);
                 let fid = self.fid();
                 let cp = self.canon(path);
+                let born = self.born();
                 self.nodes.insert(
                     cp,
                     Node {
@@ -233,6 +246,7 @@ impl MemFs {
                         data: data.to_vec(),
                         fid,
                         mtime: m,
+                        born,
                     },
                 );
                 true
@@ -253,6 +267,7 @@ impl MemFs {
         }
         let m = self.tick();
         let fid = self.fid();
+        let born = self.born();
         self.nodes.insert(
             p,
             Node {
@@ -260,6 +275,7 @@ impl MemFs {
                 data: data.to_vec(),
                 fid,
                 mtime: m,
+                born,
             },
         );
         true
@@ -272,6 +288,7 @@ impl MemFs {
         self.fresh(path);
         let (m, fid) = (self.tick(), self.fid());
         let cp = self.canon(path);
+        let born = self.born();
         self.nodes.insert(
             cp,
             Node {
@@ -279,6 +296,7 @@ impl MemFs {
                 data: vec![],
                 fid,
                 mtime: m,
+                born,
             },
         );
         true
@@ -389,6 +407,7 @@ impl Staged for MemStaged<'_> {
         fs.own.insert((fid, m));
         let size = buf.len() as u64;
         let path = fs.canon(&path);
+        let born = fs.born();
         fs.nodes.insert(
             path.clone(),
             Node {
@@ -396,6 +415,7 @@ impl Staged for MemStaged<'_> {
                 data: buf,
                 fid,
                 mtime: m,
+                born,
             },
         );
         Ok(LocalEntry {
@@ -405,6 +425,7 @@ impl Staged for MemStaged<'_> {
             size,
             mtime_ns: m,
             fid: if fs.no_fid { None } else { Some(fid) },
+            born: if fs.no_born { None } else { Some(born) },
             stable: true,
             unreadable: None,
         })
@@ -472,6 +493,7 @@ impl LocalFs for MemFs {
                     size: n.data.len() as u64,
                     mtime_ns: n.mtime,
                     fid,
+                    born: if self.no_born { None } else { Some(n.born) },
                     stable: !self.unstable.contains(p) && (!settle || settled(p, n)),
                     unreadable: None,
                 }
@@ -501,7 +523,7 @@ impl LocalFs for MemFs {
         if self.held(path) {
             return Err(FsErr::Io("below an entry that cannot be read".into()));
         }
-        let no_fid = self.no_fid;
+        let (no_fid, no_born) = (self.no_fid, self.no_born);
         Ok(self.nodes.get(path).map(|n| LocalEntry {
             path: path.to_owned(),
             is_dir: n.is_dir,
@@ -513,6 +535,7 @@ impl LocalFs for MemFs {
             size: n.data.len() as u64,
             mtime_ns: n.mtime,
             fid: if no_fid { None } else { Some(n.fid) },
+            born: if no_born { None } else { Some(n.born) },
             stable: true,
             unreadable: None,
         }))
@@ -555,6 +578,7 @@ impl LocalFs for MemFs {
             None => {
                 let (m, fid) = (self.tick(), self.fid());
                 let cp = self.canon(path);
+                let born = self.born();
                 self.nodes.insert(
                     cp,
                     Node {
@@ -562,6 +586,7 @@ impl LocalFs for MemFs {
                         data: vec![],
                         fid,
                         mtime: m,
+                        born,
                     },
                 );
                 Ok(())

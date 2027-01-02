@@ -1493,8 +1493,11 @@ pub fn drive<S: SimServer>(
         env_ids: 0,
         rec: vec![],
     };
-    for &(ci, nf) in &flags {
-        let c = sc.new_client(ci, nf);
+    for (i, &(ci, nf)) in flags.iter().enumerate() {
+        let mut c = sc.new_client(ci, nf);
+        // about half of the clients have no creation time (a FUSE mount, an old kernel): drawn from the seed, not from the
+        // generator, so the recorded seeds keep their schedules
+        c.fs.no_born = seed.wrapping_add(i as u64) / 2 % 2 == 1;
         sc.clients.push(c);
     }
     let i5 = replay.map_or(seed.is_multiple_of(16), |r| r.i5);
