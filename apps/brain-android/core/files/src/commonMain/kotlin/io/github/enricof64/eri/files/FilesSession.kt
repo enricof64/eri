@@ -30,6 +30,8 @@ data class SessionGrant(
     val token: String,
     @SerialName("expires_in") val expiresIn: Long,
     @SerialName("expires_at") val expiresAt: Long = 0,
+    /** Who the session is for (the person's id on the server), when the server says: the stable identity of an account, unlike a token that is renewed. */
+    val sub: String? = null,
 )
 
 /** The call to brain-assist. [brainUrl] is the profile's server (brain-assist), never the Files host. */

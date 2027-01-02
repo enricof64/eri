@@ -204,6 +204,8 @@ fun FilesRoot(env: FilesEnv, openAt: String? = null, openInvitations: Boolean = 
     var links by remember(env) { mutableStateOf(false) }
     var netDevices by remember(env) { mutableStateOf(false) }
     val ctl = remember(env) { BrowseController(env.repo, env.pins, env.nowMs) }
+    // local copies past their time are cleared when the screen opens and about once a day while it stays open
+    PeriodicLocalSweep(env.local)
     // the folder stack: restored once into the new controller, then kept up to date; the key keeps one profile's stack from opening in another
     var savedStack by rememberSaveable { mutableStateOf("") }
     val navKey = "${env.demo}|${env.account?.name}|${env.account?.detail}"
@@ -331,11 +333,11 @@ private fun AutoPaging(ctl: BrowseController, state: io.github.enricof64.eri.fil
     LaunchedEffect(ctl) {
         snapshotFlow { nearEnd() }.distinctUntilChanged().collect { near ->
             val s = ctl.state.value
-            if (near && s.next != null && !s.loading) ctl.more()
+            if (near && s.next != null && !s.loading && !s.refreshing) ctl.more()
         }
     }
-    LaunchedEffect(state.next, state.loading, state.entries.size) {
-        if (state.next != null && !state.loading && nearEnd()) ctl.more()
+    LaunchedEffect(state.next, state.loading, state.refreshing, state.entries.size) {
+        if (state.next != null && !state.loading && !state.refreshing && nearEnd()) ctl.more()
     }
 }
 
@@ -352,9 +354,10 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Uni
         if (fresh !is FilesLoad.Failed || spaces !is FilesLoad.Ready) spaces = fresh
     }
     // a pinned file that changed on the server, or whose download failed, is fetched again (only from a live listing: offline there is nothing to fetch from)
-    LaunchedEffect(state.entries, state.offline) {
+    LaunchedEffect(state.entries, state.offline, state.refreshing) {
         val c = ctl.current ?: return@LaunchedEffect
-        if (state.offline == null && state.entries.isNotEmpty()) refreshPinnedCopies(env.pins, env.local, env.backend, c.space, state.entries, env.nowMs)
+        // a cached list still being refreshed is not a live listing either
+        if (state.offline == null && !state.refreshing && state.entries.isNotEmpty()) refreshPinnedCopies(env.pins, env.local, env.backend, c.space, state.entries, env.nowMs)
     }
     // the capabilities the server states by itself (folder sharing) are asked once per screen; until it answers the action stays hidden
     var capsRev by remember { mutableStateOf(0) }
@@ -593,6 +596,7 @@ private fun FilesTab(env: FilesEnv, ctl: BrowseController, openServer: () -> Uni
             )
         }
         state.offline?.let { Banner(offlineText(it), tone = BrainTone.Offline) }
+        FreshnessLine(state, env.nowMs)
         state.error?.let { ErrorBox(it) { scope.launch { ctl.refresh() } } }
         if (state.loading && state.entries.isEmpty()) BrainLoading(stringResource(Res.string.loading_desc), rows = 5)
         if (!state.loading && state.error == null && state.entries.isEmpty()) {

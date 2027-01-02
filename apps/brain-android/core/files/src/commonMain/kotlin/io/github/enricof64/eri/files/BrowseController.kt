@@ -22,6 +22,12 @@ data class BrowseState(
     val loading: Boolean = false,
     /** Set when the list comes from the cache because the server could not be reached. */
     val offline: FilesOffline? = null,
+    /** Set while the list on screen is the cached one and the server is being asked again (its age says how old the list is). */
+    val stale: FilesOffline? = null,
+    /** True while a cached list is shown and the refresh runs in the background (the list stays; only a thin indicator appears). */
+    val refreshing: Boolean = false,
+    /** When the list on screen was last read from the server (now, after a live answer); null for a cached or offline list. */
+    val updatedAtMs: Long? = null,
     val error: FilesError? = null,
     val pinned: Set<String> = emptySet(),
     /** The links of a project folder (SPEC 1012): shown above the files, never part of [entries], never pinned or synced. */
@@ -103,7 +109,7 @@ class BrowseController(
 
     suspend fun more() {
         val s = _state.value; val c = current ?: return; val after = s.next ?: return
-        if (s.loading) return
+        if (s.loading || s.refreshing) return
         val gen = generation
         _state.value = s.copy(loading = true)
         val r = repo.folder(c.space, c.id, c.path, after)
@@ -113,6 +119,7 @@ class BrowseController(
             is FilesLoad.Failed -> _state.value = _state.value.copy(loading = false, error = r.error)
             is FilesLoad.Ready -> _state.value = _state.value.copy(
                 entries = order(_state.value.entries + r.data.entries), next = r.data.next, loading = false, offline = r.offline, error = null,
+                updatedAtMs = if (r.offline == null) now() else _state.value.updatedAtMs,
             )
         }
     }
@@ -132,15 +139,36 @@ class BrowseController(
     private suspend fun go(crumbs: List<Crumb>) {
         val c = crumbs.last()
         val gen = ++generation
-        _state.value = _state.value.copy(crumbs = crumbs, loading = true, error = null, entries = emptyList(), next = null)
+        // The last list of this folder is shown AT ONCE (when there is one) and the server is asked behind it: no blank wait on a slow
+        // network. Without a cache the screen loads as it always did. Only the list is replaced when the answer comes; a same list changes nothing.
+        val cached = repo.cachedFolder(c.space, c.id, c.path)
+        val stay = cached != null && _state.value.crumbs == crumbs && _state.value.entries.isNotEmpty()
+        if (cached != null) {
+            // a refresh of the folder already shown keeps what is on screen (scroll and selection stay); another folder starts from its cache
+            val shown = if (stay) _state.value.entries else order(cached.data.entries)
+            _state.value = _state.value.copy(
+                crumbs = crumbs, loading = false, refreshing = true, error = null, entries = shown,
+                next = if (stay) _state.value.next else cached.data.next,
+                offline = null, stale = cached.offline, updatedAtMs = null, pinned = pinnedIds(c.space),
+                links = if (stay) _state.value.links else emptyList(), linksWritable = stay && _state.value.linksWritable,
+            )
+        } else {
+            _state.value = _state.value.copy(
+                crumbs = crumbs, loading = true, refreshing = false, error = null, entries = emptyList(), next = null, offline = null, stale = null, updatedAtMs = null,
+            )
+        }
         val r = repo.folder(c.space, c.id, c.path)
         // only the latest request answers: an earlier folder that arrives late must not replace the one now open
         if (gen != generation) return
         when (r) {
-            is FilesLoad.Failed -> _state.value = _state.value.copy(loading = false, error = r.error)
+            // a refusal (sign-in, forbidden, gone) is never masked by the old list that was shown while asking
+            is FilesLoad.Failed -> _state.value = _state.value.copy(
+                loading = false, refreshing = false, offline = null, stale = null, entries = emptyList(), next = null, error = r.error,
+            )
             is FilesLoad.Ready -> {
                 _state.value = BrowseState(
                     crumbs = crumbs, entries = order(r.data.entries), next = r.data.next, offline = r.offline, pinned = pinnedIds(c.space),
+                    updatedAtMs = if (r.offline == null) now() else null, links = if (stay) _state.value.links else emptyList(), linksWritable = stay && _state.value.linksWritable,
                 )
                 loadLinks(crumbs, c)
             }

@@ -344,3 +344,19 @@ What a folder shows now (`:core:filesui`, `FilesScreens.kt`, `FilesThumbs.kt`, `
   folder grant is not shown for files; there is no "re-analyse" action.
 - **"+" button** (bottom right, inside a folder, to a person who may write): New folder, New text file, Upload files, Scan document.
 - **Scanning.** A real scanner without Google services: live CameraX preview with the sheet outline, automatic edge detection and perspective correction, per-page editing (corners, rotate, reorder, delete, retake, add, filters) and one multi-page PDF. Engine decision, limits and the quality check: [eri-files-scanner.md](eri-files-scanner.md). The result is queued as an ordinary upload in the current folder.
+
+## Offline: cached lists first, opened files by time
+
+- **Lists open from the cache.** `BrowseController.go` shows the last list of a folder at once (`FilesRepository.cachedFolder`, no network)
+  and asks the server behind it. While it waits `BrowseState.refreshing` is true and `stale` carries the age; the list stays on screen and is
+  replaced only when the answer arrives (same rows: nothing moves). A refusal (sign-in, forbidden, gone) clears the list, as before: old data
+  never masks it. A transient failure ends as the existing "offline copy" banner. No cache = the loading state, as before. The small line
+  under the folder name reads "Updating…" or "Updated N min ago" (`FreshnessLine`). There is no prefetch of the level below.
+- **Opened files by time.** `LocalFileIndex.sweep(now)` removes the unpinned copies whose `last_used` is older than `KeepDays.days`
+  (1, 7 default, 30, or 0 = always: only the size quota), then applies the quota. Pinned items are never removed. `find` renews `last_used`
+  on every open. `PeriodicLocalSweep` runs it when the screen opens and every 24 hours while it stays open; the host deletes the files
+  (`LocalFileHost.sweepExpired`). The choice is a row of the `setting` table (schema v3), per profile, shown in Settings.
+- **Where the copies live.** Android: opened copies are in `filesDir/eri-files-opened` (the system never empties it); older versions kept
+  them in `cacheDir/eri-files`, which is still read and moved out once (`LocalCopyStore.migrateLegacy`). Preview PDFs stay in the cache
+  folder (cheap to make again). iOS: Application Support, unchanged. Mac: `MacLocalFileHost` uses the same index; folders and previews the
+  index does not know (made before it existed) are removed by age, except those of pinned items.

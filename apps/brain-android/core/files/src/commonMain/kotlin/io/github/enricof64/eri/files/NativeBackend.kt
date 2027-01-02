@@ -2,6 +2,7 @@
 package io.github.enricof64.eri.files
 
 import io.ktor.client.HttpClient
+import io.ktor.client.plugins.timeout
 import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.delete
 import io.ktor.client.request.get
@@ -72,13 +73,14 @@ class NativeBackend(
 
     // ---- browse ----
     override suspend fun spaces(): List<Space> {
-        val r = decode(get("$base/spaces"), SpacesResponse.serializer())
+        val r = decode(get("$base/spaces") { listTimeout() }, SpacesResponse.serializer())
         r.capabilities?.let { officeEditing = it.editOffice }
         return r.spaces
     }
 
     override suspend fun listFolder(space: String, parent: String?, after: String?, limit: Int): FolderPage =
         decode(get("$base/${seg(space)}/tree") {
+            listTimeout()
             if (parent != null) parameter("parent", parent)
             if (!after.isNullOrEmpty()) parameter("after", after)
             parameter("limit", limit)
@@ -455,6 +457,14 @@ class NativeBackend(
     /** One path segment: ids and space names are plain tokens, but nothing that reaches a URL goes out unescaped. */
     private fun seg(s: String) = s.encodeURLPathPart()
 
+    /**
+     * Listings only: the screens show a cached list while they wait, so a server that accepts the connection and never answers must
+     * fall back to the offline copy in seconds, not after the client's 90 s. Downloads, uploads and every other call keep the client's limits.
+     */
+    private fun io.ktor.client.request.HttpRequestBuilder.listTimeout() {
+        timeout { connectTimeoutMillis = LIST_TIMEOUT_MS; requestTimeoutMillis = LIST_TIMEOUT_MS; socketTimeoutMillis = LIST_TIMEOUT_MS }
+    }
+
     private suspend fun get(url: String, block: io.ktor.client.request.HttpRequestBuilder.() -> Unit = {}): HttpResponse {
         val t = token()
         return call { http.get(url) { bearerAuth(t); block() } }
@@ -511,6 +521,8 @@ class NativeBackend(
     }
 
     companion object {
+        /** Connect, request and socket limit of a folder or space listing, in milliseconds. */
+        const val LIST_TIMEOUT_MS = 15_000L
         private val READ_PATH_SET = setOf(
             Capability.BROWSE, Capability.READ, Capability.THUMBNAILS, Capability.PREVIEW, Capability.NAME_SEARCH,
             Capability.VERSIONS, Capability.TRASH, Capability.LOCKS, Capability.DOCUMENT_METADATA,

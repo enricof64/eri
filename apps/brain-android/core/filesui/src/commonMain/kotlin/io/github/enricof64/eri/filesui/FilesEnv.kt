@@ -67,6 +67,12 @@ interface LocalFileHost {
     /** Reads the bytes of a [PickedFile.ref] for the upload driver; null when the platform cannot upload yet. */
     fun uploadSource(): UploadSource? = null
 
+    /**
+     * Removes the local copies that are past their time ("Keep opened files for": days since the last use) and over the quota. Pinned
+     * items are never removed. Called when the app opens and about every 24 hours while it stays open, and when the setting changes.
+     */
+    suspend fun sweepExpired() {}
+
     /** Drops what was downloaded for an item no longer pinned (the file the index named). */
     fun forget(space: String, itemId: String) {}
 
@@ -218,4 +224,6 @@ class FilesEnv(
     val downloadsLabel: String? = null,
     /** The app language (`it`, `en`): the To sort folder is named in it when the server makes the folder on the first add. Null = the server decides. */
     val locale: String? = null,
+    /** "Keep opened files for" of this profile; null = the host keeps no local copies on a timer (the demo), the setting is then hidden. */
+    val keep: io.github.enricof64.eri.files.KeepDays? = null,
 )

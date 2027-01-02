@@ -50,6 +50,14 @@
     <string name="shared_empty">No space is shared with you.</string>
     <string name="shared_note">Spaces and folders shared with you appear here.</string>
     <string name="offline_banner">Offline copy, saved %1$s ago</string>
+    <string name="files_refreshing">Updating…</string>
+    <string name="files_updated_ago">Updated %1$s ago</string>
+    <string name="keep_title">Keep opened files for</string>
+    <string name="keep_blurb">A file you open stays on this device for this long after you last used it, then it is removed here and stays in the cloud. Files you chose to “Keep on this phone” are never removed. A space limit always applies.</string>
+    <string name="keep_1d">1 day</string>
+    <string name="keep_7d">7 days</string>
+    <string name="keep_30d">30 days</string>
+    <string name="keep_always">Always (space limit only)</string>
     <string name="age_now">moments</string>
     <string name="age_minutes">%1$d min</string>
     <string name="age_hours">%1$d h</string>
@@ -287,9 +295,11 @@
     <string name="settings_open">Settings</string>
     <string name="settings_about">About</string>
     <string name="about_version">ERI Files %1$s</string>
+    <string name="sign_out_back">Go back</string>
+    <string name="sign_out_anyway">Sign out anyway</string>
     <string name="sign_out">Sign out</string>
     <string name="sign_out_confirm">Sign out of this profile? The files on the server stay where they are.</string>
-    <string name="sign_out_confirm_pending">Sign out of this profile? %1$d files are not uploaded yet and will be lost. The files on the server stay where they are.</string>
+    <string name="sign_out_confirm_pending">%1$d files are not uploaded yet: if you sign out you lose them. The files on the server stay where they are.</string>
     <string name="exit_demo">Exit demo mode</string>
     <string name="demo_exit_hint">To see your own files, exit the demo and connect to your server.</string>
     <string name="settings_account">Account</string>

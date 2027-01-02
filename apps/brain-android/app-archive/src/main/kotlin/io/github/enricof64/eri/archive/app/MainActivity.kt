@@ -204,7 +204,10 @@ private fun Connect(app: ArchiveContainer, back: () -> Unit) {
             }
             Text(detail, style = MaterialTheme.typography.bodyLarge)
             Button(back, Modifier.fillMaxWidth().heightIn(min = BigTarget)) { Text(stringResource(R.string.connect_done)) }
-            OutlinedButton({ scope.launch { app.signOut(active.id) } }, Modifier.fillMaxWidth().heightIn(min = BigTarget)) { Text(stringResource(R.string.connect_sign_out)) }
+            var askOut by rememberSaveable { mutableStateOf(false) }
+            OutlinedButton({ askOut = true }, Modifier.fillMaxWidth().heightIn(min = BigTarget)) { Text(stringResource(R.string.connect_sign_out)) }
+            // nothing is dropped before the person has seen how many files are not uploaded yet
+            if (askOut) io.github.enricof64.eri.filesui.SignOutConfirm(remember(active.id) { app.pendingUploads(active.id) }, { askOut = false; scope.launch { app.signOut(active.id) } }) { askOut = false }
             OutlinedButton({ paste = true }, Modifier.fillMaxWidth().heightIn(min = BigTarget)) { Text(stringResource(R.string.paste_open)) }
         }
         return
