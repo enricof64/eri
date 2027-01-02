@@ -125,6 +125,9 @@ class ArchiveContainer(private val context: Context) {
      * Signs the profile out: the device token is revoked on the server (best effort), then the profile and its token go, and so do the
      * copies fetched from the server and the profile's sync pairing; its background pass is cancelled. Files in the sync folder stay.
      */
+    /** Files of the profile still waiting to go up: signing out drops them, so the screens say how many first. */
+    fun pendingUploads(id: String): Int = SqlUploadStore(db, id).load().count { it.active }
+
     suspend fun signOut(id: String) {
         synchronized(erifSessions) { erifSessions.remove(id) }
         synchronized(providers) { providers.remove(id) }
@@ -132,7 +135,7 @@ class ArchiveContainer(private val context: Context) {
         val wiped = withContext(Dispatchers.IO) { FilesOwnerData.wipe(db, id) }
         withContext(Dispatchers.IO) {
             // the copies kept on the phone and the incoming files that were waiting to be sent: they belong to the profile that is leaving
-            wiped.localCopies.forEach { java.io.File(context.cacheDir, "eri-files/$it").delete(); java.io.File(context.filesDir, "eri-files-pinned/$it").delete() }
+            wiped.localCopies.forEach { java.io.File(context.cacheDir, "eri-files/$it").delete(); java.io.File(context.filesDir, "eri-files-pinned/$it").delete(); java.io.File(context.filesDir, "eri-files-opened/$it").delete() }
             wiped.uploadSources.forEach { incoming.discard(it) }
         }
         accounts.logout(id) { p ->
@@ -142,6 +145,7 @@ class ArchiveContainer(private val context: Context) {
                     // nobody is left: the partial downloads and every incoming copy go too
                     java.io.File(context.cacheDir, "eri-files").deleteRecursively()
                     java.io.File(context.filesDir, "eri-files-pinned").deleteRecursively()
+                    java.io.File(context.filesDir, "eri-files-opened").deleteRecursively()
                     incoming.deleteAll()
                 }
             }

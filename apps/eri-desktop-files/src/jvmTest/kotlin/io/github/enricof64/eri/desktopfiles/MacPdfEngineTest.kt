@@ -110,11 +110,14 @@ class MacPdfEngineTest {
 
     @Test fun oldPreviewsArePrunedWithTheCopies() {
         val dir = tmp()
-        val host = MacLocalFileHost(dir, open = {}, browse = { true }, maxAgeDays = 1)
+        val db = io.github.enricof64.eri.store.openMacSqlDb(File(dir, "t.db").path, io.github.enricof64.eri.files.FilesSchema)
+        val index = io.github.enricof64.eri.files.LocalFileIndex(db, "mac", io.github.enricof64.eri.files.MemoryPinStore()).also { it.keep.days = 1 }
+        val host = MacLocalFileHost(File(dir, "local"), open = {}, browse = { true }, index = index)
         val h = assertNotNull(host.stagePreviewPdf("nova", item, pdfBytes(listOf(PDRectangle.A4))))
-        host.prune(System.currentTimeMillis())
+        host.sweep(index, System.currentTimeMillis())
         assertTrue(File(h).isFile)
-        host.prune(System.currentTimeMillis() + 3 * 86_400_000L)
+        host.sweep(index, System.currentTimeMillis() + 3 * 86_400_000L)
         assertFalse(File(h).exists())
+        db.close()
     }
 }

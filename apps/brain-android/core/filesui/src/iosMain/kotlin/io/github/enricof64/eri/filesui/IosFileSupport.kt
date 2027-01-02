@@ -13,6 +13,9 @@ import io.github.enricof64.eri.files.FilesError
 import platform.CoreGraphics.CGSizeMake
 import platform.Foundation.NSApplicationSupportDirectory
 import platform.Foundation.NSData
+import platform.Foundation.NSDate
+import platform.Foundation.NSFileModificationDate
+import platform.Foundation.timeIntervalSince1970
 import platform.Foundation.NSFileHandle
 import platform.Foundation.fileHandleForReadingAtPath
 import platform.Foundation.fileHandleForWritingAtPath
@@ -60,6 +63,14 @@ internal object IosFiles {
     fun size(path: String): Long = (fm.attributesOfItemAtPath(path, null)?.get(NSFileSize) as? NSNumber)?.longLongValue ?: 0L
 
     fun delete(path: String) { fm.removeItemAtPath(path, null) }
+
+    /** The names inside [path] (empty when there is none). */
+    fun list(path: String): List<String> = (fm.contentsOfDirectoryAtPath(path, null) ?: emptyList<Any?>()).mapNotNull { it as? String }
+
+    /** When [path] was last modified, in epoch milliseconds (now when unknown: an unreadable date never expires a file). */
+    fun modifiedMs(path: String): Long =
+        (fm.attributesOfItemAtPath(path, null)?.get(NSFileModificationDate) as? NSDate)
+            ?.let { (it.timeIntervalSince1970 * 1000).toLong() } ?: Long.MAX_VALUE
 
     fun mkdirs(path: String) { fm.createDirectoryAtPath(path, true, null, null) }
 
