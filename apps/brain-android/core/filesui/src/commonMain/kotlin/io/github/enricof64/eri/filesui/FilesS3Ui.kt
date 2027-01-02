@@ -78,7 +78,8 @@ import io.github.enricof64.eri.ui.components.BrainTopBar
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
-internal val FullScreen = DialogProperties(usePlatformDefaultWidth = false)
+/** The properties of every full-screen page over the browse screen: its background runs to the screen edges, the content keeps clear of the bars ([screenInsets]). */
+internal val FullScreen: DialogProperties get() = filesFullScreenDialog()
 
 // ---------------------------------------------------------------------------------------------- folder picker
 
