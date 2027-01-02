@@ -36,6 +36,9 @@ public final class DeleteGuard: @unchecked Sendable {
         return .allow
     }
 
+    /// The person restored the stopped items: the latch is cleared and the window starts empty (the refused deletions were never done).
+    public func reset() { lock.lock(); trippedAt = nil; refused = 0; events.removeAll(); lock.unlock() }
+
     public var isTripped: Bool { lock.lock(); defer { lock.unlock() }; return trippedAt != nil }
     public var refusedCount: Int { lock.lock(); defer { lock.unlock() }; return refused }
     public var trippedSince: Date? { lock.lock(); defer { lock.unlock() }; return trippedAt }

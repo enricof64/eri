@@ -269,7 +269,7 @@ to a private address and `NSAllowsLocalNetworking` did not cover a Tailscale one
 | 7 | Offline: a file already downloaded | pass: opens and edits; the edit is kept |
 | 8 | Offline: a file never downloaded | the read fails after about 1 s with `Operation timed out` (the system's face of `serverUnreachable`); a folder never listed does not list. Nothing hangs. With the server **hanging** (container paused) the read fails after 17 s (8 s request timeout, then one retry) |
 | 9 | Offline: create a file and a folder, edit a file | pass: they stay on disk and **upload on their own after the network returned** (2 to 4 s) |
-| 10 | Conflict: edit on the Mac offline, edit of the same file on the server, then reconnect | pass: the server keeps its version, the Mac's bytes become `Notes (conflict Mac 2026-12-28 194627).txt` on the server, and the Mac's `Notes.txt` shows the server version. Nothing was overwritten, nothing lost |
+| 10 | Conflict: edit on the Mac offline, edit of the same file on the server, then reconnect | pass: the server keeps its version, the Mac's bytes become `Notes (conflict Mac 2026-12-28 194627).txt` (the stamp was UTC then; since 2027-01-02 it is the person's local time) on the server, and the Mac's `Notes.txt` shows the server version. Nothing was overwritten, nothing lost |
 | 11 | Name taken on the server (the system creates `Notes.txt` locally while the server already has one) | seen once with the first build: a plain `cannotSynchronize` left the local file stuck as `Notes 2.txt` with the system retrying. The extension now answers the system's collision error carrying the server item (`fileProviderErrorForCollision`); **that fix was not exercised again** (the later runs never hit a collision). *(Section 12 re-ran it and found the fix was not enough: the server answers 412, not 409, to a create on a taken name.)* |
 | 12 | "Keep downloaded" | declared by the extension per item (`contentPolicy`), today from the `keep_downloaded` names of the settings file: the files were downloaded **without being read**, stayed readable offline, and the system refused to evict them (`-2008`). The Finder context-menu "Keep Downloaded" was **not** tried (no UI scripting of Finder is allowed here), and the system sends the extension nothing when the person picks it, so a stored choice needs the shared container |
 | 13 | Evict | `evictItem` works on a synced file; offline the evicted file then fails to open as in item 8; online it comes back |
@@ -363,13 +363,25 @@ and the old text stayed; the next check, the edit on the server, passed). No fai
 * **Mass-delete guard** (`DeleteGuard`): more than 25 deletions inside 60 s (a folder counts for what is below it, counted up to the limit) TRIPS the guard; every
   further delete is refused (`cannotSynchronize`: nothing is sent, the item stays on the server; **on the Mac the items stay gone and the system keeps
   retrying the delete**) and the guard STAYS tripped for that domain (a latch: the system's retries after the window must not slip through, and it blocks
-  EVERY later delete there). "Allow" is the only way out. The extension writes `guard-trip.json` beside the settings; the agent shows "N deletions were stopped.
-  Allow them (10 min)"; the answer is `guard-allow.json` (an end time) and the agent tells the system the error is resolved so it retries at once.
+  EVERY later delete there). There are two ways out, both in the host menu (English and Italian, `GuardTexts`): **Restore the files** (recommended, first) and
+  **Allow the deletion...** (asks again and repeats the number; "Do not allow" is the default button). The extension writes `guard-trip.json` beside the settings
+  (format unchanged) and, next to it, `guard-refused.json` (the ids it refused). "Allow" writes `guard-allow.json` (an end time) and the agent tells the system the error
+  is resolved so it retries at once.
   The trip survives an extension restart. **Verified:** 40 files deleted in a loop: 25 went (to the server trash), 15 were stopped, the status file
   showed `deletions_stopped: 15`, "allow" cleared the 15 within 3 s. A 60-file folder deleted whole: refused (counted as one call of weight 61).
   After "allow" it was deleted, but that run happened BEFORE the agent learned to resolve the error and took about ten minutes (the system's own
-  retry schedule); the instant path was verified on files only. **Not built:** "cancel" (bring the stopped items back in Finder): they do not come
-  back by themselves. A later "keep them" button could use `reimportItems(below:)`; `deletionRejected` was looked for in the SDK headers (case-insensitive) and is not there.
+  retry schedule); the instant path was verified on files only.
+  **Restore (verified on a Mac, 2027-01-02):** the host writes `guard-restore.json` (`at`, `space`), removes `guard-trip.json`, and calls
+  `signalErrorResolved(.cannotSynchronize)` on the space's domain: the system retries the pending deletes at once and the extension answers each id in
+  `guard-refused.json` with `NSError.fileProviderErrorForRejectedDeletion(of:)` (`deletionRejected`, code -1006, macOS 11+/iOS 16+, in `NSFileProviderError.h`),
+  which makes the system recreate the item on the disk: 15 of 15 back in about a second, with their content. The extension also clears the latch, so a
+  later deliberate delete works. `guard-restore.json` carries a SNAPSHOT (`ids`) of what was stopped at that moment; each id gets ONE rejection (for at most 30 minutes) and then leaves
+  the snapshot, so a later delete of a restored file, or a new run of deletions, is judged by the guard as usual. Restore empties `guard-refused.json`; Allow removes the trip notice.
+  The host menu (notice, answers, Connect, Show spaces, Remove, Open at login, Quit, the state line) reads English or Italian (`GuardTexts`, `MenuTexts`); the status file stays English.
+  (An earlier version of this section said `deletionRejected` is not in the headers: it is.) **Never `reimportItems`** (root or folder): the system
+  drops its database ("reimporting the root item, dropping the database") and the files never downloaded come back as 0-byte conflict copies on the
+  server; a folder that already went through a reimport stays empty and is NOT recovered by this method. `guard-trip.json` and `guard-refused.json` are
+  written together under one lock, and `refused` in the trip is the number of DISTINCT refused ids (the system retries the same delete, which must not raise the number the menu shows). CLI: `restore-deletions`.
   The limit is `guard_limit` in the settings.
 * **Trash on the server**: a delete from Finder is the server's `delete` operation, which **moves to the space trash** (`GET /trash`, `restore`):
   confirmed on the test server (42 entries after the runs above). Nothing is deleted for good by the extension.
@@ -419,7 +431,7 @@ and the old text stayed; the next check, the edit on the server, passed). No fai
 * More than one domain at the same time (a second space) and how heavy N extension instances are.
 * An iOS build; macOS older than 26.5.2.
 * "Keep Downloaded" from the Finder context menu; the error text as Finder shows it; badges.
-* Role changes on already described items; a "cancel" for stopped deletions; resuming an upload after the *server* restarted.
+* Role changes on already described items; resuming an upload after the *server* restarted.
 * The 4 stubbed transfer tests on Linux (skipped there, run on the Mac).
 * BLAKE3 speed: **measured 2026-12-28** (Mac M3, release build, 64 MiB in memory, best of 3): the first version **102 MiB/s**, the SIMD
   version (four lanes, unrolled rounds, no allocation per block, whole chunks hashed in place) **409 MiB/s**, 4.0x. Same digests: the
