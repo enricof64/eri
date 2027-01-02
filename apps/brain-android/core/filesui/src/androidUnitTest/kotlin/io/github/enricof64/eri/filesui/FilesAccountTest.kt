@@ -112,4 +112,26 @@ class FilesAccountTest {
         rule.waitUntil(5_000) { c.connected.isNotEmpty() }
         assertEquals("https://files.example.test", c.connected[0].first)
     }
+
+    @Test fun signingOutWithFilesNotUploadedAsksWithTheCountAndGoingBackKeepsEverything() {
+        var out = 0; var dismissed = 0
+        rule.setContent { BrainTheme { SignOutConfirm(3, { out++ }, { dismissed++ }) } }
+        rule.onNodeWithText("3 files are not uploaded yet: if you sign out you lose them. The files on the server stay where they are.").assertIsDisplayed()
+        rule.onNodeWithText("Go back").performClick()
+        assertEquals(0, out); assertEquals(1, dismissed)
+    }
+
+    @Test fun signingOutAnywayIsAnExplicitChoice() {
+        var out = 0
+        rule.setContent { BrainTheme { SignOutConfirm(2, { out++ }, {}) } }
+        assertEquals(0, out, "nothing happens by itself")
+        rule.onNodeWithText("Sign out anyway").performClick()
+        assertEquals(1, out)
+    }
+
+    @Test fun withNothingWaitingTheQuestionIsTheUsualOne() {
+        rule.setContent { BrainTheme { SignOutConfirm(0, {}, {}) } }
+        rule.onNodeWithText("Sign out of this profile? The files on the server stay where they are.").assertIsDisplayed()
+        rule.onNodeWithText("Cancel").assertIsDisplayed()
+    }
 }

@@ -220,8 +220,10 @@ uploads against the real server belong to Slice 2 and need the real backend behi
 * **Done on 2026-12-28, nothing to provide:** the Apple team, the App IDs (`io.github.enricof64.eri.files.mac` for the host app and `.files.mac.provider` for the
   extension; iOS: `.files.ios` and `.files.ios.provider`), the Developer ID and development profiles and the Mac device registration exist. The signing material
   (API key, certificates) is in the `release` environment and on the owner's Mac: see [`apple-ids-needed.md`](apple-ids-needed.md) for where each piece lives.
-* **One manual portal step remains:** assign the existing App Group to those four App IDs (no API for it). Until then the profiles carry no group and the
-  App Group / keychain-group entitlements stay unsigned. Then regenerate the profiles with `apps/brain-ios/scripts/asc-ids.rb`.
+* **The portal step is done** *(verified on the Mac, 2027-01-02)*: the App Group is assigned to the four App IDs. The development profiles for the Mac
+  (valid until 2027-12-28), the Developer ID profiles for the Mac and the iOS profiles all carry the App Group `group.io.github.enricof64.eri` and the
+  keychain access groups, and `scripts/build-signed.sh` gets through to signing without errors when it runs in the owner's own graphical session
+  (Terminal.app). Profiles are regenerated with `apps/brain-ios/scripts/asc-ids.rb` when an App ID changes.
 * The owner's Mac has only Apple Development identities in the login keychain *(eri-files-mac.md section 6)*, locked over SSH: the distribution certificates are
   in GitHub secrets, so signed builds run in CI (`release` environment) or with the temporary-keychain script, not from a remote Xcode session.
 * One approval at the first run: the extension in System Settings if asked, and consent for the Desktop folder when a shortcut is created.
@@ -334,6 +336,8 @@ and the old text stayed; the next check, the edit on the server, passed). No fai
 * **What could be tested without a signature**: the add / read / rotate / delete logic of the keychain code, on a keychain FILE of its own
   (`KeychainTokenStore(.file)`, a random password kept in the same test folder, never printed): `host keychain-selftest <dir>`: 5 of 5 pass.
   **The access-group path itself is unverified**: an ad-hoc process cannot use it (`errSecMissingEntitlement`).
+* **Update 2027-01-02:** the profiles now carry the App Group and the keychain groups, and the script reaches signing without errors in Terminal.app
+  (graphical session). The paragraph below describes the first attempt over SSH, which stays true for remote sessions.
 * **The signed build could not be made over SSH.** `scripts/build-signed.sh` runs through its checks (the profile belongs to the team and the bundle
   id, carries the App Group, and lists the certificate of the identity given), compiles the host and the extension, and stops at signing with
   `errSecInternalComponent`: the Apple Development key is in the login keychain, which is locked in a remote session. It was not worked around.
@@ -409,7 +413,8 @@ and the old text stayed; the next check, the edit on the server, passed). No fai
 ### 12.5 Not verified
 
 * A long idle (hours, display asleep) under App Nap: 12.1 gives the interval over minutes only.
-* The signed build, the App Group container, the access-group keychain: everything in 12.2 that needs a signature (command above).
+* The signed build *run end to end*, the App Group container and the access-group keychain in use: the profiles and the script's checks are verified (12.2), but the
+  signed app and the token hand-over through the access group have not been exercised yet (command above).
 * The menu-bar item itself, the onboarding alert, and a login actually starting the agent (no screenshots; no login/logout).
 * More than one domain at the same time (a second space) and how heavy N extension instances are.
 * An iOS build; macOS older than 26.5.2.
